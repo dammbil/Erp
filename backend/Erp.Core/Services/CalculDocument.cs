@@ -1,0 +1,92 @@
+using Erp.Core.Domain;
+
+namespace Erp.Core.Services;
+
+public record LigneRecapTva(decimal Taux, decimal Base, decimal Montant);
+
+/// <summary>Calcul des totaux d'un devis / facture / avoir.</summary>
+public static class CalculDocument
+{
+    /// <summary>
+    /// Recalcule les lignes et les totaux.
+    /// Ordre : brut → remise ligne → remise globale (répartie par taux) → TVA par taux → timbre.
+    /// </summary>
+    public static void Recalculer(Document doc, Parametres p, Tier? tier = null)
+    {
+        tier ??= doc.Tier;
+        int ordre = 1;
+        foreach (var l in doc.Lignes.OrderBy(x => x.Ordre))
+        {
+            l.Ordre = ordre++;
+            if (doc.ExonereTva) l.TauxTvaValeur = 0;
+            l.RemisePct = Math.Clamp(l.RemisePct, 0, p.RemiseMaxLigne);
+            l.MontantBrut = Montant.A3(l.Quantite * l.PrixUnitaireHt);
+            l.MontantRemise = Montant.A3(l.MontantBrut * l.RemisePct / 100);
+            l.MontantHt = l.MontantBrut - l.MontantRemise;
+            l.MontantTva = Montant.A3(l.MontantHt * (1 - doc.RemiseGlobalePct / 100) * l.TauxTvaValeur / 100);
+            l.MontantTtc = l.MontantHt + l.MontantTva;
+        }
+
+        doc.RemiseGlobalePct = Math.Clamp(doc.RemiseGlobalePct, 0, p.RemiseMaxGlobale);
+        doc.TotalBrutHt = doc.Lignes.Sum(l => l.MontantBrut);
+        doc.TotalRemiseLignes = doc.Lignes.Sum(l => l.MontantRemise);
+        var htLignes = doc.Lignes.Sum(l => l.MontantHt);
+
+        var recap = RecapTva(doc);
+        doc.TotalHt = recap.Sum(r => r.Base);
+        doc.TotalRemiseGlobale = htLignes - doc.TotalHt;
+        doc.TotalTva = recap.Sum(r => r.Montant);
+
+        var timbreApplicable = p.TimbreActif && doc.Type != TypeDocument.Devis
+            && (doc.Type != TypeDocument.Avoir || p.TimbreSurAvoir)
+            && (tier?.AppliqueTimbre ?? true);
+        if (!timbreApplicable) doc.AppliquerTimbre = false;
+        doc.MontantTimbre = doc.AppliquerTimbre ? p.TimbreMontant : 0;
+        doc.TotalTtc = doc.TotalHt + doc.TotalTva + doc.MontantTimbre;
+        doc.RetenuePrevue = doc.Type == TypeDocument.Facture && doc.TauxRetenue != null
+            ? CalculerRetenue(doc.TauxRetenue, doc.TotalHt, doc.TotalTva, doc.TotalTtc)
+            : 0;
+    }
+
+    /// <summary>Base et TVA par taux, après remise globale.</summary>
+    public static List<LigneRecapTva> RecapTva(Document doc) =>
+        doc.Lignes.GroupBy(l => l.TauxTvaValeur).OrderBy(g => g.Key)
+            .Select(g =>
+            {
+                var ht = g.Sum(l => l.MontantHt);
+                var baseHt = Montant.A3(ht * (1 - doc.RemiseGlobalePct / 100));
+                return new LigneRecapTva(g.Key, baseHt, Montant.A3(baseHt * g.Key / 100));
+            }).ToList();
+
+    /// <summary>Retenue à la source : appliquée si le TTC atteint le seuil du taux.</summary>
+    public static decimal CalculerRetenue(TauxRetenue t, decimal ht, decimal tva, decimal ttc)
+    {
+        if (t.Seuil > 0 && ttc < t.Seuil) return 0;
+        var b = t.Base switch { BaseRetenue.HT => ht, BaseRetenue.TVA => tva, _ => ttc };
+        return Montant.A3(b * t.Taux / 100);
+    }
+
+    /// <summary>Met à jour le statut de paiement d'une facture/avoir à partir du montant réglé.</summary>
+    public static void MajStatutPaiement(Document doc)
+    {
+        if (doc.Statut is StatutDocument.Brouillon or StatutDocument.Annule or StatutDocument.Transforme) return;
+        if (doc.Type == TypeDocument.Devis) return;
+        if (doc.MontantRegle <= 0) doc.Statut = StatutDocument.Valide;
+        else if (doc.MontantRegle >= doc.TotalTtc) doc.Statut = StatutDocument.Paye;
+        else doc.Statut = StatutDocument.PayePartiel;
+    }
+
+    /// <summary>Répartit un montant en N échéances (le reliquat d'arrondi sur la dernière).</summary>
+    public static List<(DateOnly Echeance, decimal Montant)> Echeancier(decimal total, int nb, DateOnly premiere, int intervalleJours)
+    {
+        nb = Math.Max(1, nb);
+        var part = Montant.A3(total / nb);
+        var res = new List<(DateOnly, decimal)>();
+        for (int i = 0; i < nb; i++)
+        {
+            var m = i == nb - 1 ? total - part * (nb - 1) : part;
+            res.Add((premiere.AddDays(intervalleJours * i), m));
+        }
+        return res;
+    }
+}

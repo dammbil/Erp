@@ -1,0 +1,118 @@
+namespace Erp.Core.Domain;
+
+public enum TypeIdentifiant { MatriculeFiscal, Cin, Passeport, CarteSejour, Autre }
+
+public class Tier : Entity
+{
+    public string Code { get; set; } = "";
+    public bool EstClient { get; set; } = true;
+    public bool EstFournisseur { get; set; }
+    public bool EstProspect { get; set; }
+
+    public int? FormeJuridiqueId { get; set; }
+    public FormeJuridique? FormeJuridique { get; set; }
+    public string RaisonSociale { get; set; } = "";
+    public string? Prenom { get; set; }
+    public string? NomCommercial { get; set; }
+
+    public TypeIdentifiant TypeIdentifiant { get; set; } = TypeIdentifiant.MatriculeFiscal;
+    public string? MatriculeFiscal { get; set; }
+    public string? Identifiant { get; set; }
+    public string? RegistreCommerce { get; set; }
+
+    public string? Adresse { get; set; }
+    public string? Ville { get; set; }
+    public string? CodePostal { get; set; }
+    public string? Gouvernorat { get; set; }
+    public string Pays { get; set; } = "TN";
+    public string? Telephone { get; set; }
+    public string? Mobile { get; set; }
+    public string? Email { get; set; }
+
+    public int? RegimeFiscalId { get; set; }
+    public RegimeFiscal? RegimeFiscal { get; set; }
+    public bool SoumisTimbre { get; set; } = true;
+    /// <summary>Le client pratique une retenue à la source sur nos factures.</summary>
+    public bool SoumisRetenue { get; set; }
+    public int? TauxRetenueId { get; set; }
+    public TauxRetenue? TauxRetenue { get; set; }
+    public decimal RemisePct { get; set; }
+    public int? ModePaiementId { get; set; }
+    public ModePaiement? ModePaiement { get; set; }
+    public int? ConditionPaiementId { get; set; }
+    public ConditionPaiement? ConditionPaiement { get; set; }
+    /// <summary>0 = pas de plafond.</summary>
+    public decimal PlafondEncours { get; set; }
+    public bool Bloque { get; set; }
+    public bool Actif { get; set; } = true;
+    public string? Notes { get; set; }
+    public DateTime CreeLe { get; set; } = DateTime.UtcNow;
+
+    public List<Contact> Contacts { get; set; } = new();
+    public List<CompteBancaire> Comptes { get; set; } = new();
+
+    public string NomComplet => $"{RaisonSociale} {Prenom}".Trim();
+    public string? IdentifiantFiscal => TypeIdentifiant == TypeIdentifiant.MatriculeFiscal ? MatriculeFiscal : Identifiant;
+    public bool ExonereTva => RegimeFiscal?.ExonereTva == true;
+    public bool AppliqueTimbre => SoumisTimbre && RegimeFiscal?.ExonereTimbre != true;
+    public string AdresseComplete => string.Join(", ", new[] { Adresse, $"{CodePostal} {Ville}".Trim(), Gouvernorat }
+        .Where(s => !string.IsNullOrWhiteSpace(s)));
+}
+
+public class Contact : Entity
+{
+    public int TierId { get; set; }
+    public string? Civilite { get; set; }
+    public string Nom { get; set; } = "";
+    public string? Fonction { get; set; }
+    public string? Telephone { get; set; }
+    public string? Email { get; set; }
+    public bool Principal { get; set; }
+}
+
+public class CompteBancaire : Entity
+{
+    public int TierId { get; set; }
+    public int? BanqueId { get; set; }
+    public Banque? Banque { get; set; }
+    public string? Agence { get; set; }
+    public string Rib { get; set; } = "";
+    public string? Iban { get; set; }
+    public string? Titulaire { get; set; }
+    public bool Principal { get; set; } = true;
+}
+
+public enum TypeArticle { Article, Prestation }
+
+public class Article : Entity
+{
+    public string Code { get; set; } = "";
+    public string Designation { get; set; } = "";
+    public TypeArticle Type { get; set; } = TypeArticle.Article;
+    public int? FamilleId { get; set; }
+    public Famille? Famille { get; set; }
+    public int? UniteId { get; set; }
+    public Unite? Unite { get; set; }
+    public decimal PrixVenteHt { get; set; }
+    public decimal PrixAchatHt { get; set; }
+    public int TauxTvaId { get; set; }
+    public TauxTva? TauxTva { get; set; }
+    public string? Description { get; set; }
+    public bool Actif { get; set; } = true;
+}
+
+/// <summary>Prix / remise spécifique d'un article ou d'une prestation pour un tiers.</summary>
+public class PrixTier : Entity
+{
+    public int TierId { get; set; }
+    public Tier? Tier { get; set; }
+    public int ArticleId { get; set; }
+    public Article? Article { get; set; }
+    /// <summary>Null = prix catalogue.</summary>
+    public decimal? PrixHt { get; set; }
+    public decimal RemisePct { get; set; }
+    public DateOnly? DateDebut { get; set; }
+    public DateOnly? DateFin { get; set; }
+
+    public bool EstActif(DateOnly d) => (DateDebut == null || DateDebut <= d) && (DateFin == null || DateFin >= d);
+}

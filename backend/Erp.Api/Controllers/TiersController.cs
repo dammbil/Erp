@@ -1,0 +1,133 @@
+using Erp.Api.Data;
+using Erp.Api.Services;
+using Erp.Core.Domain;
+using Erp.Core.Services;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+
+namespace Erp.Api.Controllers;
+
+[ApiController]
+[Route("api/tiers")]
+public class TiersController(ErpDbContext db, TierService service) : ControllerBase
+{
+    /// <param name="type">client | fournisseur | prospect</param>
+    [HttpGet]
+    public async Task<object> Liste(string? q, string? type, bool? actif, int page = 1, int taille = 50)
+    {
+        var r = db.Tiers.AsNoTracking();
+        if (!string.IsNullOrWhiteSpace(q))
+        {
+            var s = q.Trim().ToLower();
+            r = r.Where(t => t.RaisonSociale.ToLower().Contains(s) || t.Code.ToLower().Contains(s)
+                             || (t.MatriculeFiscal ?? "").ToLower().Contains(s) || (t.Telephone ?? "").Contains(s));
+        }
+        r = type switch
+        {
+            "client" => r.Where(t => t.EstClient),
+            "fournisseur" => r.Where(t => t.EstFournisseur),
+            "prospect" => r.Where(t => t.EstProspect),
+            _ => r
+        };
+        if (actif != null) r = r.Where(t => t.Actif == actif);
+        var total = await r.CountAsync();
+        var items = await r.OrderBy(t => t.RaisonSociale).Skip((page - 1) * taille).Take(taille)
+            .Select(t => new
+            {
+                t.Id, t.Code, t.RaisonSociale, t.Prenom, t.EstClient, t.EstFournisseur, t.EstProspect,
+                t.MatriculeFiscal, t.Identifiant, t.Ville, t.Telephone, t.Email, t.Actif, t.Bloque, t.PlafondEncours
+            }).ToListAsync();
+        return new { total, items };
+    }
+
+    [HttpGet("{id:int}")]
+    public async Task<ActionResult<object>> Lire(int id)
+    {
+        var t = await db.Tiers.AsNoTracking().Include(x => x.Contacts).Include(x => x.Comptes).ThenInclude(c => c.Banque)
+            .Include(x => x.FormeJuridique).Include(x => x.RegimeFiscal).Include(x => x.TauxRetenue)
+            .FirstOrDefaultAsync(x => x.Id == id);
+        if (t == null) return NotFound();
+        return new { tier = t, encours = await service.Encours(id, t.PlafondEncours) };
+    }
+
+    [HttpPost]
+    public async Task<Tier> Creer(Tier t) => await service.Creer(t);
+
+    [HttpPut("{id:int}")]
+    public async Task<Tier> Modifier(int id, Tier t) => await service.Modifier(id, t);
+
+    [HttpDelete("{id:int}")]
+    public async Task<IActionResult> Supprimer(int id)
+    {
+        var t = await db.Tiers.FindAsync(id);
+        if (t == null) return NotFound();
+        if (await db.Documents.AnyAsync(d => d.TierId == id) || await db.Reglements.AnyAsync(r => r.TierId == id))
+        {
+            t.Actif = false;
+            await db.SaveChangesAsync();
+            return Ok(new { message = "Ce tiers a des documents : il a été désactivé au lieu d'être supprimé." });
+        }
+        db.Tiers.Remove(t);
+        await db.SaveChangesAsync();
+        return NoContent();
+    }
+
+    [HttpGet("{id:int}/encours")]
+    public async Task<ActionResult<EncoursTier>> Encours(int id)
+    {
+        var t = await db.Tiers.FindAsync(id);
+        return t == null ? NotFound() : await service.Encours(id, t.PlafondEncours);
+    }
+
+    /// <summary>Relevé : factures, avoirs, règlements.</summary>
+    [HttpGet("{id:int}/releve")]
+    public async Task<object> Releve(int id) => new
+    {
+        documents = await db.Documents.AsNoTracking().Where(d => d.TierId == id && d.Type != TypeDocument.Devis
+                && d.Statut != StatutDocument.Brouillon)
+            .OrderBy(d => d.Date).Select(d => new { d.Id, d.Type, d.Numero, d.Date, d.DateEcheance, d.TotalTtc, d.MontantRegle, d.Statut })
+            .ToListAsync(),
+        reglements = await db.Reglements.AsNoTracking().Where(r => r.TierId == id).OrderBy(r => r.Date)
+            .Select(r => new { r.Id, r.Numero, r.Date, r.Montant, r.MontantRetenue, Mode = r.ModePaiement!.Libelle, r.Reference })
+            .ToListAsync()
+    };
+
+    // --- Prix spécifiques par client ------------------------------------------
+    [HttpGet("{id:int}/prix")]
+    public Task<List<PrixTier>> Prix(int id) =>
+        db.PrixTiers.AsNoTracking().Include(p => p.Article).Where(p => p.TierId == id).OrderBy(p => p.Article!.Code).ToListAsync();
+
+    [HttpPost("{id:int}/prix")]
+    public async Task<PrixTier> AjouterPrix(int id, PrixTier p)
+    {
+        p.Id = 0; p.TierId = id; p.Tier = null; p.Article = null;
+        db.PrixTiers.Add(p);
+        await db.SaveChangesAsync();
+        return p;
+    }
+
+    [HttpPut("{id:int}/prix/{prixId:int}")]
+    public async Task<ActionResult<PrixTier>> ModifierPrix(int id, int prixId, PrixTier p)
+    {
+        var ex = await db.PrixTiers.FirstOrDefaultAsync(x => x.Id == prixId && x.TierId == id);
+        if (ex == null) return NotFound();
+        p.Id = prixId; p.TierId = id;
+        db.Entry(ex).CurrentValues.SetValues(p);
+        await db.SaveChangesAsync();
+        return ex;
+    }
+
+    [HttpDelete("{id:int}/prix/{prixId:int}")]
+    public async Task<IActionResult> SupprimerPrix(int id, int prixId)
+    {
+        await db.PrixTiers.Where(x => x.Id == prixId && x.TierId == id).ExecuteDeleteAsync();
+        return NoContent();
+    }
+
+    [HttpGet("verifier-mf")]
+    public object VerifierMf(string mf) => new
+    {
+        valide = Validateurs.MatriculeFiscalValide(mf),
+        normalise = Validateurs.NormaliserMatriculeFiscal(mf)
+    };
+}

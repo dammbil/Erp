@@ -1,0 +1,224 @@
+using Erp.Api.Data;
+using Erp.Core.Domain;
+using Erp.Core.Services;
+using Microsoft.EntityFrameworkCore;
+
+namespace Erp.Api.Services;
+
+public record LigneSaisie(int? ArticleId, string? CodeArticle, string Designation, string? Unite, decimal Quantite,
+    decimal PrixUnitaireHt, decimal RemisePct, int? TauxTvaId);
+
+public record DocumentSaisie(TypeDocument Type, int TierId, DateOnly Date, DateOnly? DateEcheance, int? ModePaiementId,
+    int? ConditionPaiementId, string? ReferenceClient, string? Objet, decimal RemiseGlobalePct, bool AppliquerTimbre,
+    string? Notes, int? DocumentOrigineId, List<LigneSaisie> Lignes);
+
+public record GenerationTraites(int NbEcheances, DateOnly PremiereEcheance, int IntervalleJours, string? LieuCreation);
+
+public class DocumentService(ErpDbContext db, SequenceService sequences, TierService tiers)
+{
+    public static string CodeSequence(TypeDocument t) => t switch
+    {
+        TypeDocument.Devis => "DEV", TypeDocument.Avoir => "AVO", _ => "FAC"
+    };
+
+    public Task<Document?> Charger(int id) => db.Documents
+        .Include(d => d.Lignes.OrderBy(l => l.Ordre))
+        .Include(d => d.Tier).ThenInclude(t => t!.RegimeFiscal)
+        .Include(d => d.Tier).ThenInclude(t => t!.Comptes).ThenInclude(c => c.Banque)
+        .Include(d => d.ModePaiement).Include(d => d.ConditionPaiement).Include(d => d.TauxRetenue)
+        .Include(d => d.DocumentOrigine)
+        .FirstOrDefaultAsync(d => d.Id == id);
+
+    async Task Appliquer(Document doc, DocumentSaisie s)
+    {
+        var tier = await db.Tiers.Include(t => t.RegimeFiscal).Include(t => t.TauxRetenue)
+                       .FirstOrDefaultAsync(t => t.Id == s.TierId) ?? throw new ErreurMetier("Tiers introuvable.");
+        var p = await db.Parametres.FirstAsync();
+        doc.Type = s.Type;
+        doc.TierId = tier.Id;
+        doc.Tier = tier;
+        doc.Date = s.Date;
+        doc.ModePaiementId = s.ModePaiementId ?? tier.ModePaiementId;
+        doc.ConditionPaiementId = s.ConditionPaiementId ?? tier.ConditionPaiementId;
+        if (s.DateEcheance.HasValue) doc.DateEcheance = s.DateEcheance;
+        else if (doc.ConditionPaiementId != null)
+            doc.DateEcheance = (await db.ConditionsPaiement.FindAsync(doc.ConditionPaiementId))!.Echeance(s.Date);
+        else doc.DateEcheance = s.Date.AddDays(p.EcheanceDefautJours);
+        doc.ReferenceClient = s.ReferenceClient;
+        doc.Objet = s.Objet;
+        doc.RemiseGlobalePct = s.RemiseGlobalePct;
+        doc.AppliquerTimbre = s.AppliquerTimbre;
+        doc.Notes = s.Notes;
+        if (s.DocumentOrigineId != null) doc.DocumentOrigineId = s.DocumentOrigineId;
+        doc.ExonereTva = tier.ExonereTva;
+        doc.MentionFiscale = tier.RegimeFiscal?.MentionFacture;
+        doc.TauxRetenueId = tier.SoumisRetenue ? tier.TauxRetenueId : null;
+        doc.TauxRetenue = tier.SoumisRetenue ? tier.TauxRetenue : null;
+
+        var tvas = await db.TauxTva.ToDictionaryAsync(t => t.Id);
+        db.LignesDocument.RemoveRange(doc.Lignes);
+        doc.Lignes = s.Lignes.Select((l, i) => new LigneDocument
+        {
+            Ordre = i + 1,
+            ArticleId = l.ArticleId,
+            CodeArticle = l.CodeArticle,
+            Designation = l.Designation,
+            Unite = l.Unite,
+            Quantite = l.Quantite,
+            PrixUnitaireHt = l.PrixUnitaireHt,
+            RemisePct = l.RemisePct,
+            TauxTvaId = l.TauxTvaId,
+            TauxTvaValeur = l.TauxTvaId != null && tvas.TryGetValue(l.TauxTvaId.Value, out var tv) ? tv.Taux : 0
+        }).ToList();
+        CalculDocument.Recalculer(doc, p, tier);
+    }
+
+    public async Task<Document> Creer(DocumentSaisie s, string? utilisateur)
+    {
+        var doc = new Document { CreePar = utilisateur };
+        await Appliquer(doc, s);
+        db.Documents.Add(doc);
+        await db.SaveChangesAsync();
+        return doc;
+    }
+
+    public async Task<Document> Modifier(int id, DocumentSaisie s)
+    {
+        var doc = await db.Documents.Include(d => d.Lignes).FirstOrDefaultAsync(d => d.Id == id)
+                  ?? throw new ErreurMetier("Document introuvable.");
+        if (doc.Statut != StatutDocument.Brouillon)
+            throw new ErreurMetier("Seul un brouillon peut être modifié. Pour corriger une facture validée, établissez un avoir.");
+        await Appliquer(doc, s with { Type = doc.Type });
+        await db.SaveChangesAsync();
+        return doc;
+    }
+
+    public async Task Supprimer(int id)
+    {
+        var doc = await db.Documents.FindAsync(id) ?? throw new ErreurMetier("Document introuvable.");
+        if (doc.Statut != StatutDocument.Brouillon)
+            throw new ErreurMetier("Un document validé ne peut pas être supprimé (numérotation continue). Établissez un avoir ou annulez le devis.");
+        db.Documents.Remove(doc);
+        await db.SaveChangesAsync();
+    }
+
+    public async Task<Document> Valider(int id)
+    {
+        var doc = await Charger(id) ?? throw new ErreurMetier("Document introuvable.");
+        if (doc.Statut != StatutDocument.Brouillon) throw new ErreurMetier("Ce document est déjà validé.");
+        if (doc.Lignes.Count == 0) throw new ErreurMetier("Le document ne contient aucune ligne.");
+        var t = doc.Tier!;
+        if (t.Bloque && doc.Type == TypeDocument.Facture) throw new ErreurMetier("Ce client est bloqué.");
+        var p = await db.Parametres.FirstAsync();
+        if (doc.Type == TypeDocument.Facture)
+        {
+            if (t.EstProspect && !t.EstClient) { t.EstClient = true; }
+            var enc = await tiers.Encours(t.Id, t.PlafondEncours);
+            if (p.BloquerDepassementEncours && t.PlafondEncours > 0 && enc.Encours + doc.TotalTtc > t.PlafondEncours)
+                throw new ErreurMetier($"Plafond d'encours dépassé ({enc.Encours:0.000} + {doc.TotalTtc:0.000} > {t.PlafondEncours:0.000}).");
+        }
+
+        await using var tx = await db.Database.BeginTransactionAsync();
+        doc.Numero = await sequences.Suivant(CodeSequence(doc.Type), doc.Date);
+        doc.Statut = StatutDocument.Valide;
+        doc.ValideLe = DateTime.UtcNow;
+        doc.ClientNom = t.NomComplet;
+        doc.ClientIdentifiant = t.IdentifiantFiscal;
+        doc.ClientAdresse = t.AdresseComplete;
+        await db.SaveChangesAsync();
+        await tx.CommitAsync();
+        return doc;
+    }
+
+    public async Task<Document> Annuler(int id)
+    {
+        var doc = await db.Documents.FindAsync(id) ?? throw new ErreurMetier("Document introuvable.");
+        if (doc.Type != TypeDocument.Devis)
+            throw new ErreurMetier("Une facture validée ne s'annule pas : établissez un avoir.");
+        doc.Statut = StatutDocument.Annule;
+        await db.SaveChangesAsync();
+        return doc;
+    }
+
+    DocumentSaisie Copie(Document src, TypeDocument type) => new(type, src.TierId, DateOnly.FromDateTime(DateTime.Today), null,
+        src.ModePaiementId, src.ConditionPaiementId, src.ReferenceClient, src.Objet, src.RemiseGlobalePct,
+        src.AppliquerTimbre, src.Notes, src.Id,
+        src.Lignes.OrderBy(l => l.Ordre).Select(l => new LigneSaisie(l.ArticleId, l.CodeArticle, l.Designation, l.Unite,
+            l.Quantite, l.PrixUnitaireHt, l.RemisePct, l.TauxTvaId)).ToList());
+
+    public async Task<Document> TransformerEnFacture(int devisId, string? utilisateur)
+    {
+        var devis = await Charger(devisId) ?? throw new ErreurMetier("Devis introuvable.");
+        if (devis.Type != TypeDocument.Devis) throw new ErreurMetier("Ce document n'est pas un devis.");
+        if (devis.Statut is StatutDocument.Transforme or StatutDocument.Annule) throw new ErreurMetier("Devis déjà transformé ou annulé.");
+        var f = await Creer(Copie(devis, TypeDocument.Facture) with { AppliquerTimbre = true }, utilisateur);
+        devis.Statut = StatutDocument.Transforme;
+        await db.SaveChangesAsync();
+        return f;
+    }
+
+    public async Task<Document> Dupliquer(int id, string? utilisateur)
+    {
+        var src = await Charger(id) ?? throw new ErreurMetier("Document introuvable.");
+        return await Creer(Copie(src, src.Type) with { DocumentOrigineId = null }, utilisateur);
+    }
+
+    public async Task<Document> CreerAvoir(int factureId, string? utilisateur)
+    {
+        var f = await Charger(factureId) ?? throw new ErreurMetier("Facture introuvable.");
+        if (f.Type != TypeDocument.Facture || !f.EstComptable) throw new ErreurMetier("Un avoir s'établit sur une facture validée.");
+        var p = await db.Parametres.FirstAsync();
+        return await Creer(Copie(f, TypeDocument.Avoir) with { AppliquerTimbre = p.TimbreSurAvoir && f.AppliquerTimbre }, utilisateur);
+    }
+
+    /// <summary>Impute (compense) un avoir validé sur une facture du même client.</summary>
+    public async Task ImputerAvoir(int avoirId, int factureId, decimal montant)
+    {
+        var a = await db.Documents.FindAsync(avoirId) ?? throw new ErreurMetier("Avoir introuvable.");
+        var f = await db.Documents.FindAsync(factureId) ?? throw new ErreurMetier("Facture introuvable.");
+        if (a.Type != TypeDocument.Avoir || !a.EstComptable) throw new ErreurMetier("L'avoir doit être validé.");
+        if (f.Type != TypeDocument.Facture || !f.EstComptable) throw new ErreurMetier("La facture doit être validée.");
+        if (a.TierId != f.TierId) throw new ErreurMetier("L'avoir et la facture doivent concerner le même client.");
+        montant = Montant.A3(montant);
+        if (montant <= 0 || montant > a.ResteAPayer || montant > f.ResteAPayer)
+            throw new ErreurMetier($"Montant invalide (disponible sur l'avoir : {a.ResteAPayer:0.000}, reste facture : {f.ResteAPayer:0.000}).");
+        db.Imputations.Add(new Imputation { AvoirId = a.Id, FactureId = f.Id, Montant = montant });
+        a.MontantRegle += montant;
+        f.MontantRegle += montant;
+        CalculDocument.MajStatutPaiement(a);
+        CalculDocument.MajStatutPaiement(f);
+        await db.SaveChangesAsync();
+    }
+
+    public async Task<List<Traite>> GenererTraites(int factureId, GenerationTraites g)
+    {
+        var f = await Charger(factureId) ?? throw new ErreurMetier("Facture introuvable.");
+        if (f.Type != TypeDocument.Facture || !f.EstComptable) throw new ErreurMetier("Les traites se génèrent sur une facture validée.");
+        var dejaEmis = await db.Traites.Where(t => t.DocumentId == f.Id && t.Statut != StatutTraite.Annulee).SumAsync(t => t.Montant);
+        var reste = f.ResteAPayer - f.RetenuePrevue - dejaEmis;
+        if (reste <= 0) throw new ErreurMetier("Aucun montant restant à couvrir par des traites.");
+        var p = await db.Parametres.FirstAsync();
+        var t = f.Tier!;
+        var rib = t.Comptes.FirstOrDefault(c => c.Principal) ?? t.Comptes.FirstOrDefault();
+
+        await using var tx = await db.Database.BeginTransactionAsync();
+        var res = new List<Traite>();
+        foreach (var (ech, m) in CalculDocument.Echeancier(reste, g.NbEcheances, g.PremiereEcheance, g.IntervalleJours))
+        {
+            var tr = new Traite
+            {
+                Numero = await sequences.Suivant("TRA", f.Date),
+                DocumentId = f.Id, TierId = t.Id, Montant = m,
+                DateCreation = DateOnly.FromDateTime(DateTime.Today), DateEcheance = ech,
+                LieuCreation = g.LieuCreation ?? p.TraiteLieuCreation,
+                BanqueId = rib?.BanqueId, Agence = rib?.Agence, RibTire = rib?.Rib,
+                NomTire = t.NomComplet, AdresseTire = t.AdresseComplete
+            };
+            db.Traites.Add(tr);
+            res.Add(tr);
+        }
+        await db.SaveChangesAsync();
+        await tx.CommitAsync();
+        return res;
+    }
+}
