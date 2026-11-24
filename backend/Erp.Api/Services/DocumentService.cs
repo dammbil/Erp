@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Erp.Api.Services;
 
 public record LigneSaisie(int? ArticleId, string? CodeArticle, string Designation, string? Unite, decimal Quantite,
-    decimal PrixUnitaireHt, decimal RemisePct, int? TauxTvaId, int? LotId = null, string? NumerosSerie = null, decimal CoutUnitaire = 0);
+    decimal PrixUnitaireHt, decimal RemisePct, int? TauxTvaId, int? LotId = null, string? NumerosSerie = null, decimal CoutUnitaire = 0, int? LigneBonStockId = null);
 
 public record DocumentSaisie(TypeDocument Type, int TierId, DateOnly Date, DateOnly? DateEcheance, int? ModePaiementId,
     int? ConditionPaiementId, string? ReferenceClient, string? Objet, decimal RemiseGlobalePct, bool AppliquerTimbre,
@@ -78,6 +78,7 @@ public class DocumentService(ErpDbContext db, SequenceService sequences, TierSer
             TauxTvaId = l.TauxTvaId,
             TauxTvaValeur = l.TauxTvaId != null && tvas.TryGetValue(l.TauxTvaId.Value, out var tv) ? tv.Taux : 0,
             LotId = l.LotId,
+            LigneBonStockId = l.LigneBonStockId,
             NumerosSerie = string.IsNullOrWhiteSpace(l.NumerosSerie) ? null : string.Join(",", StockCalculs.DecouperSeries(l.NumerosSerie)),
             // Coût estimé (définitif à la validation, selon la valorisation du stock)
             CoutUnitaire = l.CoutUnitaire > 0 ? l.CoutUnitaire
@@ -112,6 +113,8 @@ public class DocumentService(ErpDbContext db, SequenceService sequences, TierSer
         if (doc.Statut != StatutDocument.Brouillon)
             throw new ErreurMetier("Un document validé ne peut pas être supprimé (numérotation continue). Établissez un avoir ou annulez le devis.");
         db.Documents.Remove(doc);
+        // Les bons de livraison repris par ce brouillon redeviennent à facturer
+        await db.BonsStock.Where(b => b.FactureId == id).ExecuteUpdateAsync(x => x.SetProperty(b => b.FactureId, (int?)null));
         await db.SaveChangesAsync();
     }
 
@@ -146,27 +149,18 @@ public class DocumentService(ErpDbContext db, SequenceService sequences, TierSer
         await using var tx = await db.Database.BeginTransactionAsync();
         doc.Numero = await sequences.Suivant(CodeSequence(doc.Type), doc.Date);
 
-        // Mouvements de stock : sortie à la facturation, réintégration sur avoir (paramétrable)
-        var mouvementer = doc.DepotId != null && ((doc.Type == TypeDocument.Facture && p.FactureMouvementeStock)
-                                                  || (doc.Type == TypeDocument.Avoir && p.AvoirReintegreStock));
+        // Les factures et avoirs ne mouvementent pas le stock : les sorties et retours passent par les bons de livraison
+        // et de retour (le coût de revient vient du bon) ; sinon coût de référence de l'article, pour le calcul de marge.
+        var lignesBon = doc.Lignes.Where(l => l.LigneBonStockId != null).Select(l => l.LigneBonStockId!.Value).ToList();
+        var couts = await db.LignesBonStock.AsNoTracking().Where(l => lignesBon.Contains(l.Id)).ToDictionaryAsync(l => l.Id, l => l.CoutUnitaire ?? 0);
         foreach (var l in doc.Lignes.Where(l => l.ArticleId != null))
         {
-            var a = arts[l.ArticleId!.Value];
-            if (!mouvementer || !a.Stockable || l.Quantite <= 0)
-            {
-                if (l.CoutUnitaire == 0) l.CoutUnitaire = StockCalculs.CoutReference(a);
-                continue;
-            }
-            var series = StockCalculs.DecouperSeries(l.NumerosSerie).ToList();
-            if (doc.Type == TypeDocument.Facture)
-                l.CoutUnitaire = await stock.Sortir(new SortieStock(a.Id, doc.DepotId!.Value, l.Quantite, l.LotId, null, series),
-                    new Contexte(TypeMouvement.Vente, doc.Numero, $"Facture {t.NomComplet}", DocumentId: doc.Id));
-            else
-                await stock.Entrer(new EntreeStock(a.Id, doc.DepotId!.Value, null, l.Quantite,
-                        l.CoutUnitaire > 0 ? l.CoutUnitaire : StockCalculs.CoutReference(a), l.LotId, Series: series),
-                    new Contexte(TypeMouvement.RetourClient, doc.Numero, $"Avoir {t.NomComplet}", DocumentId: doc.Id));
+            if (l.LigneBonStockId != null && couts.TryGetValue(l.LigneBonStockId.Value, out var c) && c > 0) l.CoutUnitaire = c;
+            else if (l.CoutUnitaire == 0) l.CoutUnitaire = StockCalculs.CoutReference(arts[l.ArticleId!.Value]);
         }
-        doc.StockMouvemente = mouvementer;
+        var bons = await db.LignesBonStock.Where(l => lignesBon.Contains(l.Id)).Select(l => l.BonStockId).Distinct().ToListAsync();
+        await db.BonsStock.Where(b => bons.Contains(b.Id)).ExecuteUpdateAsync(x => x.SetProperty(b => b.Statut, StatutBonStock.Facture));
+        doc.StockMouvemente = false;
         doc.Statut = StatutDocument.Valide;
         doc.ValideLe = DateTime.UtcNow;
         doc.ClientNom = t.NomComplet;
@@ -192,7 +186,7 @@ public class DocumentService(ErpDbContext db, SequenceService sequences, TierSer
         src.AppliquerTimbre, src.Notes, src.Id,
         src.Lignes.OrderBy(l => l.Ordre).Select(l => new LigneSaisie(l.ArticleId, l.CodeArticle, l.Designation, l.Unite,
             l.Quantite, l.PrixUnitaireHt, l.RemisePct, l.TauxTvaId,
-            l.LotId, type == TypeDocument.Avoir ? l.NumerosSerie : null, type == TypeDocument.Avoir ? l.CoutUnitaire : 0)).ToList(),
+            l.LotId, l.NumerosSerie, type == TypeDocument.Avoir ? l.CoutUnitaire : 0)).ToList(),
         src.DepotId);
 
     public async Task<Document> TransformerEnFacture(int devisId, string? utilisateur)

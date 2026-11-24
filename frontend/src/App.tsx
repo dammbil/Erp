@@ -6,7 +6,9 @@ import Dashboard from "./pages/Dashboard";
 import { TierForm, TiersList } from "./pages/Tiers";
 import ArticlesList, { ArticleForm } from "./pages/Articles";
 import { Attributs, Depots, Familles, Utilisateurs } from "./pages/StockReferentiels";
-import { EtatStock, Expirations, Marges, MouvementManuel, Mouvements } from "./pages/Stock";
+import { EtatStock, Expirations, Marges, Mouvements } from "./pages/Stock";
+import { BonStockForm, BonStockView, BonsStockList } from "./pages/BonsStock";
+import PrintBonStock from "./print/PrintBonStock";
 import { InventaireSaisie, InventairesList } from "./pages/Inventaires";
 import { CommandeForm, CommandeView, CommandesList, Proposition, ReceptionForm, ReceptionView, ReceptionsList } from "./pages/Achats";
 import { DocumentForm, DocumentView, DocumentsList } from "./pages/Documents";
@@ -30,8 +32,9 @@ const MENU: { titre: string; liens: [string, string][] }[] = [
   { titre: "Ventes", liens: [["/documents/devis", "Devis"], ["/documents/factures", "Factures"], ["/documents/avoirs", "Avoirs"]] },
   { titre: "Encaissements", liens: [["/reglements", "Règlements"], ["/traites", "Traites"], ["/reglements/retenues", "Retenues à la source"]] },
   { titre: "Facture électronique", liens: [["/efactures", "El Fatoora (TTN)"]] },
-  { titre: "Articles & stock", liens: [["/articles", "Articles & prestations"], ["/stock/etat", "État du stock"], ["/stock/mouvement", "Ajustement / transfert"],
-    ["/stock/inventaires", "Inventaires"], ["/stock/mouvements", "Mouvements"], ["/stock/expirations", "Péremptions"], ["/stock/depots", "Dépôts & zones"]] },
+  { titre: "Articles & stock", liens: [["/articles", "Articles & prestations"], ["/stock/etat", "État du stock"],
+    ["/stock/bons/livraisons", "Bons de livraison"], ["/stock/bons/retours", "Retours clients"], ["/stock/bons/transferts", "Bons de transfert"],
+    ["/stock/bons/corrections", "Corrections de stock"], ["/stock/inventaires", "Inventaires"], ["/stock/mouvements", "Mouvements"], ["/stock/expirations", "Péremptions"], ["/stock/depots", "Dépôts & zones"]] },
   { titre: "Achats", liens: [["/achats/proposition", "Réapprovisionnement"], ["/achats/commandes", "Bons de commande"], ["/achats/receptions", "Réceptions"],
     ["/achats/a-facturer", "Réceptions à facturer"], ["/achats/factures", "Factures fournisseurs"], ["/achats/factures?avoirs=1", "Avoirs fournisseurs"],
     ["/achats/paiements", "Paiements fournisseurs"], ["/achats/certificats", "Certificats de retenue"], ["/achats/tej", "Dépôts TEJ"], ["/achats/declaration-retenues", "Déclaration des retenues"],
@@ -97,6 +100,7 @@ export default function App() {
         <Route path="/connexion" element={<Login />} />
         <Route path="/impression/document/:id" element={<PrintDocument />} />
         <Route path="/impression/traites" element={<PrintTraites />} />
+        <Route path="/impression/bon-stock/:id" element={<PrintBonStock />} />
         <Route path="/impression/certificat/:id" element={<PrintCertificat />} />
         <Route
           path="*"
@@ -114,7 +118,10 @@ export default function App() {
                 <Route path="/stock/depots" element={<Depots />} />
                 <Route path="/stock/etat" element={<EtatStock />} />
                 <Route path="/stock/mouvements" element={<Mouvements />} />
-                <Route path="/stock/mouvement" element={<MouvementManuel />} />
+                <Route path="/stock/bons/voir/:id" element={<BonStockView />} />
+                <Route path="/stock/bons/modifier/:id" element={<BonStockForm />} />
+                <Route path="/stock/bons/:slug" element={<BonsStockList />} />
+                <Route path="/stock/bons/:slug/nouveau" element={<BonStockForm />} />
                 <Route path="/stock/expirations" element={<Expirations />} />
                 <Route path="/stock/inventaires" element={<InventairesList />} />
                 <Route path="/stock/inventaires/:id" element={<InventaireSaisie />} />

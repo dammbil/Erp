@@ -7,16 +7,9 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Erp.Api.Controllers;
 
-/// <summary>Ajustement de stock : quantité signée (+ entrée, − sortie). StockInitial = entrée avec coût.</summary>
-public record AjustementSaisie(int ArticleId, int DepotId, int? ZoneId, decimal Quantite, decimal? CoutUnitaire, int? LotId,
-    string? NumeroLot, DateOnly? DateExpiration, string? NumerosSerie, string? Motif, bool StockInitial = false);
-
-public record TransfertLigne(int ArticleId, decimal Quantite, int? LotId, int? ZoneSourceId, string? NumerosSerie);
-public record TransfertSaisie(int DepotSourceId, int DepotCibleId, int? ZoneCibleId, string? Motif, List<TransfertLigne> Lignes);
-
 [ApiController]
 [Route("api/stock")]
-public class StockController(ErpDbContext db, StockService stock, AccesDepots acces, SequenceService sequences) : ControllerBase
+public class StockController(ErpDbContext db, AccesDepots acces) : ControllerBase
 {
     /// <param name="alerte">sousMin | surMax | negatif | rupture</param>
     [HttpGet("etat")]
@@ -117,47 +110,9 @@ public class StockController(ErpDbContext db, StockService stock, AccesDepots ac
             m.Id, m.Date, m.Type, m.ArticleId, Article = m.Article!.Code, Designation = m.Article.Designation, Depot = m.Depot!.Code,
             Zone = db.Zones.Where(z => z.Id == m.ZoneId).Select(z => z.Code).FirstOrDefault(),
             Lot = m.Lot != null ? m.Lot.Numero : null, Serie = m.NumeroSerie != null ? m.NumeroSerie.Numero : null,
-            m.Quantite, m.CoutUnitaire, m.CoutMoyenApres, m.Reference, m.Motif, m.Utilisateur, m.DocumentId
+            m.Quantite, m.CoutUnitaire, m.CoutMoyenApres, m.Reference, m.Motif, m.Utilisateur, m.DocumentId, m.BonStockId
         }).ToListAsync();
         return new { total, items };
-    }
-
-    [HttpPost("ajustement")]
-    public async Task<IActionResult> Ajuster(AjustementSaisie s)
-    {
-        if (s.Quantite == 0) throw new ErreurMetier("Quantité nulle.");
-        if (string.IsNullOrWhiteSpace(s.Motif)) throw new ErreurMetier("Le motif de l'ajustement est obligatoire.");
-        var a = await db.Articles.AsNoTracking().FirstOrDefaultAsync(x => x.Id == s.ArticleId) ?? throw new ErreurMetier("Article introuvable.");
-        await using var tx = await db.Database.BeginTransactionAsync();
-        var reference = await sequences.Suivant("STK", DateOnly.FromDateTime(DateTime.Today));
-        var series = StockCalculs.DecouperSeries(s.NumerosSerie).ToList();
-        if (s.Quantite > 0)
-        {
-            var cout = s.CoutUnitaire ?? (s.LotId != null ? (await db.Lots.FindAsync(s.LotId))?.CoutUnitaire ?? 0 : StockCalculs.CoutReference(a));
-            await stock.Entrer(new EntreeStock(a.Id, s.DepotId, s.ZoneId, s.Quantite, cout, s.LotId, s.NumeroLot, s.DateExpiration, Series: series),
-                new Contexte(s.StockInitial ? TypeMouvement.StockInitial : TypeMouvement.AjustementEntree, reference, s.Motif,
-                    MajCoutMoyen: s.StockInitial || s.CoutUnitaire != null));
-        }
-        else
-            await stock.Sortir(new SortieStock(a.Id, s.DepotId, -s.Quantite, s.LotId, s.ZoneId, series),
-                new Contexte(TypeMouvement.AjustementSortie, reference, s.Motif));
-        await tx.CommitAsync();
-        return Ok(new { reference });
-    }
-
-    [HttpPost("transfert")]
-    public async Task<IActionResult> Transferer(TransfertSaisie s)
-    {
-        if (s.Lignes.Count == 0) throw new ErreurMetier("Aucune ligne à transférer.");
-        await acces.Verifier(s.DepotSourceId);
-        await acces.Verifier(s.DepotCibleId);
-        await using var tx = await db.Database.BeginTransactionAsync();
-        var reference = await sequences.Suivant("STK", DateOnly.FromDateTime(DateTime.Today));
-        foreach (var l in s.Lignes.Where(x => x.Quantite > 0))
-            await stock.Transferer(l.ArticleId, s.DepotSourceId, l.ZoneSourceId, s.DepotCibleId, s.ZoneCibleId, l.Quantite, l.LotId,
-                StockCalculs.DecouperSeries(l.NumerosSerie), reference, s.Motif);
-        await tx.CommitAsync();
-        return Ok(new { reference });
     }
 
     [HttpGet("expirations")]

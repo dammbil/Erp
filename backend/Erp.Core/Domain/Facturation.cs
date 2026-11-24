@@ -90,6 +90,8 @@ public class LigneDocument : Entity
     public string? NumerosSerie { get; set; }
     /// <summary>Coût unitaire de revient au moment de la vente (calcul de la marge).</summary>
     public decimal CoutUnitaire { get; set; }
+    /// <summary>Ligne de bon de livraison facturée (le stock a été sorti par le bon).</summary>
+    public int? LigneBonStockId { get; set; }
     public decimal MargeHt => MontantHt - Quantite * CoutUnitaire;
 }
 

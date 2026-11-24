@@ -101,8 +101,6 @@ public class Parametres : Entity
     public string TejVersionSchema { get; set; } = "1.0";
     // Stock
     public bool StockAutoriserNegatif { get; set; }
-    public bool FactureMouvementeStock { get; set; } = true;
-    public bool AvoirReintegreStock { get; set; } = true;
     public int AlerteExpirationJours { get; set; } = 30;
     /// <summary>Propose le lot dont la date d'expiration est la plus proche (FEFO), sinon le plus ancien (FIFO).</summary>
     public bool SortieFefo { get; set; } = true;

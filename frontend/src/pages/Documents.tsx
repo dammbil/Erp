@@ -276,6 +276,7 @@ export function DocumentView() {
         </>}
         {d.type === "Devis" && d.statut === "Valide" && <>
           <button className="btn" onClick={() => go(`/documents/${d.id}/annuler`, "Annuler ce devis ?")}>Annuler</button>
+          <button className="btn" onClick={async () => { const r = await action(() => api.post(`/bons-stock/depuis-devis/${d.id}`), setErr, "Créer un bon de livraison (brouillon) reprenant ce devis ?"); if (r) nav(`/stock/bons/modifier/${r.id}`); }}>Créer un bon de livraison</button>
           <button className="btn primaire" onClick={() => go(`/documents/${d.id}/transformer`, "Transformer ce devis en facture ?", true)}>Transformer en facture</button>
         </>}
         {comptable && d.type === "Facture" && <>
