@@ -26,6 +26,7 @@ builder.Services.AddScoped<StockService>();
 builder.Services.AddScoped<ArticleService>();
 builder.Services.AddScoped<InventaireService>();
 builder.Services.AddScoped<AchatService>();
+builder.Services.AddScoped<FactureAchatService>();
 
 builder.Services.AddControllers(o => o.SuppressImplicitRequiredAttributeForNonNullableReferenceTypes = true)
     .AddJsonOptions(o =>

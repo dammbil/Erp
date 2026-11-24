@@ -16,6 +16,8 @@ import Efactures from "./pages/Efactures";
 import { ParamGeneraux, ParamIndex, ParamSociete, ParamTable } from "./pages/Parametrage";
 import PrintDocument from "./print/PrintDocument";
 import PrintTraites from "./print/PrintTraites";
+import PrintCertificat from "./print/PrintCertificat";
+import { Certificats, DeclarationRetenues, DettesFournisseurs, FactureAchatForm, FactureAchatView, FacturesAchatList, PaiementForm, PaiementsList, ReceptionsAFacturer } from "./pages/FacturesAchat";
 
 type Utilisateur = { login: string; nom: string; role: string };
 const AuthCtx = createContext<{ user: Utilisateur | null; setUser: (u: Utilisateur | null) => void }>({ user: null, setUser: () => {} });
@@ -28,7 +30,10 @@ const MENU: { titre: string; liens: [string, string][] }[] = [
   { titre: "Facture électronique", liens: [["/efactures", "El Fatoora (TEIF)"]] },
   { titre: "Articles & stock", liens: [["/articles", "Articles & prestations"], ["/stock/etat", "État du stock"], ["/stock/mouvement", "Ajustement / transfert"],
     ["/stock/inventaires", "Inventaires"], ["/stock/mouvements", "Mouvements"], ["/stock/expirations", "Péremptions"], ["/stock/depots", "Dépôts & zones"]] },
-  { titre: "Achats", liens: [["/achats/proposition", "Réapprovisionnement"], ["/achats/commandes", "Bons de commande"], ["/achats/receptions", "Réceptions"]] },
+  { titre: "Achats", liens: [["/achats/proposition", "Réapprovisionnement"], ["/achats/commandes", "Bons de commande"], ["/achats/receptions", "Réceptions"],
+    ["/achats/a-facturer", "Réceptions à facturer"], ["/achats/factures", "Factures fournisseurs"], ["/achats/factures?avoirs=1", "Avoirs fournisseurs"],
+    ["/achats/paiements", "Paiements fournisseurs"], ["/achats/certificats", "Certificats de retenue"], ["/achats/declaration-retenues", "Déclaration des retenues"],
+    ["/achats/dettes", "Dettes fournisseurs"]] },
   { titre: "Analyse", liens: [["/marges", "Marges"]] },
   { titre: "Référentiel", liens: [["/tiers?type=client", "Clients"], ["/tiers?type=fournisseur", "Fournisseurs"], ["/tiers?type=prospect", "Prospects"]] },
   { titre: "Administration", liens: [["/parametrage", "Paramétrage"], ["/utilisateurs", "Utilisateurs"]] },
@@ -87,6 +92,7 @@ export default function App() {
         <Route path="/connexion" element={<Login />} />
         <Route path="/impression/document/:id" element={<PrintDocument />} />
         <Route path="/impression/traites" element={<PrintTraites />} />
+        <Route path="/impression/certificat/:id" element={<PrintCertificat />} />
         <Route
           path="*"
           element={
@@ -116,6 +122,16 @@ export default function App() {
                 <Route path="/achats/receptions/nouveau" element={<ReceptionForm />} />
                 <Route path="/achats/receptions/:id" element={<ReceptionView />} />
                 <Route path="/marges" element={<Marges />} />
+                <Route path="/achats/a-facturer" element={<ReceptionsAFacturer />} />
+                <Route path="/achats/factures" element={<FacturesAchatList />} />
+                <Route path="/achats/factures/nouveau" element={<FactureAchatForm />} />
+                <Route path="/achats/factures/:id" element={<FactureAchatView />} />
+                <Route path="/achats/factures/:id/modifier" element={<FactureAchatForm />} />
+                <Route path="/achats/paiements" element={<PaiementsList />} />
+                <Route path="/achats/paiements/nouveau" element={<PaiementForm />} />
+                <Route path="/achats/certificats" element={<Certificats />} />
+                <Route path="/achats/declaration-retenues" element={<DeclarationRetenues />} />
+                <Route path="/achats/dettes" element={<DettesFournisseurs />} />
                 <Route path="/utilisateurs" element={<Utilisateurs />} />
                 <Route path="/documents/:slug" element={<DocumentsList />} />
                 <Route path="/documents/:slug/nouveau" element={<DocumentForm />} />

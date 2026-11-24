@@ -28,6 +28,10 @@ public static class Seed
             new Sequence { Code = "BC", Libelle = "Bons de commande fournisseur", Prefixe = "BC" },
             new Sequence { Code = "REC", Libelle = "Réceptions", Prefixe = "BR" },
             new Sequence { Code = "INV", Libelle = "Inventaires", Prefixe = "INV" },
+            new Sequence { Code = "FFR", Libelle = "Factures fournisseurs (n° interne)", Prefixe = "FF" },
+            new Sequence { Code = "AFR", Libelle = "Avoirs fournisseurs (n° interne)", Prefixe = "AF" },
+            new Sequence { Code = "PFR", Libelle = "Paiements fournisseurs", Prefixe = "PF" },
+            new Sequence { Code = "CRS", Libelle = "Certificats de retenue à la source", Prefixe = "CR" },
             new Sequence { Code = "STK", Libelle = "Mouvements manuels (ajustements, transferts)", Prefixe = "MS" });
 
         await Si(db.TauxTva,

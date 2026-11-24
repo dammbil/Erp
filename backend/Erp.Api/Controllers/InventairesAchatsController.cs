@@ -131,7 +131,8 @@ public class AchatsController(ErpDbContext db, AchatService service, AccesDepots
             .Select(r => new
             {
                 r.Id, r.Numero, r.Date, r.ReferenceBl, Fournisseur = r.Fournisseur!.RaisonSociale, Depot = r.Depot!.Libelle,
-                Commande = r.BonCommande != null ? r.BonCommande.Numero : null, r.BonCommandeId, r.TotalHt, NbLignes = r.Lignes.Count
+                Commande = r.BonCommande != null ? r.BonCommande.Numero : null, r.BonCommandeId, r.TotalHt, NbLignes = r.Lignes.Count,
+                r.FactureAchatId, Facture = db.FacturesAchat.Where(f => f.Id == r.FactureAchatId).Select(f => f.NumeroFournisseur).FirstOrDefault()
             }).ToListAsync();
     }
 

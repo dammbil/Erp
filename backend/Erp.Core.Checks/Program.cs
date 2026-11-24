@@ -132,5 +132,25 @@ var comb = StockCalculs.Combinaisons(new (int, IReadOnlyList<int>)[] { (1, new[]
 Eq(6, comb.Count, "variantes : 3 tailles × 2 couleurs");
 Eq(3, StockCalculs.DecouperSeries("SN1, SN2\nSN3;sn1").Count(), "découpage des n° de série");
 
+// ================= Factures fournisseurs / retenue =================
+var fa = new FactureAchat { MontantTimbre = 1, Lignes = {
+    new LigneFactureAchat { Quantite = 10, PrixUnitaireHt = 100, TauxTvaValeur = 19 },
+    new LigneFactureAchat { Quantite = 2, PrixUnitaireHt = 50, RemisePct = 10, TauxTvaValeur = 7 } } };
+CalculAchat.Recalculer(fa);
+Eq(1090.000m, fa.TotalHt, "achat HT");
+Eq(196.300m, fa.TotalTva, "achat TVA");
+Eq(1287.300m, fa.TotalTtc, "achat TTC + timbre");
+var rs15 = new TauxRetenue { Taux = 1.5m, Seuil = 1000, Base = BaseRetenue.TTC };
+Eq(19.310m, CalculAchat.Retenue(rs15, fa, fa.TotalTtc).Retenue, "retenue 1,5 % sur TTC payé");
+Eq(9.655m, CalculAchat.Retenue(rs15, fa, fa.TotalTtc / 2).Retenue, "retenue sur paiement partiel");
+var rtva = new TauxRetenue { Taux = 25, Seuil = 1000, Base = BaseRetenue.TVA };
+Eq(49.075m, CalculAchat.Retenue(rtva, fa, fa.TotalTtc).Retenue, "retenue 25 % de la TVA");
+var petite = new FactureAchat { Lignes = { new LigneFactureAchat { Quantite = 1, PrixUnitaireHt = 500, TauxTvaValeur = 19 } } };
+CalculAchat.Recalculer(petite);
+Eq(0m, CalculAchat.Retenue(rs15, petite, petite.TotalTtc).Retenue, "pas de retenue sous le seuil");
+Eq(11.000m, CalculAchat.AjusterCmup(10, 50, 50, 1), "écart de prix sur stock intact");
+Eq(10.200m, CalculAchat.AjusterCmup(10, 50, 10, 1), "écart réparti sur le stock");
+Eq(10.000m, CalculAchat.AjusterCmup(10, 0, 10, 1), "stock consommé : pas d'ajustement");
+
 Console.WriteLine(echecs == 0 ? "\nTous les contrôles passent." : $"\n{echecs} échec(s).");
 return echecs == 0 ? 0 : 1;

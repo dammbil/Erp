@@ -171,6 +171,11 @@ export function TierForm() {
           <Field label="Taux de retenue">
             <select {...b.select("tauxRetenueId")} disabled={!t.soumisRetenue}><Options items={l?.retenues} /></select>
           </Field>
+          {t.estFournisseur && (
+            <Field label="Retenue à opérer sur ses paiements (fournisseur)" aide="Génère un certificat de retenue à chaque paiement">
+              <select {...b.select("tauxRetenueAchatId")}><Options items={l?.retenues} vide="Aucune retenue" /></select>
+            </Field>
+          )}
           <Field label="Remise habituelle (%)"><input {...b.num("remisePct")} /></Field>
           <Field label="Mode de paiement">
             <select {...b.select("modePaiementId")}><Options items={l?.modesPaiement} /></select>

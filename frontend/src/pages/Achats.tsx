@@ -223,12 +223,13 @@ export function ReceptionsList() {
         <Link className="btn primaire" to="/achats/receptions/nouveau">+ Réception sans commande</Link>
       </PageHeader>
       <table className="table">
-        <thead><tr><th>N°</th><th>Date</th><th>Fournisseur</th><th>Dépôt</th><th>Commande</th><th>BL fournisseur</th><th className="num">Lignes</th><th className="num">Valeur HT</th></tr></thead>
+        <thead><tr><th>N°</th><th>Date</th><th>Fournisseur</th><th>Dépôt</th><th>Commande</th><th>BL fournisseur</th><th className="num">Lignes</th><th className="num">Valeur HT</th><th>Facture</th></tr></thead>
         <tbody>
           {data?.map((r) => (
             <tr key={r.id}><td><Link to={`/achats/receptions/${r.id}`}>{r.numero}</Link></td><td>{date(r.date)}</td><td>{r.fournisseur}</td><td>{r.depot}</td>
               <td>{r.bonCommandeId && <Link to={`/achats/commandes/${r.bonCommandeId}`}>{r.commande}</Link>}</td><td>{r.referenceBl}</td>
-              <td className="num">{r.nbLignes}</td><td className="num">{money(r.totalHt)}</td></tr>
+              <td className="num">{r.nbLignes}</td><td className="num">{money(r.totalHt)}</td>
+              <td>{r.factureAchatId ? <Link to={`/achats/factures/${r.factureAchatId}`}>{r.facture}</Link> : <Link className="badge b-orange" to="/achats/a-facturer">à facturer</Link>}</td></tr>
           ))}
         </tbody>
       </table>

@@ -53,6 +53,12 @@ public class ErpDbContext(DbContextOptions<ErpDbContext> options) : DbContext(op
     public DbSet<LigneBonCommande> LignesBonCommande => Set<LigneBonCommande>();
     public DbSet<Reception> Receptions => Set<Reception>();
     public DbSet<LigneReception> LignesReception => Set<LigneReception>();
+    public DbSet<FactureAchat> FacturesAchat => Set<FactureAchat>();
+    public DbSet<LigneFactureAchat> LignesFactureAchat => Set<LigneFactureAchat>();
+    public DbSet<PaiementFournisseur> PaiementsFournisseur => Set<PaiementFournisseur>();
+    public DbSet<ImputationAchat> ImputationsAchat => Set<ImputationAchat>();
+    public DbSet<CertificatRetenue> CertificatsRetenue => Set<CertificatRetenue>();
+    public DbSet<LigneCertificat> LignesCertificat => Set<LigneCertificat>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder b)
     {
@@ -115,6 +121,28 @@ public class ErpDbContext(DbContextOptions<ErpDbContext> options) : DbContext(op
             e.HasIndex(x => x.Numero).IsUnique();
             e.HasMany(x => x.Lignes).WithOne().HasForeignKey(x => x.BonCommandeId);
         });
+        m.Entity<FactureAchat>(e =>
+        {
+            e.HasIndex(x => x.Numero).IsUnique();
+            e.HasIndex(x => new { x.FournisseurId, x.NumeroFournisseur });
+            e.HasOne(x => x.FactureOrigine).WithMany().HasForeignKey(x => x.FactureOrigineId);
+            e.HasMany(x => x.Lignes).WithOne().HasForeignKey(x => x.FactureAchatId);
+        });
+        m.Entity<PaiementFournisseur>(e =>
+        {
+            e.HasIndex(x => x.Numero).IsUnique();
+            e.HasMany(x => x.Imputations).WithOne().HasForeignKey(x => x.PaiementId);
+        });
+        m.Entity<ImputationAchat>(e =>
+        {
+            e.HasOne(x => x.Facture).WithMany().HasForeignKey(x => x.FactureId);
+            e.HasOne(x => x.Avoir).WithMany().HasForeignKey(x => x.AvoirId);
+        });
+        m.Entity<CertificatRetenue>(e =>
+        {
+            e.HasIndex(x => x.Numero).IsUnique();
+            e.HasMany(x => x.Lignes).WithOne().HasForeignKey(x => x.CertificatRetenueId);
+        });
         m.Entity<Reception>(e =>
         {
             e.HasIndex(x => x.Numero).IsUnique();
@@ -160,12 +188,13 @@ public class ErpDbContext(DbContextOptions<ErpDbContext> options) : DbContext(op
         {
             typeof(LigneDocument), typeof(Contact), typeof(CompteBancaire), typeof(PrixTier), typeof(AttributValeur),
             typeof(ArticleAttribut), typeof(ArticleVarianteValeur), typeof(UtilisateurDepot), typeof(ArticleDepot),
-            typeof(InventaireLigne), typeof(LigneBonCommande), typeof(LigneReception)
+            typeof(InventaireLigne), typeof(LigneBonCommande), typeof(LigneReception), typeof(LigneFactureAchat), typeof(LigneCertificat)
         };
         foreach (var fk in m.Model.GetEntityTypes().SelectMany(e => e.GetForeignKeys()))
         {
             var cascade = compositions.Contains(fk.DeclaringEntityType.ClrType)
-                || (fk.DeclaringEntityType.ClrType == typeof(Imputation) && fk.PrincipalEntityType.ClrType == typeof(Reglement));
+                || (fk.DeclaringEntityType.ClrType == typeof(Imputation) && fk.PrincipalEntityType.ClrType == typeof(Reglement))
+                || (fk.DeclaringEntityType.ClrType == typeof(ImputationAchat) && fk.PrincipalEntityType.ClrType == typeof(PaiementFournisseur));
             fk.DeleteBehavior = cascade ? DeleteBehavior.Cascade : DeleteBehavior.Restrict;
         }
     }

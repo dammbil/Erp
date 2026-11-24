@@ -27,6 +27,8 @@ ERP de gestion commerciale pour la Tunisie. Premier module : **facturation**, en
 | **Valorisation & prix** | **CMUP** recalculé à chaque entrée, coût réel du lot / de la série, dernier prix d'achat ou prix standard · prix de vente fixe, **coût + marge** ou **prix par lot** · prix plancher bloquant · coût de revient figé sur chaque ligne de facture |
 | **Marges** | Marge théorique du catalogue (taux de marge, taux de marque, coefficient) · **marges réalisées** par article, famille ou client sur une période |
 | **Achats** | **Seuils min/max** par article et par dépôt · **proposition de réapprovisionnement** (stock + commandes en cours ≤ min → commande jusqu'au max, colisage et quantité minimale) · génération des **bons de commande** par fournisseur · réceptions totales ou partielles (création des lots / séries, mise à jour des coûts), reliquats, solde |
+| **Factures fournisseurs** | Facture créée depuis une ou plusieurs **réceptions non facturées** (rapprochement réception / facture) ou saisie libre (frais, prestations) · contrôle des doublons (n° fournisseur) · écart prix facturé / coût de réception qui **corrige le coût moyen** du stock restant (et le coût du lot) · avoirs fournisseurs et imputation · annulation libérant les réceptions |
+| **Paiements & retenues** | Paiement multi-factures, **retenue à la source opérée** selon le taux du fournisseur (seuil sur le TTC de la facture, base TTC/HT/TVA, prorata en paiement partiel, dispense possible) · **certificat de retenue** numéroté, imprimé en 2 exemplaires · état mensuel par nature/taux pour la **déclaration**, export CSV · balance âgée des dettes fournisseurs |
 | **Paramétrage** | Société, TVA, retenues, régimes fiscaux, modes et conditions de paiement, banques, règles de remise, familles, unités, formes juridiques, numérotation, timbre, traites, facture électronique |
 
 ## Démarrage avec Docker
@@ -96,4 +98,4 @@ Avant la production, générez une migration initiale (voir « Migrations EF Cor
 
 ## Prochains modules envisagés
 
-Factures fournisseurs (certificats de retenue émis), bons de livraison clients, comptabilité, droits fins par rôle.
+Bons de livraison clients, retours fournisseurs, comptabilité générale (écritures automatiques), droits fins par rôle.

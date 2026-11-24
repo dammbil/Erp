@@ -118,3 +118,67 @@ public static class StockCalculs
 
     public static bool ExpireBientot(DateOnly? exp, DateOnly aujourdhui, int jours) => exp != null && exp <= aujourdhui.AddDays(jours);
 }
+
+public static class CalculAchat
+{
+    /// <summary>Totaux d'une facture fournisseur (remise ligne, remise globale répartie, TVA par taux, timbre).</summary>
+    public static void Recalculer(FactureAchat f)
+    {
+        var o = 1;
+        foreach (var l in f.Lignes.OrderBy(x => x.Ordre))
+        {
+            l.Ordre = o++;
+            l.MontantHt = Montant.A3(l.Quantite * l.PrixUnitaireHt * (1 - l.RemisePct / 100));
+        }
+        var recap = Recap(f);
+        foreach (var l in f.Lignes)
+            l.MontantTva = Montant.A3(l.MontantHt * (1 - f.RemiseGlobalePct / 100) * l.TauxTvaValeur / 100);
+        f.TotalHt = recap.Sum(r => r.Base);
+        f.TotalTva = recap.Sum(r => r.Montant);
+        f.TotalTtc = f.TotalHt + f.TotalTva + f.MontantTimbre;
+    }
+
+    public static List<LigneRecapTva> Recap(FactureAchat f) =>
+        f.Lignes.GroupBy(l => l.TauxTvaValeur).OrderBy(g => g.Key).Select(g =>
+        {
+            var b = Montant.A3(g.Sum(l => l.MontantHt) * (1 - f.RemiseGlobalePct / 100));
+            return new LigneRecapTva(g.Key, b, Montant.A3(b * g.Key / 100));
+        }).ToList();
+
+    /// <summary>
+    /// Retenue à opérer sur la part brute <paramref name="brut"/> payée d'une facture.
+    /// Le seuil s'apprécie sur le TTC total de la facture ; la base est proratisée (TTC, HT ou TVA).
+    /// </summary>
+    public static (decimal Base, decimal Retenue) Retenue(TauxRetenue? t, FactureAchat f, decimal brut)
+    {
+        if (t == null || brut <= 0 || f.EstAvoir || f.TotalTtc <= 0) return (0, 0);
+        if (t.Seuil > 0 && f.TotalTtc < t.Seuil) return (0, 0);
+        var ratio = brut / f.TotalTtc;
+        var b = t.Base switch
+        {
+            BaseRetenue.HT => f.TotalHt * ratio,
+            BaseRetenue.TVA => f.TotalTva * ratio,
+            _ => brut
+        };
+        b = Montant.A3(b);
+        return (b, Montant.A3(b * t.Taux / 100));
+    }
+
+    public static void MajStatut(FactureAchat f)
+    {
+        if (!f.EstComptable) return;
+        f.Statut = f.MontantRegle <= 0 ? StatutFactureAchat.Validee
+            : f.MontantRegle >= f.TotalTtc ? StatutFactureAchat.Payee : StatutFactureAchat.PayeePartiel;
+    }
+
+    /// <summary>
+    /// Correction du CMUP quand le prix facturé diffère du coût de réception : l'écart n'est
+    /// imputé que sur la part encore en stock (le reste a déjà été consommé).
+    /// </summary>
+    public static decimal AjusterCmup(decimal cmup, decimal stockTotal, decimal qteRecue, decimal ecartUnitaire)
+    {
+        if (stockTotal <= 0 || ecartUnitaire == 0) return cmup;
+        var q = Math.Min(qteRecue, stockTotal);
+        return Montant.A3(Math.Max(0, cmup + ecartUnitaire * q / stockTotal));
+    }
+}
