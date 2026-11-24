@@ -1,0 +1,284 @@
+using Erp.Api.Data;
+using Erp.Core.Domain;
+using Erp.Core.Services;
+using Microsoft.EntityFrameworkCore;
+
+namespace Erp.Api.Services;
+
+public record LigneFactureAchatSaisie(int? ArticleId, int? LigneReceptionId, string Designation, decimal Quantite, decimal PrixUnitaireHt,
+    decimal RemisePct, int? TauxTvaId, decimal? TauxTvaValeur = null);
+
+public record FactureAchatSaisie(bool EstAvoir, int FournisseurId, string NumeroFournisseur, DateOnly Date, DateOnly? DateReception,
+    DateOnly? DateEcheance, int? ModePaiementId, int? FactureOrigineId, decimal RemiseGlobalePct, bool AppliquerTimbre, bool AjusterCouts,
+    string? Notes, List<LigneFactureAchatSaisie> Lignes);
+
+public record ImputationAchatSaisie(int FactureId, decimal MontantBrut);
+public record PaiementSaisie(int FournisseurId, DateOnly Date, int ModePaiementId, decimal? MontantBrut, int? TauxRetenueId, bool SansRetenue,
+    string? Reference, int? BanqueId, DateOnly? DateEcheance, string? Notes, List<ImputationAchatSaisie>? Imputations);
+
+/// <summary>Factures et avoirs fournisseurs, paiements, retenues à la source opérées et certificats.</summary>
+public class FactureAchatService(ErpDbContext db, SequenceService sequences, AccesDepots acces)
+{
+    static readonly StatutFactureAchat[] Ouvertes = { StatutFactureAchat.Validee, StatutFactureAchat.PayeePartiel };
+
+    public Task<FactureAchat?> Charger(int id) => db.FacturesAchat
+        .Include(f => f.Lignes.OrderBy(l => l.Ordre)).ThenInclude(l => l.Article)
+        .Include(f => f.Fournisseur).ThenInclude(t => t!.TauxRetenueAchat)
+        .Include(f => f.ModePaiement).Include(f => f.FactureOrigine)
+        .FirstOrDefaultAsync(f => f.Id == id);
+
+    async Task Appliquer(FactureAchat f, FactureAchatSaisie s)
+    {
+        var fr = await db.Tiers.AsNoTracking().FirstOrDefaultAsync(t => t.Id == s.FournisseurId) ?? throw new ErreurMetier("Fournisseur introuvable.");
+        if (!fr.EstFournisseur) throw new ErreurMetier($"{fr.RaisonSociale} n'est pas déclaré comme fournisseur.");
+        var p = await db.Parametres.AsNoTracking().FirstAsync();
+        f.EstAvoir = s.EstAvoir; f.FournisseurId = fr.Id; f.NumeroFournisseur = (s.NumeroFournisseur ?? "").Trim(); f.Date = s.Date;
+        f.DateReception = s.DateReception ?? DateOnly.FromDateTime(DateTime.Today);
+        f.ModePaiementId = s.ModePaiementId ?? fr.ModePaiementId;
+        f.DateEcheance = s.DateEcheance ?? (fr.ConditionPaiementId != null
+            ? (await db.ConditionsPaiement.FindAsync(fr.ConditionPaiementId))!.Echeance(s.Date) : s.Date.AddDays(p.EcheanceDefautJours));
+        f.FactureOrigineId = s.FactureOrigineId; f.RemiseGlobalePct = Math.Clamp(s.RemiseGlobalePct, 0, 100);
+        f.MontantTimbre = s.AppliquerTimbre && !s.EstAvoir ? p.TimbreMontant : 0;
+        f.AjusterCouts = s.AjusterCouts; f.Notes = s.Notes;
+
+        var lrIds = s.Lignes.Where(l => l.LigneReceptionId != null).Select(l => l.LigneReceptionId!.Value).ToList();
+        var lignesRec = await db.LignesReception.AsNoTracking().Where(l => lrIds.Contains(l.Id))
+            .Join(db.Receptions, l => l.ReceptionId, r => r.Id, (l, r) => new { l.Id, l.CoutUnitaire, r.FournisseurId, r.FactureAchatId })
+            .ToDictionaryAsync(x => x.Id);
+        var tvas = await db.TauxTva.AsNoTracking().ToDictionaryAsync(t => t.Id);
+        var artIds = s.Lignes.Where(l => l.ArticleId != null).Select(l => l.ArticleId!.Value).ToList();
+        var arts = await db.Articles.AsNoTracking().Include(a => a.TauxTva).Where(a => artIds.Contains(a.Id)).ToDictionaryAsync(a => a.Id);
+
+        db.LignesFactureAchat.RemoveRange(f.Lignes);
+        f.Lignes = s.Lignes.Where(l => !string.IsNullOrWhiteSpace(l.Designation) && l.Quantite != 0).Select((l, i) =>
+        {
+            decimal cout = 0;
+            if (l.LigneReceptionId != null)
+            {
+                var lr = lignesRec.GetValueOrDefault(l.LigneReceptionId.Value) ?? throw new ErreurMetier("Ligne de réception introuvable.");
+                if (lr.FournisseurId != fr.Id) throw new ErreurMetier("La réception appartient à un autre fournisseur.");
+                if (lr.FactureAchatId != null && lr.FactureAchatId != f.Id) throw new ErreurMetier("Cette réception est déjà facturée.");
+                cout = lr.CoutUnitaire;
+            }
+            var taux = l.TauxTvaValeur ?? (l.TauxTvaId != null && tvas.TryGetValue(l.TauxTvaId.Value, out var tv) ? tv.Taux
+                : l.ArticleId != null && arts.TryGetValue(l.ArticleId.Value, out var ar) ? ar.TauxTva?.Taux ?? 0 : 0);
+            return new LigneFactureAchat
+            {
+                Ordre = i + 1, ArticleId = l.ArticleId, LigneReceptionId = l.LigneReceptionId, Designation = l.Designation,
+                Quantite = l.Quantite, PrixUnitaireHt = l.PrixUnitaireHt, RemisePct = l.RemisePct, TauxTvaValeur = taux, CoutReception = cout
+            };
+        }).ToList();
+        CalculAchat.Recalculer(f);
+    }
+
+    public async Task<FactureAchat> Creer(FactureAchatSaisie s)
+    {
+        var f = new FactureAchat { CreePar = acces.Login };
+        await Appliquer(f, s);
+        db.FacturesAchat.Add(f);
+        await db.SaveChangesAsync();
+        return f;
+    }
+
+    public async Task<FactureAchat> Modifier(int id, FactureAchatSaisie s)
+    {
+        var f = await db.FacturesAchat.Include(x => x.Lignes).FirstOrDefaultAsync(x => x.Id == id) ?? throw new ErreurMetier("Facture introuvable.");
+        if (f.Statut != StatutFactureAchat.Brouillon) throw new ErreurMetier("Seul un brouillon est modifiable.");
+        await Appliquer(f, s with { EstAvoir = f.EstAvoir });
+        await db.SaveChangesAsync();
+        return f;
+    }
+
+    /// <summary>Brouillon de facture reprenant les réceptions non facturées d'un fournisseur.</summary>
+    public async Task<FactureAchat> DepuisReceptions(List<int> receptionIds)
+    {
+        var recs = await db.Receptions.AsNoTracking().Include(r => r.Lignes).ThenInclude(l => l.Article).ThenInclude(a => a!.TauxTva)
+            .Where(r => receptionIds.Contains(r.Id)).ToListAsync();
+        if (recs.Count == 0) throw new ErreurMetier("Aucune réception sélectionnée.");
+        if (recs.Select(r => r.FournisseurId).Distinct().Count() > 1) throw new ErreurMetier("Les réceptions doivent concerner le même fournisseur.");
+        if (recs.Any(r => r.FactureAchatId != null)) throw new ErreurMetier("Une des réceptions est déjà facturée.");
+        foreach (var r in recs) await acces.Verifier(r.DepotId);
+        var lignes = recs.OrderBy(r => r.Date).SelectMany(r => r.Lignes.Select(l => new LigneFactureAchatSaisie(l.ArticleId, l.Id,
+            $"{l.Article!.Designation}{(l.NumeroLot != null ? $" — lot {l.NumeroLot}" : "")} (réc. {r.Numero})",
+            l.Quantite, l.CoutUnitaire, 0, l.Article.TauxTvaId))).ToList();
+        return await Creer(new FactureAchatSaisie(false, recs[0].FournisseurId, "", DateOnly.FromDateTime(DateTime.Today), null, null, null, null,
+            0, true, true, "Réceptions : " + string.Join(", ", recs.Select(r => r.Numero + (r.ReferenceBl != null ? $" (BL {r.ReferenceBl})" : ""))), lignes));
+    }
+
+    public async Task<FactureAchat> Valider(int id)
+    {
+        var f = await Charger(id) ?? throw new ErreurMetier("Facture introuvable.");
+        if (f.Statut != StatutFactureAchat.Brouillon) throw new ErreurMetier("Document déjà validé.");
+        if (f.Lignes.Count == 0) throw new ErreurMetier("La facture ne contient aucune ligne.");
+        if (string.IsNullOrWhiteSpace(f.NumeroFournisseur)) throw new ErreurMetier("Saisissez le numéro de la facture du fournisseur.");
+        if (await db.FacturesAchat.AnyAsync(x => x.Id != f.Id && x.FournisseurId == f.FournisseurId && x.NumeroFournisseur == f.NumeroFournisseur
+                                                 && x.EstAvoir == f.EstAvoir && x.Statut != StatutFactureAchat.Annulee && x.Statut != StatutFactureAchat.Brouillon))
+            throw new ErreurMetier($"La facture n° {f.NumeroFournisseur} de ce fournisseur est déjà enregistrée (doublon).");
+
+        await using var tx = await db.Database.BeginTransactionAsync();
+        var lrIds = f.Lignes.Where(l => l.LigneReceptionId != null).Select(l => l.LigneReceptionId!.Value).ToList();
+        var lignesRec = await db.LignesReception.Where(l => lrIds.Contains(l.Id)).ToListAsync();
+        var recIds = lignesRec.Select(l => l.ReceptionId).Distinct().ToList();
+        var recs = await db.Receptions.Where(r => recIds.Contains(r.Id)).ToListAsync();
+        if (recs.Any(r => r.FactureAchatId != null && r.FactureAchatId != f.Id)) throw new ErreurMetier("Une réception est déjà facturée par une autre facture.");
+        foreach (var r in recs) r.FactureAchatId = f.Id;
+
+        // Écarts de prix facture / réception → correction du coût moyen (et du coût du lot)
+        if (f.AjusterCouts && !f.EstAvoir)
+            foreach (var l in f.Lignes.Where(l => l.LigneReceptionId != null && l.ArticleId != null))
+            {
+                var net = Montant.A3(l.PrixUnitaireHt * (1 - l.RemisePct / 100) * (1 - f.RemiseGlobalePct / 100));
+                var ecart = net - l.CoutReception;
+                if (ecart == 0) continue;
+                var a = (await db.Articles.FromSqlInterpolated($"SELECT * FROM \"Articles\" WHERE \"Id\" = {l.ArticleId} FOR UPDATE").ToListAsync()).First();
+                var stock = await db.Stocks.Where(s => s.ArticleId == a.Id).SumAsync(s => s.Quantite);
+                a.CoutMoyen = CalculAchat.AjusterCmup(a.CoutMoyen, stock, l.Quantite, ecart);
+                a.DernierPrixAchat = net;
+                var lr = lignesRec.First(x => x.Id == l.LigneReceptionId);
+                if (lr.LotId != null && await db.Lots.FindAsync(lr.LotId) is { } lot) lot.CoutUnitaire = Math.Max(0, lot.CoutUnitaire + ecart);
+                foreach (var sn in StockCalculs.DecouperSeries(lr.NumerosSerie))
+                    await db.NumerosSerie.Where(x => x.ArticleId == a.Id && x.Numero == sn && x.Statut == StatutSerie.EnStock)
+                        .ExecuteUpdateAsync(x => x.SetProperty(p => p.CoutUnitaire, net));
+            }
+
+        f.Numero = await sequences.Suivant(f.EstAvoir ? "AFR" : "FFR", f.Date);
+        f.Statut = StatutFactureAchat.Validee;
+        await db.SaveChangesAsync();
+        await tx.CommitAsync();
+        return f;
+    }
+
+    public async Task Supprimer(int id)
+    {
+        var f = await db.FacturesAchat.FindAsync(id) ?? throw new ErreurMetier("Facture introuvable.");
+        if (f.Statut != StatutFactureAchat.Brouillon) throw new ErreurMetier("Seul un brouillon peut être supprimé (sinon : annuler).");
+        db.FacturesAchat.Remove(f);
+        await db.SaveChangesAsync();
+    }
+
+    public async Task<FactureAchat> Annuler(int id)
+    {
+        var f = await db.FacturesAchat.FindAsync(id) ?? throw new ErreurMetier("Facture introuvable.");
+        if (!f.EstComptable) throw new ErreurMetier("Seule une facture validée s'annule.");
+        if (f.MontantRegle != 0) throw new ErreurMetier("Facture déjà (partiellement) réglée : supprimez d'abord les paiements ou imputations.");
+        f.Statut = StatutFactureAchat.Annulee;
+        await db.Receptions.Where(r => r.FactureAchatId == id).ExecuteUpdateAsync(x => x.SetProperty(p => p.FactureAchatId, (int?)null));
+        await db.SaveChangesAsync();
+        return f;
+    }
+
+    public async Task<FactureAchat> CreerAvoir(int factureId)
+    {
+        var f = await Charger(factureId) ?? throw new ErreurMetier("Facture introuvable.");
+        if (f.EstAvoir || !f.EstComptable) throw new ErreurMetier("Un avoir s'établit sur une facture validée.");
+        return await Creer(new FactureAchatSaisie(true, f.FournisseurId, "", DateOnly.FromDateTime(DateTime.Today), null, null, f.ModePaiementId, f.Id,
+            f.RemiseGlobalePct, false, false, $"Avoir sur facture {f.NumeroFournisseur}",
+            f.Lignes.Select(l => new LigneFactureAchatSaisie(l.ArticleId, null, l.Designation, l.Quantite, l.PrixUnitaireHt, l.RemisePct, null, l.TauxTvaValeur)).ToList()));
+    }
+
+    public async Task ImputerAvoir(int avoirId, int factureId, decimal montant)
+    {
+        var a = await db.FacturesAchat.FindAsync(avoirId) ?? throw new ErreurMetier("Avoir introuvable.");
+        var f = await db.FacturesAchat.FindAsync(factureId) ?? throw new ErreurMetier("Facture introuvable.");
+        if (!a.EstAvoir || !a.EstComptable || f.EstAvoir || !f.EstComptable) throw new ErreurMetier("Avoir et facture doivent être validés.");
+        if (a.FournisseurId != f.FournisseurId) throw new ErreurMetier("Fournisseurs différents.");
+        montant = Montant.A3(montant);
+        if (montant <= 0 || montant > a.ResteAPayer || montant > f.ResteAPayer) throw new ErreurMetier("Montant invalide.");
+        db.ImputationsAchat.Add(new ImputationAchat { AvoirId = a.Id, FactureId = f.Id, MontantBrut = montant });
+        a.MontantRegle += montant; f.MontantRegle += montant;
+        CalculAchat.MajStatut(a); CalculAchat.MajStatut(f);
+        await db.SaveChangesAsync();
+    }
+
+    // ------------------------------------------------------------------ Paiements
+    public async Task<PaiementFournisseur> Payer(PaiementSaisie s)
+    {
+        var fr = await db.Tiers.AsNoTracking().FirstOrDefaultAsync(t => t.Id == s.FournisseurId) ?? throw new ErreurMetier("Fournisseur introuvable.");
+        var mode = await db.ModesPaiement.FindAsync(s.ModePaiementId) ?? throw new ErreurMetier("Mode de paiement introuvable.");
+        if (mode.NecessiteReference && string.IsNullOrWhiteSpace(s.Reference)) throw new ErreurMetier($"Référence obligatoire pour « {mode.Libelle} ».");
+        var taux = s.SansRetenue ? null : await db.TauxRetenue.FindAsync(s.TauxRetenueId ?? fr.TauxRetenueAchatId ?? 0);
+        var factures = await db.FacturesAchat.Where(f => f.FournisseurId == fr.Id && !f.EstAvoir && Ouvertes.Contains(f.Statut))
+            .OrderBy(f => f.DateEcheance).ThenBy(f => f.Date).ToListAsync();
+
+        var imput = s.Imputations?.Where(i => i.MontantBrut > 0).ToList() ?? new();
+        if (imput.Count == 0)
+        {
+            var reste = s.MontantBrut ?? 0;
+            if (reste <= 0) throw new ErreurMetier("Indiquez les factures à régler ou un montant.");
+            foreach (var f in factures)
+            {
+                if (reste <= 0) break;
+                var m = Math.Min(reste, f.ResteAPayer);
+                imput.Add(new ImputationAchatSaisie(f.Id, m));
+                reste -= m;
+            }
+        }
+
+        await using var tx = await db.Database.BeginTransactionAsync();
+        var p = new PaiementFournisseur
+        {
+            Numero = await sequences.Suivant("PFR", s.Date), FournisseurId = fr.Id, Date = s.Date, ModePaiementId = mode.Id,
+            Reference = s.Reference, BanqueId = s.BanqueId, DateEcheance = s.DateEcheance, Notes = s.Notes, CreePar = acces.Login
+        };
+        foreach (var i in imput)
+        {
+            var f = factures.FirstOrDefault(x => x.Id == i.FactureId) ?? throw new ErreurMetier("Facture non réglable (autre fournisseur, soldée ou non validée).");
+            var brut = Montant.A3(i.MontantBrut);
+            if (brut > f.ResteAPayer + 0.0005m) throw new ErreurMetier($"Montant supérieur au reste dû de {f.NumeroFournisseur} ({f.ResteAPayer:0.000}).");
+            var (b, r) = CalculAchat.Retenue(taux, f, brut);
+            p.Imputations.Add(new ImputationAchat
+            {
+                FactureId = f.Id, MontantBrut = brut, MontantRetenue = r, BaseRetenue = b, TauxRetenueId = r > 0 ? taux!.Id : null,
+                TauxRetenueValeur = r > 0 ? taux!.Taux : 0, Date = s.Date
+            });
+            f.MontantRegle += brut;
+            f.MontantRetenu += r;
+            CalculAchat.MajStatut(f);
+        }
+        p.MontantBrut = p.Imputations.Sum(x => x.MontantBrut);
+        p.MontantRetenue = p.Imputations.Sum(x => x.MontantRetenue);
+        p.MontantNet = p.MontantBrut - p.MontantRetenue;
+        db.PaiementsFournisseur.Add(p);
+        await db.SaveChangesAsync();
+
+        if (p.MontantRetenue > 0)
+        {
+            var num = factures.ToDictionary(x => x.Id, x => x.NumeroFournisseur);
+            var cert = new CertificatRetenue
+            {
+                Numero = await sequences.Suivant("CRS", s.Date), Date = s.Date, FournisseurId = fr.Id, PaiementId = p.Id,
+                BeneficiaireNom = fr.NomComplet, BeneficiaireIdentifiant = fr.IdentifiantFiscal, BeneficiaireAdresse = fr.AdresseComplete,
+                MontantBrut = p.Imputations.Where(x => x.MontantRetenue > 0).Sum(x => x.MontantBrut), MontantRetenue = p.MontantRetenue,
+                Lignes = p.Imputations.Where(x => x.MontantRetenue > 0).GroupBy(x => x.TauxRetenueValeur).Select(g => new LigneCertificat
+                {
+                    Nature = taux!.Libelle, Taux = g.Key, Base = g.Sum(x => x.BaseRetenue), MontantBrut = g.Sum(x => x.MontantBrut),
+                    MontantRetenue = g.Sum(x => x.MontantRetenue), Factures = string.Join(", ", g.Select(x => num[x.FactureId]))
+                }).ToList()
+            };
+            cert.MontantNet = cert.MontantBrut - cert.MontantRetenue;
+            db.CertificatsRetenue.Add(cert);
+            await db.SaveChangesAsync();
+            p.CertificatId = cert.Id;
+            await db.SaveChangesAsync();
+        }
+        await tx.CommitAsync();
+        return p;
+    }
+
+    public async Task SupprimerPaiement(int id)
+    {
+        var p = await db.PaiementsFournisseur.Include(x => x.Imputations).FirstOrDefaultAsync(x => x.Id == id) ?? throw new ErreurMetier("Paiement introuvable.");
+        foreach (var i in p.Imputations)
+        {
+            var f = await db.FacturesAchat.FindAsync(i.FactureId);
+            if (f == null) continue;
+            f.MontantRegle -= i.MontantBrut;
+            f.MontantRetenu -= i.MontantRetenue;
+            CalculAchat.MajStatut(f);
+        }
+        // Le certificat n'est jamais supprimé (numérotation continue) : il est annulé.
+        if (p.CertificatId != null && await db.CertificatsRetenue.FindAsync(p.CertificatId) is { } c) c.Annule = true;
+        db.PaiementsFournisseur.Remove(p);
+        await db.SaveChangesAsync();
+    }
+}

@@ -36,6 +36,9 @@ public class Tier : Entity
     public bool SoumisRetenue { get; set; }
     public int? TauxRetenueId { get; set; }
     public TauxRetenue? TauxRetenue { get; set; }
+    /// <summary>Fournisseur : retenue à la source que NOUS opérons lors de ses paiements (null = aucune).</summary>
+    public int? TauxRetenueAchatId { get; set; }
+    public TauxRetenue? TauxRetenueAchat { get; set; }
     public decimal RemisePct { get; set; }
     public int? ModePaiementId { get; set; }
     public ModePaiement? ModePaiement { get; set; }

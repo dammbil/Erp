@@ -48,6 +48,9 @@ public class DashboardController(ErpDbContext db) : ControllerBase
             clients = await db.Tiers.CountAsync(t => t.EstClient && t.Actif),
             lotsAExpirer = await db.Stocks.CountAsync(s => s.Quantite > 0 && s.Lot != null && s.Lot.DateExpiration != null
                 && s.Lot.DateExpiration <= today.AddDays(30)),
+            dettesFournisseurs = await db.FacturesAchat.Where(f => !f.EstAvoir && (f.Statut == StatutFactureAchat.Validee || f.Statut == StatutFactureAchat.PayeePartiel))
+                .SumAsync(f => f.TotalTtc - f.MontantRegle),
+            receptionsAFacturer = await db.Receptions.CountAsync(r => r.FactureAchatId == null),
             commandesEnAttente = await db.BonsCommande.CountAsync(b => b.Statut == StatutBonCommande.Valide || b.Statut == StatutBonCommande.PartiellementRecu),
             caParMois = mois.Select(m => new
             {

@@ -265,6 +265,8 @@ public class Reception : Entity
     public decimal TotalHt { get; set; }
     public string? Notes { get; set; }
     public string? CreePar { get; set; }
+    /// <summary>Facture fournisseur qui a repris cette réception (null = à facturer).</summary>
+    public int? FactureAchatId { get; set; }
     public List<LigneReception> Lignes { get; set; } = new();
 }
 

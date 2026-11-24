@@ -13,7 +13,7 @@ public class TierService(ErpDbContext db, SequenceService sequences)
 
     static void SansNavigations(Tier t)
     {
-        t.FormeJuridique = null; t.RegimeFiscal = null; t.TauxRetenue = null;
+        t.FormeJuridique = null; t.RegimeFiscal = null; t.TauxRetenue = null; t.TauxRetenueAchat = null;
         t.ModePaiement = null; t.ConditionPaiement = null;
         foreach (var c in t.Comptes) c.Banque = null;
     }

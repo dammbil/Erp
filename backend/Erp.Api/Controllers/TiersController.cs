@@ -44,7 +44,7 @@ public class TiersController(ErpDbContext db, TierService service) : ControllerB
     public async Task<ActionResult<object>> Lire(int id)
     {
         var t = await db.Tiers.AsNoTracking().Include(x => x.Contacts).Include(x => x.Comptes).ThenInclude(c => c.Banque)
-            .Include(x => x.FormeJuridique).Include(x => x.RegimeFiscal).Include(x => x.TauxRetenue)
+            .Include(x => x.FormeJuridique).Include(x => x.RegimeFiscal).Include(x => x.TauxRetenue).Include(x => x.TauxRetenueAchat)
             .FirstOrDefaultAsync(x => x.Id == id);
         if (t == null) return NotFound();
         return new { tier = t, encours = await service.Encours(id, t.PlafondEncours) };
@@ -61,7 +61,8 @@ public class TiersController(ErpDbContext db, TierService service) : ControllerB
     {
         var t = await db.Tiers.FindAsync(id);
         if (t == null) return NotFound();
-        if (await db.Documents.AnyAsync(d => d.TierId == id) || await db.Reglements.AnyAsync(r => r.TierId == id))
+        if (await db.Documents.AnyAsync(d => d.TierId == id) || await db.Reglements.AnyAsync(r => r.TierId == id)
+            || await db.FacturesAchat.AnyAsync(f => f.FournisseurId == id) || await db.Receptions.AnyAsync(r => r.FournisseurId == id))
         {
             t.Actif = false;
             await db.SaveChangesAsync();
