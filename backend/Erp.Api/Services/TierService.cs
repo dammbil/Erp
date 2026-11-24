@@ -31,8 +31,8 @@ public class TierService(ErpDbContext db, SequenceService sequences)
             if (!Validateurs.MatriculeFiscalValide(t.MatriculeFiscal))
                 throw new ErreurMetier("Matricule fiscal invalide. Format attendu : 1234567A/A/M/000.");
             t.MatriculeFiscal = Validateurs.NormaliserMatriculeFiscal(t.MatriculeFiscal);
-            if (await db.Tiers.AnyAsync(x => x.Id != t.Id && x.MatriculeFiscal == t.MatriculeFiscal))
-                throw new ErreurMetier("Un tiers avec ce matricule fiscal existe déjà.");
+            if (await db.Tiers.AsNoTracking().FirstOrDefaultAsync(x => x.Id != t.Id && x.MatriculeFiscal == t.MatriculeFiscal) is { } d)
+                throw new ErreurMetier($"Ce matricule fiscal est déjà celui de {d.Code} — {d.NomComplet} ({Roles(d)}). Un même tiers ne se crée qu'une fois : ouvrez sa fiche et cochez le rôle voulu (client, fournisseur, prospect).");
         }
         if (t.FormeJuridiqueId != null && !t.EstProspect && t.TypeIdentifiant == TypeIdentifiant.MatriculeFiscal
             && string.IsNullOrWhiteSpace(t.MatriculeFiscal))
@@ -58,14 +58,41 @@ public class TierService(ErpDbContext db, SequenceService sequences)
         }
     }
 
-    public static string SequenceTier(Tier t) => t.EstClient ? "CLI" : t.EstProspect ? "PRO" : "FRS";
+    /// <summary>Séquence du code : unique pour tous les tiers, ou selon le rôle principal (client › prospect › fournisseur).</summary>
+    public async Task<string> SequenceTier(Tier t) =>
+        await db.Parametres.Select(p => p.CodificationTiers).FirstAsync() == CodificationTiers.Unique ? "TIE"
+            : t.EstClient ? "CLI" : t.EstProspect ? "PRO" : "FRS";
+
+    /// <summary>Tiers existants ayant le même identifiant (matricule fiscal, CIN…) : un même tiers ne se crée qu'une fois, on lui ajoute des rôles.</summary>
+    public async Task<List<Tier>> Doublons(Tier t)
+    {
+        var mf = t.TypeIdentifiant == TypeIdentifiant.MatriculeFiscal && !string.IsNullOrWhiteSpace(t.MatriculeFiscal) && Validateurs.MatriculeFiscalValide(t.MatriculeFiscal)
+            ? Validateurs.NormaliserMatriculeFiscal(t.MatriculeFiscal) : null;
+        var ident = t.TypeIdentifiant != TypeIdentifiant.MatriculeFiscal && !string.IsNullOrWhiteSpace(t.Identifiant) ? t.Identifiant.Trim() : null;
+        if (mf == null && ident == null) return new();
+        return await db.Tiers.AsNoTracking().Where(x => x.Id != t.Id
+            && ((mf != null && x.MatriculeFiscal == mf) || (ident != null && x.TypeIdentifiant == t.TypeIdentifiant && x.Identifiant == ident))).ToListAsync();
+    }
+
+    static string Roles(Tier t) => string.Join(", ", new[] { t.EstClient ? "client" : null, t.EstFournisseur ? "fournisseur" : null, t.EstProspect ? "prospect" : null }.Where(x => x != null));
+
+    /// <summary>Un rôle ne se retire pas s'il a un historique (sinon le tiers disparaîtrait des listes de ce rôle).</summary>
+    async Task VerifierRoles(Tier ancien, Tier nouveau)
+    {
+        if (ancien.EstClient && !nouveau.EstClient && (await db.Documents.AnyAsync(d => d.TierId == ancien.Id && d.Type != TypeDocument.Devis)
+            || await db.Reglements.AnyAsync(r => r.TierId == ancien.Id) || await db.BonsStock.AnyAsync(b => b.TierId == ancien.Id)))
+            throw new ErreurMetier("Le rôle client ne peut pas être retiré : le tiers a des factures, règlements ou livraisons. Désactivez-le ou bloquez-le plutôt.");
+        if (ancien.EstFournisseur && !nouveau.EstFournisseur && (await db.FacturesAchat.AnyAsync(f => f.FournisseurId == ancien.Id)
+            || await db.BonsCommande.AnyAsync(f => f.FournisseurId == ancien.Id) || await db.Receptions.AnyAsync(f => f.FournisseurId == ancien.Id)))
+            throw new ErreurMetier("Le rôle fournisseur ne peut pas être retiré : le tiers a des commandes, réceptions ou factures fournisseur.");
+    }
 
     public async Task<Tier> Creer(Tier t)
     {
         t.Id = 0;
         await Valider(t);
         await using var tx = await db.Database.BeginTransactionAsync();
-        t.Code = await sequences.Code(SequenceTier(t), t.Code, c => db.Tiers.AnyAsync(x => x.Code == c));
+        t.Code = await sequences.Code(await SequenceTier(t), t.Code, c => db.Tiers.AnyAsync(x => x.Code == c));
         db.Tiers.Add(t);
         await db.SaveChangesAsync();
         await tx.CommitAsync();
@@ -79,9 +106,10 @@ public class TierService(ErpDbContext db, SequenceService sequences)
         saisie.Id = id;
         saisie.CreeLe = t.CreeLe;
         saisie.Code = saisie.Code?.Trim() ?? "";
-        if (string.IsNullOrWhiteSpace(saisie.Code) || await sequences.Mode(SequenceTier(t)) == ModeCodification.Automatique) saisie.Code = t.Code;
+        if (string.IsNullOrWhiteSpace(saisie.Code) || await sequences.Mode(await SequenceTier(t)) == ModeCodification.Automatique) saisie.Code = t.Code;
         else if (saisie.Code != t.Code && await db.Tiers.AnyAsync(x => x.Code == saisie.Code && x.Id != id)) throw new ErreurMetier($"Le code {saisie.Code} existe déjà.");
         await Valider(saisie);
+        await VerifierRoles(t, saisie);
         db.Entry(t).CurrentValues.SetValues(saisie);
 
         db.Contacts.RemoveRange(t.Contacts.Where(c => saisie.Contacts.All(s => s.Id != c.Id)));

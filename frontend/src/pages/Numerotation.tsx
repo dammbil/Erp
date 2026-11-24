@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../api";
-import { Erreur, Info, PageHeader, action, useLoad } from "../ui";
+import { Erreur, Info, PageHeader, action, invaliderListes, useLoad } from "../ui";
 
 const MODES: Record<string, string> = {
   Automatique: "Automatique (non modifiable)",
@@ -60,6 +60,26 @@ function Ligne({ s, onSaved }: { s: any; onSaved: () => void }) {
   );
 }
 
+function CodificationTiers() {
+  const { data: p, setData } = useLoad<any>("/param/generaux");
+  const [err, setErr] = useState<string | null>(null);
+  if (!p) return null;
+  const changer = async (v: string) => {
+    const r = await action(() => api.put("/param/generaux", { ...p, codificationTiers: v }), setErr);
+    if (r) { setData(r); invaliderListes(); }
+  };
+  return (
+    <div className="carte">
+      <Erreur msg={err} />
+      <b>Codification des tiers</b> — un tiers est enregistré une seule fois, même s'il est à la fois client, fournisseur et prospect.
+      <div className="field checks" style={{ marginTop: 6 }}>
+        <label><input type="radio" checked={p.codificationTiers === "Unique"} onChange={() => changer("Unique")} /> Code unique pour tous les tiers (séquence « Tiers »)</label>
+        <label><input type="radio" checked={p.codificationTiers === "ParRole"} onChange={() => changer("ParRole")} /> Code selon le rôle principal à la création : client, sinon prospect, sinon fournisseur (le code ne change plus ensuite)</label>
+      </div>
+    </div>
+  );
+}
+
 export default function Numerotation() {
   const { data, reload, error } = useLoad<any[]>("/param/sequences");
   const pieces = data?.filter((s) => s.groupe === "Piece") ?? [];
@@ -75,6 +95,7 @@ export default function Numerotation() {
         Les numéros déjà utilisés (codes saisis à la main, reprise de données) sont sautés automatiquement.
       </Info>
       <h2>Codes des fiches</h2>
+      <CodificationTiers />
       <table className="table">
         <thead><tr><th>Fiche</th><th>Mode</th><th>Préfixe</th><th>Format</th><th>Prochain n°</th><th>Options</th><th>Prochain code</th><th></th></tr></thead>
         <tbody>{codes.map((s) => <Ligne key={`${s.id}-${s.prochainNumero}`} s={s} onSaved={reload} />)}</tbody>

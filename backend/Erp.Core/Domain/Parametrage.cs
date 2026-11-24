@@ -99,6 +99,8 @@ public class Parametres : Entity
     /// <summary>Catégorie du déclarant dans le fichier TEJ (PM personne morale, PP personne physique).</summary>
     public string TejCategorieContribuable { get; set; } = "PM";
     public string TejVersionSchema { get; set; } = "1.0";
+    /// <summary>Un code unique pour tous les tiers (séquence TIE) ou un code selon le rôle principal (CLI / PRO / FRS).</summary>
+    public CodificationTiers CodificationTiers { get; set; } = CodificationTiers.Unique;
     // Stock
     public bool StockAutoriserNegatif { get; set; }
     public int AlerteExpirationJours { get; set; } = 30;
@@ -107,6 +109,8 @@ public class Parametres : Entity
 }
 
 /// <summary>Pièces (factures, bons…) : toujours numérotées automatiquement. Codes (articles, tiers, dépôts…) : selon le mode.</summary>
+public enum CodificationTiers { Unique, ParRole }
+
 public enum GroupeSequence { Piece, Code, Interne }
 public enum ModeCodification { Automatique, AutomatiqueModifiable, Manuelle }
 

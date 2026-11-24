@@ -39,6 +39,7 @@ public static class Seed
             new Sequence { Code = "AFR", Libelle = "Avoirs fournisseurs (n° interne)", Prefixe = "AF" },
             new Sequence { Code = "PFR", Libelle = "Paiements fournisseurs", Prefixe = "PF" },
             new Sequence { Code = "CRS", Libelle = "Certificats de retenue à la source", Prefixe = "CR" },
+            Code("TIE", "Tiers (code unique client / fournisseur / prospect)", "T", "{P}{N:5}"),
             Code("CLI", "Clients", "C", "{P}{N:5}"),
             Code("PRO", "Prospects", "P", "{P}{N:5}"),
             Code("FRS", "Fournisseurs", "F", "{P}{N:5}"),

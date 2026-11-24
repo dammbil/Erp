@@ -128,7 +128,7 @@ public class DocumentService(ErpDbContext db, SequenceService sequences, TierSer
         var p = await db.Parametres.FirstAsync();
         if (doc.Type == TypeDocument.Facture)
         {
-            if (t.EstProspect && !t.EstClient) { t.EstClient = true; }
+            if (t.EstProspect || !t.EstClient) { t.EstClient = true; t.EstProspect = false; } // facturé : le prospect devient client
             var enc = await tiers.Encours(t.Id, t.PlafondEncours);
             if (p.BloquerDepassementEncours && t.PlafondEncours > 0 && enc.Encours + doc.TotalTtc > t.PlafondEncours)
                 throw new ErreurMetier($"Plafond d'encours dépassé ({enc.Encours:0.000} + {doc.TotalTtc:0.000} > {t.PlafondEncours:0.000}).");

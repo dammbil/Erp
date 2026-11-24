@@ -5,10 +5,21 @@ import { STATUTS_DOC, TYPES_ID, date, money } from "../format";
 import CodeAuto from "../components/CodeAuto";
 import { Badge, Erreur, Field, Info, Options, PageHeader, Pagination, action, bind, useListes, useLoad } from "../ui";
 
-const TITRES: Record<string, string> = { client: "Clients", fournisseur: "Fournisseurs", prospect: "Prospects" };
+const TITRES: Record<string, string> = { client: "Clients", fournisseur: "Fournisseurs", prospect: "Prospects", multi: "Tiers à plusieurs rôles" };
+
+/** Pastilles des rôles d'un tiers (un même tiers peut être client, fournisseur et prospect). */
+export function Roles({ t }: { t: any }) {
+  return (
+    <span className="puces">
+      {t.estClient && <span className="badge b-bleu">Client</span>}
+      {t.estFournisseur && <span className="badge b-orange">Fournisseur</span>}
+      {t.estProspect && <span className="badge b-gris">Prospect</span>}
+    </span>
+  );
+}
 
 export function TiersList() {
-  const [sp] = useSearchParams();
+  const [sp, setSp] = useSearchParams();
   const type = sp.get("type") ?? "";
   const [q, setQ] = useState("");
   const [page, setPage] = useState(1);
@@ -17,20 +28,24 @@ export function TiersList() {
   return (
     <>
       <PageHeader titre={TITRES[type] ?? "Tiers"}>
-        <Link className="btn primaire" to={`/tiers/nouveau${type ? `?type=${type}` : ""}`}>+ Nouveau</Link>
+        <Link className="btn primaire" to={`/tiers/nouveau${type && type !== "multi" ? `?type=${type}` : ""}`}>+ Nouveau</Link>
       </PageHeader>
       <div className="filtres">
         <input placeholder="Rechercher (nom, code, matricule fiscal, téléphone)…" value={q} onChange={(e) => setQ(e.target.value)} />
+        <select value={type} onChange={(e) => setSp(e.target.value ? { type: e.target.value } : {})}>
+          <option value="">Tous les rôles</option><option value="client">Clients</option><option value="fournisseur">Fournisseurs</option>
+          <option value="prospect">Prospects</option><option value="multi">Plusieurs rôles</option>
+        </select>
       </div>
       <Erreur msg={error} />
       <table className="table">
-        <thead><tr><th>Code</th><th>Raison sociale / Nom</th><th>Type</th><th>Identifiant</th><th>Ville</th><th>Téléphone</th><th></th></tr></thead>
+        <thead><tr><th>Code</th><th>Raison sociale / Nom</th><th>Rôles</th><th>Identifiant</th><th>Ville</th><th>Téléphone</th><th></th></tr></thead>
         <tbody>
           {data?.items.map((t: any) => (
             <tr key={t.id} className={t.actif ? "" : "inactif"}>
               <td><Link to={`/tiers/${t.id}`}>{t.code}</Link></td>
               <td>{t.raisonSociale} {t.prenom}</td>
-              <td>{[t.estClient && "Client", t.estFournisseur && "Fournisseur", t.estProspect && "Prospect"].filter(Boolean).join(", ")}</td>
+              <td><Roles t={t} /></td>
               <td>{t.matriculeFiscal ?? t.identifiant}</td>
               <td>{t.ville}</td>
               <td>{t.telephone}</td>
@@ -61,6 +76,23 @@ export function TierForm() {
   const [err, setErr] = useState<string | null>(null);
   const [ok, setOk] = useState<string | null>(null);
   const b = bind(t, setT);
+  const [doublons, setDoublons] = useState<any[]>([]);
+  const sequenceCode = l?.parametres?.codificationTiers === "ParRole" ? (t.estClient ? "CLI" : t.estProspect ? "PRO" : "FRS") : "TIE";
+
+  // Contrôle de doublon : un même tiers (même matricule fiscal / identifiant) ne se crée qu'une fois.
+  useEffect(() => {
+    const ident = t.typeIdentifiant === "MatriculeFiscal" ? t.matriculeFiscal : t.identifiant;
+    if (!ident || ident.length < 5) { setDoublons([]); return; }
+    const h = setTimeout(() => api.get(`/tiers/doublons${qs({ typeIdentifiant: t.typeIdentifiant, matriculeFiscal: t.matriculeFiscal, identifiant: t.identifiant, id: t.id })}`)
+      .then(setDoublons).catch(() => setDoublons([])), 400);
+    return () => clearTimeout(h);
+  }, [t.typeIdentifiant, t.matriculeFiscal, t.identifiant, t.id]);
+
+  async function changerRoles(roles: { client: boolean; fournisseur: boolean; prospect: boolean }, tierId = t.id) {
+    const r = await action(() => api.post(`/tiers/${tierId}/roles`, roles), setErr);
+    if (r && tierId === t.id) { setT({ ...t, estClient: r.estClient, estFournisseur: r.estFournisseur, estProspect: r.estProspect }); setOk("Rôles mis à jour."); }
+    return r;
+  }
 
   useEffect(() => {
     if (id) api.get(`/tiers/${id}`).then((r) => { setT(r.tier); setEncours(r.encours); }).catch((e) => setErr(e.message));
@@ -93,14 +125,31 @@ export function TierForm() {
   return (
     <>
       <PageHeader titre={t.id ? `${t.code} — ${t.raisonSociale}` : "Nouveau tiers"}>
-        {t.id > 0 && <Link className="btn" to={`/documents/factures/nouveau?tierId=${t.id}`}>+ Facture</Link>}
-        {t.id > 0 && <Link className="btn" to={`/documents/devis/nouveau?tierId=${t.id}`}>+ Devis</Link>}
+        {t.id > 0 && t.estProspect && !t.estClient && <button className="btn primaire" onClick={() => changerRoles({ client: true, fournisseur: t.estFournisseur, prospect: false })}>Convertir en client</button>}
+        {t.id > 0 && (t.estClient || t.estProspect) && <Link className="btn" to={`/documents/devis/nouveau?tierId=${t.id}`}>+ Devis</Link>}
+        {t.id > 0 && t.estClient && <Link className="btn" to={`/documents/factures/nouveau?tierId=${t.id}`}>+ Facture</Link>}
+        {t.id > 0 && t.estFournisseur && <Link className="btn" to={`/achats/factures?fournisseurId=${t.id}`}>Factures fournisseur</Link>}
+        {t.id > 0 && t.estFournisseur && <Link className="btn" to={`/achats/paiements/nouveau?fournisseurId=${t.id}`}>+ Paiement fournisseur</Link>}
         {t.id > 0 && <button className="btn danger" onClick={supprimer}>Supprimer</button>}
         <button className="btn primaire" onClick={enregistrer}>Enregistrer</button>
       </PageHeader>
       <Erreur msg={err} />
       {ok && <Info>{ok}</Info>}
-      {encours && (
+      {doublons.length > 0 && (
+        <div className="alerte avertissement">
+          <b>Ce tiers existe déjà</b> avec le même {t.typeIdentifiant === "MatriculeFiscal" ? "matricule fiscal" : "identifiant"}. Un tiers ne se crée qu'une fois : ajoutez-lui le rôle voulu.
+          {doublons.map((d) => (
+            <div key={d.id} style={{ marginTop: 6 }}>
+              <Link to={`/tiers/${d.id}`}>{d.code} — {d.nom}</Link> <Roles t={d} />{!d.actif && <small> (inactif)</small>}{" "}
+              {!t.id && <>
+                {!d.estClient && <button className="btn petit" onClick={async () => { if (await changerRoles({ client: true, fournisseur: d.estFournisseur, prospect: false }, d.id)) nav(`/tiers/${d.id}`); }}>+ Rôle client</button>}
+                {!d.estFournisseur && <button className="btn petit" onClick={async () => { if (await changerRoles({ client: d.estClient, fournisseur: true, prospect: d.estProspect }, d.id)) nav(`/tiers/${d.id}`); }}>+ Rôle fournisseur</button>}
+              </>}
+            </div>
+          ))}
+        </div>
+      )}
+      {encours && t.estClient && (
         <div className="kpis petit">
           <div className="kpi"><span>Factures non soldées</span><b>{money(encours.factures)}</b></div>
           <div className="kpi"><span>Avoirs disponibles</span><b>{money(encours.avoirs)}</b></div>
@@ -115,13 +164,13 @@ export function TierForm() {
 
       {onglet === "general" && (
         <div className="carte form-grille">
-          <div className="field large checks">
-            <span>Type de tiers</span>
+          <div className="field large checks roles">
+            <span>Rôles du tiers <small className="aide">— une seule fiche, cochez tous ses rôles</small></span>
             <label><input {...b.check("estClient")} /> Client</label>
             <label><input {...b.check("estFournisseur")} /> Fournisseur</label>
-            <label><input {...b.check("estProspect")} /> Prospect</label>
+            <label><input {...b.check("estProspect")} disabled={t.estClient && !t.estProspect} /> Prospect</label>
           </div>
-          <Field label="Code"><CodeAuto sequence={t.estClient ? "CLI" : t.estProspect ? "PRO" : "FRS"} value={t.code} existant={t.id > 0} onChange={(v) => setT({ ...t, code: v })} /></Field>
+          <Field label="Code"><CodeAuto sequence={sequenceCode} value={t.code} existant={t.id > 0} onChange={(v) => setT({ ...t, code: v })} /></Field>
           <Field label="Forme juridique">
             <select {...b.select("formeJuridiqueId")}><Options items={l?.formesJuridiques} /></select>
           </Field>
