@@ -1,0 +1,310 @@
+import { useEffect, useState } from "react";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { api, qs } from "../api";
+import { STATUTS_DOC, TYPES_ID, date, money } from "../format";
+import { Badge, Erreur, Field, Info, Options, PageHeader, Pagination, action, bind, useListes, useLoad } from "../ui";
+
+const TITRES: Record<string, string> = { client: "Clients", fournisseur: "Fournisseurs", prospect: "Prospects" };
+
+export function TiersList() {
+  const [sp] = useSearchParams();
+  const type = sp.get("type") ?? "";
+  const [q, setQ] = useState("");
+  const [page, setPage] = useState(1);
+  const { data, error } = useLoad(`/tiers${qs({ q, type, page })}`, []);
+  useEffect(() => setPage(1), [type, q]);
+  return (
+    <>
+      <PageHeader titre={TITRES[type] ?? "Tiers"}>
+        <Link className="btn primaire" to={`/tiers/nouveau${type ? `?type=${type}` : ""}`}>+ Nouveau</Link>
+      </PageHeader>
+      <div className="filtres">
+        <input placeholder="Rechercher (nom, code, matricule fiscal, téléphone)…" value={q} onChange={(e) => setQ(e.target.value)} />
+      </div>
+      <Erreur msg={error} />
+      <table className="table">
+        <thead><tr><th>Code</th><th>Raison sociale / Nom</th><th>Type</th><th>Identifiant</th><th>Ville</th><th>Téléphone</th><th></th></tr></thead>
+        <tbody>
+          {data?.items.map((t: any) => (
+            <tr key={t.id} className={t.actif ? "" : "inactif"}>
+              <td><Link to={`/tiers/${t.id}`}>{t.code}</Link></td>
+              <td>{t.raisonSociale} {t.prenom}</td>
+              <td>{[t.estClient && "Client", t.estFournisseur && "Fournisseur", t.estProspect && "Prospect"].filter(Boolean).join(", ")}</td>
+              <td>{t.matriculeFiscal ?? t.identifiant}</td>
+              <td>{t.ville}</td>
+              <td>{t.telephone}</td>
+              <td>{t.bloque && <Badge statut="Annule" libelle="Bloqué" />}{!t.actif && <Badge statut="Brouillon" libelle="Inactif" />}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {data && <Pagination page={page} total={data.total} taille={50} onPage={setPage} />}
+    </>
+  );
+}
+
+const vide = (type: string | null) => ({
+  id: 0, code: "", estClient: type !== "fournisseur" && type !== "prospect", estFournisseur: type === "fournisseur",
+  estProspect: type === "prospect", raisonSociale: "", typeIdentifiant: "MatriculeFiscal", pays: "TN", soumisTimbre: true,
+  soumisRetenue: false, remisePct: 0, plafondEncours: 0, bloque: false, actif: true, contacts: [], comptes: [],
+});
+
+export function TierForm() {
+  const { id } = useParams();
+  const [sp] = useSearchParams();
+  const nav = useNavigate();
+  const l = useListes();
+  const [t, setT] = useState<any>(vide(sp.get("type")));
+  const [encours, setEncours] = useState<any>(null);
+  const [onglet, setOnglet] = useState("general");
+  const [err, setErr] = useState<string | null>(null);
+  const [ok, setOk] = useState<string | null>(null);
+  const b = bind(t, setT);
+
+  useEffect(() => {
+    if (id) api.get(`/tiers/${id}`).then((r) => { setT(r.tier); setEncours(r.encours); }).catch((e) => setErr(e.message));
+  }, [id]);
+
+  async function enregistrer() {
+    const r = await action(() => (t.id ? api.put(`/tiers/${t.id}`, t) : api.post("/tiers", t)), setErr);
+    if (r) {
+      setOk("Enregistré.");
+      if (!t.id) nav(`/tiers/${r.id}`, { replace: true });
+      else setT({ ...t, ...r, contacts: r.contacts ?? t.contacts, comptes: r.comptes ?? t.comptes });
+    }
+  }
+  async function supprimer() {
+    if (!window.confirm("Supprimer ce tiers ?")) return;
+    try {
+      const r = await api.del(`/tiers/${t.id}`);
+      if (r?.message) { setOk(r.message); setT({ ...t, actif: false }); } else nav("/tiers");
+    } catch (e: any) { setErr(e.message); }
+  }
+
+  const majListe = (k: "contacts" | "comptes", i: number, champ: string, v: any) =>
+    setT({ ...t, [k]: t[k].map((x: any, j: number) => (j === i ? { ...x, [champ]: v } : x)) });
+  const ajouter = (k: "contacts" | "comptes", o: any) => setT({ ...t, [k]: [...t[k], o] });
+  const retirer = (k: "contacts" | "comptes", i: number) => setT({ ...t, [k]: t[k].filter((_: any, j: number) => j !== i) });
+
+  const onglets = [["general", "Général"], ["fiscal", "Fiscalité & paiement"], ["contacts", `Contacts (${t.contacts.length})`],
+    ["rib", `RIB (${t.comptes.length})`], ...(t.id ? [["prix", "Prix spécifiques"], ["releve", "Relevé"]] : [])];
+
+  return (
+    <>
+      <PageHeader titre={t.id ? `${t.code} — ${t.raisonSociale}` : "Nouveau tiers"}>
+        {t.id > 0 && <Link className="btn" to={`/documents/factures/nouveau?tierId=${t.id}`}>+ Facture</Link>}
+        {t.id > 0 && <Link className="btn" to={`/documents/devis/nouveau?tierId=${t.id}`}>+ Devis</Link>}
+        {t.id > 0 && <button className="btn danger" onClick={supprimer}>Supprimer</button>}
+        <button className="btn primaire" onClick={enregistrer}>Enregistrer</button>
+      </PageHeader>
+      <Erreur msg={err} />
+      {ok && <Info>{ok}</Info>}
+      {encours && (
+        <div className="kpis petit">
+          <div className="kpi"><span>Factures non soldées</span><b>{money(encours.factures)}</b></div>
+          <div className="kpi"><span>Avoirs disponibles</span><b>{money(encours.avoirs)}</b></div>
+          <div className={`kpi ${encours.depasse ? "alerte-kpi" : ""}`}><span>Encours</span><b>{money(encours.encours)}</b></div>
+          <div className="kpi"><span>Plafond</span><b>{encours.plafond > 0 ? money(encours.plafond) : "—"}</b></div>
+          <div className={`kpi ${encours.facturesEchues ? "alerte-kpi" : ""}`}><span>Factures échues</span><b>{encours.facturesEchues}</b></div>
+        </div>
+      )}
+      <div className="onglets">
+        {onglets.map(([k, lib]) => <button key={k} className={onglet === k ? "actif" : ""} onClick={() => setOnglet(k)}>{lib}</button>)}
+      </div>
+
+      {onglet === "general" && (
+        <div className="carte form-grille">
+          <div className="field large checks">
+            <span>Type de tiers</span>
+            <label><input {...b.check("estClient")} /> Client</label>
+            <label><input {...b.check("estFournisseur")} /> Fournisseur</label>
+            <label><input {...b.check("estProspect")} /> Prospect</label>
+          </div>
+          <Field label="Code"><input {...b.text("code")} placeholder="Automatique" /></Field>
+          <Field label="Forme juridique">
+            <select {...b.select("formeJuridiqueId")}><Options items={l?.formesJuridiques} /></select>
+          </Field>
+          <Field label="Raison sociale / Nom *"><input {...b.text("raisonSociale")} /></Field>
+          <Field label="Prénom (personne physique)"><input {...b.text("prenom")} /></Field>
+          <Field label="Nom commercial"><input {...b.text("nomCommercial")} /></Field>
+          <Field label="Registre de commerce"><input {...b.text("registreCommerce")} /></Field>
+          <Field label="Adresse" large><input {...b.text("adresse")} /></Field>
+          <Field label="Code postal"><input {...b.text("codePostal")} /></Field>
+          <Field label="Ville"><input {...b.text("ville")} /></Field>
+          <Field label="Gouvernorat"><input {...b.text("gouvernorat")} /></Field>
+          <Field label="Pays (ISO)"><input {...b.text("pays")} maxLength={2} /></Field>
+          <Field label="Téléphone"><input {...b.text("telephone")} /></Field>
+          <Field label="Mobile"><input {...b.text("mobile")} /></Field>
+          <Field label="E-mail"><input {...b.text("email")} type="email" /></Field>
+          <Field label="Notes" large><textarea {...b.text("notes")} /></Field>
+          <div className="field checks">
+            <span>État</span>
+            <label><input {...b.check("actif")} /> Actif</label>
+            <label><input {...b.check("bloque")} /> Bloqué</label>
+          </div>
+        </div>
+      )}
+
+      {onglet === "fiscal" && (
+        <div className="carte form-grille">
+          <Field label="Type d'identifiant">
+            <select {...b.select("typeIdentifiant", false)}>
+              {Object.entries(TYPES_ID).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+            </select>
+          </Field>
+          {t.typeIdentifiant === "MatriculeFiscal" ? (
+            <Field label="Matricule fiscal" aide="Format : 1234567A/A/M/000"><input {...b.text("matriculeFiscal")} /></Field>
+          ) : (
+            <Field label="N° d'identifiant"><input {...b.text("identifiant")} /></Field>
+          )}
+          <Field label="Régime fiscal">
+            <select {...b.select("regimeFiscalId")}><Options items={l?.regimesFiscaux} /></select>
+          </Field>
+          <div className="field checks">
+            <span>Timbre fiscal</span>
+            <label><input {...b.check("soumisTimbre")} /> Soumis au timbre</label>
+          </div>
+          <div className="field checks">
+            <span>Retenue à la source</span>
+            <label><input {...b.check("soumisRetenue")} /> Le client pratique la retenue</label>
+          </div>
+          <Field label="Taux de retenue">
+            <select {...b.select("tauxRetenueId")} disabled={!t.soumisRetenue}><Options items={l?.retenues} /></select>
+          </Field>
+          <Field label="Remise habituelle (%)"><input {...b.num("remisePct")} /></Field>
+          <Field label="Mode de paiement">
+            <select {...b.select("modePaiementId")}><Options items={l?.modesPaiement} /></select>
+          </Field>
+          <Field label="Condition de paiement">
+            <select {...b.select("conditionPaiementId")}><Options items={l?.conditionsPaiement} /></select>
+          </Field>
+          <Field label="Plafond d'encours (0 = illimité)"><input {...b.num("plafondEncours")} /></Field>
+        </div>
+      )}
+
+      {onglet === "contacts" && (
+        <div className="carte">
+          <table className="table edit">
+            <thead><tr><th>Civilité</th><th>Nom</th><th>Fonction</th><th>Téléphone</th><th>E-mail</th><th>Principal</th><th></th></tr></thead>
+            <tbody>
+              {t.contacts.map((c: any, i: number) => (
+                <tr key={i}>
+                  {["civilite", "nom", "fonction", "telephone", "email"].map((k) => (
+                    <td key={k}><input value={c[k] ?? ""} onChange={(e) => majListe("contacts", i, k, e.target.value)} /></td>
+                  ))}
+                  <td><input type="checkbox" checked={!!c.principal} onChange={(e) => majListe("contacts", i, "principal", e.target.checked)} /></td>
+                  <td><button className="btn lien" onClick={() => retirer("contacts", i)}>✕</button></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <button className="btn" onClick={() => ajouter("contacts", { id: 0, nom: "", principal: t.contacts.length === 0 })}>+ Contact</button>
+        </div>
+      )}
+
+      {onglet === "rib" && (
+        <div className="carte">
+          <table className="table edit">
+            <thead><tr><th>RIB (20 chiffres)</th><th>Banque</th><th>Agence</th><th>IBAN</th><th>Titulaire</th><th>Principal</th><th></th></tr></thead>
+            <tbody>
+              {t.comptes.map((c: any, i: number) => (
+                <tr key={i}>
+                  <td><input value={c.rib ?? ""} maxLength={24} onChange={(e) => majListe("comptes", i, "rib", e.target.value)} /></td>
+                  <td>
+                    <select value={c.banqueId ?? ""} onChange={(e) => majListe("comptes", i, "banqueId", e.target.value ? Number(e.target.value) : null)}>
+                      <Options items={l?.banques} label={(x) => `${x.code} — ${x.sigle ?? x.nom}`} vide="(déduite du RIB)" />
+                    </select>
+                  </td>
+                  <td><input value={c.agence ?? ""} onChange={(e) => majListe("comptes", i, "agence", e.target.value)} /></td>
+                  <td><input value={c.iban ?? ""} placeholder="calculé" onChange={(e) => majListe("comptes", i, "iban", e.target.value)} /></td>
+                  <td><input value={c.titulaire ?? ""} onChange={(e) => majListe("comptes", i, "titulaire", e.target.value)} /></td>
+                  <td><input type="checkbox" checked={!!c.principal} onChange={(e) => majListe("comptes", i, "principal", e.target.checked)} /></td>
+                  <td><button className="btn lien" onClick={() => retirer("comptes", i)}>✕</button></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <button className="btn" onClick={() => ajouter("comptes", { id: 0, rib: "", principal: t.comptes.length === 0 })}>+ RIB</button>
+          <p className="aide">La banque et l'IBAN sont déduits du RIB ; la clé RIB est contrôlée selon le paramétrage.</p>
+        </div>
+      )}
+
+      {onglet === "prix" && t.id > 0 && <PrixSpecifiques tierId={t.id} />}
+      {onglet === "releve" && t.id > 0 && <Releve tierId={t.id} />}
+    </>
+  );
+}
+
+function PrixSpecifiques({ tierId }: { tierId: number }) {
+  const { data, reload } = useLoad<any[]>(`/tiers/${tierId}/prix`);
+  const { data: articles } = useLoad<any[]>("/articles?actif=true");
+  const [n, setN] = useState<any>({ articleId: null, prixHt: null, remisePct: 0, dateDebut: null, dateFin: null });
+  const [err, setErr] = useState<string | null>(null);
+  const b = bind(n, setN);
+  async function ajouter() {
+    if (!n.articleId) return setErr("Choisissez un article.");
+    if (await action(() => api.post(`/tiers/${tierId}/prix`, { ...n, prixHt: n.prixHt === "" ? null : n.prixHt }), setErr)) {
+      setN({ articleId: null, prixHt: null, remisePct: 0 }); reload();
+    }
+  }
+  return (
+    <div className="carte">
+      <Erreur msg={err} />
+      <table className="table">
+        <thead><tr><th>Article / prestation</th><th className="num">Prix catalogue</th><th className="num">Prix spécifique HT</th><th className="num">Remise %</th><th>Du</th><th>Au</th><th></th></tr></thead>
+        <tbody>
+          {data?.map((p) => (
+            <tr key={p.id}>
+              <td>{p.article?.code} — {p.article?.designation}</td>
+              <td className="num">{money(p.article?.prixVenteHt)}</td>
+              <td className="num">{p.prixHt != null ? money(p.prixHt) : "—"}</td>
+              <td className="num">{p.remisePct}</td>
+              <td>{date(p.dateDebut)}</td><td>{date(p.dateFin)}</td>
+              <td><button className="btn lien" onClick={async () => { await api.del(`/tiers/${tierId}/prix/${p.id}`); reload(); }}>✕</button></td>
+            </tr>
+          ))}
+          <tr className="ajout">
+            <td><select {...b.select("articleId")}><Options items={articles ?? []} label={(a) => `${a.code} — ${a.designation}`} vide="Choisir…" /></select></td>
+            <td></td>
+            <td><input type="number" step="any" value={n.prixHt ?? ""} placeholder="catalogue" onChange={(e) => setN({ ...n, prixHt: e.target.value === "" ? null : Number(e.target.value) })} /></td>
+            <td><input {...b.num("remisePct")} /></td>
+            <td><input {...b.date("dateDebut")} /></td>
+            <td><input {...b.date("dateFin")} /></td>
+            <td><button className="btn primaire" onClick={ajouter}>Ajouter</button></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function Releve({ tierId }: { tierId: number }) {
+  const { data } = useLoad(`/tiers/${tierId}/releve`);
+  if (!data) return null;
+  const lignes = [
+    ...data.documents.map((d: any) => ({ date: d.date, lib: `${d.type} ${d.numero}`, debit: d.type === "Facture" ? d.totalTtc : 0, credit: d.type === "Avoir" ? d.totalTtc : 0, id: d.id, statut: d.statut })),
+    ...data.reglements.map((r: any) => ({ date: r.date, lib: `Règlement ${r.numero} (${r.mode}${r.reference ? " " + r.reference : ""})`, debit: 0, credit: r.montant + r.montantRetenue })),
+  ].sort((a, b) => a.date.localeCompare(b.date));
+  let solde = 0;
+  return (
+    <div className="carte">
+      <table className="table">
+        <thead><tr><th>Date</th><th>Libellé</th><th className="num">Débit</th><th className="num">Crédit</th><th className="num">Solde</th></tr></thead>
+        <tbody>
+          {lignes.map((x, i) => {
+            solde += x.debit - x.credit;
+            return (
+              <tr key={i}>
+                <td>{date(x.date)}</td>
+                <td>{x.id ? <Link to={`/documents/voir/${x.id}`}>{x.lib}</Link> : x.lib} {x.statut && <Badge statut={x.statut} libelle={STATUTS_DOC[x.statut]} />}</td>
+                <td className="num">{x.debit ? money(x.debit) : ""}</td>
+                <td className="num">{x.credit ? money(x.credit) : ""}</td>
+                <td className="num"><b>{money(solde)}</b></td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}

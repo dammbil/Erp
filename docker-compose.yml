@@ -1,0 +1,37 @@
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: erp
+      POSTGRES_USER: erp
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-erp}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U erp -d erp"]
+      interval: 5s
+      retries: 10
+
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      ConnectionStrings__Erp: "Host=db;Port=5432;Database=erp;Username=erp;Password=${POSTGRES_PASSWORD:-erp}"
+      ERP_ADMIN_LOGIN: ${ERP_ADMIN_LOGIN:-admin}
+      ERP_ADMIN_PASSWORD: ${ERP_ADMIN_PASSWORD:-ChangeMe!2026}
+      EINVOICE_XSD_PATH: /app/teif/TEIF.xsd
+      EINVOICE_SIGN_COMMAND: ${EINVOICE_SIGN_COMMAND:-}
+      TZ: Africa/Tunis
+    volumes:
+      - ./teif:/app/teif          # déposer ici le XSD officiel TEIF (TEIF.xsd) et l'outil de signature
+      - dpkeys:/root/.aspnet/DataProtection-Keys
+    ports:
+      - "${ERP_PORT:-8090}:8080"
+
+volumes:
+  pgdata:
+  dpkeys:
