@@ -9,6 +9,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Erp.Core\Erp.Core.csproj" />
+    <ProjectReference Include="..\Erp.Signature\Erp.Signature.csproj" />
   </ItemGroup>
 
 </Project>

@@ -3,6 +3,7 @@ import { useParams } from "react-router-dom";
 import { api } from "../api";
 import { date, money } from "../format";
 import "./print.css";
+import QrCode from "../components/QrCode";
 
 const TITRES: Record<string, string> = { Devis: "DEVIS", Facture: "FACTURE", Avoir: "FACTURE D'AVOIR" };
 
@@ -94,6 +95,10 @@ export default function PrintDocument() {
           </tbody>
         </table>
       </div>
+      {p?.efactureActive && data.efacture?.referenceTtn && (
+        <div className="ttn-ref imprime"><QrCode valeur={data.efacture.qrContenu ?? data.efacture.referenceTtn} taille={90} />
+          <div>Facture électronique El Fatoora<br />Référence TTN : <b>{data.efacture.referenceTtn}</b></div></div>
+      )}
       <div className="signatures"><div>Cachet et signature</div>{d.type === "Devis" && <div>Bon pour accord (client)</div>}</div>
       <footer>
         {p?.mentionsFacture && <div>{p.mentionsFacture}</div>}

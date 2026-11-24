@@ -31,17 +31,28 @@ public class ParametrageController(ErpDbContext db, Erp.Api.Services.AccesDepots
         return ex;
     }
 
+    const string Masque = "********";
+
     [HttpGet("generaux")]
-    public Task<Parametres> Generaux() => db.Parametres.AsNoTracking().FirstAsync();
+    public async Task<Parametres> Generaux()
+    {
+        var p = await db.Parametres.AsNoTracking().FirstAsync();
+        // Les secrets ne quittent jamais le serveur
+        if (!string.IsNullOrEmpty(p.EfactureMotDePasse)) p.EfactureMotDePasse = Masque;
+        if (!string.IsNullOrEmpty(p.EfactureP12MotDePasse)) p.EfactureP12MotDePasse = Masque;
+        return p;
+    }
 
     [HttpPut("generaux"), Microsoft.AspNetCore.Authorization.Authorize(Roles = "Admin")]
     public async Task<Parametres> MajGeneraux(Parametres p)
     {
         var ex = await db.Parametres.FirstAsync();
         p.Id = ex.Id;
+        if (p.EfactureMotDePasse == Masque) p.EfactureMotDePasse = ex.EfactureMotDePasse;
+        if (p.EfactureP12MotDePasse == Masque) p.EfactureP12MotDePasse = ex.EfactureP12MotDePasse;
         db.Entry(ex).CurrentValues.SetValues(p);
         await db.SaveChangesAsync();
-        return ex;
+        return await Generaux();
     }
 
     /// <summary>Toutes les listes de référence en un appel (formulaires du frontend).</summary>
@@ -61,6 +72,6 @@ public class ParametrageController(ErpDbContext db, Erp.Api.Services.AccesDepots
             .Where(d => d.Actif).OrderByDescending(d => d.ParDefaut).ThenBy(d => d.Code).ToListAsync(),
         motifs = await db.MotifsAjustement.AsNoTracking().Where(x => x.Actif).ToListAsync(),
         attributs = await db.Attributs.AsNoTracking().Include(a => a.Valeurs).Where(a => a.Actif).OrderBy(a => a.Ordre).ToListAsync(),
-        parametres = await db.Parametres.AsNoTracking().FirstAsync(),
+        parametres = await Generaux(),
     };
 }

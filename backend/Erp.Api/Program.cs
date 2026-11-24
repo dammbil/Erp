@@ -27,6 +27,9 @@ builder.Services.AddScoped<ArticleService>();
 builder.Services.AddScoped<InventaireService>();
 builder.Services.AddScoped<AchatService>();
 builder.Services.AddScoped<FactureAchatService>();
+builder.Services.AddScoped<TejService>();
+builder.Services.AddHttpClient<TtnClient>(c => c.Timeout = TimeSpan.FromSeconds(60));
+builder.Services.AddHostedService<EfactureConsultationJob>();
 
 builder.Services.AddControllers(o => o.SuppressImplicitRequiredAttributeForNonNullableReferenceTypes = true)
     .AddJsonOptions(o =>

@@ -165,7 +165,16 @@ public class FactureElectronique : Entity
     public string? XmlSigne { get; set; }
     public string? Empreinte { get; set; }
     public string? ReferenceTtn { get; set; }
+    /// <summary>Identifiant de dépôt renvoyé par TTN à l'envoi (sert à la consultation).</summary>
+    public string? NumeroDepot { get; set; }
+    /// <summary>XML retourné par TTN (signé TTN, avec référence).</summary>
+    public string? XmlTtn { get; set; }
+    public string? QrContenu { get; set; }
+    public string? DerniereReponse { get; set; }
+    public int NbConsultations { get; set; }
+    public DateTime? DerniereConsultation { get; set; }
     public string? Message { get; set; }
     public DateTime GenereLe { get; set; } = DateTime.UtcNow;
     public DateTime? EnvoyeLe { get; set; }
+    public DateTime? SigneLe { get; set; }
 }

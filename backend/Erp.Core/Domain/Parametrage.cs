@@ -6,6 +6,8 @@ public abstract class Entity
 }
 
 public enum TypePersonne { Physique, Morale }
+public enum ModeEfacture { Manuel, Api }
+public enum ModeSignatureEfacture { CachetP12, CommandeExterne, ImportManuel }
 public enum BaseRetenue { TTC, HT, TVA }
 public enum CibleRemise { Tous, Tier, Famille, Article }
 
@@ -54,10 +56,34 @@ public class Parametres : Entity
     public bool TraiteImprimerCadre { get; set; } = true;
     public decimal TraiteDecalageXmm { get; set; }
     public decimal TraiteDecalageYmm { get; set; }
-    // Facture électronique (TEIF / El Fatoora)
+    // Facture électronique (TEIF / El Fatoora - TTN)
     public bool EfactureActive { get; set; }
     public string EfactureVersionTeif { get; set; } = "1.8.8";
     public string? EfactureIdentifiantTtn { get; set; }
+    public ModeEfacture EfactureMode { get; set; } = ModeEfacture.Manuel;
+    public bool EfactureProduction { get; set; }
+    public string? EfactureUrlTest { get; set; }
+    public string? EfactureUrlProduction { get; set; }
+    public string? EfactureLogin { get; set; }
+    public string? EfactureMotDePasse { get; set; }
+    public string EfactureSoapNamespace { get; set; } = "";
+    public string EfactureOperationEnvoi { get; set; } = "saveEfact";
+    public string EfactureOperationConsultation { get; set; } = "consultEfact";
+    public ModeSignatureEfacture EfactureSignature { get; set; } = ModeSignatureEfacture.CachetP12;
+    /// <summary>Chemin du cachet PKCS#12 sur le serveur (ex. /app/teif/cachet.p12).</summary>
+    public string? EfactureP12Chemin { get; set; }
+    public string? EfactureP12MotDePasse { get; set; }
+    public string EfacturePolitiqueId { get; set; } = "urn:2.16.788.1.2.1";
+    public string? EfacturePolitiqueHash { get; set; }
+    public string EfacturePolitiqueHashAlgo { get; set; } = "http://www.w3.org/2001/04/xmlenc#sha256";
+    /// <summary>À la validation d'une facture : générer, signer et (mode API) envoyer automatiquement.</summary>
+    public bool EfactureAutomatique { get; set; }
+    public int EfactureIntervalleConsultationMin { get; set; } = 15;
+    // Certificats de retenue à la source - plateforme TEJ
+    public bool TejActif { get; set; }
+    /// <summary>Catégorie du déclarant dans le fichier TEJ (PM personne morale, PP personne physique).</summary>
+    public string TejCategorieContribuable { get; set; } = "PM";
+    public string TejVersionSchema { get; set; } = "1.0";
     // Stock
     public bool StockAutoriserNegatif { get; set; }
     public bool FactureMouvementeStock { get; set; } = true;
@@ -136,6 +162,8 @@ public class TauxRetenue : Entity
     /// <summary>Montant (sur la base TTC de la facture) à partir duquel la retenue s'applique. 0 = toujours.</summary>
     public decimal Seuil { get; set; }
     public BaseRetenue Base { get; set; } = BaseRetenue.TTC;
+    /// <summary>Code de l'opération dans la nomenclature TEJ (ex. RS1_000001).</summary>
+    public string? CodeTej { get; set; }
     public bool Actif { get; set; } = true;
 }
 

@@ -59,6 +59,7 @@ public class ErpDbContext(DbContextOptions<ErpDbContext> options) : DbContext(op
     public DbSet<ImputationAchat> ImputationsAchat => Set<ImputationAchat>();
     public DbSet<CertificatRetenue> CertificatsRetenue => Set<CertificatRetenue>();
     public DbSet<LigneCertificat> LignesCertificat => Set<LigneCertificat>();
+    public DbSet<DepotTej> DepotsTej => Set<DepotTej>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder b)
     {

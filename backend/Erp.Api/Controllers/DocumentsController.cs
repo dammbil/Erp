@@ -11,7 +11,7 @@ public record ImputationAvoir(int FactureId, decimal Montant);
 
 [ApiController]
 [Route("api/documents")]
-public class DocumentsController(ErpDbContext db, DocumentService service) : ControllerBase
+public class DocumentsController(ErpDbContext db, DocumentService service, EfactureService efacture) : ControllerBase
 {
     string? Utilisateur => User.Identity?.Name;
 
@@ -60,7 +60,8 @@ public class DocumentsController(ErpDbContext db, DocumentService service) : Con
                     Facture = i.Facture!.Numero, Avoir = i.Avoir!.Numero }).ToListAsync(),
             traites = await db.Traites.AsNoTracking().Where(t => t.DocumentId == id).OrderBy(t => t.DateEcheance).ToListAsync(),
             efacture = await db.FacturesElectroniques.AsNoTracking().Where(e => e.DocumentId == id)
-                .Select(e => new { e.Id, e.Statut, e.ReferenceTtn, e.Message, e.GenereLe, e.EnvoyeLe, e.Empreinte, Signe = e.XmlSigne != null })
+                .Select(e => new { e.Id, e.Statut, e.ReferenceTtn, e.Message, e.GenereLe, e.EnvoyeLe, e.SigneLe, e.Empreinte, e.NumeroDepot, e.QrContenu,
+                    e.DerniereConsultation, Signe = e.XmlSigne != null, RetourTtn = e.XmlTtn != null })
                 .FirstOrDefaultAsync(),
             derives = await db.Documents.AsNoTracking().Where(x => x.DocumentOrigineId == id)
                 .Select(x => new { x.Id, x.Type, x.Numero, x.Statut, x.TotalTtc }).ToListAsync()
@@ -77,7 +78,13 @@ public class DocumentsController(ErpDbContext db, DocumentService service) : Con
     public async Task<IActionResult> Supprimer(int id) { await service.Supprimer(id); return NoContent(); }
 
     [HttpPost("{id:int}/valider")]
-    public async Task<Document> Valider(int id) => await service.Valider(id);
+    public async Task<object> Valider(int id)
+    {
+        var d = await service.Valider(id);
+        // Facture électronique automatique (si activée) : l'échec n'annule pas la validation, il est signalé.
+        var efactureMessage = await efacture.TraiterAutomatiquement(id);
+        return new { d.Id, d.Numero, d.Statut, efactureMessage };
+    }
 
     [HttpPost("{id:int}/annuler")]
     public async Task<Document> Annuler(int id) => await service.Annuler(id);

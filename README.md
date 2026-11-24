@@ -83,12 +83,27 @@ frontend/
 teif/                  Dossier pour le XSD officiel TEIF et l'outil de signature
 ```
 
-## Facture électronique (TEIF)
+## Facture électronique El Fatoora (activable)
 
-Le générateur produit la structure TEIF (en-tête émetteur/récepteur, `Bgm`, `Dtm`, partenaires, lignes, montants,
-taxes dont timbre). Les codes (`I-01`, `I-11`, `I-1602`…) sont regroupés dans `TeifBuilder.Codes` :
-**validez-les avec le guide et le XSD officiels TTN de votre version avant la mise en production**, en déposant
-`TEIF.xsd` dans `teif/`. La signature XAdES nécessite votre certificat (ANCE / TTN) — voir `teif/README.md`.
+Paramétrage › Paramètres généraux › « Activer la facture électronique ». Désactivé, aucun écran ni traitement El Fatoora n'apparaît.
+
+1. **TEIF** : XML généré depuis la facture / l'avoir validé (`TeifBuilder`), contrôlé par `teif/TEIF.xsd`.
+2. **Signature XAdES-BES** (`Erp.Signature`) : RSA-SHA256, C14N exclusive, `SigningCertificateV2`, politique TTN `urn:2.16.788.1.2.1`
+   (empreinte de politique paramétrable). Trois modes : cachet `.p12` sur le serveur, outil externe, ou import d'un XML signé ailleurs (DigiGo…).
+3. **Dépôt** : mode *API* (web service SOAP TTN : opérations `saveEfact` / `consultEfact`, URL test / production, login, mot de passe,
+   matricule — tout est paramétrable d'après le WSDL remis par TTN) ou mode *manuel* (dépôt sur le portail puis saisie de la référence).
+4. **Suivi** : consultation automatique des dépôts en attente, référence TTN, XML retourné et **QR code** imprimés sur la facture.
+5. Option « automatique » : génération + signature + envoi dès la validation ; un client peut être exclu (fiche client).
+
+Codes TEIF dans `TeifBuilder.Codes` : à valider avec le guide TTN de votre version.
+
+## Certificats de retenue à la source — TEJ (activable)
+
+Paramétrage › « Activer TEJ ». Les certificats émis aux paiements fournisseurs sont ventilés en opérations (une par facture et par taux de TVA :
+HT, TVA, TTC, retenue, net servi). L'écran *Dépôts TEJ* génère le fichier XML du mois (`DeclarationsRS`, montants en millimes,
+référence de certificat unique), contrôlé par `teif/TEJ.xsd`, puis suit le résultat du dépôt (accepté / rejeté, ré-export après correction).
+Chaque taux de retenue doit porter son **code d'opération TEJ** (nomenclature du cahier des charges).
+La structure suit les éléments publiés du cahier des charges : **validez-la avec le XSD officiel** avant le premier dépôt.
 
 ## Mise à jour d'une base existante
 

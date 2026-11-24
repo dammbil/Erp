@@ -182,3 +182,36 @@ public static class CalculAchat
         return Montant.A3(Math.Max(0, cmup + ecartUnitaire * q / stockTotal));
     }
 }
+
+public record OperationRetenue(decimal TauxTva, decimal Ht, decimal Tva, decimal Ttc, decimal Retenue);
+
+public static class Operations
+{
+    /// <summary>
+    /// Ventile la part payée d'une facture fournisseur par taux de TVA (une opération par taux, comme attendu
+    /// dans le certificat TEJ). HT et TVA sont proratisés ; le timbre et les arrondis vont sur la dernière opération,
+    /// de sorte que Σ TTC = brut payé et Σ retenue = retenue opérée.
+    /// </summary>
+    public static List<OperationRetenue> Ventiler(FactureAchat f, decimal brut, decimal retenue)
+    {
+        var recap = CalculAchat.Recap(f);
+        if (recap.Count == 0 || f.TotalTtc == 0) return new() { new OperationRetenue(0, brut, 0, brut, retenue) };
+        var ratio = brut / f.TotalTtc;
+        var res = new List<OperationRetenue>();
+        decimal cumTtc = 0, cumRs = 0;
+        for (var i = 0; i < recap.Count; i++)
+        {
+            var r = recap[i];
+            var ht = Montant.A3(r.Base * ratio);
+            var tva = Montant.A3(r.Montant * ratio);
+            var dernier = i == recap.Count - 1;
+            var ttc = dernier ? brut - cumTtc : ht + tva;
+            if (dernier) ht = ttc - tva; // le timbre et les arrondis sont rattachés au HT de la dernière opération
+            var poids = f.TotalTtc == f.MontantTimbre ? 0 : (r.Base + r.Montant) / (f.TotalTtc - f.MontantTimbre);
+            var rs = dernier ? retenue - cumRs : Montant.A3(retenue * poids);
+            cumTtc += ttc; cumRs += rs;
+            res.Add(new OperationRetenue(r.Taux, ht, tva, ttc, rs));
+        }
+        return res;
+    }
+}
