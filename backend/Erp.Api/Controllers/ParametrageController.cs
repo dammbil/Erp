@@ -6,10 +6,10 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Erp.Api.Controllers;
 
-[ApiController]
-[Route("api/param")]
 public record CertificatSaisie(string FichierBase64, string? MotDePasse);
 
+[ApiController]
+[Route("api/param")]
 public class ParametrageController(ErpDbContext db, Erp.Api.Services.AccesDepots acces, Erp.Api.Services.Secrets secrets) : ControllerBase
 {
     [HttpGet("societe")]

@@ -16,6 +16,8 @@ RUN dotnet publish Erp.Api/Erp.Api.csproj -c Release -o /out --no-restore
 
 # --- 3. Image d'exécution ---
 FROM mcr.microsoft.com/dotnet/aspnet:10.0
+# libgssapi : chargée par Npgsql (authentification Kerberos) — évite l'avertissement au démarrage
+RUN apt-get update && apt-get install -y --no-install-recommends libgssapi-krb5-2 && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY --from=api /out ./
 COPY --from=web /web/dist ./wwwroot
