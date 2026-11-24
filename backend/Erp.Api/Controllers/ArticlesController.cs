@@ -1,4 +1,5 @@
 using Erp.Api.Data;
+using Erp.Api.Services;
 using Erp.Core.Domain;
 using Erp.Core.Services;
 using Microsoft.AspNetCore.Mvc;
@@ -6,68 +7,185 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Erp.Api.Controllers;
 
+public record SeuilDepot(int DepotId, decimal StockMin, decimal StockMax, int? ZoneParDefautId);
+
 [ApiController]
 [Route("api/articles")]
-public class ArticlesController(ErpDbContext db) : ControllerBase
+public class ArticlesController(ErpDbContext db, ArticleService service, AccesDepots acces) : ControllerBase
 {
-    [HttpGet]
-    public async Task<List<Article>> Liste(string? q, TypeArticle? type, bool? actif)
+    async Task<List<int>> FamilleEtSousFamilles(int id)
     {
-        var r = db.Articles.AsNoTracking().Include(a => a.TauxTva).Include(a => a.Famille).Include(a => a.Unite).AsQueryable();
+        var toutes = await db.Familles.AsNoTracking().Select(f => new { f.Id, f.ParentId }).ToListAsync();
+        var res = new List<int> { id };
+        for (var i = 0; i < res.Count; i++) res.AddRange(toutes.Where(f => f.ParentId == res[i]).Select(f => f.Id));
+        return res;
+    }
+
+    /// <param name="vue">« catalogue » (modèles + articles simples, défaut), « vente » (articles vendables : simples + variantes), « tout »</param>
+    [HttpGet]
+    public async Task<object> Liste(string? q, TypeArticle? type, bool? actif, int? familleId, TypeSuivi? suivi, int? depotId,
+        string vue = "catalogue", int? modeleId = null, int page = 1, int taille = 200)
+    {
+        var r = await acces.FiltrerArticles(db.Articles.AsNoTracking());
         if (!string.IsNullOrWhiteSpace(q))
         {
             var s = q.Trim().ToLower();
-            r = r.Where(a => a.Code.ToLower().Contains(s) || a.Designation.ToLower().Contains(s));
+            r = r.Where(a => a.Code.ToLower().Contains(s) || a.Designation.ToLower().Contains(s) || a.CodeBarre == q.Trim()
+                             || (a.ReferenceFournisseur ?? "").ToLower().Contains(s));
         }
         if (type != null) r = r.Where(a => a.Type == type);
         if (actif != null) r = r.Where(a => a.Actif == actif);
-        return await r.OrderBy(a => a.Code).Take(500).ToListAsync();
+        if (suivi != null) r = r.Where(a => a.Suivi == suivi);
+        if (familleId != null)
+        {
+            var f = await FamilleEtSousFamilles(familleId.Value);
+            r = r.Where(a => a.FamilleId != null && f.Contains(a.FamilleId.Value));
+        }
+        if (modeleId != null) r = r.Where(a => a.ModeleId == modeleId);
+        else if (vue == "catalogue") r = r.Where(a => a.ModeleId == null);
+        else if (vue == "vente") r = r.Where(a => !a.EstModele);
+
+        var autorises = await acces.Depots();
+        var total = await r.CountAsync();
+        var items = await r.OrderBy(a => a.Code).Skip((page - 1) * taille).Take(taille).Select(a => new
+        {
+            a.Id, a.Code, a.Designation, a.Type, a.CodeBarre, a.EstModele, a.ModeleId, a.Suivi, a.GereExpiration, a.GereStock,
+            a.PrixVenteHt, a.PrixAchatHt, a.CoutMoyen, a.DernierPrixAchat, a.TauxMarge, a.ModePrix, a.Valorisation, a.Actif,
+            a.StockMin, a.StockMax, a.TauxTvaId, a.UniteId,
+            Famille = a.Famille != null ? a.Famille.Libelle : null,
+            Unite = a.Unite != null ? a.Unite.Code : null,
+            Tva = a.TauxTva != null ? a.TauxTva.Taux : 0,
+            NbVariantes = db.Articles.Count(v => v.ModeleId == a.Id),
+            Stock = db.Stocks.Where(s => (s.ArticleId == a.Id || db.Articles.Any(v => v.ModeleId == a.Id && v.Id == s.ArticleId))
+                                         && (autorises == null || autorises.Contains(s.DepotId)) && (depotId == null || s.DepotId == depotId))
+                .Sum(s => (decimal?)s.Quantite) ?? 0
+        }).ToListAsync();
+        return new { total, items };
     }
 
     [HttpGet("{id:int}")]
-    public async Task<ActionResult<Article>> Lire(int id) =>
-        await db.Articles.AsNoTracking().FirstOrDefaultAsync(a => a.Id == id) is { } a ? a : NotFound();
+    public async Task<ActionResult<object>> Lire(int id)
+    {
+        var a = await (await acces.FiltrerArticles(db.Articles.AsNoTracking()))
+            .Include(x => x.Attributs).ThenInclude(x => x.Attribut)
+            .Include(x => x.ValeursVariante).ThenInclude(x => x.AttributValeur)
+            .Include(x => x.Modele).Include(x => x.FournisseurPrincipal).Include(x => x.TauxTva)
+            .FirstOrDefaultAsync(x => x.Id == id);
+        if (a == null) return NotFound();
+        var autorises = await acces.Depots();
+        var stock = await db.Stocks.AsNoTracking().Where(s => s.ArticleId == id && s.Quantite != 0 && (autorises == null || autorises.Contains(s.DepotId)))
+            .Select(s => new
+            {
+                s.Id, s.DepotId, Depot = s.Depot!.Libelle, s.ZoneId, Zone = s.Zone != null ? s.Zone.Code : null, s.LotId,
+                Lot = s.Lot != null ? s.Lot.Numero : null, Expiration = s.Lot != null ? s.Lot.DateExpiration : null, s.Quantite
+            }).ToListAsync();
+        return new
+        {
+            article = a,
+            stock,
+            seuils = await db.ArticleDepots.AsNoTracking().Where(x => x.ArticleId == id).ToListAsync(),
+            variantes = a.EstModele
+                ? await db.Articles.AsNoTracking().Where(v => v.ModeleId == id).OrderBy(v => v.Code).Select(v => new
+                {
+                    v.Id, v.Code, v.Designation, v.PrixVenteHt, v.CoutMoyen, v.CodeBarre, v.Actif,
+                    Valeurs = v.ValeursVariante.Select(x => new { x.AttributId, x.AttributValeurId, x.AttributValeur!.Libelle }).ToList(),
+                    Stock = db.Stocks.Where(s => s.ArticleId == v.Id && (autorises == null || autorises.Contains(s.DepotId))).Sum(s => (decimal?)s.Quantite) ?? 0
+                }).ToListAsync()
+                : null,
+            prixVente = StockCalculs.PrixVente(a),
+            coutReference = StockCalculs.CoutReference(a),
+            marge = StockCalculs.Marge(StockCalculs.PrixVente(a), StockCalculs.CoutReference(a)),
+            aDesMouvements = await db.Mouvements.AnyAsync(m => m.ArticleId == id)
+        };
+    }
 
     [HttpPost]
-    public async Task<ActionResult<Article>> Creer(Article a)
-    {
-        a.Id = 0; a.Famille = null; a.Unite = null; a.TauxTva = null;
-        if (await db.Articles.AnyAsync(x => x.Code == a.Code)) return BadRequest(new { message = "Ce code article existe déjà." });
-        db.Articles.Add(a);
-        await db.SaveChangesAsync();
-        return a;
-    }
+    public async Task<Article> Creer(Article a) => await service.Creer(a);
 
     [HttpPut("{id:int}")]
-    public async Task<ActionResult<Article>> Modifier(int id, Article a)
-    {
-        var ex = await db.Articles.FindAsync(id);
-        if (ex == null) return NotFound();
-        a.Id = id;
-        db.Entry(ex).CurrentValues.SetValues(a);
-        await db.SaveChangesAsync();
-        return ex;
-    }
+    public async Task<Article> Modifier(int id, Article a) => await service.Modifier(id, a);
 
     [HttpDelete("{id:int}")]
     public async Task<IActionResult> Supprimer(int id)
     {
-        var a = await db.Articles.FindAsync(id);
-        if (a == null) return NotFound();
-        if (await db.LignesDocument.AnyAsync(l => l.ArticleId == id))
+        var msg = await service.Supprimer(id);
+        return msg == null ? NoContent() : Ok(new { message = msg });
+    }
+
+    [HttpPost("{id:int}/variantes")]
+    public async Task<object> GenererVariantes(int id, GenerationVariantes g)
+    {
+        var crees = await service.GenererVariantes(id, g);
+        return new { crees = crees.Count };
+    }
+
+    [HttpPost("{id:int}/propager")]
+    public async Task<object> Propager(int id) => new { variantes = await service.PropagerModele(id) };
+
+    [HttpPut("{id:int}/seuils")]
+    public async Task<IActionResult> Seuils(int id, List<SeuilDepot> seuils)
+    {
+        foreach (var s in seuils)
         {
-            a.Actif = false;
-            await db.SaveChangesAsync();
-            return Ok(new { message = "Article utilisé dans des documents : il a été désactivé." });
+            await acces.Verifier(s.DepotId);
+            if (s.StockMax > 0 && s.StockMin > s.StockMax) throw new ErreurMetier("Stock minimum supérieur au maximum.");
         }
-        db.Articles.Remove(a);
+        var autorises = await acces.Depots();
+        var existants = await db.ArticleDepots.Where(x => x.ArticleId == id && (autorises == null || autorises.Contains(x.DepotId))).ToListAsync();
+        db.ArticleDepots.RemoveRange(existants.Where(e => seuils.All(s => s.DepotId != e.DepotId)));
+        foreach (var s in seuils)
+        {
+            var e = existants.FirstOrDefault(x => x.DepotId == s.DepotId);
+            if (e == null) { e = new ArticleDepot { ArticleId = id, DepotId = s.DepotId }; db.ArticleDepots.Add(e); }
+            e.StockMin = s.StockMin; e.StockMax = s.StockMax; e.ZoneParDefautId = s.ZoneParDefautId;
+        }
         await db.SaveChangesAsync();
         return NoContent();
     }
 
-    /// <summary>Prix, remise et TVA applicables pour un client donné.</summary>
+    [HttpGet("{id:int}/lots")]
+    public async Task<object> Lots(int id)
+    {
+        var autorises = await acces.Depots();
+        return await db.Lots.AsNoTracking().Where(l => l.ArticleId == id).OrderByDescending(l => l.DateReception).Select(l => new
+        {
+            l.Id, l.Numero, l.DateFabrication, l.DateExpiration, l.DateReception, l.CoutUnitaire, l.PrixVenteHt, l.Bloque, l.Notes,
+            Fournisseur = db.Tiers.Where(t => t.Id == l.FournisseurId).Select(t => t.RaisonSociale).FirstOrDefault(),
+            Quantite = db.Stocks.Where(s => s.LotId == l.Id && (autorises == null || autorises.Contains(s.DepotId))).Sum(s => (decimal?)s.Quantite) ?? 0
+        }).ToListAsync();
+    }
+
+    [HttpPut("{id:int}/lots/{lotId:int}")]
+    public async Task<ActionResult<Lot>> ModifierLot(int id, int lotId, Lot saisie)
+    {
+        var l = await db.Lots.FirstOrDefaultAsync(x => x.Id == lotId && x.ArticleId == id);
+        if (l == null) return NotFound();
+        l.DateExpiration = saisie.DateExpiration;
+        l.DateFabrication = saisie.DateFabrication;
+        l.PrixVenteHt = saisie.PrixVenteHt;
+        l.Bloque = saisie.Bloque;
+        l.Notes = saisie.Notes;
+        await db.SaveChangesAsync();
+        return l;
+    }
+
+    [HttpGet("{id:int}/series")]
+    public async Task<object> Series(int id, StatutSerie? statut)
+    {
+        var autorises = await acces.Depots();
+        return await db.NumerosSerie.AsNoTracking().Where(n => n.ArticleId == id && (statut == null || n.Statut == statut)
+                && (autorises == null || n.DepotId == null || autorises.Contains(n.DepotId.Value)))
+            .OrderBy(n => n.Numero).Select(n => new
+            {
+                n.Id, n.Numero, n.Statut, n.DepotId, Depot = db.Depots.Where(d => d.Id == n.DepotId).Select(d => d.Code).FirstOrDefault(),
+                n.CoutUnitaire, n.DateExpiration, n.DocumentVenteId,
+                Facture = db.Documents.Where(d => d.Id == n.DocumentVenteId).Select(d => d.Numero).FirstOrDefault()
+            }).Take(2000).ToListAsync();
+    }
+
+    /// <summary>Prix, remise, TVA et marge applicables pour un client (et un lot éventuel).</summary>
     [HttpGet("~/api/tarif")]
-    public async Task<ActionResult<ResultatTarif>> Tarif(int articleId, int? tierId, decimal quantite = 1, DateOnly? date = null)
+    public async Task<ActionResult<ResultatTarif>> Tarif(int articleId, int? tierId, decimal quantite = 1, DateOnly? date = null, int? lotId = null)
     {
         var a = await db.Articles.AsNoTracking().Include(x => x.TauxTva).FirstOrDefaultAsync(x => x.Id == articleId);
         if (a == null) return NotFound();
@@ -76,6 +194,7 @@ public class ArticlesController(ErpDbContext db) : ControllerBase
         var regles = await db.ReglesRemise.AsNoTracking().Where(r => r.Actif).ToListAsync();
         var p = await db.Parametres.AsNoTracking().FirstAsync();
         var exo = await db.TauxTva.AsNoTracking().FirstOrDefaultAsync(x => x.Taux == 0 && x.Actif);
-        return Tarification.Determiner(a, t, prix, regles, p, date ?? DateOnly.FromDateTime(DateTime.Today), quantite, exo);
+        var lot = lotId == null ? null : await db.Lots.AsNoTracking().FirstOrDefaultAsync(l => l.Id == lotId && l.ArticleId == articleId);
+        return Tarification.Determiner(a, t, prix, regles, p, date ?? DateOnly.FromDateTime(DateTime.Today), quantite, exo, lot);
     }
 }

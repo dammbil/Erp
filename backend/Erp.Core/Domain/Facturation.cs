@@ -16,6 +16,10 @@ public class Document : Entity
     public ModePaiement? ModePaiement { get; set; }
     public int? ConditionPaiementId { get; set; }
     public ConditionPaiement? ConditionPaiement { get; set; }
+    /// <summary>Dépôt de sortie (factures) ou de retour (avoirs).</summary>
+    public int? DepotId { get; set; }
+    public Depot? Depot { get; set; }
+    public bool StockMouvemente { get; set; }
     public string? ReferenceClient { get; set; }
     public string? Objet { get; set; }
     /// <summary>Facture d'origine d'un avoir, ou devis d'origine d'une facture.</summary>
@@ -78,6 +82,14 @@ public class LigneDocument : Entity
     public decimal MontantHt { get; set; }
     public decimal MontantTva { get; set; }
     public decimal MontantTtc { get; set; }
+
+    // Stock / traçabilité
+    public int? LotId { get; set; }
+    /// <summary>Numéros de série vendus, séparés par des virgules.</summary>
+    public string? NumerosSerie { get; set; }
+    /// <summary>Coût unitaire de revient au moment de la vente (calcul de la marge).</summary>
+    public decimal CoutUnitaire { get; set; }
+    public decimal MargeHt => MontantHt - Quantite * CoutUnitaire;
 }
 
 public class Reglement : Entity

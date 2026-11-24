@@ -6,15 +6,15 @@ using Microsoft.EntityFrameworkCore;
 namespace Erp.Api.Services;
 
 public record LigneSaisie(int? ArticleId, string? CodeArticle, string Designation, string? Unite, decimal Quantite,
-    decimal PrixUnitaireHt, decimal RemisePct, int? TauxTvaId);
+    decimal PrixUnitaireHt, decimal RemisePct, int? TauxTvaId, int? LotId = null, string? NumerosSerie = null, decimal CoutUnitaire = 0);
 
 public record DocumentSaisie(TypeDocument Type, int TierId, DateOnly Date, DateOnly? DateEcheance, int? ModePaiementId,
     int? ConditionPaiementId, string? ReferenceClient, string? Objet, decimal RemiseGlobalePct, bool AppliquerTimbre,
-    string? Notes, int? DocumentOrigineId, List<LigneSaisie> Lignes);
+    string? Notes, int? DocumentOrigineId, List<LigneSaisie> Lignes, int? DepotId = null);
 
 public record GenerationTraites(int NbEcheances, DateOnly PremiereEcheance, int IntervalleJours, string? LieuCreation);
 
-public class DocumentService(ErpDbContext db, SequenceService sequences, TierService tiers)
+public class DocumentService(ErpDbContext db, SequenceService sequences, TierService tiers, StockService stock, AccesDepots acces)
 {
     public static string CodeSequence(TypeDocument t) => t switch
     {
@@ -26,7 +26,7 @@ public class DocumentService(ErpDbContext db, SequenceService sequences, TierSer
         .Include(d => d.Tier).ThenInclude(t => t!.RegimeFiscal)
         .Include(d => d.Tier).ThenInclude(t => t!.Comptes).ThenInclude(c => c.Banque)
         .Include(d => d.ModePaiement).Include(d => d.ConditionPaiement).Include(d => d.TauxRetenue)
-        .Include(d => d.DocumentOrigine)
+        .Include(d => d.DocumentOrigine).Include(d => d.Depot)
         .FirstOrDefaultAsync(d => d.Id == id);
 
     async Task Appliquer(Document doc, DocumentSaisie s)
@@ -55,7 +55,14 @@ public class DocumentService(ErpDbContext db, SequenceService sequences, TierSer
         doc.TauxRetenueId = tier.SoumisRetenue ? tier.TauxRetenueId : null;
         doc.TauxRetenue = tier.SoumisRetenue ? tier.TauxRetenue : null;
 
+        if (s.DepotId != null) await acces.Verifier(s.DepotId);
+        var autorises = await acces.Depots();
+        doc.DepotId = s.DepotId ?? await db.Depots.Where(d => d.Actif && (autorises == null || autorises.Contains(d.Id)))
+            .OrderByDescending(d => d.ParDefaut).Select(d => (int?)d.Id).FirstOrDefaultAsync();
+
         var tvas = await db.TauxTva.ToDictionaryAsync(t => t.Id);
+        var artIds = s.Lignes.Where(l => l.ArticleId != null).Select(l => l.ArticleId!.Value).Distinct().ToList();
+        var arts = await db.Articles.AsNoTracking().Where(a => artIds.Contains(a.Id)).ToDictionaryAsync(a => a.Id);
         db.LignesDocument.RemoveRange(doc.Lignes);
         doc.Lignes = s.Lignes.Select((l, i) => new LigneDocument
         {
@@ -68,7 +75,12 @@ public class DocumentService(ErpDbContext db, SequenceService sequences, TierSer
             PrixUnitaireHt = l.PrixUnitaireHt,
             RemisePct = l.RemisePct,
             TauxTvaId = l.TauxTvaId,
-            TauxTvaValeur = l.TauxTvaId != null && tvas.TryGetValue(l.TauxTvaId.Value, out var tv) ? tv.Taux : 0
+            TauxTvaValeur = l.TauxTvaId != null && tvas.TryGetValue(l.TauxTvaId.Value, out var tv) ? tv.Taux : 0,
+            LotId = l.LotId,
+            NumerosSerie = string.IsNullOrWhiteSpace(l.NumerosSerie) ? null : string.Join(",", StockCalculs.DecouperSeries(l.NumerosSerie)),
+            // Coût estimé (définitif à la validation, selon la valorisation du stock)
+            CoutUnitaire = l.CoutUnitaire > 0 ? l.CoutUnitaire
+                : l.ArticleId != null && arts.TryGetValue(l.ArticleId.Value, out var ar) ? StockCalculs.CoutReference(ar) : 0
         }).ToList();
         CalculDocument.Recalculer(doc, p, tier);
     }
@@ -118,8 +130,42 @@ public class DocumentService(ErpDbContext db, SequenceService sequences, TierSer
                 throw new ErreurMetier($"Plafond d'encours dépassé ({enc.Encours:0.000} + {doc.TotalTtc:0.000} > {t.PlafondEncours:0.000}).");
         }
 
+        // Prix plancher
+        var ids = doc.Lignes.Where(l => l.ArticleId != null).Select(l => l.ArticleId!.Value).ToList();
+        var arts = await db.Articles.AsNoTracking().Where(a => ids.Contains(a.Id)).ToDictionaryAsync(a => a.Id);
+        if (doc.Type != TypeDocument.Avoir)
+            foreach (var l in doc.Lignes.Where(l => l.ArticleId != null))
+            {
+                var a = arts[l.ArticleId!.Value];
+                var net = l.PrixUnitaireHt * (1 - l.RemisePct / 100) * (1 - doc.RemiseGlobalePct / 100);
+                if (a.PrixVenteMinHt > 0 && net < a.PrixVenteMinHt)
+                    throw new ErreurMetier($"{a.Code} : prix net {net:0.000} inférieur au prix plancher {a.PrixVenteMinHt:0.000}.");
+            }
+
         await using var tx = await db.Database.BeginTransactionAsync();
         doc.Numero = await sequences.Suivant(CodeSequence(doc.Type), doc.Date);
+
+        // Mouvements de stock : sortie à la facturation, réintégration sur avoir (paramétrable)
+        var mouvementer = doc.DepotId != null && ((doc.Type == TypeDocument.Facture && p.FactureMouvementeStock)
+                                                  || (doc.Type == TypeDocument.Avoir && p.AvoirReintegreStock));
+        foreach (var l in doc.Lignes.Where(l => l.ArticleId != null))
+        {
+            var a = arts[l.ArticleId!.Value];
+            if (!mouvementer || !a.Stockable || l.Quantite <= 0)
+            {
+                if (l.CoutUnitaire == 0) l.CoutUnitaire = StockCalculs.CoutReference(a);
+                continue;
+            }
+            var series = StockCalculs.DecouperSeries(l.NumerosSerie).ToList();
+            if (doc.Type == TypeDocument.Facture)
+                l.CoutUnitaire = await stock.Sortir(new SortieStock(a.Id, doc.DepotId!.Value, l.Quantite, l.LotId, null, series),
+                    new Contexte(TypeMouvement.Vente, doc.Numero, $"Facture {t.NomComplet}", DocumentId: doc.Id));
+            else
+                await stock.Entrer(new EntreeStock(a.Id, doc.DepotId!.Value, null, l.Quantite,
+                        l.CoutUnitaire > 0 ? l.CoutUnitaire : StockCalculs.CoutReference(a), l.LotId, Series: series),
+                    new Contexte(TypeMouvement.RetourClient, doc.Numero, $"Avoir {t.NomComplet}", DocumentId: doc.Id));
+        }
+        doc.StockMouvemente = mouvementer;
         doc.Statut = StatutDocument.Valide;
         doc.ValideLe = DateTime.UtcNow;
         doc.ClientNom = t.NomComplet;
@@ -144,7 +190,9 @@ public class DocumentService(ErpDbContext db, SequenceService sequences, TierSer
         src.ModePaiementId, src.ConditionPaiementId, src.ReferenceClient, src.Objet, src.RemiseGlobalePct,
         src.AppliquerTimbre, src.Notes, src.Id,
         src.Lignes.OrderBy(l => l.Ordre).Select(l => new LigneSaisie(l.ArticleId, l.CodeArticle, l.Designation, l.Unite,
-            l.Quantite, l.PrixUnitaireHt, l.RemisePct, l.TauxTvaId)).ToList());
+            l.Quantite, l.PrixUnitaireHt, l.RemisePct, l.TauxTvaId,
+            l.LotId, type == TypeDocument.Avoir ? l.NumerosSerie : null, type == TypeDocument.Avoir ? l.CoutUnitaire : 0)).ToList(),
+        src.DepotId);
 
     public async Task<Document> TransformerEnFacture(int devisId, string? utilisateur)
     {

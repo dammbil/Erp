@@ -20,6 +20,12 @@ builder.Services.AddScoped<TierService>();
 builder.Services.AddScoped<DocumentService>();
 builder.Services.AddScoped<ReglementService>();
 builder.Services.AddScoped<EfactureService>();
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddScoped<AccesDepots>();
+builder.Services.AddScoped<StockService>();
+builder.Services.AddScoped<ArticleService>();
+builder.Services.AddScoped<InventaireService>();
+builder.Services.AddScoped<AchatService>();
 
 builder.Services.AddControllers(o => o.SuppressImplicitRequiredAttributeForNonNullableReferenceTypes = true)
     .AddJsonOptions(o =>

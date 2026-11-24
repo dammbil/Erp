@@ -89,16 +89,54 @@ public class Article : Entity
     public string Code { get; set; } = "";
     public string Designation { get; set; } = "";
     public TypeArticle Type { get; set; } = TypeArticle.Article;
+    public string? CodeBarre { get; set; }
+    public string? ReferenceFournisseur { get; set; }
+    public string? Marque { get; set; }
     public int? FamilleId { get; set; }
     public Famille? Famille { get; set; }
     public int? UniteId { get; set; }
     public Unite? Unite { get; set; }
-    public decimal PrixVenteHt { get; set; }
-    public decimal PrixAchatHt { get; set; }
     public int TauxTvaId { get; set; }
     public TauxTva? TauxTva { get; set; }
     public string? Description { get; set; }
     public bool Actif { get; set; } = true;
+
+    // --- Variantes : un article « modèle » porte les attributs, chaque variante est un article à part entière.
+    public bool EstModele { get; set; }
+    public int? ModeleId { get; set; }
+    public Article? Modele { get; set; }
+    public List<ArticleAttribut> Attributs { get; set; } = new();
+    public List<ArticleVarianteValeur> ValeursVariante { get; set; } = new();
+
+    // --- Stock et traçabilité
+    public bool GereStock { get; set; } = true;
+    public TypeSuivi Suivi { get; set; } = TypeSuivi.Aucun;
+    public bool GereExpiration { get; set; }
+    public int DelaiAlerteExpirationJours { get; set; } = 30;
+    public decimal StockMin { get; set; }
+    public decimal StockMax { get; set; }
+
+    // --- Coûts et prix
+    public ModeValorisation Valorisation { get; set; } = ModeValorisation.Cmup;
+    public ModePrixVente ModePrix { get; set; } = ModePrixVente.Fixe;
+    public decimal PrixVenteHt { get; set; }
+    /// <summary>Prix d'achat standard (référence / mode « Standard »).</summary>
+    public decimal PrixAchatHt { get; set; }
+    /// <summary>Coût moyen unitaire pondéré, recalculé à chaque entrée.</summary>
+    public decimal CoutMoyen { get; set; }
+    public decimal DernierPrixAchat { get; set; }
+    /// <summary>Taux de marge sur coût (%), utilisé par les modes « marge » et « par lot ».</summary>
+    public decimal TauxMarge { get; set; }
+    public decimal PrixVenteMinHt { get; set; }
+
+    // --- Approvisionnement
+    public int? FournisseurPrincipalId { get; set; }
+    public Tier? FournisseurPrincipal { get; set; }
+    public int DelaiApproJours { get; set; }
+    public decimal QuantiteMinCommande { get; set; }
+    public decimal MultipleCommande { get; set; }
+
+    public bool Stockable => GereStock && Type == TypeArticle.Article && !EstModele;
 }
 
 /// <summary>Prix / remise spécifique d'un article ou d'une prestation pour un tiers.</summary>

@@ -8,12 +8,12 @@ namespace Erp.Api.Controllers;
 
 [ApiController]
 [Route("api/param")]
-public class ParametrageController(ErpDbContext db) : ControllerBase
+public class ParametrageController(ErpDbContext db, Erp.Api.Services.AccesDepots acces) : ControllerBase
 {
     [HttpGet("societe")]
     public Task<Societe> Societe() => db.Societes.AsNoTracking().FirstAsync();
 
-    [HttpPut("societe")]
+    [HttpPut("societe"), Microsoft.AspNetCore.Authorization.Authorize(Roles = "Admin")]
     public async Task<ActionResult<Societe>> MajSociete(Societe s)
     {
         if (!string.IsNullOrWhiteSpace(s.MatriculeFiscal))
@@ -34,7 +34,7 @@ public class ParametrageController(ErpDbContext db) : ControllerBase
     [HttpGet("generaux")]
     public Task<Parametres> Generaux() => db.Parametres.AsNoTracking().FirstAsync();
 
-    [HttpPut("generaux")]
+    [HttpPut("generaux"), Microsoft.AspNetCore.Authorization.Authorize(Roles = "Admin")]
     public async Task<Parametres> MajGeneraux(Parametres p)
     {
         var ex = await db.Parametres.FirstAsync();
@@ -57,6 +57,10 @@ public class ParametrageController(ErpDbContext db) : ControllerBase
         conditionsPaiement = await db.ConditionsPaiement.AsNoTracking().Where(x => x.Actif).OrderBy(x => x.Jours).ToListAsync(),
         unites = await db.Unites.AsNoTracking().OrderBy(x => x.Code).ToListAsync(),
         familles = await db.Familles.AsNoTracking().Where(x => x.Actif).OrderBy(x => x.Libelle).ToListAsync(),
+        depots = await (await acces.FiltrerDepots(db.Depots.AsNoTracking().Include(d => d.Zones)))
+            .Where(d => d.Actif).OrderByDescending(d => d.ParDefaut).ThenBy(d => d.Code).ToListAsync(),
+        motifs = await db.MotifsAjustement.AsNoTracking().Where(x => x.Actif).ToListAsync(),
+        attributs = await db.Attributs.AsNoTracking().Include(a => a.Valeurs).Where(a => a.Actif).OrderBy(a => a.Ordre).ToListAsync(),
         parametres = await db.Parametres.AsNoTracking().FirstAsync(),
     };
 }
