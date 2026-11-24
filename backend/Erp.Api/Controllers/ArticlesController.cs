@@ -69,7 +69,7 @@ public class ArticlesController(ErpDbContext db, ArticleService service, AccesDe
         var a = await (await acces.FiltrerArticles(db.Articles.AsNoTracking()))
             .Include(x => x.Attributs).ThenInclude(x => x.Attribut)
             .Include(x => x.ValeursVariante).ThenInclude(x => x.AttributValeur)
-            .Include(x => x.Modele).Include(x => x.FournisseurPrincipal).Include(x => x.TauxTva)
+            .Include(x => x.Modele).Include(x => x.FournisseurPrincipal).Include(x => x.TauxTva).Include(x => x.Unite)
             .FirstOrDefaultAsync(x => x.Id == id);
         if (a == null) return NotFound();
         var autorises = await acces.Depots();

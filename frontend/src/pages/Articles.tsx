@@ -1,87 +1,456 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { api, qs } from "../api";
-import { money } from "../format";
-import { Erreur, Field, Modal, Options, PageHeader, action, bind, useListes, useLoad } from "../ui";
+import TierPicker from "../components/TierPicker";
+import { MODES_PRIX, SUIVIS, TYPES_MVT, VALORISATIONS, date, money, pct, qte } from "../format";
+import { Badge, Erreur, Field, Info, Options, PageHeader, Pagination, action, bind, invaliderListes, useListes, useLoad } from "../ui";
 
-export default function Articles() {
-  const [q, setQ] = useState("");
-  const [type, setType] = useState("");
-  const { data, error, reload } = useLoad<any[]>(`/articles${qs({ q, type })}`);
-  const [edit, setEdit] = useState<any>(null);
+/** Familles triées en arbre, libellés indentés (Famille › Sous-famille). */
+export function arbreFamilles(familles: any[] = []) {
+  const res: any[] = [];
+  const ajouter = (parent: number | null, niveau: number) =>
+    familles.filter((f) => (f.parentId ?? null) === parent).sort((a, b) => a.libelle.localeCompare(b.libelle)).forEach((f) => {
+      res.push({ ...f, niveau, libelleArbre: `${"   ".repeat(niveau)}${niveau ? "› " : ""}${f.libelle}` });
+      ajouter(f.id, niveau + 1);
+    });
+  ajouter(null, 0);
+  return res;
+}
+
+export default function ArticlesList() {
   const l = useListes();
+  const [f, setF] = useState<any>({ q: "", familleId: null, type: "", suivi: "", depotId: null, actif: true });
+  const [page, setPage] = useState(1);
+  useEffect(() => setPage(1), [f]);
+  const { data, error } = useLoad(`/articles${qs({ ...f, page, taille: 50 })}`);
+  const b = bind(f, setF);
   return (
     <>
       <PageHeader titre="Articles & prestations">
-        <button className="btn primaire" onClick={() => setEdit({ id: 0, code: "", designation: "", type: "Article", prixVenteHt: 0, prixAchatHt: 0, actif: true,
-          tauxTvaId: l?.tva.find((t: any) => t.parDefaut)?.id ?? l?.tva[0]?.id })}>+ Nouveau</button>
+        <Link className="btn" to="/stock/familles">Familles</Link>
+        <Link className="btn" to="/stock/attributs">Attributs de variantes</Link>
+        <Link className="btn primaire" to="/articles/nouveau">+ Nouvel article</Link>
       </PageHeader>
       <div className="filtres">
-        <input placeholder="Code ou désignation…" value={q} onChange={(e) => setQ(e.target.value)} />
-        <select value={type} onChange={(e) => setType(e.target.value)}>
-          <option value="">Tous</option><option value="Article">Articles</option><option value="Prestation">Prestations</option>
-        </select>
+        <input placeholder="Code, désignation, code-barres, réf. fournisseur…" {...b.text("q")} />
+        <select {...b.select("familleId")}><Options items={arbreFamilles(l?.familles)} label="libelleArbre" vide="Toutes familles" /></select>
+        <select {...b.select("type", false)}><option value="">Articles et prestations</option><option value="Article">Articles</option><option value="Prestation">Prestations</option></select>
+        <select {...b.select("suivi", false)}><option value="">Tout suivi</option>{Object.entries(SUIVIS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
+        <select {...b.select("depotId")}><Options items={l?.depots} vide="Tous mes dépôts" /></select>
+        <label><input type="checkbox" checked={f.actif === true} onChange={(e) => setF({ ...f, actif: e.target.checked ? true : null })} /> Actifs seulement</label>
       </div>
       <Erreur msg={error} />
       <table className="table">
-        <thead><tr><th>Code</th><th>Désignation</th><th>Type</th><th>Famille</th><th>Unité</th><th className="num">Prix HT</th><th>TVA</th><th className="num">Prix TTC</th></tr></thead>
+        <thead><tr><th>Code</th><th>Désignation</th><th>Famille</th><th>Suivi</th><th className="num">Coût</th><th className="num">Prix HT</th><th>TVA</th><th className="num">Stock</th></tr></thead>
         <tbody>
-          {data?.map((a) => (
-            <tr key={a.id} className={a.actif ? "clic" : "clic inactif"} onClick={() => setEdit(a)}>
-              <td>{a.code}</td><td>{a.designation}</td><td>{a.type === "Prestation" ? "Prestation" : "Article"}</td>
-              <td>{a.famille?.libelle}</td><td>{a.unite?.code}</td>
-              <td className="num">{money(a.prixVenteHt)}</td><td>{a.tauxTva?.taux} %</td>
-              <td className="num">{money(a.prixVenteHt * (1 + (a.tauxTva?.taux ?? 0) / 100))}</td>
+          {data?.items.map((a: any) => (
+            <tr key={a.id} className={a.actif ? "" : "inactif"}>
+              <td><Link to={`/articles/${a.id}`}>{a.code}</Link></td>
+              <td>{a.designation} {a.estModele && <Badge statut="Valide" libelle={`${a.nbVariantes} variante(s)`} />}{a.type === "Prestation" && <Badge statut="Brouillon" libelle="Prestation" />}</td>
+              <td>{a.famille}</td>
+              <td>{a.suivi !== "Aucun" ? SUIVIS[a.suivi] : ""}{a.gereExpiration ? " + DLC" : ""}</td>
+              <td className="num">{a.gereStock ? money(a.coutMoyen || a.prixAchatHt) : ""}</td>
+              <td className="num">{a.modePrix === "Fixe" ? money(a.prixVenteHt) : <i>{MODES_PRIX[a.modePrix]}</i>}</td>
+              <td>{a.tva} %</td>
+              <td className={`num ${a.gereStock && a.stockMin > 0 && a.stock <= a.stockMin ? "rouge" : ""}`}>{a.gereStock && a.type === "Article" ? `${qte(a.stock)} ${a.unite ?? ""}` : ""}</td>
             </tr>
           ))}
         </tbody>
       </table>
-      {edit && <ArticleForm article={edit} listes={l} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); reload(); }} />}
+      {data && <Pagination page={page} total={data.total} taille={50} onPage={setPage} />}
     </>
   );
 }
 
-function ArticleForm({ article, listes, onClose, onSaved }: { article: any; listes: any; onClose: () => void; onSaved: () => void }) {
-  const [a, setA] = useState<any>(article);
+const nouvelArticle = (l: any) => ({
+  id: 0, code: "", designation: "", type: "Article", actif: true, gereStock: true, suivi: "Aucun", gereExpiration: false,
+  delaiAlerteExpirationJours: 30, valorisation: "Cmup", modePrix: "Fixe", prixVenteHt: 0, prixAchatHt: 0, tauxMarge: 0,
+  prixVenteMinHt: 0, stockMin: 0, stockMax: 0, delaiApproJours: 0, quantiteMinCommande: 0, multipleCommande: 0,
+  tauxTvaId: l?.tva.find((t: any) => t.parDefaut)?.id ?? l?.tva[0]?.id,
+});
+
+export function ArticleForm() {
+  const { id } = useParams();
+  const nav = useNavigate();
+  const l = useListes();
+  const [a, setA] = useState<any>(null);
+  const [info, setInfo] = useState<any>(null);
+  const [fournisseur, setFournisseur] = useState("");
+  const [onglet, setOnglet] = useState("general");
   const [err, setErr] = useState<string | null>(null);
+  const [ok, setOk] = useState<string | null>(null);
+
+  const charger = () => {
+    if (!id || id === "nouveau") return;
+    api.get(`/articles/${id}`).then((r) => {
+      setA(r.article); setInfo(r);
+      setFournisseur(r.article.fournisseurPrincipal ? `${r.article.fournisseurPrincipal.code} — ${r.article.fournisseurPrincipal.raisonSociale}` : "");
+    }).catch((e) => setErr(e.message));
+  };
+  useEffect(() => { if (id === "nouveau" && l) setA(nouvelArticle(l)); else charger(); /* eslint-disable-next-line */ }, [id, l]);
+  if (!a || !l) return <Erreur msg={err} />;
   const b = bind(a, setA);
-  const taux = listes?.tva.find((t: any) => t.id === a.tauxTvaId)?.taux ?? 0;
-  async function save() {
-    if (await action(() => (a.id ? api.put(`/articles/${a.id}`, a) : api.post("/articles", a)), setErr)) onSaved();
+  const taux = l.tva.find((t: any) => t.id === a.tauxTvaId)?.taux ?? 0;
+  const cout = a.valorisation === "DernierPrixAchat" ? a.dernierPrixAchat : a.valorisation === "Standard" ? a.prixAchatHt : a.coutMoyen || a.prixAchatHt;
+  const pv = a.modePrix === "Fixe" ? a.prixVenteHt : Math.round(cout * (1 + a.tauxMarge / 100) * 1000) / 1000;
+  const margeMt = pv - cout;
+  const stockable = a.type === "Article" && a.gereStock;
+  const verrouSuivi = info?.aDesMouvements;
+
+  function choisirFamille(fid: number | null) {
+    const fa = l.familles.find((x: any) => x.id === fid);
+    if (!fa || a.id) return setA({ ...a, familleId: fid });
+    // Nouvel article : on reprend les valeurs par défaut de la famille
+    setA({ ...a, familleId: fid, tauxTvaId: fa.tauxTvaId ?? a.tauxTvaId, suivi: fa.suivi, gereExpiration: fa.gereExpiration,
+      valorisation: fa.valorisation, modePrix: fa.modePrix, tauxMarge: fa.tauxMarge || a.tauxMarge });
   }
-  async function del() {
-    if (await action(() => api.del(`/articles/${a.id}`).then((r) => r ?? {}), setErr, "Supprimer cet article ?")) onSaved();
+
+  async function enregistrer() {
+    const r = await action(() => (a.id ? api.put(`/articles/${a.id}`, a) : api.post("/articles", a)), setErr);
+    if (!r) return;
+    setOk("Enregistré.");
+    invaliderListes();
+    if (!a.id) nav(`/articles/${r.id}`, { replace: true }); else charger();
   }
+  async function supprimer() {
+    if (!window.confirm("Supprimer cet article (et ses variantes) ?")) return;
+    try { const r = await api.del(`/articles/${a.id}`); if (r?.message) { setOk(r.message); charger(); } else nav("/articles"); }
+    catch (e: any) { setErr(e.message); }
+  }
+
+  const onglets: [string, string][] = [["general", "Général"], ["stock", "Stock & traçabilité"], ["prix", "Prix & marge"], ["appro", "Approvisionnement"]];
+  if (a.id && !a.modeleId && a.type === "Article") onglets.push(["variantes", a.estModele ? `Variantes (${info?.variantes?.length ?? 0})` : "Variantes"]);
+  if (a.id && stockable && !a.estModele) {
+    onglets.push(["quantites", "Stock par dépôt"]);
+    if (a.suivi === "Lot") onglets.push(["lots", "Lots"]);
+    if (a.suivi === "Serie") onglets.push(["series", "N° de série"]);
+    onglets.push(["mouvements", "Mouvements"]);
+  }
+
   return (
-    <Modal titre={a.id ? a.code : "Nouvel article / prestation"} onClose={onClose}>
+    <>
+      <PageHeader titre={a.id ? <>{a.code} — {a.designation} {!a.actif && <Badge statut="Annule" libelle="Inactif" />}</> : "Nouvel article"}>
+        <Link className="btn" to="/articles">← Liste</Link>
+        {a.modeleId && <Link className="btn" to={`/articles/${a.modeleId}`}>Modèle : {a.modele?.code}</Link>}
+        {a.id > 0 && <button className="btn danger" onClick={supprimer}>Supprimer</button>}
+        <button className="btn primaire" onClick={enregistrer}>Enregistrer</button>
+      </PageHeader>
       <Erreur msg={err} />
-      <div className="form-grille">
-        <Field label="Code *"><input {...b.text("code")} /></Field>
-        <Field label="Type">
-          <select {...b.select("type", false)}><option value="Article">Article</option><option value="Prestation">Prestation de service</option></select>
-        </Field>
-        <Field label="Désignation *" large><input {...b.text("designation")} /></Field>
-        <Field label="Famille">
-          <select value={a.familleId ?? ""} onChange={(e) => {
-            const f = listes?.familles.find((x: any) => x.id === Number(e.target.value));
-            setA({ ...a, familleId: f?.id ?? null, tauxTvaId: f?.tauxTvaId ?? a.tauxTvaId });
-          }}><Options items={listes?.familles} /></select>
-        </Field>
-        <Field label="Unité"><select {...b.select("uniteId")}><Options items={listes?.unites} label={(u) => `${u.code} — ${u.libelle}`} /></select></Field>
-        <Field label="Prix de vente HT"><input {...b.num("prixVenteHt")} /></Field>
-        <Field label="TVA"><select {...b.select("tauxTvaId")}><Options items={listes?.tva} vide={false} /></select></Field>
-        <Field label="Prix de vente TTC" aide="Saisir le TTC recalcule le HT">
-          <input type="number" step="any" value={Math.round(a.prixVenteHt * (1 + taux / 100) * 1000) / 1000}
-            onChange={(e) => setA({ ...a, prixVenteHt: Math.round((Number(e.target.value) / (1 + taux / 100)) * 1000) / 1000 })} />
-        </Field>
-        <Field label="Prix d'achat HT"><input {...b.num("prixAchatHt")} /></Field>
-        <Field label="Description" large><textarea {...b.text("description")} /></Field>
-        <div className="field checks"><span>État</span><label><input {...b.check("actif")} /> Actif</label></div>
+      {ok && <Info>{ok}</Info>}
+      {a.modeleId && info?.article?.valeursVariante && (
+        <Info>Variante : {info.article.valeursVariante.map((v: any) => v.attributValeur?.libelle).join(" · ")}. Les modifications du modèle peuvent être propagées depuis sa fiche.</Info>
+      )}
+      <div className="onglets">
+        {onglets.map(([k, lib]) => <button key={k} className={onglet === k ? "actif" : ""} onClick={() => setOnglet(k)}>{lib}</button>)}
       </div>
-      <div className="modal-actions">
-        {a.id > 0 && <button className="btn danger" onClick={del}>Supprimer</button>}
-        <button className="btn" onClick={onClose}>Annuler</button>
-        <button className="btn primaire" onClick={save}>Enregistrer</button>
+
+      {onglet === "general" && (
+        <div className="carte form-grille">
+          <Field label="Code *"><input {...b.text("code")} /></Field>
+          <Field label="Type">
+            <select {...b.select("type", false)}><option value="Article">Article</option><option value="Prestation">Prestation de service</option></select>
+          </Field>
+          <Field label="Code-barres (EAN)"><input {...b.text("codeBarre")} /></Field>
+          <Field label="Marque"><input {...b.text("marque")} /></Field>
+          <Field label="Désignation *" large><input {...b.text("designation")} /></Field>
+          <Field label="Famille">
+            <select value={a.familleId ?? ""} onChange={(e) => choisirFamille(e.target.value ? Number(e.target.value) : null)}>
+              <Options items={arbreFamilles(l.familles)} label="libelleArbre" />
+            </select>
+          </Field>
+          <Field label="Unité"><select {...b.select("uniteId")}><Options items={l.unites} label={(u) => `${u.code} — ${u.libelle}`} /></select></Field>
+          <Field label="TVA"><select {...b.select("tauxTvaId")}><Options items={l.tva} vide={false} /></select></Field>
+          <Field label="Référence fournisseur"><input {...b.text("referenceFournisseur")} /></Field>
+          <Field label="Description" large><textarea {...b.text("description")} /></Field>
+          <div className="field checks"><span>État</span><label><input {...b.check("actif")} /> Actif</label></div>
+        </div>
+      )}
+
+      {onglet === "stock" && (
+        <div className="carte form-grille">
+          {a.type === "Prestation" ? <p className="large aide">Une prestation n'est pas gérée en stock.</p> : <>
+            <div className="field checks"><span>Stock</span><label><input {...b.check("gereStock")} disabled={verrouSuivi} /> Géré en stock</label></div>
+            <Field label="Traçabilité" aide={verrouSuivi ? "Verrouillé : l'article a des mouvements" : undefined}>
+              <select {...b.select("suivi", false)} disabled={!a.gereStock || verrouSuivi}>
+                {Object.entries(SUIVIS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+              </select>
+            </Field>
+            <div className="field checks"><span>Péremption</span>
+              <label><input {...b.check("gereExpiration")} disabled={a.suivi === "Aucun" || verrouSuivi} /> Date d'expiration (DLC/DLUO) obligatoire</label>
+            </div>
+            <Field label="Alerte avant expiration (jours)"><input {...b.num("delaiAlerteExpirationJours")} disabled={!a.gereExpiration} /></Field>
+            <Field label="Valorisation des sorties">
+              <select {...b.select("valorisation", false)}>
+                {Object.entries(VALORISATIONS).map(([k, v]) => <option key={k} value={k} disabled={k === "PrixLot" && a.suivi === "Aucun"}>{v}</option>)}
+              </select>
+            </Field>
+            <Field label="Stock minimum (général)" aide="Appliqué au dépôt par défaut sans seuil propre"><input {...b.num("stockMin")} /></Field>
+            <Field label="Stock maximum (général)"><input {...b.num("stockMax")} /></Field>
+            {a.id > 0 && <div className="large"><SeuilsDepots articleId={a.id} depots={l.depots} seuils={info?.seuils ?? []} onSaved={charger} /></div>}
+          </>}
+        </div>
+      )}
+
+      {onglet === "prix" && (
+        <div className="grille2">
+          <div className="carte form-grille">
+            <Field label="Mode de prix de vente">
+              <select {...b.select("modePrix", false)}>
+                {Object.entries(MODES_PRIX).map(([k, v]) => <option key={k} value={k} disabled={k === "ParLot" && a.suivi !== "Lot"}>{v}</option>)}
+              </select>
+            </Field>
+            {a.modePrix === "Fixe" ? <>
+              <Field label="Prix de vente HT"><input {...b.num("prixVenteHt")} /></Field>
+              <Field label="Prix de vente TTC" aide="Saisir le TTC recalcule le HT">
+                <input type="number" step="any" value={Math.round(a.prixVenteHt * (1 + taux / 100) * 1000) / 1000}
+                  onChange={(e) => setA({ ...a, prixVenteHt: Math.round((Number(e.target.value) / (1 + taux / 100)) * 1000) / 1000 })} />
+              </Field>
+            </> : (
+              <Field label="Prix de référence HT (si coût inconnu)"><input {...b.num("prixVenteHt")} /></Field>
+            )}
+            <Field label="Taux de marge sur coût (%)" aide="Utilisé en mode « coût + marge » et « par lot »"><input {...b.num("tauxMarge")} /></Field>
+            {a.modePrix === "Fixe" && cout > 0 && (
+              <Field label="Calculer le prix depuis la marge">
+                <button className="btn" onClick={() => setA({ ...a, prixVenteHt: Math.round(cout * (1 + a.tauxMarge / 100) * 1000) / 1000 })}>Prix = coût × (1 + marge)</button>
+              </Field>
+            )}
+            <Field label="Prix plancher HT" aide="Blocage à la validation d'une facture en dessous"><input {...b.num("prixVenteMinHt")} /></Field>
+            <Field label="Prix d'achat standard HT"><input {...b.num("prixAchatHt")} /></Field>
+          </div>
+          <div className="carte totaux">
+            <h2>Analyse de marge</h2>
+            <table><tbody>
+              <tr><td>Coût moyen pondéré (CMUP)</td><td className="num">{money(a.coutMoyen)}</td></tr>
+              <tr><td>Dernier prix d'achat</td><td className="num">{money(a.dernierPrixAchat)}</td></tr>
+              <tr><td>Prix d'achat standard</td><td className="num">{money(a.prixAchatHt)}</td></tr>
+              <tr className="fort"><td>Coût retenu ({VALORISATIONS[a.valorisation]})</td><td className="num">{money(cout)}</td></tr>
+              <tr><td>Prix de vente HT</td><td className="num">{money(pv)}</td></tr>
+              <tr><td>Prix de vente TTC</td><td className="num">{money(pv * (1 + taux / 100))}</td></tr>
+              <tr className="total"><td>Marge unitaire</td><td className="num">{money(margeMt)}</td></tr>
+              <tr><td>Taux de marge (sur coût)</td><td className="num">{cout ? pct((margeMt / cout) * 100) : "—"}</td></tr>
+              <tr><td>Taux de marque (sur prix)</td><td className="num">{pv ? pct((margeMt / pv) * 100) : "—"}</td></tr>
+              <tr><td>Coefficient</td><td className="num">{cout ? (pv / cout).toFixed(3) : "—"}</td></tr>
+            </tbody></table>
+            {a.modePrix === "ParLot" && <p className="aide">Prix par lot : prix fixé sur le lot, sinon coût du lot + taux de marge. Voir l'onglet Lots.</p>}
+          </div>
+        </div>
+      )}
+
+      {onglet === "appro" && (
+        <div className="carte form-grille">
+          <Field label="Fournisseur principal" large>
+            <TierPicker value={a.fournisseurPrincipalId} type="fournisseur" label={fournisseur}
+              onChange={(t) => { setA({ ...a, fournisseurPrincipalId: t.id }); setFournisseur(`${t.code} — ${t.raisonSociale}`); }} />
+          </Field>
+          <Field label="Délai d'approvisionnement (jours)"><input {...b.num("delaiApproJours")} /></Field>
+          <Field label="Quantité minimale de commande"><input {...b.num("quantiteMinCommande")} /></Field>
+          <Field label="Multiple de commande (colisage)"><input {...b.num("multipleCommande")} /></Field>
+          <p className="large aide">Les seuils min/max (onglet Stock) déclenchent les propositions de commande : quand stock + commandes en cours ≤ min, on propose de commander jusqu'au max.</p>
+        </div>
+      )}
+
+      {onglet === "variantes" && <Variantes article={a} info={info} attributs={l.attributs} onChange={charger} setErr={setErr} />}
+      {onglet === "quantites" && <StockArticle stock={info?.stock ?? []} unite={a.unite?.code} />}
+      {onglet === "lots" && <LotsArticle articleId={a.id} modePrix={a.modePrix} tauxMarge={a.tauxMarge} />}
+      {onglet === "series" && <SeriesArticle articleId={a.id} />}
+      {onglet === "mouvements" && <MouvementsArticle articleId={a.id} />}
+    </>
+  );
+}
+
+function SeuilsDepots({ articleId, depots, seuils, onSaved }: any) {
+  const [s, setS] = useState<any[]>(() => depots.map((d: any) => {
+    const x = seuils.find((y: any) => y.depotId === d.id);
+    return { depotId: d.id, actif: !!x, stockMin: x?.stockMin ?? 0, stockMax: x?.stockMax ?? 0, zoneParDefautId: x?.zoneParDefautId ?? null };
+  }));
+  const [err, setErr] = useState<string | null>(null);
+  const maj = (i: number, p: any) => setS(s.map((x, j) => (j === i ? { ...x, ...p } : x)));
+  return (
+    <>
+      <h3>Seuils et zone par dépôt</h3>
+      <Erreur msg={err} />
+      <table className="table edit">
+        <thead><tr><th>Dépôt</th><th>Référencé</th><th>Stock min</th><th>Stock max</th><th>Zone par défaut</th></tr></thead>
+        <tbody>
+          {s.map((x, i) => {
+            const d = depots.find((y: any) => y.id === x.depotId);
+            return (
+              <tr key={x.depotId}>
+                <td>{d.code} — {d.libelle}</td>
+                <td><input type="checkbox" checked={x.actif} onChange={(e) => maj(i, { actif: e.target.checked })} /></td>
+                <td><input type="number" step="any" value={x.stockMin} disabled={!x.actif} onChange={(e) => maj(i, { stockMin: Number(e.target.value) })} /></td>
+                <td><input type="number" step="any" value={x.stockMax} disabled={!x.actif} onChange={(e) => maj(i, { stockMax: Number(e.target.value) })} /></td>
+                <td><select value={x.zoneParDefautId ?? ""} disabled={!x.actif} onChange={(e) => maj(i, { zoneParDefautId: e.target.value ? Number(e.target.value) : null })}>
+                  <Options items={d.zones} label={(z) => `${z.code} — ${z.libelle}`} /></select></td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      <p className="aide">« Référencé » rend l'article visible aux utilisateurs du dépôt même sans stock.</p>
+      <button className="btn" onClick={async () => {
+        if (await action(() => api.put(`/articles/${articleId}/seuils`, s.filter((x) => x.actif)).then(() => true), setErr)) onSaved();
+      }}>Enregistrer les seuils</button>
+    </>
+  );
+}
+
+function Variantes({ article, info, attributs, onChange, setErr }: any) {
+  const [choix, setChoix] = useState<Record<number, number[]>>(() => {
+    const init: Record<number, number[]> = {};
+    (info?.variantes ?? []).forEach((v: any) => v.valeurs.forEach((x: any) => { init[x.attributId] = [...new Set([...(init[x.attributId] ?? []), x.attributValeurId])]; }));
+    return init;
+  });
+  const basculer = (aid: number, vid: number) => {
+    const l = choix[aid] ?? [];
+    setChoix({ ...choix, [aid]: l.includes(vid) ? l.filter((x) => x !== vid) : [...l, vid] });
+  };
+  const nb = Object.values(choix).filter((l) => l.length).reduce((p, l) => p * l.length, 1);
+  return (
+    <>
+      <div className="carte">
+        <h2>Générer les variantes</h2>
+        <p className="aide">Cochez les valeurs : une variante est créée pour chaque combinaison (ex. 3 tailles × 2 couleurs = 6 articles).
+          Chaque variante est un article à part entière (code, code-barres, stock, prix propres) qui hérite des caractéristiques du modèle.
+          Les attributs se gèrent dans <Link to="/stock/attributs">Attributs de variantes</Link>.</p>
+        {attributs.map((at: any) => (
+          <div key={at.id} className="attribut-ligne">
+            <b>{at.libelle}</b>
+            {at.valeurs.sort((x: any, y: any) => x.ordre - y.ordre).map((v: any) => (
+              <label key={v.id} className={`puce ${(choix[at.id] ?? []).includes(v.id) ? "on" : ""}`}>
+                <input type="checkbox" checked={(choix[at.id] ?? []).includes(v.id)} onChange={() => basculer(at.id, v.id)} /> {v.libelle}
+              </label>
+            ))}
+          </div>
+        ))}
+        <div className="actions">
+          <button className="btn primaire" disabled={!Object.values(choix).some((l) => l.length)} onClick={async () => {
+            const r = await action(() => api.post(`/articles/${article.id}/variantes`, {
+              attributs: Object.entries(choix).map(([k, v]) => ({ attributId: Number(k), valeurIds: v })), separateur: "-",
+            }), setErr, `Générer jusqu'à ${nb} variante(s) ? Les combinaisons existantes sont conservées.`);
+            if (r) { window.alert(`${r.crees} variante(s) créée(s).`); onChange(); }
+          }}>Générer ({nb} combinaison{nb > 1 ? "s" : ""})</button>
+          {article.estModele && <button className="btn" onClick={async () => {
+            const r = await action(() => api.post(`/articles/${article.id}/propager`), setErr,
+              "Recopier famille, TVA, prix, marge, suivi, fournisseur et seuils du modèle sur toutes les variantes ?");
+            if (r) { window.alert(`${r.variantes} variante(s) mise(s) à jour.`); onChange(); }
+          }}>Propager le modèle aux variantes</button>}
+        </div>
       </div>
-    </Modal>
+      {info?.variantes?.length > 0 && (
+        <div className="carte">
+          <table className="table">
+            <thead><tr><th>Code</th><th>Désignation</th><th>Valeurs</th><th>Code-barres</th><th className="num">Coût</th><th className="num">Prix HT</th><th className="num">Stock</th></tr></thead>
+            <tbody>
+              {info.variantes.map((v: any) => (
+                <tr key={v.id} className={v.actif ? "" : "inactif"}>
+                  <td><Link to={`/articles/${v.id}`}>{v.code}</Link></td><td>{v.designation}</td>
+                  <td>{v.valeurs.map((x: any) => x.libelle).join(" · ")}</td><td>{v.codeBarre}</td>
+                  <td className="num">{money(v.coutMoyen)}</td><td className="num">{money(v.prixVenteHt)}</td><td className="num">{qte(v.stock)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </>
+  );
+}
+
+function StockArticle({ stock, unite }: { stock: any[]; unite?: string }) {
+  return (
+    <div className="carte">
+      <table className="table">
+        <thead><tr><th>Dépôt</th><th>Zone</th><th>Lot</th><th>Expiration</th><th className="num">Quantité</th></tr></thead>
+        <tbody>
+          {stock.map((s) => (
+            <tr key={s.id}><td>{s.depot}</td><td>{s.zone}</td><td>{s.lot}</td>
+              <td className={s.expiration && s.expiration < new Date().toISOString().slice(0, 10) ? "rouge" : ""}>{date(s.expiration)}</td>
+              <td className={`num ${s.quantite < 0 ? "rouge" : ""}`}>{qte(s.quantite)} {unite}</td></tr>
+          ))}
+          {stock.length === 0 && <tr><td colSpan={5} className="vide">Aucun stock dans vos dépôts.</td></tr>}
+        </tbody>
+        <tfoot><tr><td colSpan={4}>Total</td><td className="num">{qte(stock.reduce((s, x) => s + x.quantite, 0))}</td></tr></tfoot>
+      </table>
+      <Link className="btn" to="/stock/mouvement">Ajuster / transférer…</Link>
+    </div>
+  );
+}
+
+function LotsArticle({ articleId, modePrix, tauxMarge }: any) {
+  const { data, reload } = useLoad<any[]>(`/articles/${articleId}/lots`);
+  const [err, setErr] = useState<string | null>(null);
+  const maj = async (lot: any, patch: any) => { if (await action(() => api.put(`/articles/${articleId}/lots/${lot.id}`, { ...lot, ...patch }), setErr)) reload(); };
+  const auj = new Date().toISOString().slice(0, 10);
+  return (
+    <div className="carte">
+      <Erreur msg={err} />
+      <table className="table edit">
+        <thead><tr><th>Lot</th><th>Fournisseur</th><th>Reçu le</th><th>Fabrication</th><th>Expiration</th><th className="num">Coût</th>
+          <th>Prix de vente HT du lot</th><th className="num">Stock</th><th>Bloqué</th></tr></thead>
+        <tbody>
+          {data?.map((x) => (
+            <tr key={x.id} className={x.quantite <= 0 ? "inactif" : ""}>
+              <td><b>{x.numero}</b></td><td>{x.fournisseur}</td><td>{date(x.dateReception)}</td><td>{date(x.dateFabrication)}</td>
+              <td className={x.dateExpiration && x.dateExpiration < auj ? "rouge" : ""}>
+                <input type="date" value={x.dateExpiration ?? ""} onChange={(e) => maj(x, { dateExpiration: e.target.value || null })} /></td>
+              <td className="num">{money(x.coutUnitaire)}</td>
+              <td><input type="number" step="any" value={x.prixVenteHt ?? ""} disabled={modePrix !== "ParLot"}
+                placeholder={money(x.coutUnitaire * (1 + tauxMarge / 100))}
+                onChange={(e) => maj(x, { prixVenteHt: e.target.value === "" ? null : Number(e.target.value) })} /></td>
+              <td className="num">{qte(x.quantite)}</td>
+              <td><input type="checkbox" checked={x.bloque} onChange={(e) => maj(x, { bloque: e.target.checked })} title="Lot bloqué (quarantaine) : exclu des sorties automatiques" /></td>
+            </tr>
+          ))}
+          {data?.length === 0 && <tr><td colSpan={9} className="vide">Aucun lot : les lots sont créés à la réception ou par ajustement.</td></tr>}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function SeriesArticle({ articleId }: { articleId: number }) {
+  const [statut, setStatut] = useState("EnStock");
+  const { data } = useLoad<any[]>(`/articles/${articleId}/series${statut ? `?statut=${statut}` : ""}`);
+  return (
+    <div className="carte">
+      <div className="filtres">
+        <select value={statut} onChange={(e) => setStatut(e.target.value)}>
+          <option value="">Tous</option><option value="EnStock">En stock</option><option value="Vendu">Vendus</option>
+          <option value="RetourneFournisseur">Retournés fournisseur</option><option value="Rebut">Rebut</option>
+        </select>
+      </div>
+      <table className="table">
+        <thead><tr><th>N° de série</th><th>Statut</th><th>Dépôt</th><th className="num">Coût</th><th>Expiration</th><th>Facture</th></tr></thead>
+        <tbody>
+          {data?.map((s) => (
+            <tr key={s.id}><td><b>{s.numero}</b></td><td>{s.statut}</td><td>{s.depot}</td><td className="num">{money(s.coutUnitaire)}</td>
+              <td>{date(s.dateExpiration)}</td><td>{s.facture && <Link to={`/documents/voir/${s.documentVenteId}`}>{s.facture}</Link>}</td></tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+export function MouvementsArticle({ articleId }: { articleId: number }) {
+  const { data } = useLoad(`/stock/mouvements?articleId=${articleId}&taille=200`);
+  return (
+    <div className="carte">
+      <table className="table">
+        <thead><tr><th>Date</th><th>Type</th><th>Dépôt</th><th>Zone</th><th>Lot / série</th><th className="num">Qté</th><th className="num">Coût</th><th className="num">CMUP après</th><th>Référence</th><th>Par</th></tr></thead>
+        <tbody>
+          {data?.items.map((m: any) => (
+            <tr key={m.id}>
+              <td>{new Date(m.date).toLocaleString("fr-FR")}</td><td>{TYPES_MVT[m.type]}</td><td>{m.depot}</td><td>{m.zone}</td><td>{m.lot ?? m.serie}</td>
+              <td className={`num ${m.quantite < 0 ? "rouge" : ""}`}>{m.quantite > 0 ? "+" : ""}{qte(m.quantite)}</td>
+              <td className="num">{money(m.coutUnitaire)}</td><td className="num">{money(m.coutMoyenApres)}</td>
+              <td>{m.documentId ? <Link to={`/documents/voir/${m.documentId}`}>{m.reference}</Link> : m.reference} {m.motif && <small>{m.motif}</small>}</td>
+              <td>{m.utilisateur}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }

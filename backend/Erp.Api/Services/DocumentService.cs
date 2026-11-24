@@ -22,7 +22,8 @@ public class DocumentService(ErpDbContext db, SequenceService sequences, TierSer
     };
 
     public Task<Document?> Charger(int id) => db.Documents
-        .Include(d => d.Lignes.OrderBy(l => l.Ordre))
+        .Include(d => d.Lignes.OrderBy(l => l.Ordre)).ThenInclude(l => l.Article)
+        .Include(d => d.Lignes).ThenInclude(l => l.Lot)
         .Include(d => d.Tier).ThenInclude(t => t!.RegimeFiscal)
         .Include(d => d.Tier).ThenInclude(t => t!.Comptes).ThenInclude(c => c.Banque)
         .Include(d => d.ModePaiement).Include(d => d.ConditionPaiement).Include(d => d.TauxRetenue)

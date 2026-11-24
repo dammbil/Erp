@@ -30,10 +30,10 @@ const TABLES: Record<string, Table> = {
       { k: "tierId", l: "Client (id)", t: "num" }, { k: "familleId", l: "Famille", t: "select", ref: "familles" }, { k: "articleId", l: "Article (id)", t: "num" },
       { k: "quantiteMin", l: "Qté min.", t: "num" }, { k: "taux", l: "Remise %", t: "num" }, { k: "dateDebut", l: "Du", t: "date" }, { k: "dateFin", l: "Au", t: "date" },
       { k: "cumulable", l: "Cumulable", t: "bool" }, { k: "priorite", l: "Priorité", t: "num" }, { k: "actif", l: "Actif", t: "bool" }] },
-  familles: { groupe: "Ventes", titre: "Familles d'articles", url: "/param/familles", champs: [
-    { k: "code", l: "Code" }, { k: "libelle", l: "Libellé" }, { k: "tauxTvaId", l: "TVA par défaut", t: "select", ref: "tva" }, { k: "actif", l: "Actif", t: "bool" }] },
   unites: { groupe: "Ventes", titre: "Unités", url: "/param/unites", champs: [
     { k: "code", l: "Code" }, { k: "libelle", l: "Libellé" }, { k: "codeTeif", l: "Code unité TEIF" }] },
+  "motifs-ajustement": { groupe: "Stock", titre: "Motifs d'ajustement", url: "/param/motifs-ajustement", champs: [
+    { k: "code", l: "Code" }, { k: "libelle", l: "Libellé" }, { k: "actif", l: "Actif", t: "bool" }] },
   "formes-juridiques": { groupe: "Tiers", titre: "Formes juridiques", url: "/param/formes-juridiques", champs: [
     { k: "code", l: "Code" }, { k: "libelle", l: "Libellé" }, { k: "typePersonne", l: "Type", t: "select", opts: [["Physique", "Personne physique"], ["Morale", "Personne morale"]] }, { k: "actif", l: "Actif", t: "bool" }] },
   sequences: { groupe: "Système", titre: "Numérotation", url: "/param/sequences",
@@ -43,7 +43,7 @@ const TABLES: Record<string, Table> = {
 };
 
 export function ParamIndex() {
-  const groupes = [...new Set(Object.values(TABLES).map((t) => t.groupe))];
+  const groupes = [...new Set(Object.values(TABLES).map((t) => t.groupe))].filter((g) => g !== "Stock");
   return (
     <>
       <PageHeader titre="Paramétrage" />
@@ -51,7 +51,15 @@ export function ParamIndex() {
         <div className="carte">
           <h2>Général</h2>
           <Link to="/parametrage/societe">Société (en-tête, MF, RIB, logo)</Link>
-          <Link to="/parametrage/generaux">Paramètres généraux (timbre, remises, traites, facture électronique)</Link>
+          <Link to="/parametrage/generaux">Paramètres généraux (timbre, remises, stock, traites, facture électronique)</Link>
+          <Link to="/utilisateurs">Utilisateurs et dépôts affectés</Link>
+        </div>
+        <div className="carte">
+          <h2>Articles & stock</h2>
+          <Link to="/stock/familles">Familles d'articles</Link>
+          <Link to="/stock/attributs">Attributs de variantes (taille, couleur…)</Link>
+          <Link to="/stock/depots">Dépôts et zones</Link>
+          <Link to="/parametrage/motifs-ajustement">Motifs d'ajustement</Link>
         </div>
         {groupes.map((g) => (
           <div className="carte" key={g}>
@@ -209,6 +217,12 @@ export function ParamGeneraux() {
         <div className="field checks"><span>Encours</span><label><input {...b.check("bloquerDepassementEncours")} /> Bloquer la validation au-delà du plafond</label></div>
         <Field label="Échéance par défaut (jours)"><input {...b.num("echeanceDefautJours")} /></Field>
         <Field label="Mentions légales (bas de facture)" large><textarea {...b.text("mentionsFacture")} /></Field>
+        <h3 className="large">Stock</h3>
+        <div className="field checks"><span>Ventes</span><label><input {...b.check("factureMouvementeStock")} /> La validation d'une facture sort le stock</label></div>
+        <div className="field checks"><span>Avoirs</span><label><input {...b.check("avoirReintegreStock")} /> La validation d'un avoir réintègre le stock</label></div>
+        <div className="field checks"><span>Négatif</span><label><input {...b.check("stockAutoriserNegatif")} /> Autoriser le stock négatif (tous dépôts)</label></div>
+        <div className="field checks"><span>Lots</span><label><input {...b.check("sortieFefo")} /> Sortie FEFO (expiration la plus proche) — sinon FIFO</label></div>
+        <Field label="Alerte péremption (jours)"><input {...b.num("alerteExpirationJours")} /></Field>
         <h3 className="large">Impression des traites</h3>
         <Field label="Lieu de création"><input {...b.text("traiteLieuCreation")} /></Field>
         <div className="field checks"><span>Papier</span><label><input {...b.check("traiteImprimerCadre")} /> Imprimer le cadre (papier blanc)</label></div>

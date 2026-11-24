@@ -4,7 +4,11 @@ import { api } from "./api";
 import Login from "./pages/Login";
 import Dashboard from "./pages/Dashboard";
 import { TierForm, TiersList } from "./pages/Tiers";
-import Articles from "./pages/Articles";
+import ArticlesList, { ArticleForm } from "./pages/Articles";
+import { Attributs, Depots, Familles, Utilisateurs } from "./pages/StockReferentiels";
+import { EtatStock, Expirations, Marges, MouvementManuel, Mouvements } from "./pages/Stock";
+import { InventaireSaisie, InventairesList } from "./pages/Inventaires";
+import { CommandeForm, CommandeView, CommandesList, Proposition, ReceptionForm, ReceptionView, ReceptionsList } from "./pages/Achats";
 import { DocumentForm, DocumentView, DocumentsList } from "./pages/Documents";
 import { EtatRetenues, ReglementForm, ReglementsList } from "./pages/Reglements";
 import Traites from "./pages/Traites";
@@ -22,9 +26,14 @@ const MENU: { titre: string; liens: [string, string][] }[] = [
   { titre: "Ventes", liens: [["/documents/devis", "Devis"], ["/documents/factures", "Factures"], ["/documents/avoirs", "Avoirs"]] },
   { titre: "Encaissements", liens: [["/reglements", "Règlements"], ["/traites", "Traites"], ["/reglements/retenues", "Retenues à la source"]] },
   { titre: "Facture électronique", liens: [["/efactures", "El Fatoora (TEIF)"]] },
-  { titre: "Référentiel", liens: [["/tiers?type=client", "Clients"], ["/tiers?type=fournisseur", "Fournisseurs"], ["/tiers?type=prospect", "Prospects"], ["/articles", "Articles & prestations"]] },
-  { titre: "Administration", liens: [["/parametrage", "Paramétrage"]] },
+  { titre: "Articles & stock", liens: [["/articles", "Articles & prestations"], ["/stock/etat", "État du stock"], ["/stock/mouvement", "Ajustement / transfert"],
+    ["/stock/inventaires", "Inventaires"], ["/stock/mouvements", "Mouvements"], ["/stock/expirations", "Péremptions"], ["/stock/depots", "Dépôts & zones"]] },
+  { titre: "Achats", liens: [["/achats/proposition", "Réapprovisionnement"], ["/achats/commandes", "Bons de commande"], ["/achats/receptions", "Réceptions"]] },
+  { titre: "Analyse", liens: [["/marges", "Marges"]] },
+  { titre: "Référentiel", liens: [["/tiers?type=client", "Clients"], ["/tiers?type=fournisseur", "Fournisseurs"], ["/tiers?type=prospect", "Prospects"]] },
+  { titre: "Administration", liens: [["/parametrage", "Paramétrage"], ["/utilisateurs", "Utilisateurs"]] },
 ];
+const ADMIN_SEULEMENT = ["/utilisateurs", "/parametrage"];
 
 function Layout({ children }: { children: React.ReactNode }) {
   const { user, setUser } = useAuth();
@@ -42,7 +51,7 @@ function Layout({ children }: { children: React.ReactNode }) {
           {MENU.map((g) => (
             <div key={g.titre} className="groupe">
               {g.titre && <div className="groupe-titre">{g.titre}</div>}
-              {g.liens.map(([to, l]) => (
+              {g.liens.filter(([to]) => user?.role === "Admin" || !ADMIN_SEULEMENT.includes(to)).map(([to, l]) => (
                 <NavLink key={to} to={to} end className={() => (actif(to) ? "active" : "")}>{l}</NavLink>
               ))}
             </div>
@@ -87,7 +96,27 @@ export default function App() {
                 <Route path="/tiers" element={<TiersList />} />
                 <Route path="/tiers/nouveau" element={<TierForm />} />
                 <Route path="/tiers/:id" element={<TierForm />} />
-                <Route path="/articles" element={<Articles />} />
+                <Route path="/articles" element={<ArticlesList />} />
+                <Route path="/articles/:id" element={<ArticleForm />} />
+                <Route path="/stock/familles" element={<Familles />} />
+                <Route path="/stock/attributs" element={<Attributs />} />
+                <Route path="/stock/depots" element={<Depots />} />
+                <Route path="/stock/etat" element={<EtatStock />} />
+                <Route path="/stock/mouvements" element={<Mouvements />} />
+                <Route path="/stock/mouvement" element={<MouvementManuel />} />
+                <Route path="/stock/expirations" element={<Expirations />} />
+                <Route path="/stock/inventaires" element={<InventairesList />} />
+                <Route path="/stock/inventaires/:id" element={<InventaireSaisie />} />
+                <Route path="/achats/commandes" element={<CommandesList />} />
+                <Route path="/achats/commandes/nouveau" element={<CommandeForm />} />
+                <Route path="/achats/commandes/:id" element={<CommandeView />} />
+                <Route path="/achats/commandes/:id/modifier" element={<CommandeForm />} />
+                <Route path="/achats/proposition" element={<Proposition />} />
+                <Route path="/achats/receptions" element={<ReceptionsList />} />
+                <Route path="/achats/receptions/nouveau" element={<ReceptionForm />} />
+                <Route path="/achats/receptions/:id" element={<ReceptionView />} />
+                <Route path="/marges" element={<Marges />} />
+                <Route path="/utilisateurs" element={<Utilisateurs />} />
                 <Route path="/documents/:slug" element={<DocumentsList />} />
                 <Route path="/documents/:slug/nouveau" element={<DocumentForm />} />
                 <Route path="/documents/modifier/:id" element={<DocumentForm />} />
