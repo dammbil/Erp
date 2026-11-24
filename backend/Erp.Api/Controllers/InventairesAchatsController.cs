@@ -1,0 +1,150 @@
+using Erp.Api.Data;
+using Erp.Api.Services;
+using Erp.Core.Domain;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+
+namespace Erp.Api.Controllers;
+
+[ApiController]
+[Route("api/inventaires")]
+public class InventairesController(ErpDbContext db, InventaireService service, AccesDepots acces) : ControllerBase
+{
+    [HttpGet]
+    public async Task<object> Liste(StatutInventaire? statut, int? depotId)
+    {
+        var autorises = await acces.Depots();
+        return await db.Inventaires.AsNoTracking()
+            .Where(i => (autorises == null || autorises.Contains(i.DepotId)) && (statut == null || i.Statut == statut) && (depotId == null || i.DepotId == depotId))
+            .OrderByDescending(i => i.Date).ThenByDescending(i => i.Id)
+            .Select(i => new
+            {
+                i.Id, i.Numero, i.Libelle, i.Date, i.Statut, Depot = i.Depot!.Libelle, Zone = i.Zone != null ? i.Zone.Code : null,
+                NbLignes = i.Lignes.Count, NbComptees = i.Lignes.Count(l => l.QuantiteComptee != null),
+                ValeurEcart = i.Lignes.Where(l => l.QuantiteComptee != null).Sum(l => (l.QuantiteComptee!.Value - l.QuantiteTheorique) * l.CoutUnitaire)
+            }).ToListAsync();
+    }
+
+    [HttpGet("{id:int}")]
+    public async Task<ActionResult<object>> Lire(int id)
+    {
+        var i = await db.Inventaires.AsNoTracking().Include(x => x.Depot).Include(x => x.Zone).FirstOrDefaultAsync(x => x.Id == id);
+        if (i == null) return NotFound();
+        await acces.Verifier(i.DepotId);
+        var lignes = await db.InventaireLignes.AsNoTracking().Where(l => l.InventaireId == id)
+            .OrderBy(l => l.Zone!.Code).ThenBy(l => l.Article!.Code)
+            .Select(l => new
+            {
+                l.Id, l.ArticleId, Code = l.Article!.Code, l.Article.Designation, l.Article.Suivi, Unite = l.Article.Unite != null ? l.Article.Unite.Code : null,
+                l.ZoneId, Zone = l.Zone != null ? l.Zone.Code : null, l.LotId, Lot = l.Lot != null ? l.Lot.Numero : l.NouveauLot,
+                Expiration = l.Lot != null ? l.Lot.DateExpiration : l.NouveauLotExpiration,
+                l.NumeroSerieId, Serie = l.NumeroSerie != null ? l.NumeroSerie.Numero : l.NouvelleSerie,
+                l.QuantiteTheorique, l.QuantiteComptee, l.CoutUnitaire
+            }).ToListAsync();
+        return new { inventaire = i, lignes };
+    }
+
+    [HttpPost]
+    public async Task<object> Creer(CreationInventaire c) => new { (await service.Creer(c)).Id };
+
+    [HttpPut("{id:int}/comptage")]
+    public async Task<IActionResult> Compter(int id, List<ComptageLigne> lignes) { await service.Compter(id, lignes); return NoContent(); }
+
+    [HttpPost("{id:int}/valider")]
+    public async Task<IActionResult> Valider(int id, ValidationInventaire v) { await service.Valider(id, v); return NoContent(); }
+
+    [HttpPost("{id:int}/annuler")]
+    public async Task<IActionResult> Annuler(int id)
+    {
+        var i = await db.Inventaires.FindAsync(id) ?? throw new ErreurMetier("Inventaire introuvable.");
+        await acces.Verifier(i.DepotId);
+        if (i.Statut != StatutInventaire.EnComptage) throw new ErreurMetier("Inventaire déjà clôturé.");
+        i.Statut = StatutInventaire.Annule;
+        await db.SaveChangesAsync();
+        return NoContent();
+    }
+}
+
+public record StatutBcSaisie(StatutBonCommande Statut);
+
+[ApiController]
+[Route("api/achats")]
+public class AchatsController(ErpDbContext db, AchatService service, AccesDepots acces) : ControllerBase
+{
+    [HttpGet("commandes")]
+    public async Task<object> Commandes(StatutBonCommande? statut, int? fournisseurId, string? q, bool? enAttente)
+    {
+        var autorises = await acces.Depots();
+        var r = db.BonsCommande.AsNoTracking().Where(b => autorises == null || autorises.Contains(b.DepotId));
+        if (statut != null) r = r.Where(b => b.Statut == statut);
+        if (enAttente == true) r = r.Where(b => b.Statut == StatutBonCommande.Valide || b.Statut == StatutBonCommande.PartiellementRecu);
+        if (fournisseurId != null) r = r.Where(b => b.FournisseurId == fournisseurId);
+        if (!string.IsNullOrWhiteSpace(q)) r = r.Where(b => (b.Numero ?? "").ToLower().Contains(q.ToLower()) || b.Fournisseur!.RaisonSociale.ToLower().Contains(q.ToLower()));
+        return await r.OrderByDescending(b => b.Date).ThenByDescending(b => b.Id).Take(500).Select(b => new
+        {
+            b.Id, b.Numero, b.Date, b.DateLivraisonPrevue, b.Statut, b.FournisseurId, Fournisseur = b.Fournisseur!.RaisonSociale,
+            Depot = b.Depot!.Libelle, b.TotalHt, b.TotalTtc, b.GenereAutomatiquement,
+            Avancement = b.Lignes.Sum(l => l.Quantite) == 0 ? 0 : Math.Round(b.Lignes.Sum(l => l.QuantiteRecue) / b.Lignes.Sum(l => l.Quantite) * 100, 0)
+        }).ToListAsync();
+    }
+
+    [HttpGet("commandes/{id:int}")]
+    public async Task<ActionResult<object>> Commande(int id)
+    {
+        var b = await db.BonsCommande.AsNoTracking().Include(x => x.Fournisseur).Include(x => x.Depot)
+            .Include(x => x.Lignes.OrderBy(l => l.Ordre)).ThenInclude(l => l.Article).FirstOrDefaultAsync(x => x.Id == id);
+        if (b == null) return NotFound();
+        await acces.Verifier(b.DepotId);
+        var receptions = await db.Receptions.AsNoTracking().Where(r => r.BonCommandeId == id)
+            .Select(r => new { r.Id, r.Numero, r.Date, r.ReferenceBl, r.TotalHt }).ToListAsync();
+        return new { commande = b, receptions };
+    }
+
+    [HttpPost("commandes")]
+    public async Task<BonCommande> Creer(BonCommandeSaisie s) => await service.Creer(s);
+
+    [HttpPut("commandes/{id:int}")]
+    public async Task<BonCommande> Modifier(int id, BonCommandeSaisie s) => await service.Modifier(id, s);
+
+    [HttpDelete("commandes/{id:int}")]
+    public async Task<IActionResult> Supprimer(int id) { await service.Supprimer(id); return NoContent(); }
+
+    [HttpPost("commandes/{id:int}/statut")]
+    public async Task<BonCommande> Statut(int id, StatutBcSaisie s) => await service.ChangerStatut(id, s.Statut);
+
+    [HttpGet("proposition")]
+    public Task<List<LigneProposition>> Proposition(int? depotId, int? fournisseurId, bool tout = false) => service.Proposition(depotId, fournisseurId, tout);
+
+    [HttpPost("proposition/generer")]
+    public async Task<object> Generer(GenerationBc g)
+    {
+        var bcs = await service.GenererDepuisProposition(g);
+        return bcs.Select(b => new { b.Id }).ToList();
+    }
+
+    [HttpGet("receptions")]
+    public async Task<object> Receptions(int? fournisseurId)
+    {
+        var autorises = await acces.Depots();
+        return await db.Receptions.AsNoTracking().Where(r => (autorises == null || autorises.Contains(r.DepotId)) && (fournisseurId == null || r.FournisseurId == fournisseurId))
+            .OrderByDescending(r => r.Date).ThenByDescending(r => r.Id).Take(500)
+            .Select(r => new
+            {
+                r.Id, r.Numero, r.Date, r.ReferenceBl, Fournisseur = r.Fournisseur!.RaisonSociale, Depot = r.Depot!.Libelle,
+                Commande = r.BonCommande != null ? r.BonCommande.Numero : null, r.BonCommandeId, r.TotalHt, NbLignes = r.Lignes.Count
+            }).ToListAsync();
+    }
+
+    [HttpGet("receptions/{id:int}")]
+    public async Task<ActionResult<Reception>> Reception(int id)
+    {
+        var r = await db.Receptions.AsNoTracking().Include(x => x.Fournisseur).Include(x => x.Depot).Include(x => x.BonCommande)
+            .Include(x => x.Lignes).ThenInclude(l => l.Article).FirstOrDefaultAsync(x => x.Id == id);
+        if (r == null) return NotFound();
+        await acces.Verifier(r.DepotId);
+        return r;
+    }
+
+    [HttpPost("receptions")]
+    public async Task<object> Receptionner(ReceptionSaisie s) => new { (await service.Receptionner(s)).Id };
+}

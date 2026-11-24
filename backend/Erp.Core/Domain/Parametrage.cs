@@ -58,6 +58,13 @@ public class Parametres : Entity
     public bool EfactureActive { get; set; }
     public string EfactureVersionTeif { get; set; } = "1.8.8";
     public string? EfactureIdentifiantTtn { get; set; }
+    // Stock
+    public bool StockAutoriserNegatif { get; set; }
+    public bool FactureMouvementeStock { get; set; } = true;
+    public bool AvoirReintegreStock { get; set; } = true;
+    public int AlerteExpirationJours { get; set; } = 30;
+    /// <summary>Propose le lot dont la date d'expiration est la plus proche (FEFO), sinon le plus ancien (FIFO).</summary>
+    public bool SortieFefo { get; set; } = true;
 }
 
 public class Sequence : Entity
@@ -203,8 +210,16 @@ public class Famille : Entity
 {
     public string Code { get; set; } = "";
     public string Libelle { get; set; } = "";
+    /// <summary>Famille parente (arborescence famille › sous-famille › …).</summary>
+    public int? ParentId { get; set; }
     public int? TauxTvaId { get; set; }
     public TauxTva? TauxTva { get; set; }
+    // Valeurs proposées par défaut aux articles créés dans la famille
+    public TypeSuivi Suivi { get; set; } = TypeSuivi.Aucun;
+    public bool GereExpiration { get; set; }
+    public ModeValorisation Valorisation { get; set; } = ModeValorisation.Cmup;
+    public ModePrixVente ModePrix { get; set; } = ModePrixVente.Fixe;
+    public decimal TauxMarge { get; set; }
     public bool Actif { get; set; } = true;
 }
 
@@ -212,6 +227,9 @@ public enum RoleUtilisateur { Admin, Utilisateur }
 
 public class Utilisateur : Entity
 {
+    /// <summary>Accès à tous les dépôts (sinon uniquement les dépôts affectés).</summary>
+    public bool TousDepots { get; set; }
+    public List<UtilisateurDepot> Depots { get; set; } = new();
     public string Login { get; set; } = "";
     public string NomComplet { get; set; } = "";
     public string PasswordHash { get; set; } = "";

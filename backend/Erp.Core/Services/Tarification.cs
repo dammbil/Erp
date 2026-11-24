@@ -2,7 +2,8 @@ using Erp.Core.Domain;
 
 namespace Erp.Core.Services;
 
-public record ResultatTarif(decimal PrixHt, decimal RemisePct, int TauxTvaId, decimal TauxTva, string Origine);
+public record ResultatTarif(decimal PrixHt, decimal RemisePct, int TauxTvaId, decimal TauxTva, string Origine,
+    decimal Cout = 0, decimal TauxMarge = 0);
 
 /// <summary>
 /// Détermine le prix et la remise d'un article pour un client :
@@ -12,11 +13,16 @@ public record ResultatTarif(decimal PrixHt, decimal RemisePct, int TauxTvaId, de
 public static class Tarification
 {
     public static ResultatTarif Determiner(Article article, Tier? tier, IEnumerable<PrixTier> prixTiers,
-        IEnumerable<RegleRemise> regles, Parametres p, DateOnly date, decimal quantite, TauxTva? tauxExonere = null)
+        IEnumerable<RegleRemise> regles, Parametres p, DateOnly date, decimal quantite, TauxTva? tauxExonere = null, Lot? lot = null)
     {
-        decimal prix = article.PrixVenteHt;
+        decimal prix = StockCalculs.PrixVente(article, lot);
         decimal remise = tier?.RemisePct ?? 0;
-        var origine = "Catalogue";
+        var origine = article.ModePrix switch
+        {
+            ModePrixVente.MargeSurCout => "Coût + marge",
+            ModePrixVente.ParLot when lot != null => $"Lot {lot.Numero}",
+            _ => "Catalogue"
+        };
 
         var pt = prixTiers.Where(x => tier != null && x.TierId == tier.Id && x.ArticleId == article.Id && x.EstActif(date))
             .OrderByDescending(x => x.DateDebut).FirstOrDefault();
@@ -58,6 +64,9 @@ public static class Tarification
             taux = 0;
             if (tauxExonere != null) tvaId = tauxExonere.Id;
         }
-        return new ResultatTarif(prix, Math.Min(remise, p.RemiseMaxLigne), tvaId, taux, origine);
+        var rem = Math.Min(remise, p.RemiseMaxLigne);
+        var cout = StockCalculs.CoutReference(article, lot);
+        var net = prix * (1 - rem / 100);
+        return new ResultatTarif(prix, rem, tvaId, taux, origine, cout, StockCalculs.Marge(net, cout).TauxMarge);
     }
 }

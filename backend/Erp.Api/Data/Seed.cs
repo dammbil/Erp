@@ -24,7 +24,11 @@ public static class Seed
             new Sequence { Code = "FAC", Libelle = "Factures", Prefixe = "FA" },
             new Sequence { Code = "AVO", Libelle = "Avoirs", Prefixe = "AV" },
             new Sequence { Code = "REG", Libelle = "Règlements", Prefixe = "RG" },
-            new Sequence { Code = "TRA", Libelle = "Traites", Prefixe = "TR" });
+            new Sequence { Code = "TRA", Libelle = "Traites", Prefixe = "TR" },
+            new Sequence { Code = "BC", Libelle = "Bons de commande fournisseur", Prefixe = "BC" },
+            new Sequence { Code = "REC", Libelle = "Réceptions", Prefixe = "BR" },
+            new Sequence { Code = "INV", Libelle = "Inventaires", Prefixe = "INV" },
+            new Sequence { Code = "STK", Libelle = "Mouvements manuels (ajustements, transferts)", Prefixe = "MS" });
 
         await Si(db.TauxTva,
             new TauxTva { Code = "T19", Libelle = "TVA 19 %", Taux = 19, ParDefaut = true },
@@ -95,12 +99,37 @@ public static class Seed
 
         await Si(db.Familles, new Famille { Code = "GEN", Libelle = "Général" });
 
+        await Si(db.Depots, new Depot { Code = "DEP01", Libelle = "Dépôt principal", ParDefaut = true,
+            Zones = { new Zone { Code = "A", Libelle = "Zone A" }, new Zone { Code = "B", Libelle = "Zone B" } } });
+
+        await Si(db.Attributs,
+            new Attribut { Code = "TAILLE", Libelle = "Taille", Ordre = 1, Valeurs = Valeurs("XS", "S", "M", "L", "XL", "XXL") },
+            new Attribut { Code = "COULEUR", Libelle = "Couleur", Ordre = 2, Valeurs =
+            {
+                new AttributValeur { Code = "NOIR", Libelle = "Noir", Ordre = 1 }, new AttributValeur { Code = "BLANC", Libelle = "Blanc", Ordre = 2 },
+                new AttributValeur { Code = "BLEU", Libelle = "Bleu", Ordre = 3 }, new AttributValeur { Code = "ROUGE", Libelle = "Rouge", Ordre = 4 },
+                new AttributValeur { Code = "VERT", Libelle = "Vert", Ordre = 5 }
+            } },
+            new Attribut { Code = "POINTURE", Libelle = "Pointure", Ordre = 3, Valeurs = Valeurs("38", "39", "40", "41", "42", "43", "44") },
+            new Attribut { Code = "CONTENANCE", Libelle = "Contenance", Ordre = 4, Valeurs = Valeurs("250ML", "500ML", "1L", "5L") });
+
+        await Si(db.MotifsAjustement,
+            new MotifAjustement { Code = "CASSE", Libelle = "Casse / détérioration" },
+            new MotifAjustement { Code = "PEREMP", Libelle = "Péremption" },
+            new MotifAjustement { Code = "PERTE", Libelle = "Perte / vol" },
+            new MotifAjustement { Code = "ERREUR", Libelle = "Correction d'erreur" },
+            new MotifAjustement { Code = "ECHANT", Libelle = "Échantillon / usage interne" },
+            new MotifAjustement { Code = "INIT", Libelle = "Stock initial" });
+
         if (!await db.Utilisateurs.AnyAsync())
         {
-            var admin = new Utilisateur { Login = config["ERP_ADMIN_LOGIN"] ?? "admin", NomComplet = "Administrateur", Role = RoleUtilisateur.Admin };
+            var admin = new Utilisateur { Login = config["ERP_ADMIN_LOGIN"] ?? "admin", NomComplet = "Administrateur", Role = RoleUtilisateur.Admin, TousDepots = true };
             admin.PasswordHash = new PasswordHasher<Utilisateur>().HashPassword(admin, config["ERP_ADMIN_PASSWORD"] ?? "ChangeMe!2026");
             db.Utilisateurs.Add(admin);
             await db.SaveChangesAsync();
         }
     }
+
+    static List<AttributValeur> Valeurs(params string[] v) =>
+        v.Select((x, i) => new AttributValeur { Code = x, Libelle = x, Ordre = i + 1 }).ToList();
 }

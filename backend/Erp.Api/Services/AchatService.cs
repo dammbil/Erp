@@ -1,0 +1,220 @@
+using Erp.Api.Data;
+using Erp.Core.Domain;
+using Erp.Core.Services;
+using Microsoft.EntityFrameworkCore;
+
+namespace Erp.Api.Services;
+
+public record LigneBcSaisie(int ArticleId, string? Designation, decimal Quantite, decimal PrixUnitaireHt, decimal RemisePct);
+public record BonCommandeSaisie(int FournisseurId, int DepotId, DateOnly Date, DateOnly? DateLivraisonPrevue, string? Notes, List<LigneBcSaisie> Lignes);
+
+public record LigneProposition(int ArticleId, string Code, string Designation, int DepotId, string Depot, decimal Stock, decimal EnCommande,
+    decimal Min, decimal Max, decimal Proposee, int? FournisseurId, string? Fournisseur, decimal PrixAchat);
+public record GenerationBc(List<ChoixProposition> Lignes);
+public record ChoixProposition(int ArticleId, int DepotId, decimal Quantite, int FournisseurId);
+
+public record LigneReceptionSaisie(int ArticleId, int? LigneBonCommandeId, int? ZoneId, decimal Quantite, decimal CoutUnitaire,
+    string? NumeroLot, DateOnly? DateExpiration, DateOnly? DateFabrication, decimal? PrixVenteLot, string? NumerosSerie);
+public record ReceptionSaisie(int? BonCommandeId, int FournisseurId, int DepotId, DateOnly Date, string? ReferenceBl, string? Notes,
+    List<LigneReceptionSaisie> Lignes, bool SolderBonCommande = false);
+
+public class AchatService(ErpDbContext db, AccesDepots acces, StockService stock, SequenceService sequences)
+{
+    static readonly StatutBonCommande[] Ouverts = { StatutBonCommande.Valide, StatutBonCommande.PartiellementRecu };
+
+    async Task Appliquer(BonCommande bc, BonCommandeSaisie s)
+    {
+        await acces.Verifier(s.DepotId);
+        var f = await db.Tiers.AsNoTracking().FirstOrDefaultAsync(t => t.Id == s.FournisseurId) ?? throw new ErreurMetier("Fournisseur introuvable.");
+        if (!f.EstFournisseur) throw new ErreurMetier($"{f.RaisonSociale} n'est pas déclaré comme fournisseur.");
+        bc.FournisseurId = f.Id; bc.DepotId = s.DepotId; bc.Date = s.Date; bc.DateLivraisonPrevue = s.DateLivraisonPrevue; bc.Notes = s.Notes;
+        var ids = s.Lignes.Select(l => l.ArticleId).ToList();
+        var arts = await db.Articles.AsNoTracking().Include(a => a.TauxTva).Where(a => ids.Contains(a.Id)).ToDictionaryAsync(a => a.Id);
+        db.LignesBonCommande.RemoveRange(bc.Lignes);
+        bc.Lignes = s.Lignes.Where(l => l.Quantite > 0).Select((l, i) =>
+        {
+            var a = arts.GetValueOrDefault(l.ArticleId) ?? throw new ErreurMetier("Article introuvable.");
+            if (a.EstModele) throw new ErreurMetier($"{a.Code} est un modèle : commandez ses variantes.");
+            var ht = Montant.A3(l.Quantite * l.PrixUnitaireHt * (1 - l.RemisePct / 100));
+            return new LigneBonCommande
+            {
+                Ordre = i + 1, ArticleId = a.Id, Designation = string.IsNullOrWhiteSpace(l.Designation) ? a.Designation : l.Designation!,
+                Quantite = l.Quantite, PrixUnitaireHt = l.PrixUnitaireHt, RemisePct = l.RemisePct, TauxTvaValeur = a.TauxTva?.Taux ?? 0, MontantHt = ht
+            };
+        }).ToList();
+        Totaliser(bc);
+    }
+
+    static void Totaliser(BonCommande bc)
+    {
+        bc.TotalHt = bc.Lignes.Sum(l => l.MontantHt);
+        bc.TotalTva = bc.Lignes.GroupBy(l => l.TauxTvaValeur).Sum(g => Montant.A3(g.Sum(l => l.MontantHt) * g.Key / 100));
+        bc.TotalTtc = bc.TotalHt + bc.TotalTva;
+    }
+
+    public async Task<BonCommande> Creer(BonCommandeSaisie s)
+    {
+        var bc = new BonCommande { CreePar = acces.Login };
+        await Appliquer(bc, s);
+        db.BonsCommande.Add(bc);
+        await db.SaveChangesAsync();
+        return bc;
+    }
+
+    public async Task<BonCommande> Modifier(int id, BonCommandeSaisie s)
+    {
+        var bc = await db.BonsCommande.Include(b => b.Lignes).FirstOrDefaultAsync(b => b.Id == id) ?? throw new ErreurMetier("Bon de commande introuvable.");
+        await acces.Verifier(bc.DepotId);
+        if (bc.Statut != StatutBonCommande.Brouillon) throw new ErreurMetier("Seul un bon de commande brouillon est modifiable.");
+        await Appliquer(bc, s);
+        await db.SaveChangesAsync();
+        return bc;
+    }
+
+    public async Task<BonCommande> ChangerStatut(int id, StatutBonCommande cible)
+    {
+        var bc = await db.BonsCommande.Include(b => b.Lignes).FirstOrDefaultAsync(b => b.Id == id) ?? throw new ErreurMetier("Bon de commande introuvable.");
+        await acces.Verifier(bc.DepotId);
+        switch (cible)
+        {
+            case StatutBonCommande.Valide when bc.Statut == StatutBonCommande.Brouillon:
+                if (bc.Lignes.Count == 0) throw new ErreurMetier("Le bon de commande est vide.");
+                await using (var tx = await db.Database.BeginTransactionAsync())
+                {
+                    bc.Numero = await sequences.Suivant("BC", bc.Date);
+                    bc.Statut = StatutBonCommande.Valide;
+                    await db.SaveChangesAsync();
+                    await tx.CommitAsync();
+                }
+                return bc;
+            case StatutBonCommande.Annule when bc.Statut is StatutBonCommande.Brouillon or StatutBonCommande.Valide:
+            case StatutBonCommande.Cloture when bc.Statut is StatutBonCommande.PartiellementRecu or StatutBonCommande.Valide:
+                bc.Statut = cible;
+                await db.SaveChangesAsync();
+                return bc;
+            default:
+                throw new ErreurMetier($"Passage de « {bc.Statut} » à « {cible} » impossible.");
+        }
+    }
+
+    public async Task Supprimer(int id)
+    {
+        var bc = await db.BonsCommande.FindAsync(id) ?? throw new ErreurMetier("Bon de commande introuvable.");
+        await acces.Verifier(bc.DepotId);
+        if (bc.Statut != StatutBonCommande.Brouillon) throw new ErreurMetier("Seul un brouillon peut être supprimé (sinon : annuler).");
+        db.BonsCommande.Remove(bc);
+        await db.SaveChangesAsync();
+    }
+
+    /// <summary>
+    /// Proposition de commande : articles dont le stock projeté (stock + reliquats de commandes en cours) est au plus au minimum.
+    /// Seuils par dépôt (fiche article › dépôts) ; à défaut, seuils généraux de l'article appliqués au dépôt par défaut.
+    /// </summary>
+    public async Task<List<LigneProposition>> Proposition(int? depotId, int? fournisseurId, bool toutAfficher = false)
+    {
+        var autorises = await acces.Depots();
+        var depots = await db.Depots.AsNoTracking().Where(d => d.Actif && (depotId == null || d.Id == depotId)
+                                                             && (autorises == null || autorises.Contains(d.Id))).ToListAsync();
+        var articles = await db.Articles.AsNoTracking().Include(a => a.FournisseurPrincipal)
+            .Where(a => a.Actif && a.GereStock && a.Type == TypeArticle.Article && !a.EstModele
+                        && (fournisseurId == null || a.FournisseurPrincipalId == fournisseurId)).ToListAsync();
+        var seuils = await db.ArticleDepots.AsNoTracking().ToListAsync();
+        var stocks = await db.Stocks.AsNoTracking().GroupBy(s => new { s.ArticleId, s.DepotId })
+            .Select(g => new { g.Key.ArticleId, g.Key.DepotId, Q = g.Sum(x => x.Quantite) }).ToListAsync();
+        var enCours = await db.LignesBonCommande.AsNoTracking()
+            .Join(db.BonsCommande.Where(b => Ouverts.Contains(b.Statut)), l => l.BonCommandeId, b => b.Id, (l, b) => new { l.ArticleId, b.DepotId, R = l.Quantite - l.QuantiteRecue })
+            .GroupBy(x => new { x.ArticleId, x.DepotId }).Select(g => new { g.Key.ArticleId, g.Key.DepotId, Q = g.Sum(x => x.R) }).ToListAsync();
+
+        var res = new List<LigneProposition>();
+        foreach (var d in depots)
+            foreach (var a in articles)
+            {
+                var s = seuils.FirstOrDefault(x => x.ArticleId == a.Id && x.DepotId == d.Id);
+                decimal min, max;
+                if (s != null) { min = s.StockMin; max = s.StockMax; }
+                else if (d.ParDefaut) { min = a.StockMin; max = a.StockMax; }
+                else continue;
+                if (min <= 0 && max <= 0) continue;
+                var q = stocks.FirstOrDefault(x => x.ArticleId == a.Id && x.DepotId == d.Id)?.Q ?? 0;
+                var c = enCours.FirstOrDefault(x => x.ArticleId == a.Id && x.DepotId == d.Id)?.Q ?? 0;
+                var r = StockCalculs.Reappro(q, c, min, max, a.QuantiteMinCommande, a.MultipleCommande);
+                if (r.AQuantiteCommander <= 0 && !toutAfficher) continue;
+                res.Add(new LigneProposition(a.Id, a.Code, a.Designation, d.Id, d.Libelle, q, c, min, max, r.AQuantiteCommander,
+                    a.FournisseurPrincipalId, a.FournisseurPrincipal?.RaisonSociale, a.DernierPrixAchat > 0 ? a.DernierPrixAchat : a.PrixAchatHt));
+            }
+        return res.OrderBy(x => x.Fournisseur).ThenBy(x => x.Code).ToList();
+    }
+
+    /// <summary>Crée un bon de commande brouillon par couple fournisseur / dépôt à partir des lignes retenues.</summary>
+    public async Task<List<BonCommande>> GenererDepuisProposition(GenerationBc g)
+    {
+        var res = new List<BonCommande>();
+        foreach (var grp in g.Lignes.Where(l => l.Quantite > 0).GroupBy(l => new { l.FournisseurId, l.DepotId }))
+        {
+            var ids = grp.Select(x => x.ArticleId).ToList();
+            var arts = await db.Articles.AsNoTracking().Where(a => ids.Contains(a.Id)).ToDictionaryAsync(a => a.Id);
+            var delai = arts.Values.Max(a => a.DelaiApproJours);
+            var bc = await Creer(new BonCommandeSaisie(grp.Key.FournisseurId, grp.Key.DepotId, DateOnly.FromDateTime(DateTime.Today),
+                delai > 0 ? DateOnly.FromDateTime(DateTime.Today.AddDays(delai)) : null, "Généré depuis la proposition de réapprovisionnement",
+                grp.Select(x => new LigneBcSaisie(x.ArticleId, null, x.Quantite,
+                    arts[x.ArticleId].DernierPrixAchat > 0 ? arts[x.ArticleId].DernierPrixAchat : arts[x.ArticleId].PrixAchatHt, 0)).ToList()));
+            bc.GenereAutomatiquement = true;
+            res.Add(bc);
+        }
+        await db.SaveChangesAsync();
+        return res;
+    }
+
+    /// <summary>Réception (avec ou sans bon de commande) : entrée en stock, création des lots / n° de série, mise à jour des coûts.</summary>
+    public async Task<Reception> Receptionner(ReceptionSaisie s)
+    {
+        await acces.Verifier(s.DepotId);
+        if (s.Lignes.All(l => l.Quantite <= 0)) throw new ErreurMetier("Aucune quantité reçue.");
+        BonCommande? bc = null;
+        if (s.BonCommandeId != null)
+        {
+            bc = await db.BonsCommande.Include(b => b.Lignes).FirstOrDefaultAsync(b => b.Id == s.BonCommandeId) ?? throw new ErreurMetier("Bon de commande introuvable.");
+            if (!Ouverts.Contains(bc.Statut)) throw new ErreurMetier("Ce bon de commande n'est pas en attente de réception.");
+        }
+
+        await using var tx = await db.Database.BeginTransactionAsync();
+        var rec = new Reception
+        {
+            Numero = await sequences.Suivant("REC", s.Date), BonCommandeId = bc?.Id, FournisseurId = bc?.FournisseurId ?? s.FournisseurId,
+            DepotId = s.DepotId, Date = s.Date, ReferenceBl = s.ReferenceBl, Notes = s.Notes, CreePar = acces.Login
+        };
+        db.Receptions.Add(rec);
+        await db.SaveChangesAsync();
+
+        foreach (var l in s.Lignes.Where(x => x.Quantite > 0))
+        {
+            LigneBonCommande? lbc = null;
+            if (l.LigneBonCommandeId != null)
+            {
+                lbc = bc?.Lignes.FirstOrDefault(x => x.Id == l.LigneBonCommandeId) ?? throw new ErreurMetier("Ligne de commande introuvable.");
+                lbc.QuantiteRecue += l.Quantite;
+            }
+            var series = StockCalculs.DecouperSeries(l.NumerosSerie).ToList();
+            await stock.Entrer(new EntreeStock(l.ArticleId, s.DepotId, l.ZoneId, l.Quantite, l.CoutUnitaire, null, l.NumeroLot,
+                    l.DateExpiration, l.DateFabrication, l.PrixVenteLot, series, rec.FournisseurId),
+                new Contexte(TypeMouvement.Reception, rec.Numero, s.ReferenceBl != null ? $"BL {s.ReferenceBl}" : null, ReceptionId: rec.Id));
+            var lotId = string.IsNullOrWhiteSpace(l.NumeroLot) ? null
+                : await db.Lots.Where(x => x.ArticleId == l.ArticleId && x.Numero == l.NumeroLot.Trim()).Select(x => (int?)x.Id).FirstOrDefaultAsync();
+            rec.Lignes.Add(new LigneReception
+            {
+                ArticleId = l.ArticleId, LigneBonCommandeId = l.LigneBonCommandeId, ZoneId = l.ZoneId, Quantite = l.Quantite,
+                CoutUnitaire = l.CoutUnitaire, NumeroLot = l.NumeroLot, DateExpiration = l.DateExpiration, DateFabrication = l.DateFabrication,
+                PrixVenteLot = l.PrixVenteLot, NumerosSerie = series.Count > 0 ? string.Join(",", series) : null, LotId = lotId
+            });
+        }
+        rec.TotalHt = Montant.A3(rec.Lignes.Sum(x => x.Quantite * x.CoutUnitaire));
+        if (bc != null)
+        {
+            var tout = bc.Lignes.All(x => x.QuantiteRecue >= x.Quantite);
+            bc.Statut = tout ? StatutBonCommande.Recu : s.SolderBonCommande ? StatutBonCommande.Cloture : StatutBonCommande.PartiellementRecu;
+        }
+        await db.SaveChangesAsync();
+        await tx.CommitAsync();
+        return rec;
+    }
+}

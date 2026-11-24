@@ -1,5 +1,6 @@
 using Erp.Api.Data;
 using Erp.Core.Domain;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
@@ -19,7 +20,7 @@ public abstract class CrudController<T>(ErpDbContext db) : ControllerBase where 
     public async Task<ActionResult<T>> Lire(int id) =>
         await Requete.FirstOrDefaultAsync(x => x.Id == id) is { } e ? e : NotFound();
 
-    [HttpPost]
+    [HttpPost, Authorize(Roles = "Admin")]
     public async Task<ActionResult<T>> Creer(T e)
     {
         e.Id = 0;
@@ -28,7 +29,7 @@ public abstract class CrudController<T>(ErpDbContext db) : ControllerBase where 
         return e;
     }
 
-    [HttpPut("{id:int}")]
+    [HttpPut("{id:int}"), Authorize(Roles = "Admin")]
     public async Task<ActionResult<T>> Modifier(int id, T e)
     {
         var ex = await Db.Set<T>().FindAsync(id);
@@ -39,7 +40,7 @@ public abstract class CrudController<T>(ErpDbContext db) : ControllerBase where 
         return ex;
     }
 
-    [HttpDelete("{id:int}")]
+    [HttpDelete("{id:int}"), Authorize(Roles = "Admin")]
     public async Task<IActionResult> Supprimer(int id)
     {
         var ex = await Db.Set<T>().FindAsync(id);
@@ -61,3 +62,4 @@ public abstract class CrudController<T>(ErpDbContext db) : ControllerBase where 
 [Route("api/param/unites")] public class UnitesController(ErpDbContext db) : CrudController<Unite>(db);
 [Route("api/param/familles")] public class FamillesController(ErpDbContext db) : CrudController<Famille>(db);
 [Route("api/param/sequences")] public class SequencesController(ErpDbContext db) : CrudController<Sequence>(db);
+[Route("api/param/motifs-ajustement")] public class MotifsAjustementController(ErpDbContext db) : CrudController<MotifAjustement>(db);

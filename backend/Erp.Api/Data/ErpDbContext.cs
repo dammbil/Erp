@@ -33,6 +33,27 @@ public class ErpDbContext(DbContextOptions<ErpDbContext> options) : DbContext(op
     public DbSet<Traite> Traites => Set<Traite>();
     public DbSet<FactureElectronique> FacturesElectroniques => Set<FactureElectronique>();
 
+    // Stock
+    public DbSet<Attribut> Attributs => Set<Attribut>();
+    public DbSet<AttributValeur> AttributValeurs => Set<AttributValeur>();
+    public DbSet<ArticleAttribut> ArticleAttributs => Set<ArticleAttribut>();
+    public DbSet<ArticleVarianteValeur> ArticleVarianteValeurs => Set<ArticleVarianteValeur>();
+    public DbSet<Depot> Depots => Set<Depot>();
+    public DbSet<Zone> Zones => Set<Zone>();
+    public DbSet<UtilisateurDepot> UtilisateurDepots => Set<UtilisateurDepot>();
+    public DbSet<ArticleDepot> ArticleDepots => Set<ArticleDepot>();
+    public DbSet<Lot> Lots => Set<Lot>();
+    public DbSet<NumeroSerie> NumerosSerie => Set<NumeroSerie>();
+    public DbSet<StockLigne> Stocks => Set<StockLigne>();
+    public DbSet<MouvementStock> Mouvements => Set<MouvementStock>();
+    public DbSet<MotifAjustement> MotifsAjustement => Set<MotifAjustement>();
+    public DbSet<Inventaire> Inventaires => Set<Inventaire>();
+    public DbSet<InventaireLigne> InventaireLignes => Set<InventaireLigne>();
+    public DbSet<BonCommande> BonsCommande => Set<BonCommande>();
+    public DbSet<LigneBonCommande> LignesBonCommande => Set<LigneBonCommande>();
+    public DbSet<Reception> Receptions => Set<Reception>();
+    public DbSet<LigneReception> LignesReception => Set<LigneReception>();
+
     protected override void ConfigureConventions(ModelConfigurationBuilder b)
     {
         b.Properties<decimal>().HavePrecision(18, 3);
@@ -52,7 +73,53 @@ public class ErpDbContext(DbContextOptions<ErpDbContext> options) : DbContext(op
         m.Entity<Unite>().HasIndex(x => x.Code).IsUnique();
         m.Entity<Famille>().HasIndex(x => x.Code).IsUnique();
         m.Entity<Utilisateur>().HasIndex(x => x.Login).IsUnique();
-        m.Entity<Article>().HasIndex(x => x.Code).IsUnique();
+        m.Entity<Article>(e =>
+        {
+            e.HasIndex(x => x.Code).IsUnique();
+            e.HasIndex(x => x.CodeBarre);
+            e.HasIndex(x => x.ModeleId);
+            e.HasOne(x => x.Modele).WithMany().HasForeignKey(x => x.ModeleId);
+            e.HasOne(x => x.FournisseurPrincipal).WithMany().HasForeignKey(x => x.FournisseurPrincipalId);
+            e.HasMany(x => x.Attributs).WithOne().HasForeignKey(x => x.ArticleId);
+            e.HasMany(x => x.ValeursVariante).WithOne().HasForeignKey(x => x.ArticleId);
+        });
+        m.Entity<Famille>().HasOne<Famille>().WithMany().HasForeignKey(x => x.ParentId);
+        m.Entity<Attribut>(e =>
+        {
+            e.HasIndex(x => x.Code).IsUnique();
+            e.HasMany(x => x.Valeurs).WithOne().HasForeignKey(x => x.AttributId);
+        });
+        m.Entity<Depot>(e =>
+        {
+            e.HasIndex(x => x.Code).IsUnique();
+            e.HasMany(x => x.Zones).WithOne().HasForeignKey(x => x.DepotId);
+        });
+        m.Entity<Utilisateur>().HasMany(x => x.Depots).WithOne().HasForeignKey(x => x.UtilisateurId);
+        m.Entity<ArticleDepot>().HasIndex(x => new { x.ArticleId, x.DepotId }).IsUnique();
+        m.Entity<Lot>().HasIndex(x => new { x.ArticleId, x.Numero }).IsUnique();
+        m.Entity<NumeroSerie>().HasIndex(x => new { x.ArticleId, x.Numero }).IsUnique();
+        m.Entity<StockLigne>().HasIndex(x => new { x.ArticleId, x.DepotId, x.ZoneId, x.LotId });
+        m.Entity<MouvementStock>(e =>
+        {
+            e.HasIndex(x => new { x.ArticleId, x.Date });
+            e.HasIndex(x => new { x.DepotId, x.Date });
+        });
+        m.Entity<MotifAjustement>().HasIndex(x => x.Code).IsUnique();
+        m.Entity<Inventaire>(e =>
+        {
+            e.HasIndex(x => x.Numero).IsUnique();
+            e.HasMany(x => x.Lignes).WithOne().HasForeignKey(x => x.InventaireId);
+        });
+        m.Entity<BonCommande>(e =>
+        {
+            e.HasIndex(x => x.Numero).IsUnique();
+            e.HasMany(x => x.Lignes).WithOne().HasForeignKey(x => x.BonCommandeId);
+        });
+        m.Entity<Reception>(e =>
+        {
+            e.HasIndex(x => x.Numero).IsUnique();
+            e.HasMany(x => x.Lignes).WithOne().HasForeignKey(x => x.ReceptionId);
+        });
 
         m.Entity<Tier>(e =>
         {
@@ -89,7 +156,12 @@ public class ErpDbContext(DbContextOptions<ErpDbContext> options) : DbContext(op
         m.Entity<FactureElectronique>().HasIndex(x => x.DocumentId).IsUnique();
 
         // Aucune suppression en cascade hors compositions : un élément utilisé ne peut pas être supprimé.
-        var compositions = new[] { typeof(LigneDocument), typeof(Contact), typeof(CompteBancaire), typeof(PrixTier) };
+        var compositions = new[]
+        {
+            typeof(LigneDocument), typeof(Contact), typeof(CompteBancaire), typeof(PrixTier), typeof(AttributValeur),
+            typeof(ArticleAttribut), typeof(ArticleVarianteValeur), typeof(UtilisateurDepot), typeof(ArticleDepot),
+            typeof(InventaireLigne), typeof(LigneBonCommande), typeof(LigneReception)
+        };
         foreach (var fk in m.Model.GetEntityTypes().SelectMany(e => e.GetForeignKeys()))
         {
             var cascade = compositions.Contains(fk.DeclaringEntityType.ClrType)

@@ -96,5 +96,41 @@ Eq(true, xml.Contains("1234567AAM000"), "TEIF émetteur");
 Eq(true, xml.Contains("droit de timbre"), "TEIF timbre");
 Eq(true, xml.Contains("I-1602"), "TEIF TVA");
 
+
+// ================= Stock =================
+Eq(10.000m, StockCalculs.NouveauCmup(0, 0, 5, 10), "CMUP première entrée");
+Eq(12.000m, StockCalculs.NouveauCmup(10, 10, 10, 14), "CMUP moyenne pondérée");
+Eq(8.000m, StockCalculs.NouveauCmup(-3, 5, 4, 8), "CMUP depuis stock négatif");
+var j = new DateOnly(2026, 11, 24);
+var lots = new[]
+{
+    new LotDisponible(1, null, 5, new DateOnly(2027, 3, 1), new DateOnly(2026, 1, 1)),
+    new LotDisponible(2, null, 5, new DateOnly(2026, 12, 15), new DateOnly(2026, 6, 1)),
+    new LotDisponible(3, null, 9, new DateOnly(2026, 11, 1), new DateOnly(2025, 1, 1)), // expiré
+};
+var fefo = StockCalculs.Allouer(lots, 7, true, j);
+Eq("2:5,1:2", string.Join(",", fefo.Select(a => $"{a.LotId}:{a.Quantite}")), "FEFO hors lots expirés");
+var fifo = StockCalculs.Allouer(lots, 7, false, j);
+Eq("1:5,2:2", string.Join(",", fifo.Select(a => $"{a.LotId}:{a.Quantite}")), "FIFO");
+var manque = StockCalculs.Allouer(lots, 12, true, j);
+Eq(2m, manque.Single(a => a.LotId == null).Quantite, "manquant détecté");
+var mg = StockCalculs.Marge(125, 100);
+Eq(25m, mg.TauxMarge, "taux de marge");
+Eq(20m, mg.TauxMarque, "taux de marque");
+Eq(125.000m, StockCalculs.PrixDepuisMarque(100, 20), "prix depuis marque");
+var artM = new Article { ModePrix = ModePrixVente.MargeSurCout, TauxMarge = 30, CoutMoyen = 50, PrixVenteHt = 1 };
+Eq(65.000m, StockCalculs.PrixVente(artM), "prix coût + marge");
+var artL = new Article { ModePrix = ModePrixVente.ParLot, Valorisation = ModeValorisation.PrixLot, TauxMarge = 10, CoutMoyen = 50 };
+Eq(44.000m, StockCalculs.PrixVente(artL, new Lot { CoutUnitaire = 40 }), "prix par lot (coût lot + marge)");
+Eq(99m, StockCalculs.PrixVente(artL, new Lot { CoutUnitaire = 40, PrixVenteHt = 99 }), "prix fixé sur le lot");
+Eq(40m, StockCalculs.CoutReference(artL, new Lot { CoutUnitaire = 40 }), "coût du lot");
+var r1 = StockCalculs.Reappro(stock: 4, enCommande: 2, min: 10, max: 50, qteMinCommande: 0, multiple: 12);
+Eq(48m, r1.AQuantiteCommander, "réappro jusqu'au max, multiple de 12");
+Eq(0m, StockCalculs.Reappro(20, 0, 10, 50).AQuantiteCommander, "au-dessus du min : pas de commande");
+Eq(30m, StockCalculs.Reappro(5, 0, 10, 20, qteMinCommande: 30).AQuantiteCommander, "quantité minimale fournisseur");
+var comb = StockCalculs.Combinaisons(new (int, IReadOnlyList<int>)[] { (1, new[] { 10, 11, 12 }), (2, new[] { 20, 21 }) });
+Eq(6, comb.Count, "variantes : 3 tailles × 2 couleurs");
+Eq(3, StockCalculs.DecouperSeries("SN1, SN2\nSN3;sn1").Count(), "découpage des n° de série");
+
 Console.WriteLine(echecs == 0 ? "\nTous les contrôles passent." : $"\n{echecs} échec(s).");
 return echecs == 0 ? 0 : 1;
