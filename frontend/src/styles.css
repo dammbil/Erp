@@ -195,3 +195,5 @@ button.kpi { text-align: left; cursor: pointer; font: inherit; }
 details.journal { margin-top: 10px; }
 details.journal summary { cursor: pointer; color: var(--doux); }
 label.btn { cursor: pointer; }
+input.lecture { background: #f1f4f3; color: #555; cursor: not-allowed; }
+tr.modifie td { background: #fffbe6; }

@@ -58,13 +58,14 @@ public class TierService(ErpDbContext db, SequenceService sequences)
         }
     }
 
+    public static string SequenceTier(Tier t) => t.EstClient ? "CLI" : t.EstProspect ? "PRO" : "FRS";
+
     public async Task<Tier> Creer(Tier t)
     {
         t.Id = 0;
         await Valider(t);
         await using var tx = await db.Database.BeginTransactionAsync();
-        if (string.IsNullOrWhiteSpace(t.Code))
-            t.Code = await sequences.Suivant(t.EstClient || t.EstProspect ? "CLI" : "FRS", DateOnly.FromDateTime(DateTime.Today));
+        t.Code = await sequences.Code(SequenceTier(t), t.Code, c => db.Tiers.AnyAsync(x => x.Code == c));
         db.Tiers.Add(t);
         await db.SaveChangesAsync();
         await tx.CommitAsync();
@@ -77,7 +78,9 @@ public class TierService(ErpDbContext db, SequenceService sequences)
                 ?? throw new ErreurMetier("Tiers introuvable.");
         saisie.Id = id;
         saisie.CreeLe = t.CreeLe;
-        if (string.IsNullOrWhiteSpace(saisie.Code)) saisie.Code = t.Code;
+        saisie.Code = saisie.Code?.Trim() ?? "";
+        if (string.IsNullOrWhiteSpace(saisie.Code) || await sequences.Mode(SequenceTier(t)) == ModeCodification.Automatique) saisie.Code = t.Code;
+        else if (saisie.Code != t.Code && await db.Tiers.AnyAsync(x => x.Code == saisie.Code && x.Id != id)) throw new ErreurMetier($"Le code {saisie.Code} existe déjà.");
         await Valider(saisie);
         db.Entry(t).CurrentValues.SetValues(saisie);
 

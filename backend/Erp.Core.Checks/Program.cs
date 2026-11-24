@@ -74,6 +74,13 @@ Eq(33.334m, ech[2].Montant, "échéancier reliquat");
 var seq = new Sequence { Prefixe = "FA", Format = "{P}{AA}{MM}-{N:4}", AnneeCourante = 2025, ProchainNumero = 57 };
 Eq("FA2611-0001", seq.Reserver(new DateOnly(2026, 11, 24)), "séquence RAZ annuelle");
 Eq("FA2611-0002", seq.Reserver(new DateOnly(2026, 11, 24)), "séquence suivante");
+var seqArt = new Sequence { Prefixe = "", Format = "{FAM}-{N:4}", RazAnnuelle = false, CompteurParGroupe = true, ProchainNumero = 12 };
+var jetonsArt = new Dictionary<string, string> { ["FAM"] = "INF", ["FAMR"] = "IT" };
+Eq("INF-0012", seqArt.Apercu(new DateOnly(2026, 11, 24), jetonsArt), "code article : aperçu avec jeton famille");
+Eq("INF-0012", seqArt.Reserver(new DateOnly(2026, 11, 24), jetonsArt), "code article : réservation");
+Eq("FAM", seqArt.JetonGroupe(), "code article : jeton de regroupement");
+Eq("-0013", seqArt.Apercu(new DateOnly(2026, 11, 24)), "jeton absent = vide");
+Eq("FAMR", new Sequence { Format = "{FAMR}{N:3}" }.JetonGroupe(), "jeton famille racine prioritaire");
 
 // Tarification : prix client + règle de remise cumulable
 var tva19 = new TauxTva { Id = 1, Taux = 19 };

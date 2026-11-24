@@ -17,25 +17,47 @@ public static class Seed
         await Si(db.Societes, new Societe { Id = 1 });
         await Si(db.Parametres, new Parametres { Id = 1 });
 
-        await Si(db.Sequences,
-            new Sequence { Code = "CLI", Libelle = "Clients / prospects", Prefixe = "C", Format = "{P}{N:5}", RazAnnuelle = false },
-            new Sequence { Code = "FRS", Libelle = "Fournisseurs", Prefixe = "F", Format = "{P}{N:5}", RazAnnuelle = false },
+        // Séquences : ajout de celles qui manquent (les existantes et leurs réglages sont conservés)
+        var codesSeq = await db.Sequences.Select(x => x.Code).ToListAsync();
+        Sequence Code(string code, string libelle, string prefixe, string format, ModeCodification mode = ModeCodification.AutomatiqueModifiable, bool parGroupe = false) =>
+            new() { Code = code, Libelle = libelle, Groupe = GroupeSequence.Code, Mode = mode, Prefixe = prefixe, Format = format, RazAnnuelle = false, CompteurParGroupe = parGroupe };
+        db.Sequences.AddRange(new[]
+        {
             new Sequence { Code = "DEV", Libelle = "Devis", Prefixe = "DV" },
             new Sequence { Code = "FAC", Libelle = "Factures", Prefixe = "FA" },
             new Sequence { Code = "AVO", Libelle = "Avoirs", Prefixe = "AV" },
             new Sequence { Code = "REG", Libelle = "Règlements", Prefixe = "RG" },
             new Sequence { Code = "TRA", Libelle = "Traites", Prefixe = "TR" },
+            new Sequence { Code = "BL", Libelle = "Bons de livraison", Prefixe = "BL" },
+            new Sequence { Code = "BRC", Libelle = "Bons de retour client", Prefixe = "RC" },
+            new Sequence { Code = "BT", Libelle = "Bons de transfert", Prefixe = "BT" },
+            new Sequence { Code = "BCS", Libelle = "Bons de correction de stock", Prefixe = "CS" },
+            new Sequence { Code = "INV", Libelle = "Inventaires", Prefixe = "INV" },
             new Sequence { Code = "BC", Libelle = "Bons de commande fournisseur", Prefixe = "BC" },
             new Sequence { Code = "REC", Libelle = "Réceptions", Prefixe = "BR" },
-            new Sequence { Code = "INV", Libelle = "Inventaires", Prefixe = "INV" },
             new Sequence { Code = "FFR", Libelle = "Factures fournisseurs (n° interne)", Prefixe = "FF" },
             new Sequence { Code = "AFR", Libelle = "Avoirs fournisseurs (n° interne)", Prefixe = "AF" },
             new Sequence { Code = "PFR", Libelle = "Paiements fournisseurs", Prefixe = "PF" },
             new Sequence { Code = "CRS", Libelle = "Certificats de retenue à la source", Prefixe = "CR" },
-            new Sequence { Code = "BT", Libelle = "Bons de transfert", Prefixe = "BT" },
-            new Sequence { Code = "BL", Libelle = "Bons de livraison", Prefixe = "BL" },
-            new Sequence { Code = "BRC", Libelle = "Bons de retour client", Prefixe = "RC" },
-            new Sequence { Code = "BCS", Libelle = "Bons de correction de stock", Prefixe = "CS" });
+            Code("CLI", "Clients", "C", "{P}{N:5}"),
+            Code("PRO", "Prospects", "P", "{P}{N:5}"),
+            Code("FRS", "Fournisseurs", "F", "{P}{N:5}"),
+            Code("ART", "Articles", "ART", "{P}{N:5}"),
+            Code("PRE", "Prestations", "PRE", "{P}{N:4}"),
+            Code("FAM", "Familles d'articles", "F", "{P}{N:3}"),
+            Code("ATT", "Attributs de variantes", "AT", "{P}{N:2}"),
+            Code("DEP", "Dépôts", "D", "{P}{N:2}"),
+            Code("ZON", "Zones de dépôt", "Z", "{P}{N:2}", parGroupe: true),
+            Code("MOT", "Motifs de correction de stock", "M", "{P}{N:2}"),
+            Code("UNI", "Unités", "U", "{P}{N:2}", ModeCodification.Manuelle),
+            Code("MPA", "Modes de paiement", "MP", "{P}{N:2}", ModeCodification.Manuelle),
+            Code("CPA", "Conditions de paiement", "CP", "{P}{N:2}", ModeCodification.Manuelle),
+            Code("TVA", "Taux de TVA", "TVA", "{P}{N:2}", ModeCodification.Manuelle),
+            Code("RAS", "Taux de retenue à la source", "RS", "{P}{N:2}", ModeCodification.Manuelle),
+            Code("FJU", "Formes juridiques", "FJ", "{P}{N:2}", ModeCodification.Manuelle),
+            Code("RFI", "Régimes fiscaux", "RF", "{P}{N:2}", ModeCodification.Manuelle),
+        }.Where(x => !codesSeq.Contains(x.Code)));
+        await db.SaveChangesAsync();
 
         await Si(db.TauxTva,
             new TauxTva { Code = "T19", Libelle = "TVA 19 %", Taux = 19, ParDefaut = true },

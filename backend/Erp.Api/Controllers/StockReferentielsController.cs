@@ -9,7 +9,7 @@ namespace Erp.Api.Controllers;
 
 [ApiController]
 [Route("api/depots")]
-public class DepotsController(ErpDbContext db, AccesDepots acces) : ControllerBase
+public class DepotsController(ErpDbContext db, AccesDepots acces, SequenceService sequences) : ControllerBase
 {
     /// <summary>Dépôts accessibles à l'utilisateur connecté.</summary>
     [HttpGet]
@@ -22,10 +22,28 @@ public class DepotsController(ErpDbContext db, AccesDepots acces) : ControllerBa
     {
         d.Id = 0;
         foreach (var z in d.Zones) z.Id = 0;
+        await using var tx = await db.Database.BeginTransactionAsync();
+        d.Code = await sequences.Code("DEP", d.Code, c => db.Depots.AnyAsync(x => x.Code == c));
+        await CoderZones(d, d.Zones);
         if (d.ParDefaut) await db.Depots.ExecuteUpdateAsync(x => x.SetProperty(p => p.ParDefaut, false));
         db.Depots.Add(d);
         await db.SaveChangesAsync();
+        await tx.CommitAsync();
         return d;
+    }
+
+    /// <summary>Codes des zones nouvelles (séquence ZON, jeton {DEP}) ; unicité par dépôt.</summary>
+    async Task CoderZones(Depot d, IEnumerable<Zone> zones)
+    {
+        var jetons = new Dictionary<string, string> { ["DEP"] = d.Code };
+        var pris = d.Zones.Where(z => !string.IsNullOrWhiteSpace(z.Code)).Select(z => z.Code.Trim().ToUpperInvariant()).ToList();
+        foreach (var z in zones.Where(z => z.Id == 0))
+        {
+            var saisi = z.Code;
+            pris.Remove((saisi ?? "").Trim().ToUpperInvariant());
+            z.Code = await sequences.Code("ZON", saisi, c => Task.FromResult(pris.Contains(c.ToUpperInvariant())), jetons);
+            pris.Add(z.Code.ToUpperInvariant());
+        }
     }
 
     [HttpPut("{id:int}"), Authorize(Roles = "Admin")]
@@ -35,7 +53,13 @@ public class DepotsController(ErpDbContext db, AccesDepots acces) : ControllerBa
         if (d == null) return NotFound();
         if (saisie.ParDefaut && !d.ParDefaut) await db.Depots.ExecuteUpdateAsync(x => x.SetProperty(p => p.ParDefaut, false));
         saisie.Id = id;
+        if (string.IsNullOrWhiteSpace(saisie.Code) || await sequences.Mode("DEP") == ModeCodification.Automatique) saisie.Code = d.Code;
+        else if (await db.Depots.AnyAsync(x => x.Code == saisie.Code && x.Id != id)) throw new ErreurMetier($"Le code {saisie.Code} existe déjà.");
+        await using var tx = await db.Database.BeginTransactionAsync();
         db.Entry(d).CurrentValues.SetValues(saisie);
+        var nouvelles = saisie.Zones.Where(s => s.Id == 0 || d.Zones.All(z => z.Id != s.Id)).ToList();
+        foreach (var s in nouvelles) s.Id = 0;
+        await CoderZones(d, nouvelles);
         foreach (var z in d.Zones.Where(z => saisie.Zones.All(s => s.Id != z.Id)).ToList())
         {
             if (await db.Stocks.AnyAsync(s => s.ZoneId == z.Id && s.Quantite != 0))
@@ -46,9 +70,10 @@ public class DepotsController(ErpDbContext db, AccesDepots acces) : ControllerBa
         {
             var z = d.Zones.FirstOrDefault(x => x.Id == s.Id && s.Id != 0);
             s.DepotId = id;
-            if (z != null) db.Entry(z).CurrentValues.SetValues(s); else { s.Id = 0; d.Zones.Add(s); }
+            if (z != null) { if (string.IsNullOrWhiteSpace(s.Code)) s.Code = z.Code; db.Entry(z).CurrentValues.SetValues(s); } else { s.Id = 0; d.Zones.Add(s); }
         }
         await db.SaveChangesAsync();
+        await tx.CommitAsync();
         return d;
     }
 
@@ -71,7 +96,7 @@ public class DepotsController(ErpDbContext db, AccesDepots acces) : ControllerBa
 
 [ApiController]
 [Route("api/attributs")]
-public class AttributsController(ErpDbContext db) : ControllerBase
+public class AttributsController(ErpDbContext db, SequenceService sequences) : ControllerBase
 {
     [HttpGet]
     public Task<List<Attribut>> Liste() =>
@@ -82,6 +107,7 @@ public class AttributsController(ErpDbContext db) : ControllerBase
     {
         a.Id = 0;
         foreach (var v in a.Valeurs) v.Id = 0;
+        a.Code = await sequences.Code("ATT", a.Code, c => db.Attributs.AnyAsync(x => x.Code == c));
         db.Attributs.Add(a);
         await db.SaveChangesAsync();
         return a;
@@ -93,6 +119,7 @@ public class AttributsController(ErpDbContext db) : ControllerBase
         var a = await db.Attributs.Include(x => x.Valeurs).FirstOrDefaultAsync(x => x.Id == id);
         if (a == null) return NotFound();
         saisie.Id = id;
+        if (string.IsNullOrWhiteSpace(saisie.Code) || await sequences.Mode("ATT") == ModeCodification.Automatique) saisie.Code = a.Code;
         db.Entry(a).CurrentValues.SetValues(saisie);
         foreach (var v in a.Valeurs.Where(v => saisie.Valeurs.All(s => s.Id != v.Id)).ToList())
         {

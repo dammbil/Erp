@@ -1,4 +1,5 @@
 using Erp.Api.Data;
+using Erp.Api.Services;
 using Erp.Core.Domain;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -20,10 +21,22 @@ public abstract class CrudController<T>(ErpDbContext db) : ControllerBase where 
     public async Task<ActionResult<T>> Lire(int id) =>
         await Requete.FirstOrDefaultAsync(x => x.Id == id) is { } e ? e : NotFound();
 
+    static readonly System.Reflection.PropertyInfo? ProprieteCode = typeof(T).GetProperty("Code");
+    static string? Sequence => SequenceService.SequencesReferentiels.GetValueOrDefault(typeof(T));
+    SequenceService Sequences => HttpContext.RequestServices.GetRequiredService<SequenceService>();
+
+    Task<bool> CodeExiste(string code, int id) =>
+        Db.Set<T>().AnyAsync(x => EF.Property<string>(x, "Code") == code && x.Id != id);
+
     [HttpPost, Authorize(Roles = "Admin")]
     public async Task<ActionResult<T>> Creer(T e)
     {
         e.Id = 0;
+        if (Sequence != null && ProprieteCode != null)
+        {
+            var jetons = e is Famille f ? await Sequences.Jetons(f.ParentId) : null;
+            ProprieteCode.SetValue(e, await Sequences.Code(Sequence, ProprieteCode.GetValue(e) as string, c => CodeExiste(c, 0), jetons));
+        }
         Db.Set<T>().Add(e);
         await Db.SaveChangesAsync();
         return e;
@@ -35,6 +48,12 @@ public abstract class CrudController<T>(ErpDbContext db) : ControllerBase where 
         var ex = await Db.Set<T>().FindAsync(id);
         if (ex == null) return NotFound();
         e.Id = id;
+        if (Sequence != null && ProprieteCode != null)
+        {
+            var saisi = (ProprieteCode.GetValue(e) as string)?.Trim();
+            if (string.IsNullOrEmpty(saisi) || await Sequences.Mode(Sequence) == ModeCodification.Automatique) ProprieteCode.SetValue(e, ProprieteCode.GetValue(ex));
+            else if (await CodeExiste(saisi, id)) throw new ErreurMetier($"Le code {saisi} existe déjà.");
+        }
         Db.Entry(ex).CurrentValues.SetValues(e);
         await Db.SaveChangesAsync();
         return ex;
@@ -61,5 +80,24 @@ public abstract class CrudController<T>(ErpDbContext db) : ControllerBase where 
 [Route("api/param/conditions-paiement")] public class ConditionsPaiementController(ErpDbContext db) : CrudController<ConditionPaiement>(db);
 [Route("api/param/unites")] public class UnitesController(ErpDbContext db) : CrudController<Unite>(db);
 [Route("api/param/familles")] public class FamillesController(ErpDbContext db) : CrudController<Famille>(db);
-[Route("api/param/sequences")] public class SequencesController(ErpDbContext db) : CrudController<Sequence>(db);
+[Route("api/param/sequences")]
+public class SequencesController(ErpDbContext db, SequenceService sequences) : CrudController<Sequence>(db)
+{
+    protected override IQueryable<Sequence> Requete => Db.Sequences.AsNoTracking().Where(s => s.Groupe != GroupeSequence.Interne);
+    public override async Task<List<Sequence>> Liste() => await Requete.OrderBy(s => s.Groupe).ThenBy(s => s.Id).ToListAsync();
+
+    /// <summary>Prochain code proposé et mode de saisie (formulaires) : ?familleId= pour {FAM}, ?depotId= pour {DEP}.</summary>
+    [HttpGet("apercu/{code}")]
+    public async Task<object> Apercu(string code, int? familleId, int? depotId) =>
+        await sequences.Apercu(code, await sequences.Jetons(familleId, depotId));
+
+    /// <summary>Remet à zéro les compteurs propres à chaque famille / dépôt d'une séquence.</summary>
+    [HttpPost("{id:int}/raz-groupes"), Authorize(Roles = "Admin")]
+    public async Task<object> RazGroupes(int id)
+    {
+        var s = await Db.Sequences.FindAsync(id) ?? throw new ErreurMetier("Séquence introuvable.");
+        var n = await Db.Sequences.Where(x => x.Code.StartsWith(s.Code + "#")).ExecuteDeleteAsync();
+        return new { supprimes = n };
+    }
+}
 [Route("api/param/motifs-ajustement")] public class MotifsAjustementController(ErpDbContext db) : CrudController<MotifAjustement>(db);
