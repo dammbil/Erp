@@ -1,0 +1,10 @@
+bin/
+obj/
+*.user
+.vs/
+.vscode/
+node_modules/
+frontend/dist/
+backend/Erp.Api/wwwroot/
+.env
+*.log

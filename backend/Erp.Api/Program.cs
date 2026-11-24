@@ -1,0 +1,98 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Erp.Api.Data;
+using Erp.Api.Services;
+using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Diagnostics;
+using Microsoft.EntityFrameworkCore;
+
+var builder = WebApplication.CreateBuilder(args);
+var cfg = builder.Configuration;
+
+var cs = cfg.GetConnectionString("Erp")
+         ?? $"Host={cfg["POSTGRES_HOST"] ?? "localhost"};Port={cfg["POSTGRES_PORT"] ?? "5432"};" +
+            $"Database={cfg["POSTGRES_DB"] ?? "erp"};Username={cfg["POSTGRES_USER"] ?? "erp"};Password={cfg["POSTGRES_PASSWORD"] ?? "erp"}";
+builder.Services.AddDbContext<ErpDbContext>(o => o.UseNpgsql(cs));
+
+builder.Services.AddScoped<SequenceService>();
+builder.Services.AddScoped<TierService>();
+builder.Services.AddScoped<DocumentService>();
+builder.Services.AddScoped<ReglementService>();
+builder.Services.AddScoped<EfactureService>();
+
+builder.Services.AddControllers(o => o.SuppressImplicitRequiredAttributeForNonNullableReferenceTypes = true)
+    .AddJsonOptions(o =>
+{
+    o.JsonSerializerOptions.ReferenceHandler = ReferenceHandler.IgnoreCycles;
+    o.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter());
+    o.JsonSerializerOptions.DefaultIgnoreCondition = JsonIgnoreCondition.Never;
+});
+
+builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
+    .AddCookie(o =>
+    {
+        o.Cookie.Name = "erp.auth";
+        o.Cookie.HttpOnly = true;
+        o.Cookie.SameSite = SameSiteMode.Strict;
+        o.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
+        o.SlidingExpiration = true;
+        o.Events.OnRedirectToLogin = c => { c.Response.StatusCode = 401; return Task.CompletedTask; };
+        o.Events.OnRedirectToAccessDenied = c => { c.Response.StatusCode = 403; return Task.CompletedTask; };
+    });
+builder.Services.AddAuthorization(o =>
+    o.FallbackPolicy = new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build());
+
+builder.Services.AddDataProtection();
+
+var app = builder.Build();
+
+// Erreurs : messages métier lisibles côté React.
+app.UseExceptionHandler(e => e.Run(async ctx =>
+{
+    var ex = ctx.Features.Get<IExceptionHandlerFeature>()?.Error;
+    (int code, string msg) = ex switch
+    {
+        ErreurMetier m => (400, m.Message),
+        DbUpdateException { InnerException: Npgsql.PostgresException { SqlState: "23503" } } =>
+            (409, "Opération impossible : cet élément est utilisé ailleurs. Désactivez-le plutôt."),
+        DbUpdateException { InnerException: Npgsql.PostgresException { SqlState: "23505" } } =>
+            (409, "Ce code / numéro existe déjà."),
+        _ => (500, "Erreur interne du serveur.")
+    };
+    if (code == 500) app.Logger.LogError(ex, "Erreur non gérée");
+    ctx.Response.StatusCode = code;
+    ctx.Response.ContentType = "application/json";
+    await ctx.Response.WriteAsync(JsonSerializer.Serialize(new { message = msg }));
+}));
+
+using (var scope = app.Services.CreateScope())
+{
+    var db = scope.ServiceProvider.GetRequiredService<ErpDbContext>();
+    for (var essai = 1; ; essai++)
+    {
+        try
+        {
+            if (db.Database.GetMigrations().Any()) await db.Database.MigrateAsync();
+            else await db.Database.EnsureCreatedAsync();
+            break;
+        }
+        catch (Exception ex) when (essai < 10)
+        {
+            app.Logger.LogWarning("Base indisponible ({Msg}), nouvel essai dans 3 s…", ex.Message);
+            await Task.Delay(3000);
+        }
+    }
+    await Seed.Executer(db, cfg);
+}
+
+app.UseDefaultFiles();
+app.UseStaticFiles();
+app.UseAuthentication();
+app.UseAuthorization();
+app.MapControllers();
+app.MapGet("/api/sante", () => Results.Ok(new { statut = "ok" })).AllowAnonymous();
+// Application React (build copié dans wwwroot)
+app.MapFallbackToFile("index.html").AllowAnonymous();
+
+app.Run();

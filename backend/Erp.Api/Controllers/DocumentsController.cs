@@ -1,0 +1,103 @@
+using Erp.Api.Data;
+using Erp.Api.Services;
+using Erp.Core.Domain;
+using Erp.Core.Services;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+
+namespace Erp.Api.Controllers;
+
+public record ImputationAvoir(int FactureId, decimal Montant);
+
+[ApiController]
+[Route("api/documents")]
+public class DocumentsController(ErpDbContext db, DocumentService service) : ControllerBase
+{
+    string? Utilisateur => User.Identity?.Name;
+
+    [HttpGet]
+    public async Task<object> Liste(TypeDocument? type, StatutDocument? statut, int? tierId, string? q,
+        DateOnly? du, DateOnly? au, bool? nonSoldees, int page = 1, int taille = 50)
+    {
+        var r = db.Documents.AsNoTracking();
+        if (type != null) r = r.Where(d => d.Type == type);
+        if (statut != null) r = r.Where(d => d.Statut == statut);
+        if (tierId != null) r = r.Where(d => d.TierId == tierId);
+        if (du != null) r = r.Where(d => d.Date >= du);
+        if (au != null) r = r.Where(d => d.Date <= au);
+        if (nonSoldees == true) r = r.Where(d => d.Statut == StatutDocument.Valide || d.Statut == StatutDocument.PayePartiel);
+        if (!string.IsNullOrWhiteSpace(q))
+        {
+            var s = q.Trim().ToLower();
+            r = r.Where(d => (d.Numero ?? "").ToLower().Contains(s) || d.Tier!.RaisonSociale.ToLower().Contains(s)
+                             || (d.Objet ?? "").ToLower().Contains(s));
+        }
+        var total = await r.CountAsync();
+        var totaux = await r.GroupBy(_ => 1).Select(g => new { ht = g.Sum(d => d.TotalHt), ttc = g.Sum(d => d.TotalTtc) }).FirstOrDefaultAsync();
+        var items = await r.OrderByDescending(d => d.Date).ThenByDescending(d => d.Id).Skip((page - 1) * taille).Take(taille)
+            .Select(d => new
+            {
+                d.Id, d.Type, d.Numero, d.Statut, d.Date, d.DateEcheance, d.TierId,
+                Tier = d.Tier!.RaisonSociale, d.TotalHt, d.TotalTva, d.TotalTtc, d.MontantRegle,
+                ResteAPayer = d.TotalTtc - d.MontantRegle,
+                Efacture = db.FacturesElectroniques.Where(e => e.DocumentId == d.Id).Select(e => (StatutEfacture?)e.Statut).FirstOrDefault()
+            }).ToListAsync();
+        return new { total, totaux, items };
+    }
+
+    [HttpGet("{id:int}")]
+    public async Task<ActionResult<object>> Lire(int id)
+    {
+        var d = await service.Charger(id);
+        if (d == null) return NotFound();
+        return new
+        {
+            document = d,
+            recapTva = CalculDocument.RecapTva(d),
+            montantEnLettres = MontantEnLettres.Convertir(d.TotalTtc),
+            imputations = await db.Imputations.AsNoTracking().Where(i => i.FactureId == id || i.AvoirId == id)
+                .Select(i => new { i.Id, i.Date, i.Montant, i.MontantRetenue, i.ReglementId, i.AvoirId, i.FactureId,
+                    Facture = i.Facture!.Numero, Avoir = i.Avoir!.Numero }).ToListAsync(),
+            traites = await db.Traites.AsNoTracking().Where(t => t.DocumentId == id).OrderBy(t => t.DateEcheance).ToListAsync(),
+            efacture = await db.FacturesElectroniques.AsNoTracking().Where(e => e.DocumentId == id)
+                .Select(e => new { e.Id, e.Statut, e.ReferenceTtn, e.Message, e.GenereLe, e.EnvoyeLe, e.Empreinte, Signe = e.XmlSigne != null })
+                .FirstOrDefaultAsync(),
+            derives = await db.Documents.AsNoTracking().Where(x => x.DocumentOrigineId == id)
+                .Select(x => new { x.Id, x.Type, x.Numero, x.Statut, x.TotalTtc }).ToListAsync()
+        };
+    }
+
+    [HttpPost]
+    public async Task<Document> Creer(DocumentSaisie s) => await service.Creer(s, Utilisateur);
+
+    [HttpPut("{id:int}")]
+    public async Task<Document> Modifier(int id, DocumentSaisie s) => await service.Modifier(id, s);
+
+    [HttpDelete("{id:int}")]
+    public async Task<IActionResult> Supprimer(int id) { await service.Supprimer(id); return NoContent(); }
+
+    [HttpPost("{id:int}/valider")]
+    public async Task<Document> Valider(int id) => await service.Valider(id);
+
+    [HttpPost("{id:int}/annuler")]
+    public async Task<Document> Annuler(int id) => await service.Annuler(id);
+
+    [HttpPost("{id:int}/transformer")]
+    public async Task<Document> Transformer(int id) => await service.TransformerEnFacture(id, Utilisateur);
+
+    [HttpPost("{id:int}/dupliquer")]
+    public async Task<Document> Dupliquer(int id) => await service.Dupliquer(id, Utilisateur);
+
+    [HttpPost("{id:int}/avoir")]
+    public async Task<Document> Avoir(int id) => await service.CreerAvoir(id, Utilisateur);
+
+    [HttpPost("{id:int}/imputer-avoir")]
+    public async Task<IActionResult> ImputerAvoir(int id, ImputationAvoir i)
+    {
+        await service.ImputerAvoir(id, i.FactureId, i.Montant);
+        return NoContent();
+    }
+
+    [HttpPost("{id:int}/traites")]
+    public async Task<List<Traite>> Traites(int id, GenerationTraites g) => await service.GenererTraites(id, g);
+}
