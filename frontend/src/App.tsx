@@ -41,7 +41,7 @@ const MENU: { titre: string; liens: [string, string][] }[] = [
     ["/achats/paiements", "Paiements fournisseurs"], ["/achats/certificats", "Certificats de retenue"], ["/achats/tej", "Dépôts TEJ"], ["/achats/declaration-retenues", "Déclaration des retenues"],
     ["/achats/dettes", "Dettes fournisseurs"]] },
   { titre: "Analyse", liens: [["/marges", "Marges"]] },
-  { titre: "Référentiel", liens: [["/tiers?type=client", "Clients"], ["/tiers?type=fournisseur", "Fournisseurs"], ["/tiers?type=prospect", "Prospects"]] },
+  { titre: "Référentiel", liens: [["/tiers", "Tous les tiers"], ["/tiers?type=client", "Clients"], ["/tiers?type=fournisseur", "Fournisseurs"], ["/tiers?type=prospect", "Prospects"]] },
   { titre: "Administration", liens: [["/parametrage", "Paramétrage"], ["/utilisateurs", "Utilisateurs"]] },
 ];
 const ADMIN_SEULEMENT = ["/utilisateurs", "/parametrage"];

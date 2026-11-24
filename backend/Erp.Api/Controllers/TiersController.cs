@@ -7,6 +7,8 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Erp.Api.Controllers;
 
+public record RolesTier(bool Client, bool Fournisseur, bool Prospect);
+
 [ApiController]
 [Route("api/tiers")]
 public class TiersController(ErpDbContext db, TierService service) : ControllerBase
@@ -25,6 +27,8 @@ public class TiersController(ErpDbContext db, TierService service) : ControllerB
         r = type switch
         {
             "client" => r.Where(t => t.EstClient),
+            "clientOuProspect" => r.Where(t => t.EstClient || t.EstProspect),
+            "multi" => r.Where(t => (t.EstClient ? 1 : 0) + (t.EstFournisseur ? 1 : 0) + (t.EstProspect ? 1 : 0) > 1),
             "fournisseur" => r.Where(t => t.EstFournisseur),
             "prospect" => r.Where(t => t.EstProspect),
             _ => r
@@ -52,6 +56,23 @@ public class TiersController(ErpDbContext db, TierService service) : ControllerB
 
     [HttpPost]
     public async Task<Tier> Creer(Tier t) => await service.Creer(t);
+
+    /// <summary>Tiers déjà enregistrés avec le même matricule fiscal / identifiant (contrôle à la saisie).</summary>
+    [HttpGet("doublons")]
+    public async Task<object> Doublons(TypeIdentifiant typeIdentifiant, string? matriculeFiscal, string? identifiant, int id = 0) =>
+        (await service.Doublons(new Tier { Id = id, TypeIdentifiant = typeIdentifiant, MatriculeFiscal = matriculeFiscal, Identifiant = identifiant })).Select(d => new
+    {
+        d.Id, d.Code, Nom = d.NomComplet, d.EstClient, d.EstFournisseur, d.EstProspect, d.Actif
+    });
+
+    /// <summary>Ajoute ou retire un rôle sans repasser par toute la fiche (ex. « Convertir en client », « Ajouter le rôle fournisseur »).</summary>
+    [HttpPost("{id:int}/roles")]
+    public async Task<Tier> Roles(int id, RolesTier r)
+    {
+        var t = await db.Tiers.AsNoTracking().Include(x => x.Contacts).Include(x => x.Comptes).FirstOrDefaultAsync(x => x.Id == id) ?? throw new ErreurMetier("Tiers introuvable.");
+        t.EstClient = r.Client; t.EstFournisseur = r.Fournisseur; t.EstProspect = r.Prospect;
+        return await service.Modifier(id, t);
+    }
 
     [HttpPut("{id:int}")]
     public async Task<Tier> Modifier(int id, Tier t) => await service.Modifier(id, t);
