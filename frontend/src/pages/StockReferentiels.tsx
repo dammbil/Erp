@@ -5,6 +5,7 @@ import { useAuth } from "../App";
 import { MODES_PRIX, SUIVIS, VALORISATIONS } from "../format";
 import { Erreur, Field, Info, Modal, Options, PageHeader, action, bind, invaliderListes, useListes, useLoad } from "../ui";
 import { arbreFamilles } from "./Articles";
+import CodeAuto from "../components/CodeAuto";
 
 export function Familles() {
   const l = useListes();
@@ -37,7 +38,7 @@ export function Familles() {
         <Modal titre={edit.id ? edit.libelle : "Nouvelle famille"} onClose={() => setEdit(null)}>
           <Erreur msg={err} />
           <div className="form-grille">
-            <Field label="Code"><input {...b.text("code")} /></Field>
+            <Field label="Code"><CodeAuto sequence="FAM" value={edit.code} existant={edit.id > 0} familleId={edit.parentId} onChange={(v) => setEdit({ ...edit, code: v })} /></Field>
             <Field label="Libellé"><input {...b.text("libelle")} /></Field>
             <Field label="Famille parente">
               <select {...b.select("parentId")}><Options items={arbre.filter((f) => f.id !== edit.id)} label="libelleArbre" vide="(racine)" /></select>
@@ -87,7 +88,7 @@ export function Attributs() {
         <Modal titre={edit.id ? edit.libelle : "Nouvel attribut"} onClose={() => setEdit(null)}>
           <Erreur msg={err} />
           <div className="form-grille">
-            <Field label="Code"><input {...b.text("code")} /></Field>
+            <Field label="Code"><CodeAuto sequence="ATT" value={edit.code} existant={edit.id > 0} onChange={(v) => setEdit({ ...edit, code: v })} /></Field>
             <Field label="Libellé"><input {...b.text("libelle")} /></Field>
             <Field label="Ordre"><input {...b.num("ordre")} /></Field>
             <div className="field checks"><span>État</span><label><input {...b.check("actif")} /> Actif</label></div>
@@ -148,7 +149,7 @@ export function Depots() {
         <Modal titre={edit.id ? edit.libelle : "Nouveau dépôt"} onClose={() => setEdit(null)}>
           <Erreur msg={err} />
           <div className="form-grille">
-            <Field label="Code"><input {...b.text("code")} /></Field>
+            <Field label="Code"><CodeAuto sequence="DEP" value={edit.code} existant={edit.id > 0} onChange={(v) => setEdit({ ...edit, code: v })} /></Field>
             <Field label="Libellé"><input {...b.text("libelle")} /></Field>
             <Field label="Adresse" large><input {...b.text("adresse")} /></Field>
             <Field label="Responsable"><input {...b.text("responsable")} /></Field>
@@ -164,7 +165,7 @@ export function Depots() {
             <tbody>
               {edit.zones.map((z: any, i: number) => (
                 <tr key={i}>
-                  <td><input value={z.code} onChange={(e) => majZone(i, { code: e.target.value })} /></td>
+                  <td><CodeAuto sequence="ZON" value={z.code} existant={z.id > 0} depotId={edit.id || null} onChange={(v) => majZone(i, { code: v })} /></td>
                   <td><input value={z.libelle} onChange={(e) => majZone(i, { libelle: e.target.value })} /></td>
                   <td><input type="checkbox" checked={z.actif} onChange={(e) => majZone(i, { actif: e.target.checked })} /></td>
                   <td><button className="btn lien" onClick={() => setEdit({ ...edit, zones: edit.zones.filter((_: any, j: number) => j !== i) })}>✕</button></td>

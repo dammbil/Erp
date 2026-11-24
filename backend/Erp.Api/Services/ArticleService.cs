@@ -8,7 +8,7 @@ namespace Erp.Api.Services;
 public record AttributChoisi(int AttributId, List<int> ValeurIds);
 public record GenerationVariantes(List<AttributChoisi> Attributs, string Separateur = "-");
 
-public class ArticleService(ErpDbContext db)
+public class ArticleService(ErpDbContext db, SequenceService sequences)
 {
     static void SansNavigations(Article a)
     {
@@ -18,10 +18,7 @@ public class ArticleService(ErpDbContext db)
 
     async Task Valider(Article a, Article? existant)
     {
-        a.Code = (a.Code ?? "").Trim();
-        if (string.IsNullOrWhiteSpace(a.Code)) throw new ErreurMetier("Le code article est obligatoire.");
         if (string.IsNullOrWhiteSpace(a.Designation)) throw new ErreurMetier("La désignation est obligatoire.");
-        if (await db.Articles.AnyAsync(x => x.Code == a.Code && x.Id != a.Id)) throw new ErreurMetier("Ce code article existe déjà.");
         if (!string.IsNullOrWhiteSpace(a.CodeBarre) && await db.Articles.AnyAsync(x => x.CodeBarre == a.CodeBarre && x.Id != a.Id))
             throw new ErreurMetier("Ce code-barres est déjà attribué à un autre article.");
         if (a.Type == TypeArticle.Prestation) { a.GereStock = false; a.Suivi = TypeSuivi.Aucun; a.GereExpiration = false; }
@@ -36,7 +33,15 @@ public class ArticleService(ErpDbContext db)
             && await db.Mouvements.AnyAsync(m => m.ArticleId == a.Id))
             throw new ErreurMetier("Le mode de suivi (lot / série / stock) ne peut plus être changé : l'article a des mouvements de stock.");
         if (a.TauxTvaId == 0) a.TauxTvaId = (await db.TauxTva.OrderByDescending(t => t.ParDefaut).FirstAsync()).Id;
+        // Code en dernier : un numéro automatique n'est consommé que si la fiche est valide.
+        a.Code = (a.Code ?? "").Trim();
+        if (existant == null)
+            a.Code = await sequences.Code(SequenceArticle(a), a.Code, c => db.Articles.AnyAsync(x => x.Code == c), await sequences.Jetons(a.FamilleId));
+        else if (string.IsNullOrWhiteSpace(a.Code) || await sequences.Mode(SequenceArticle(existant)) == ModeCodification.Automatique) a.Code = existant.Code;
+        if (await db.Articles.AnyAsync(x => x.Code == a.Code && x.Id != a.Id)) throw new ErreurMetier("Ce code article existe déjà.");
     }
+
+    public static string SequenceArticle(Article a) => a.Type == TypeArticle.Prestation ? "PRE" : "ART";
 
     public async Task<Article> Creer(Article a)
     {

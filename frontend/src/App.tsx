@@ -9,6 +9,7 @@ import { Attributs, Depots, Familles, Utilisateurs } from "./pages/StockReferent
 import { EtatStock, Expirations, Marges, Mouvements } from "./pages/Stock";
 import { BonStockForm, BonStockView, BonsStockList } from "./pages/BonsStock";
 import PrintBonStock from "./print/PrintBonStock";
+import Numerotation from "./pages/Numerotation";
 import { InventaireSaisie, InventairesList } from "./pages/Inventaires";
 import { CommandeForm, CommandeView, CommandesList, Proposition, ReceptionForm, ReceptionView, ReceptionsList } from "./pages/Achats";
 import { DocumentForm, DocumentView, DocumentsList } from "./pages/Documents";
@@ -158,6 +159,7 @@ export default function App() {
                 <Route path="/parametrage" element={<ParamIndex />} />
                 <Route path="/parametrage/societe" element={<ParamSociete />} />
                 <Route path="/parametrage/generaux" element={<ParamGeneraux />} />
+                <Route path="/parametrage/numerotation" element={<Numerotation />} />
                 <Route path="/parametrage/:table" element={<ParamTable />} />
                 <Route path="*" element={<Navigate to="/" />} />
               </Routes>

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { api, qs } from "../api";
 import { STATUTS_DOC, TYPES_ID, date, money } from "../format";
+import CodeAuto from "../components/CodeAuto";
 import { Badge, Erreur, Field, Info, Options, PageHeader, Pagination, action, bind, useListes, useLoad } from "../ui";
 
 const TITRES: Record<string, string> = { client: "Clients", fournisseur: "Fournisseurs", prospect: "Prospects" };
@@ -120,7 +121,7 @@ export function TierForm() {
             <label><input {...b.check("estFournisseur")} /> Fournisseur</label>
             <label><input {...b.check("estProspect")} /> Prospect</label>
           </div>
-          <Field label="Code"><input {...b.text("code")} placeholder="Automatique" /></Field>
+          <Field label="Code"><CodeAuto sequence={t.estClient ? "CLI" : t.estProspect ? "PRO" : "FRS"} value={t.code} existant={t.id > 0} onChange={(v) => setT({ ...t, code: v })} /></Field>
           <Field label="Forme juridique">
             <select {...b.select("formeJuridiqueId")}><Options items={l?.formesJuridiques} /></select>
           </Field>

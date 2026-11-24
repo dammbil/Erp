@@ -3,25 +3,26 @@ import { Link, useParams } from "react-router-dom";
 import { api } from "../api";
 import { Erreur, Field, Info, Modal, Options, PageHeader, action, bind, invaliderListes, useListes, useLoad } from "../ui";
 import { date } from "../format";
+import CodeAuto from "../components/CodeAuto";
 
 type Champ = { k: string; l: string; t?: "text" | "num" | "bool" | "date" | "select"; opts?: [string, string][]; ref?: string; refLabel?: string };
-type Table = { titre: string; url: string; champs: Champ[]; aide?: string; groupe: string };
+type Table = { titre: string; url: string; champs: Champ[]; aide?: string; groupe: string; seq?: string };
 
 const TABLES: Record<string, Table> = {
-  tva: { groupe: "Fiscalité", titre: "Taux de TVA", url: "/param/tva", champs: [
+  tva: { groupe: "Fiscalité", seq: "TVA", titre: "Taux de TVA", url: "/param/tva", champs: [
     { k: "code", l: "Code" }, { k: "libelle", l: "Libellé" }, { k: "taux", l: "Taux %", t: "num" }, { k: "parDefaut", l: "Par défaut", t: "bool" }, { k: "actif", l: "Actif", t: "bool" }] },
-  retenues: { groupe: "Fiscalité", titre: "Retenues à la source", url: "/param/retenues",
+  retenues: { groupe: "Fiscalité", seq: "RAS", titre: "Retenues à la source", url: "/param/retenues",
     aide: "Le seuil s'apprécie sur le TTC de la facture (0 = toujours). La base indique sur quoi s'applique le taux. Le code TEJ (ex. RS1_000001) est celui de la nomenclature des opérations du cahier des charges TEJ : obligatoire pour l'export.",
     champs: [{ k: "code", l: "Code" }, { k: "libelle", l: "Libellé" }, { k: "taux", l: "Taux %", t: "num" }, { k: "seuil", l: "Seuil TTC", t: "num" },
       { k: "base", l: "Base", t: "select", opts: [["TTC", "TTC"], ["HT", "HT"], ["TVA", "Montant de TVA"]] }, { k: "codeTej", l: "Code opération TEJ" }, { k: "actif", l: "Actif", t: "bool" }] },
-  "regimes-fiscaux": { groupe: "Fiscalité", titre: "Régimes fiscaux", url: "/param/regimes-fiscaux", champs: [
+  "regimes-fiscaux": { groupe: "Fiscalité", seq: "RFI", titre: "Régimes fiscaux", url: "/param/regimes-fiscaux", champs: [
     { k: "code", l: "Code" }, { k: "libelle", l: "Libellé" }, { k: "exonereTva", l: "Exonéré / suspendu TVA", t: "bool" },
     { k: "exonereTimbre", l: "Exonéré du timbre", t: "bool" }, { k: "mentionFacture", l: "Mention sur facture" }, { k: "actif", l: "Actif", t: "bool" }] },
-  "modes-paiement": { groupe: "Paiement", titre: "Modes de paiement", url: "/param/modes-paiement", champs: [
+  "modes-paiement": { groupe: "Paiement", seq: "MPA", titre: "Modes de paiement", url: "/param/modes-paiement", champs: [
     { k: "code", l: "Code" }, { k: "libelle", l: "Libellé" }, { k: "genereTraite", l: "Génère des traites", t: "bool" },
     { k: "nbEcheances", l: "Nb échéances", t: "num" }, { k: "intervalleJours", l: "Intervalle (j)", t: "num" },
     { k: "necessiteReference", l: "Référence obligatoire", t: "bool" }, { k: "codeTeif", l: "Code TEIF" }, { k: "actif", l: "Actif", t: "bool" }] },
-  "conditions-paiement": { groupe: "Paiement", titre: "Conditions de paiement", url: "/param/conditions-paiement", champs: [
+  "conditions-paiement": { groupe: "Paiement", seq: "CPA", titre: "Conditions de paiement", url: "/param/conditions-paiement", champs: [
     { k: "code", l: "Code" }, { k: "libelle", l: "Libellé" }, { k: "jours", l: "Jours", t: "num" }, { k: "finDeMois", l: "Fin de mois", t: "bool" }, { k: "actif", l: "Actif", t: "bool" }] },
   banques: { groupe: "Paiement", titre: "Banques", url: "/param/banques", aide: "Le code correspond aux 2 premiers chiffres du RIB.", champs: [
     { k: "code", l: "Code RIB" }, { k: "nom", l: "Nom" }, { k: "sigle", l: "Sigle" }, { k: "bic", l: "BIC" }, { k: "actif", l: "Actif", t: "bool" }] },
@@ -31,16 +32,12 @@ const TABLES: Record<string, Table> = {
       { k: "tierId", l: "Client (id)", t: "num" }, { k: "familleId", l: "Famille", t: "select", ref: "familles" }, { k: "articleId", l: "Article (id)", t: "num" },
       { k: "quantiteMin", l: "Qté min.", t: "num" }, { k: "taux", l: "Remise %", t: "num" }, { k: "dateDebut", l: "Du", t: "date" }, { k: "dateFin", l: "Au", t: "date" },
       { k: "cumulable", l: "Cumulable", t: "bool" }, { k: "priorite", l: "Priorité", t: "num" }, { k: "actif", l: "Actif", t: "bool" }] },
-  unites: { groupe: "Ventes", titre: "Unités", url: "/param/unites", champs: [
+  unites: { groupe: "Ventes", seq: "UNI", titre: "Unités", url: "/param/unites", champs: [
     { k: "code", l: "Code" }, { k: "libelle", l: "Libellé" }, { k: "codeTeif", l: "Code unité TEIF" }] },
-  "motifs-ajustement": { groupe: "Stock", titre: "Motifs d'ajustement", url: "/param/motifs-ajustement", champs: [
+  "motifs-ajustement": { groupe: "Stock", seq: "MOT", titre: "Motifs d'ajustement", url: "/param/motifs-ajustement", champs: [
     { k: "code", l: "Code" }, { k: "libelle", l: "Libellé" }, { k: "actif", l: "Actif", t: "bool" }] },
-  "formes-juridiques": { groupe: "Tiers", titre: "Formes juridiques", url: "/param/formes-juridiques", champs: [
+  "formes-juridiques": { groupe: "Tiers", seq: "FJU", titre: "Formes juridiques", url: "/param/formes-juridiques", champs: [
     { k: "code", l: "Code" }, { k: "libelle", l: "Libellé" }, { k: "typePersonne", l: "Type", t: "select", opts: [["Physique", "Personne physique"], ["Morale", "Personne morale"]] }, { k: "actif", l: "Actif", t: "bool" }] },
-  sequences: { groupe: "Système", titre: "Numérotation", url: "/param/sequences",
-    aide: "Jetons du format : {P} préfixe, {AAAA} année, {AA} année sur 2 chiffres, {MM} mois, {N:5} numéro sur 5 chiffres.",
-    champs: [{ k: "code", l: "Code" }, { k: "libelle", l: "Libellé" }, { k: "prefixe", l: "Préfixe" }, { k: "format", l: "Format" },
-      { k: "prochainNumero", l: "Prochain n°", t: "num" }, { k: "razAnnuelle", l: "RAZ annuelle", t: "bool" }, { k: "anneeCourante", l: "Année en cours", t: "num" }] },
 };
 
 export function ParamIndex() {
@@ -54,6 +51,7 @@ export function ParamIndex() {
           <Link to="/parametrage/societe">Société (en-tête, MF, RIB, logo)</Link>
           <Link to="/parametrage/generaux">Paramètres généraux (timbre, remises, stock, traites, facture électronique)</Link>
           <Link to="/utilisateurs">Utilisateurs et dépôts affectés</Link>
+          <Link to="/parametrage/numerotation">Numérotation et codification (pièces, codes articles, tiers, dépôts…)</Link>
         </div>
         <div className="carte">
           <h2>Articles & stock</h2>
@@ -116,7 +114,7 @@ export function ParamTable() {
       {edit && (
         <Modal titre={cfg.titre} onClose={() => setEdit(null)}>
           <Erreur msg={err} />
-          <ChampsForm champs={cfg.champs} obj={edit} set={setEdit} listes={l} />
+          <ChampsForm champs={cfg.champs} obj={edit} set={setEdit} listes={l} seq={cfg.seq} />
           <div className="modal-actions">
             {edit.id > 0 && <button className="btn danger" onClick={del}>Supprimer</button>}
             <button className="btn" onClick={() => setEdit(null)}>Annuler</button>
@@ -128,7 +126,7 @@ export function ParamTable() {
   );
 }
 
-function ChampsForm({ champs, obj, set, listes }: { champs: Champ[]; obj: any; set: (o: any) => void; listes: any }) {
+function ChampsForm({ champs, obj, set, listes, seq }: { champs: Champ[]; obj: any; set: (o: any) => void; listes: any; seq?: string }) {
   const b = bind(obj, set);
   return (
     <div className="form-grille">
@@ -138,6 +136,7 @@ function ChampsForm({ champs, obj, set, listes }: { champs: Champ[]; obj: any; s
         if (c.t === "date") return <Field key={c.k} label={c.l}><input {...b.date(c.k)} /></Field>;
         if (c.opts) return <Field key={c.k} label={c.l}><select {...b.select(c.k, false)}>{c.opts.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></Field>;
         if (c.ref) return <Field key={c.k} label={c.l}><select {...b.select(c.k)}><Options items={listes?.[c.ref]} /></select></Field>;
+        if (c.k === "code" && seq) return <Field key={c.k} label={c.l}><CodeAuto sequence={seq} value={obj.code} existant={obj.id > 0} onChange={(v) => set({ ...obj, code: v })} /></Field>;
         return <Field key={c.k} label={c.l}><input {...b.text(c.k)} /></Field>;
       })}
     </div>

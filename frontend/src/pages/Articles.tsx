@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { api, qs } from "../api";
 import TierPicker from "../components/TierPicker";
+import CodeAuto from "../components/CodeAuto";
 import { MODES_PRIX, SUIVIS, TYPES_MVT, VALORISATIONS, date, money, pct, qte } from "../format";
 import { Badge, Erreur, Field, Info, Options, PageHeader, Pagination, action, bind, invaliderListes, useListes, useLoad } from "../ui";
 
@@ -146,7 +147,7 @@ export function ArticleForm() {
 
       {onglet === "general" && (
         <div className="carte form-grille">
-          <Field label="Code *"><input {...b.text("code")} /></Field>
+          <Field label="Code"><CodeAuto sequence={a.type === "Prestation" ? "PRE" : "ART"} value={a.code} existant={a.id > 0} familleId={a.familleId} onChange={(v) => setA({ ...a, code: v })} /></Field>
           <Field label="Type">
             <select {...b.select("type", false)}><option value="Article">Article</option><option value="Prestation">Prestation de service</option></select>
           </Field>

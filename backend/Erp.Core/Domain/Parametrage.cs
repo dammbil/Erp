@@ -106,20 +106,37 @@ public class Parametres : Entity
     public bool SortieFefo { get; set; } = true;
 }
 
+/// <summary>Pièces (factures, bons…) : toujours numérotées automatiquement. Codes (articles, tiers, dépôts…) : selon le mode.</summary>
+public enum GroupeSequence { Piece, Code, Interne }
+public enum ModeCodification { Automatique, AutomatiqueModifiable, Manuelle }
+
 public class Sequence : Entity
 {
     public string Code { get; set; } = "";
     public string Libelle { get; set; } = "";
+    public GroupeSequence Groupe { get; set; } = GroupeSequence.Piece;
+    public ModeCodification Mode { get; set; } = ModeCodification.Automatique;
     public string Prefixe { get; set; } = "";
-    /// <summary>Jetons : {P} préfixe, {AAAA} année, {AA} année courte, {MM} mois, {N:5} numéro sur 5 chiffres.</summary>
+    /// <summary>
+    /// Jetons : {P} préfixe, {AAAA} année, {AA} année courte, {MM} mois, {N:5} numéro sur 5 chiffres,
+    /// et selon l'objet : {FAM} code famille, {FAMR} code famille racine, {DEP} code dépôt.
+    /// </summary>
     public string Format { get; set; } = "{P}{AAAA}-{N:5}";
     public int ProchainNumero { get; set; } = 1;
     public bool RazAnnuelle { get; set; } = true;
     public int AnneeCourante { get; set; }
+    /// <summary>Compteur distinct par valeur du jeton de regroupement ({FAM} ou {DEP}) : FAM01-0001, FAM02-0001…</summary>
+    public bool CompteurParGroupe { get; set; }
+    /// <summary>Met le code en majuscules (saisie manuelle comprise).</summary>
+    public bool Majuscules { get; set; } = true;
 
-    public string Formater(int numero, DateOnly date)
+    public static readonly string[] JetonsContexte = { "FAMR", "FAM", "DEP" };
+
+    public string Formater(int numero, DateOnly date, IReadOnlyDictionary<string, string>? jetons = null)
     {
-        var s = Format.Replace("{P}", Prefixe)
+        var s = Format;
+        foreach (var j in JetonsContexte) s = s.Replace("{" + j + "}", jetons?.GetValueOrDefault(j) ?? "");
+        s = s.Replace("{P}", Prefixe)
             .Replace("{AAAA}", date.Year.ToString("0000"))
             .Replace("{AA}", (date.Year % 100).ToString("00"))
             .Replace("{MM}", date.Month.ToString("00"));
@@ -133,16 +150,24 @@ public class Sequence : Entity
     }
 
     /// <summary>Réserve le prochain numéro (à appeler dans une transaction avec verrou).</summary>
-    public string Reserver(DateOnly date)
+    public int ReserverNumero(DateOnly date)
     {
         if (RazAnnuelle && AnneeCourante != date.Year)
         {
             AnneeCourante = date.Year;
             ProchainNumero = 1;
         }
-        var n = ProchainNumero++;
-        return Formater(n, date);
+        return ProchainNumero++;
     }
+
+    public string Reserver(DateOnly date, IReadOnlyDictionary<string, string>? jetons = null) => Formater(ReserverNumero(date), date, jetons);
+
+    /// <summary>Numéro qui sera attribué au prochain appel, sans le réserver.</summary>
+    public string Apercu(DateOnly date, IReadOnlyDictionary<string, string>? jetons = null) =>
+        Formater(RazAnnuelle && AnneeCourante != date.Year ? 1 : ProchainNumero, date, jetons);
+
+    /// <summary>Jeton qui partage le compteur quand <see cref="CompteurParGroupe"/> est actif.</summary>
+    public string? JetonGroupe() => JetonsContexte.FirstOrDefault(j => Format.Contains("{" + j + "}"));
 }
 
 public class TauxTva : Entity
