@@ -8,3 +8,4 @@ frontend/dist/
 backend/Erp.Api/wwwroot/
 .env
 *.log
+*.tsbuildinfo
