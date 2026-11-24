@@ -61,6 +61,8 @@ public class ErpDbContext(DbContextOptions<ErpDbContext> options) : DbContext(op
     public DbSet<CertificatRetenue> CertificatsRetenue => Set<CertificatRetenue>();
     public DbSet<LigneCertificat> LignesCertificat => Set<LigneCertificat>();
     public DbSet<DepotTej> DepotsTej => Set<DepotTej>();
+    public DbSet<BonStock> BonsStock => Set<BonStock>();
+    public DbSet<LigneBonStock> LignesBonStock => Set<LigneBonStock>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder b)
     {
@@ -145,6 +147,13 @@ public class ErpDbContext(DbContextOptions<ErpDbContext> options) : DbContext(op
             e.HasIndex(x => x.Numero).IsUnique();
             e.HasMany(x => x.Lignes).WithOne().HasForeignKey(x => x.CertificatRetenueId);
         });
+        m.Entity<BonStock>(e =>
+        {
+            e.HasIndex(x => new { x.Type, x.Numero }).IsUnique();
+            e.HasOne(x => x.Depot).WithMany().HasForeignKey(x => x.DepotId);
+            e.HasOne(x => x.DepotCible).WithMany().HasForeignKey(x => x.DepotCibleId);
+            e.HasMany(x => x.Lignes).WithOne().HasForeignKey(x => x.BonStockId);
+        });
         m.Entity<Reception>(e =>
         {
             e.HasIndex(x => x.Numero).IsUnique();
@@ -191,7 +200,7 @@ public class ErpDbContext(DbContextOptions<ErpDbContext> options) : DbContext(op
         {
             typeof(LigneDocument), typeof(Contact), typeof(CompteBancaire), typeof(PrixTier), typeof(AttributValeur),
             typeof(ArticleAttribut), typeof(ArticleVarianteValeur), typeof(UtilisateurDepot), typeof(ArticleDepot),
-            typeof(InventaireLigne), typeof(LigneBonCommande), typeof(LigneReception), typeof(LigneFactureAchat), typeof(LigneCertificat)
+            typeof(InventaireLigne), typeof(LigneBonCommande), typeof(LigneReception), typeof(LigneFactureAchat), typeof(LigneCertificat), typeof(LigneBonStock)
         };
         foreach (var fk in m.Model.GetEntityTypes().SelectMany(e => e.GetForeignKeys()))
         {

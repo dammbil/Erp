@@ -161,6 +161,7 @@ public class MouvementStock : Entity
     public int? DocumentId { get; set; }
     public int? ReceptionId { get; set; }
     public int? InventaireId { get; set; }
+    public int? BonStockId { get; set; }
     public string? Utilisateur { get; set; }
 }
 
@@ -286,4 +287,74 @@ public class LigneReception : Entity
     /// <summary>Numéros de série reçus, séparés par des virgules ou retours à la ligne.</summary>
     public string? NumerosSerie { get; set; }
     public int? LotId { get; set; }
+}
+
+// ------------------------------------------------------------------ Bons de stock (seuls documents qui mouvementent le stock,
+// avec les réceptions fournisseurs et les inventaires) : le stock bouge à la validation, jamais à la saisie.
+public enum TypeBonStock { Transfert, Livraison, RetourClient, Correction }
+public enum StatutBonStock { Brouillon, Valide, Facture, Annule }
+
+public class BonStock : Entity
+{
+    public TypeBonStock Type { get; set; }
+    public string? Numero { get; set; }
+    public StatutBonStock Statut { get; set; } = StatutBonStock.Brouillon;
+    public DateOnly Date { get; set; } = DateOnly.FromDateTime(DateTime.Today);
+    /// <summary>Dépôt source (transfert, livraison, correction) ou de réintégration (retour client).</summary>
+    public int DepotId { get; set; }
+    public Depot? Depot { get; set; }
+    public int? ZoneId { get; set; }
+    /// <summary>Transfert : dépôt et zone de destination.</summary>
+    public int? DepotCibleId { get; set; }
+    public Depot? DepotCible { get; set; }
+    public int? ZoneCibleId { get; set; }
+    /// <summary>Livraison / retour : client.</summary>
+    public int? TierId { get; set; }
+    public Tier? Tier { get; set; }
+    public string? AdresseLivraison { get; set; }
+    /// <summary>Correction : motif obligatoire (casse, péremption, erreur…) ; transfert : motif facultatif.</summary>
+    public string? Motif { get; set; }
+    /// <summary>Correction de reprise : les coûts saisis recalculent le coût moyen.</summary>
+    public bool StockInitial { get; set; }
+    public string? Reference { get; set; }
+    public string? Notes { get; set; }
+    /// <summary>Devis d'origine (livraison) ou bon de livraison d'origine (retour).</summary>
+    public int? DocumentOrigineId { get; set; }
+    public int? BonOrigineId { get; set; }
+    /// <summary>Facture qui reprend ce bon de livraison.</summary>
+    public int? FactureId { get; set; }
+    public string? CreePar { get; set; }
+    public DateTime CreeLe { get; set; } = DateTime.UtcNow;
+    public string? ValidePar { get; set; }
+    public DateTime? ValideLe { get; set; }
+    public List<LigneBonStock> Lignes { get; set; } = new();
+}
+
+public class LigneBonStock : Entity
+{
+    public int BonStockId { get; set; }
+    public int Ordre { get; set; }
+    public int? ArticleId { get; set; }
+    public Article? Article { get; set; }
+    public string? CodeArticle { get; set; }
+    public string Designation { get; set; } = "";
+    public string? Unite { get; set; }
+    public decimal Quantite { get; set; } = 1;
+    /// <summary>Correction : +1 ajout, −1 diminution.</summary>
+    public int Sens { get; set; } = 1;
+    public int? ZoneId { get; set; }
+    /// <summary>Sortie : lot imposé (vide = FEFO/FIFO). Entrée : lot existant.</summary>
+    public int? LotId { get; set; }
+    public Lot? Lot { get; set; }
+    /// <summary>Entrée : nouveau lot et sa date d'expiration.</summary>
+    public string? NumeroLot { get; set; }
+    public DateOnly? DateExpiration { get; set; }
+    public string? NumerosSerie { get; set; }
+    /// <summary>Entrée : coût unitaire (vide = coût actuel). Sortie : coût de revient constaté à la validation.</summary>
+    public decimal? CoutUnitaire { get; set; }
+    // Livraison : éléments de facturation
+    public decimal PrixUnitaireHt { get; set; }
+    public decimal RemisePct { get; set; }
+    public int? TauxTvaId { get; set; }
+    public string? Motif { get; set; }
 }

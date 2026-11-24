@@ -19,6 +19,7 @@ builder.Services.AddDbContext<ErpDbContext>(o => o.UseNpgsql(cs));
 builder.Services.AddScoped<SequenceService>();
 builder.Services.AddScoped<TierService>();
 builder.Services.AddScoped<DocumentService>();
+builder.Services.AddScoped<BonStockService>();
 builder.Services.AddScoped<ReglementService>();
 builder.Services.AddScoped<EfactureService>();
 builder.Services.AddHttpContextAccessor();

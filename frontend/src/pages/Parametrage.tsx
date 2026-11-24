@@ -208,7 +208,6 @@ export function ParamGeneraux() {
         <h3 className="large">Timbre fiscal</h3>
         <div className="field checks"><span>Timbre</span><label><input {...b.check("timbreActif")} /> Appliquer le timbre fiscal</label></div>
         <Field label="Montant du timbre"><input {...b.num("timbreMontant")} /></Field>
-        <div className="field checks"><span>Avoirs</span><label><input {...b.check("timbreSurAvoir")} /> Timbre sur les avoirs</label></div>
         <h3 className="large">Remises</h3>
         <Field label="Remise ligne max. (%)"><input {...b.num("remiseMaxLigne")} /></Field>
         <Field label="Remise globale max. (%)"><input {...b.num("remiseMaxGlobale")} /></Field>
@@ -219,9 +218,8 @@ export function ParamGeneraux() {
         <Field label="Échéance par défaut (jours)"><input {...b.num("echeanceDefautJours")} /></Field>
         <Field label="Mentions légales (bas de facture)" large><textarea {...b.text("mentionsFacture")} /></Field>
         <h3 className="large">Stock</h3>
-        <div className="field checks"><span>Ventes</span><label><input {...b.check("factureMouvementeStock")} /> La validation d'une facture sort le stock</label></div>
-        <div className="field checks"><span>Avoirs</span><label><input {...b.check("avoirReintegreStock")} /> La validation d'un avoir réintègre le stock</label></div>
         <div className="field checks"><span>Négatif</span><label><input {...b.check("stockAutoriserNegatif")} /> Autoriser le stock négatif (tous dépôts)</label></div>
+        <p className="aide large">Le stock n'est mouvementé que par la validation des bons de livraison, retours clients, bons de transfert, corrections (motif obligatoire) et inventaires, ainsi que par les réceptions fournisseurs. Les factures et avoirs ne touchent jamais au stock.</p>
         <div className="field checks"><span>Lots</span><label><input {...b.check("sortieFefo")} /> Sortie FEFO (expiration la plus proche) — sinon FIFO</label></div>
         <Field label="Alerte péremption (jours)"><input {...b.num("alerteExpirationJours")} /></Field>
         <h3 className="large">Impression des traites</h3>

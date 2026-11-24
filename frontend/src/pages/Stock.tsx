@@ -1,9 +1,8 @@
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { api, qs } from "../api";
-import ArticlePicker from "../components/ArticlePicker";
+import { qs } from "../api";
 import { TYPES_MVT, date, money, pct, qte, today } from "../format";
-import { Erreur, Field, Info, Options, PageHeader, Pagination, action, bind, useListes, useLoad } from "../ui";
+import { Erreur, Options, PageHeader, Pagination, bind, useListes, useLoad } from "../ui";
 import { arbreFamilles } from "./Articles";
 
 export function EtatStock() {
@@ -16,7 +15,8 @@ export function EtatStock() {
   return (
     <>
       <PageHeader titre="État du stock">
-        <Link className="btn" to="/stock/mouvement">Ajustement / transfert</Link>
+        <Link className="btn" to="/stock/bons/corrections/nouveau">Correction de stock</Link>
+        <Link className="btn" to="/stock/bons/transferts/nouveau">Transfert</Link>
         <Link className="btn" to="/achats/proposition">Proposition de commande</Link>
         <button className="btn" onClick={() => window.print()}>Imprimer</button>
       </PageHeader>
@@ -75,7 +75,7 @@ export function Mouvements() {
               <td>{new Date(m.date).toLocaleString("fr-FR")}</td><td>{TYPES_MVT[m.type]}</td>
               <td><Link to={`/articles/${m.articleId}`}>{m.article}</Link> <small>{m.designation}</small></td><td>{m.depot}</td><td>{m.zone}</td><td>{m.lot ?? m.serie}</td>
               <td className={`num ${m.quantite < 0 ? "rouge" : ""}`}>{m.quantite > 0 ? "+" : ""}{qte(m.quantite)}</td><td className="num">{money(m.coutUnitaire)}</td>
-              <td>{m.documentId ? <Link to={`/documents/voir/${m.documentId}`}>{m.reference}</Link> : m.reference} {m.motif && <small>{m.motif}</small>}</td><td>{m.utilisateur}</td>
+              <td>{m.bonStockId ? <Link to={`/stock/bons/voir/${m.bonStockId}`}>{m.reference}</Link> : m.documentId ? <Link to={`/documents/voir/${m.documentId}`}>{m.reference}</Link> : m.reference} {m.motif && <small>{m.motif}</small>}</td><td>{m.utilisateur}</td>
             </tr>
           ))}
         </tbody>
@@ -106,76 +106,6 @@ export function ChoixTracabilite({ article, depotId, value, onChange }: { articl
       </select>
       <small>{choisis.length} n° sélectionné(s) — Ctrl/Cmd + clic pour plusieurs</small>
     </div>
-  );
-}
-
-export function MouvementManuel() {
-  const l = useListes();
-  const [mode, setMode] = useState<"ajustement" | "transfert">("ajustement");
-  const [article, setArticle] = useState<any>(null);
-  const [s, setS] = useState<any>({ depotId: null, zoneId: null, quantite: 0, coutUnitaire: null, lotId: null, numeroLot: "", dateExpiration: null, numerosSerie: "", motif: "", stockInitial: false, depotCibleId: null, zoneCibleId: null });
-  const [err, setErr] = useState<string | null>(null);
-  const [ok, setOk] = useState<string | null>(null);
-  const b = bind(s, setS);
-  useEffect(() => { if (l && !s.depotId) setS((x: any) => ({ ...x, depotId: l.depots[0]?.id ?? null })); }, [l]);
-  const zones = (id: number | null) => l?.depots.find((d: any) => d.id === id)?.zones ?? [];
-  const entree = mode === "ajustement" && s.quantite > 0;
-
-  async function valider() {
-    if (!article) return setErr("Choisissez un article.");
-    const motif = s.motif || undefined;
-    const r = mode === "ajustement"
-      ? await action(() => api.post("/stock/ajustement", { ...s, articleId: article.id, motif, coutUnitaire: s.coutUnitaire === "" ? null : s.coutUnitaire,
-          lotId: entree ? (s.numeroLot ? null : s.lotId) : s.lotId }), setErr)
-      : await action(() => api.post("/stock/transfert", { depotSourceId: s.depotId, depotCibleId: s.depotCibleId, zoneCibleId: s.zoneCibleId, motif,
-          lignes: [{ articleId: article.id, quantite: s.quantite, lotId: s.lotId, zoneSourceId: s.zoneId, numerosSerie: s.numerosSerie }] }), setErr);
-    if (r) { setOk(`Mouvement ${r.reference} enregistré.`); setS({ ...s, quantite: 0, numeroLot: "", numerosSerie: "", lotId: null }); }
-  }
-
-  return (
-    <>
-      <PageHeader titre="Mouvement manuel de stock" />
-      <div className="onglets">
-        <button className={mode === "ajustement" ? "actif" : ""} onClick={() => setMode("ajustement")}>Ajustement / stock initial</button>
-        <button className={mode === "transfert" ? "actif" : ""} onClick={() => setMode("transfert")}>Transfert entre dépôts / zones</button>
-      </div>
-      <Erreur msg={err} />
-      {ok && <Info>{ok}</Info>}
-      <div className="carte form-grille">
-        <Field label="Article *" large><ArticlePicker onChange={setArticle} stockable placeholder="Article stocké…" /></Field>
-        {article && <p className="large aide">Suivi : {article.suivi === "Aucun" ? "sans lot ni série" : article.suivi === "Lot" ? `par lot${article.gereExpiration ? " avec expiration" : ""}` : "par n° de série"} — stock total {qte(article.stock)}</p>}
-        <Field label={mode === "transfert" ? "Dépôt source" : "Dépôt"}>
-          <select value={s.depotId ?? ""} onChange={(e) => setS({ ...s, depotId: Number(e.target.value), zoneId: null, lotId: null })}><Options items={l?.depots} vide={false} /></select>
-        </Field>
-        <Field label={mode === "transfert" ? "Zone source" : "Zone"}><select {...b.select("zoneId")}><Options items={zones(s.depotId)} label={(z) => `${z.code} — ${z.libelle}`} vide="(sans zone / toutes)" /></select></Field>
-        {mode === "transfert" && <>
-          <Field label="Dépôt destination"><select value={s.depotCibleId ?? ""} onChange={(e) => setS({ ...s, depotCibleId: Number(e.target.value) || null, zoneCibleId: null })}><Options items={l?.depots} vide="Choisir…" /></select></Field>
-          <Field label="Zone destination"><select {...b.select("zoneCibleId")}><Options items={zones(s.depotCibleId)} label={(z) => `${z.code} — ${z.libelle}`} vide="(sans zone)" /></select></Field>
-        </>}
-        <Field label={mode === "ajustement" ? "Quantité (+ entrée / − sortie)" : "Quantité"}><input {...b.num("quantite")} /></Field>
-
-        {article?.suivi === "Lot" && entree && <>
-          <Field label="N° de lot (nouveau ou existant)"><input {...b.text("numeroLot")} /></Field>
-          <Field label="Date d'expiration"><input {...b.date("dateExpiration")} /></Field>
-        </>}
-        {article?.suivi === "Serie" && entree && (
-          <Field label="N° de série (un par ligne)" large><textarea rows={4} {...b.text("numerosSerie")} /></Field>
-        )}
-        {article && !entree && article.suivi !== "Aucun" && (
-          <Field label={article.suivi === "Lot" ? "Lot" : "N° de série"} large>
-            <ChoixTracabilite article={article} depotId={s.depotId} value={s} onChange={(v) => setS({ ...s, ...v, quantite: article.suivi === "Serie" && mode === "ajustement" ? -(v.quantite ?? 0) : v.quantite ?? s.quantite })} />
-          </Field>
-        )}
-        {entree && <>
-          <Field label="Coût unitaire HT" aide="Vide = coût actuel ; renseigné = recalcul du CMUP"><input type="number" step="any" value={s.coutUnitaire ?? ""} onChange={(e) => setS({ ...s, coutUnitaire: e.target.value === "" ? null : Number(e.target.value) })} /></Field>
-          <div className="field checks"><span>Nature</span><label><input {...b.check("stockInitial")} /> Stock initial (reprise)</label></div>
-        </>}
-        <Field label={mode === "ajustement" ? "Motif *" : "Motif"}>
-          <select {...b.select("motif", false)}><Options items={(l?.motifs ?? []).map((m: any) => ({ ...m, id: m.libelle }))} vide="Choisir…" /></select>
-        </Field>
-      </div>
-      <div className="actions"><button className="btn primaire" onClick={valider}>Enregistrer le mouvement</button></div>
-    </>
   );
 }
 
