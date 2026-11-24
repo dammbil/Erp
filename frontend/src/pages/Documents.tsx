@@ -3,6 +3,8 @@ import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom"
 import { api, qs } from "../api";
 import { calculer } from "../calcul";
 import TierPicker from "../components/TierPicker";
+import ArticlePicker from "../components/ArticlePicker";
+import { ChoixTracabilite } from "./Stock";
 import { SLUG_TYPE, STATUTS_DOC, STATUTS_EF, STATUTS_TRAITE, TYPE_SLUG, addDays, date, money, today } from "../format";
 import { Badge, Erreur, Field, Info, Modal, Options, PageHeader, Pagination, action, bind, useListes, useLoad } from "../ui";
 
@@ -63,7 +65,6 @@ export function DocumentForm() {
   const [sp] = useSearchParams();
   const nav = useNavigate();
   const l = useListes();
-  const { data: articles } = useLoad<any[]>("/articles?actif=true");
   const [doc, setDoc] = useState<any>(null);
   const [tier, setTier] = useState<any>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -105,12 +106,11 @@ export function DocumentForm() {
 
   const majLigne = (i: number, patch: any) => setDoc({ ...doc, lignes: doc.lignes.map((x: any, j: number) => (j === i ? { ...x, ...patch } : x)) });
 
-  async function choisirArticle(i: number, articleId: number | null) {
-    const a = articles?.find((x) => x.id === articleId);
-    if (!a) return majLigne(i, { articleId: null });
-    const t = await api.get(`/tarif${qs({ articleId: a.id, tierId: doc.tierId, quantite: doc.lignes[i].quantite, date: doc.date })}`);
-    majLigne(i, { articleId: a.id, codeArticle: a.code, designation: a.designation, unite: a.unite?.code ?? "",
-      prixUnitaireHt: t.prixHt, remisePct: t.remisePct, tauxTvaId: t.tauxTvaId });
+  async function choisirArticle(i: number, a: any, lotId: number | null = null) {
+    const t = await api.get(`/tarif${qs({ articleId: a.id, tierId: doc.tierId, quantite: doc.lignes[i].quantite, date: doc.date, lotId })}`);
+    majLigne(i, { articleId: a.id, article: a, codeArticle: a.code, designation: a.designation, unite: a.unite?.code ?? a.unite ?? "",
+      prixUnitaireHt: t.prixHt, remisePct: t.remisePct, tauxTvaId: t.tauxTvaId, lotId, numerosSerie: lotId ? doc.lignes[i].numerosSerie : "",
+      coutEstime: t.cout, margeEstimee: t.tauxMarge });
   }
 
   async function enregistrer(valider = false) {
@@ -146,6 +146,9 @@ export function DocumentForm() {
             setDoc({ ...doc, conditionPaiementId: c?.id ?? null, dateEcheance: c ? addDays(doc.date, c.jours) : doc.dateEcheance });
           }}><Options items={l.conditionsPaiement} /></select>
         </Field>
+        <Field label={doc.type === "Avoir" ? "Dépôt de retour" : "Dépôt de sortie"}>
+          <select {...b.select("depotId")}><Options items={l.depots} vide="(dépôt par défaut)" /></select>
+        </Field>
         <Field label="Référence client (BC…)"><input {...b.text("referenceClient")} /></Field>
         <Field label="Objet" large><input {...b.text("objet")} /></Field>
       </div>
@@ -167,11 +170,22 @@ export function DocumentForm() {
             {doc.lignes.map((x: any, i: number) => (
               <tr key={i}>
                 <td>
-                  <select value={x.articleId ?? ""} onChange={(e) => choisirArticle(i, e.target.value ? Number(e.target.value) : null)}>
-                    <Options items={articles ?? []} label={(a) => `${a.code} — ${a.designation}`} vide="(libre)" />
-                  </select>
+                  <ArticlePicker label={x.codeArticle ?? ""} placeholder="(ligne libre)" depotId={doc.depotId} onChange={(a) => choisirArticle(i, a)} />
+                  {x.coutEstime > 0 && <small className={x.margeEstimee < 0 ? "rouge" : "aide"}>coût {money(x.coutEstime)} · marge {x.margeEstimee} %</small>}
                 </td>
-                <td><textarea rows={1} value={x.designation} onChange={(e) => majLigne(i, { designation: e.target.value })} /></td>
+                <td>
+                  <textarea rows={1} value={x.designation} onChange={(e) => majLigne(i, { designation: e.target.value })} />
+                  {x.article && x.article.suivi !== "Aucun" && x.article.gereStock !== false && (doc.type === "Avoir"
+                    ? (x.article.suivi === "Serie"
+                      ? <input placeholder="N° de série retournés (séparés par des virgules)" value={x.numerosSerie ?? ""} onChange={(e) => majLigne(i, { numerosSerie: e.target.value })} />
+                      : <small className="aide">{x.lotId ? `Lot d'origine conservé (#${x.lotId})` : "Lot : à préciser sur l'avoir d'origine"}</small>)
+                    : <ChoixTracabilite article={x.article} depotId={doc.depotId ?? l.depots.find((d: any) => d.parDefaut)?.id ?? l.depots[0]?.id} value={x}
+                        onChange={(v) => {
+                          if (x.article.suivi === "Serie") majLigne(i, { numerosSerie: v.numerosSerie, quantite: v.quantite || x.quantite });
+                          else if (x.article.modePrix === "ParLot") choisirArticle(i, x.article, v.lotId);
+                          else majLigne(i, { lotId: v.lotId });
+                        }} />)}
+                </td>
                 <td><input type="number" step="any" value={x.quantite} onChange={(e) => majLigne(i, { quantite: Number(e.target.value) })} /></td>
                 <td><input value={x.unite ?? ""} onChange={(e) => majLigne(i, { unite: e.target.value })} /></td>
                 <td><input type="number" step="any" value={x.prixUnitaireHt} onChange={(e) => majLigne(i, { prixUnitaireHt: Number(e.target.value) })} /></td>
@@ -285,6 +299,7 @@ export function DocumentView() {
             <dt>Date</dt><dd>{date(d.date)}</dd>
             <dt>Échéance</dt><dd>{date(d.dateEcheance)}</dd>
             <dt>Mode de paiement</dt><dd>{d.modePaiement?.libelle}</dd>
+            {d.depot && <><dt>Dépôt</dt><dd>{d.depot.libelle}{d.stockMouvemente ? " (stock mouvementé)" : ""}</dd></>}
             <dt>Référence client</dt><dd>{d.referenceClient}</dd>
             <dt>Objet</dt><dd>{d.objet}</dd>
             {d.documentOrigine && <><dt>Origine</dt><dd><Link to={`/documents/voir/${d.documentOrigineId}`}>{d.documentOrigine.type} {d.documentOrigine.numero}</Link></dd></>}
@@ -298,7 +313,7 @@ export function DocumentView() {
           <thead><tr><th>Code</th><th>Désignation</th><th className="num">Qté</th><th>U.</th><th className="num">PU HT</th><th className="num">Rem. %</th><th className="num">TVA %</th><th className="num">Total HT</th></tr></thead>
           <tbody>
             {d.lignes.map((x: any) => (
-              <tr key={x.id}><td>{x.codeArticle}</td><td className="pre">{x.designation}</td><td className="num">{x.quantite}</td><td>{x.unite}</td>
+              <tr key={x.id}><td>{x.codeArticle}</td><td className="pre">{x.designation}{(x.lot || x.numerosSerie) && <div className="trace-doc">{x.lot && `Lot ${x.lot.numero}${x.lot.dateExpiration ? ` — exp. ${date(x.lot.dateExpiration)}` : ""}`}{x.numerosSerie && ` N° série : ${x.numerosSerie}`}</div>}</td><td className="num">{x.quantite}</td><td>{x.unite}</td>
                 <td className="num">{money(x.prixUnitaireHt)}</td><td className="num">{x.remisePct || ""}</td><td className="num">{x.tauxTvaValeur}</td><td className="num">{money(x.montantHt)}</td></tr>
             ))}
           </tbody>

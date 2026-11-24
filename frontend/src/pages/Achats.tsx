@@ -1,0 +1,345 @@
+import { useEffect, useState } from "react";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { api, qs } from "../api";
+import ArticlePicker from "../components/ArticlePicker";
+import TierPicker from "../components/TierPicker";
+import { STATUTS_BC, date, money, qte, r3, today } from "../format";
+import { Badge, Erreur, Field, Info, Options, PageHeader, action, bind, useListes, useLoad } from "../ui";
+
+export function CommandesList() {
+  const [sp] = useSearchParams();
+  const [f, setF] = useState<any>({ q: "", statut: sp.get("statut") ?? "" });
+  const { data } = useLoad<any[]>(`/achats/commandes${qs(f)}`);
+  const b = bind(f, setF);
+  return (
+    <>
+      <PageHeader titre="Bons de commande fournisseurs">
+        <Link className="btn" to="/achats/proposition">Proposition de réapprovisionnement</Link>
+        <Link className="btn" to="/achats/receptions">Réceptions</Link>
+        <Link className="btn primaire" to="/achats/commandes/nouveau">+ Bon de commande</Link>
+      </PageHeader>
+      <div className="filtres">
+        <input placeholder="N°, fournisseur…" {...b.text("q")} />
+        <select {...b.select("statut", false)}><option value="">Tous statuts</option>{Object.entries(STATUTS_BC).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
+      </div>
+      <table className="table">
+        <thead><tr><th>N°</th><th>Date</th><th>Fournisseur</th><th>Dépôt</th><th>Livraison prévue</th><th className="num">Total HT</th><th className="num">Reçu</th><th>Statut</th></tr></thead>
+        <tbody>
+          {data?.map((c) => (
+            <tr key={c.id}>
+              <td><Link to={`/achats/commandes/${c.id}`}>{c.numero ?? <i>Brouillon #{c.id}</i>}</Link> {c.genereAutomatiquement && <small title="Généré par la proposition">auto</small>}</td>
+              <td>{date(c.date)}</td><td>{c.fournisseur}</td><td>{c.depot}</td><td>{date(c.dateLivraisonPrevue)}</td>
+              <td className="num">{money(c.totalHt)}</td><td className="num">{c.avancement} %</td><td><Badge statut={c.statut} libelle={STATUTS_BC[c.statut]} /></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </>
+  );
+}
+
+export function CommandeForm() {
+  const { id } = useParams();
+  const nav = useNavigate();
+  const l = useListes();
+  const [bc, setBc] = useState<any>(null);
+  const [fourn, setFourn] = useState("");
+  const [err, setErr] = useState<string | null>(null);
+  useEffect(() => {
+    if (id && id !== "nouveau") api.get(`/achats/commandes/${id}`).then((r) => {
+      const c = r.commande;
+      setBc({ ...c, lignes: c.lignes.map((x: any) => ({ ...x, code: x.article?.code })) });
+      setFourn(`${c.fournisseur.code} — ${c.fournisseur.raisonSociale}`);
+    });
+    else if (l) setBc({ fournisseurId: null, depotId: l.depots[0]?.id, date: today(), dateLivraisonPrevue: null, notes: "", lignes: [] });
+  }, [id, l]);
+  if (!bc || !l) return null;
+  const b = bind(bc, setBc);
+  const majL = (i: number, p: any) => setBc({ ...bc, lignes: bc.lignes.map((x: any, j: number) => (j === i ? { ...x, ...p } : x)) });
+  const ht = bc.lignes.reduce((s: number, x: any) => s + r3(x.quantite * x.prixUnitaireHt * (1 - (x.remisePct || 0) / 100)), 0);
+  async function enregistrer() {
+    if (!bc.fournisseurId) return setErr("Choisissez un fournisseur.");
+    const r = await action(() => (bc.id ? api.put(`/achats/commandes/${bc.id}`, bc) : api.post("/achats/commandes", bc)), setErr);
+    if (r) nav(`/achats/commandes/${r.id}`);
+  }
+  return (
+    <>
+      <PageHeader titre={bc.id ? "Modifier le bon de commande" : "Nouveau bon de commande"}>
+        <button className="btn" onClick={() => nav(-1)}>Annuler</button>
+        <button className="btn primaire" onClick={enregistrer}>Enregistrer</button>
+      </PageHeader>
+      <Erreur msg={err} />
+      <div className="carte form-grille">
+        <Field label="Fournisseur *" large><TierPicker type="fournisseur" value={bc.fournisseurId} label={fourn} onChange={(t) => { setBc({ ...bc, fournisseurId: t.id }); setFourn(`${t.code} — ${t.raisonSociale}`); }} /></Field>
+        <Field label="Dépôt de livraison"><select {...b.select("depotId")}><Options items={l.depots} vide={false} /></select></Field>
+        <Field label="Date"><input {...b.date("date")} /></Field>
+        <Field label="Livraison prévue"><input {...b.date("dateLivraisonPrevue")} /></Field>
+        <Field label="Notes" large><input {...b.text("notes")} /></Field>
+      </div>
+      <div className="carte">
+        <table className="table edit">
+          <thead><tr><th>Code</th><th>Désignation</th><th style={{ width: 100 }}>Qté</th><th style={{ width: 120 }}>PU HT</th><th style={{ width: 80 }}>Rem. %</th><th className="num">Total HT</th><th></th></tr></thead>
+          <tbody>
+            {bc.lignes.map((x: any, i: number) => (
+              <tr key={i}>
+                <td>{x.code}</td>
+                <td><input value={x.designation} onChange={(e) => majL(i, { designation: e.target.value })} /></td>
+                <td><input type="number" step="any" value={x.quantite} onChange={(e) => majL(i, { quantite: Number(e.target.value) })} /></td>
+                <td><input type="number" step="any" value={x.prixUnitaireHt} onChange={(e) => majL(i, { prixUnitaireHt: Number(e.target.value) })} /></td>
+                <td><input type="number" step="any" value={x.remisePct} onChange={(e) => majL(i, { remisePct: Number(e.target.value) })} /></td>
+                <td className="num">{money(x.quantite * x.prixUnitaireHt * (1 - (x.remisePct || 0) / 100))}</td>
+                <td><button className="btn lien" onClick={() => setBc({ ...bc, lignes: bc.lignes.filter((_: any, j: number) => j !== i) })}>✕</button></td>
+              </tr>
+            ))}
+            <tr className="ajout"><td colSpan={7}>
+              <ArticlePicker stockable label="" placeholder="+ Ajouter un article…" onChange={(a) => setBc({ ...bc, lignes: [...bc.lignes,
+                { articleId: a.id, code: a.code, designation: a.designation, quantite: 1, prixUnitaireHt: a.dernierPrixAchat || a.prixAchatHt, remisePct: 0 }] })} />
+            </td></tr>
+          </tbody>
+          <tfoot><tr><td colSpan={5}>Total HT</td><td className="num">{money(ht)}</td><td></td></tr></tfoot>
+        </table>
+      </div>
+    </>
+  );
+}
+
+export function CommandeView() {
+  const { id } = useParams();
+  const nav = useNavigate();
+  const { data, reload } = useLoad(`/achats/commandes/${id}`, [id]);
+  const [err, setErr] = useState<string | null>(null);
+  if (!data) return null;
+  const c = data.commande;
+  const statut = async (s: string, conf: string) => { if (await action(() => api.post(`/achats/commandes/${c.id}/statut`, { statut: s }), setErr, conf)) reload(); };
+  return (
+    <>
+      <PageHeader titre={<>Bon de commande {c.numero ?? `(brouillon #${c.id})`} <Badge statut={c.statut} libelle={STATUTS_BC[c.statut]} /></>}>
+        <Link className="btn" to="/achats/commandes">← Liste</Link>
+        <button className="btn" onClick={() => window.print()}>Imprimer</button>
+        {c.statut === "Brouillon" && <>
+          <Link className="btn" to={`/achats/commandes/${c.id}/modifier`}>Modifier</Link>
+          <button className="btn danger" onClick={async () => { if (await action(() => api.del(`/achats/commandes/${c.id}`).then(() => true), setErr, "Supprimer ce brouillon ?")) nav("/achats/commandes"); }}>Supprimer</button>
+          <button className="btn primaire" onClick={() => statut("Valide", "Valider et numéroter ce bon de commande ?")}>Valider</button>
+        </>}
+        {["Valide", "Brouillon"].includes(c.statut) && c.statut !== "Brouillon" && <button className="btn danger" onClick={() => statut("Annule", "Annuler ce bon de commande ?")}>Annuler</button>}
+        {["Valide", "PartiellementRecu"].includes(c.statut) && <>
+          <button className="btn" onClick={() => statut("Cloture", "Solder le bon de commande ? Les reliquats ne seront plus attendus.")}>Solder</button>
+          <Link className="btn primaire" to={`/achats/receptions/nouveau?bc=${c.id}`}>Réceptionner</Link>
+        </>}
+      </PageHeader>
+      <Erreur msg={err} />
+      <div className="grille2">
+        <div className="carte"><h2>Fournisseur</h2><p><Link to={`/tiers/${c.fournisseurId}`}><b>{c.fournisseur.raisonSociale}</b></Link><br />{c.fournisseur.adresse}<br />MF : {c.fournisseur.matriculeFiscal}</p></div>
+        <div className="carte"><dl className="infos"><dt>Date</dt><dd>{date(c.date)}</dd><dt>Livraison prévue</dt><dd>{date(c.dateLivraisonPrevue)}</dd><dt>Dépôt</dt><dd>{c.depot.libelle}</dd><dt>Notes</dt><dd>{c.notes}</dd></dl></div>
+      </div>
+      <div className="carte">
+        <table className="table">
+          <thead><tr><th>Code</th><th>Désignation</th><th className="num">Commandé</th><th className="num">Reçu</th><th className="num">Reliquat</th><th className="num">PU HT</th><th className="num">Rem.</th><th className="num">TVA</th><th className="num">Total HT</th></tr></thead>
+          <tbody>
+            {c.lignes.map((x: any) => (
+              <tr key={x.id}><td>{x.article?.code}</td><td>{x.designation}</td><td className="num">{qte(x.quantite)}</td><td className="num">{qte(x.quantiteRecue)}</td>
+                <td className="num">{qte(Math.max(0, x.quantite - x.quantiteRecue))}</td><td className="num">{money(x.prixUnitaireHt)}</td><td className="num">{x.remisePct || ""}</td>
+                <td className="num">{x.tauxTvaValeur} %</td><td className="num">{money(x.montantHt)}</td></tr>
+            ))}
+          </tbody>
+          <tfoot>
+            <tr><td colSpan={8}>Total HT</td><td className="num">{money(c.totalHt)}</td></tr>
+            <tr><td colSpan={8}>TVA</td><td className="num">{money(c.totalTva)}</td></tr>
+            <tr><td colSpan={8}>Total TTC</td><td className="num">{money(c.totalTtc)}</td></tr>
+          </tfoot>
+        </table>
+      </div>
+      {data.receptions.length > 0 && (
+        <div className="carte"><h2>Réceptions</h2>
+          <table className="table"><tbody>{data.receptions.map((r: any) => <tr key={r.id}><td><Link to={`/achats/receptions/${r.id}`}>{r.numero}</Link></td><td>{date(r.date)}</td><td>BL {r.referenceBl}</td><td className="num">{money(r.totalHt)}</td></tr>)}</tbody></table>
+        </div>
+      )}
+    </>
+  );
+}
+
+export function Proposition() {
+  const l = useListes();
+  const nav = useNavigate();
+  const [depotId, setDepotId] = useState<number | null>(null);
+  const [tout, setTout] = useState(false);
+  const { data } = useLoad<any[]>(`/achats/proposition${qs({ depotId, tout })}`);
+  const [sel, setSel] = useState<Record<string, { quantite: number; fournisseurId: number | null; coche: boolean }>>({});
+  const [err, setErr] = useState<string | null>(null);
+  useEffect(() => {
+    const s: any = {};
+    data?.forEach((x) => { s[`${x.articleId}-${x.depotId}`] = { quantite: x.proposee, fournisseurId: x.fournisseurId, coche: x.proposee > 0 && !!x.fournisseurId }; });
+    setSel(s);
+  }, [data]);
+  const lignes = data?.filter((x) => sel[`${x.articleId}-${x.depotId}`]?.coche) ?? [];
+  return (
+    <>
+      <PageHeader titre="Proposition de réapprovisionnement (min / max)">
+        <Link className="btn" to="/achats/commandes">Bons de commande</Link>
+        <button className="btn primaire" disabled={!lignes.length} onClick={async () => {
+          const choix = lignes.map((x) => { const s = sel[`${x.articleId}-${x.depotId}`]; return { articleId: x.articleId, depotId: x.depotId, quantite: s.quantite, fournisseurId: s.fournisseurId }; });
+          if (choix.some((c) => !c.fournisseurId)) return setErr("Chaque ligne cochée doit avoir un fournisseur (fournisseur principal de l'article).");
+          const r = await action(() => api.post("/achats/proposition/generer", { lignes: choix }), setErr, `Générer les bons de commande pour ${choix.length} ligne(s) ?`);
+          if (r) { window.alert(`${r.length} bon(s) de commande brouillon créé(s).`); nav("/achats/commandes?statut=Brouillon"); }
+        }}>Générer les bons de commande ({lignes.length})</button>
+      </PageHeader>
+      <Info>Stock projeté = stock actuel + reliquats des commandes en cours. Si projeté ≤ minimum, la quantité proposée remonte au maximum (arrondie au multiple et à la quantité minimale de commande). Un bon brouillon est créé par fournisseur et par dépôt.</Info>
+      <Erreur msg={err} />
+      <div className="filtres">
+        <select value={depotId ?? ""} onChange={(e) => setDepotId(e.target.value ? Number(e.target.value) : null)}><Options items={l?.depots} vide="Tous mes dépôts" /></select>
+        <label><input type="checkbox" checked={tout} onChange={(e) => setTout(e.target.checked)} /> Afficher aussi les articles au-dessus du minimum</label>
+      </div>
+      <table className="table edit">
+        <thead><tr><th></th><th>Article</th><th>Dépôt</th><th className="num">Stock</th><th className="num">En commande</th><th className="num">Min</th><th className="num">Max</th><th style={{ width: 110 }}>À commander</th><th>Fournisseur</th><th className="num">Prix achat</th><th className="num">Montant</th></tr></thead>
+        <tbody>
+          {data?.map((x) => {
+            const k = `${x.articleId}-${x.depotId}`;
+            const s = sel[k];
+            if (!s) return null;
+            return (
+              <tr key={k}>
+                <td><input type="checkbox" checked={s.coche} onChange={(e) => setSel({ ...sel, [k]: { ...s, coche: e.target.checked } })} /></td>
+                <td><Link to={`/articles/${x.articleId}`}>{x.code}</Link> {x.designation}</td><td>{x.depot}</td>
+                <td className={`num ${x.stock <= x.min ? "rouge" : ""}`}>{qte(x.stock)}</td><td className="num">{qte(x.enCommande)}</td><td className="num">{qte(x.min)}</td><td className="num">{qte(x.max)}</td>
+                <td><input type="number" step="any" value={s.quantite} onChange={(e) => setSel({ ...sel, [k]: { ...s, quantite: Number(e.target.value) } })} /></td>
+                <td>{x.fournisseur ?? <span className="rouge">Aucun fournisseur principal</span>}</td>
+                <td className="num">{money(x.prixAchat)}</td><td className="num">{money(s.quantite * x.prixAchat)}</td>
+              </tr>
+            );
+          })}
+          {data?.length === 0 && <tr><td colSpan={11} className="vide">Aucun article à réapprovisionner. Définissez les seuils min/max sur les fiches articles.</td></tr>}
+        </tbody>
+      </table>
+    </>
+  );
+}
+
+export function ReceptionsList() {
+  const { data } = useLoad<any[]>("/achats/receptions");
+  return (
+    <>
+      <PageHeader titre="Réceptions fournisseurs">
+        <Link className="btn" to="/achats/commandes">Bons de commande</Link>
+        <Link className="btn primaire" to="/achats/receptions/nouveau">+ Réception sans commande</Link>
+      </PageHeader>
+      <table className="table">
+        <thead><tr><th>N°</th><th>Date</th><th>Fournisseur</th><th>Dépôt</th><th>Commande</th><th>BL fournisseur</th><th className="num">Lignes</th><th className="num">Valeur HT</th></tr></thead>
+        <tbody>
+          {data?.map((r) => (
+            <tr key={r.id}><td><Link to={`/achats/receptions/${r.id}`}>{r.numero}</Link></td><td>{date(r.date)}</td><td>{r.fournisseur}</td><td>{r.depot}</td>
+              <td>{r.bonCommandeId && <Link to={`/achats/commandes/${r.bonCommandeId}`}>{r.commande}</Link>}</td><td>{r.referenceBl}</td>
+              <td className="num">{r.nbLignes}</td><td className="num">{money(r.totalHt)}</td></tr>
+          ))}
+        </tbody>
+      </table>
+    </>
+  );
+}
+
+export function ReceptionView() {
+  const { id } = useParams();
+  const { data: r } = useLoad(`/achats/receptions/${id}`, [id]);
+  if (!r) return null;
+  return (
+    <>
+      <PageHeader titre={`Réception ${r.numero}`}>
+        <Link className="btn" to="/achats/receptions">← Liste</Link>
+        <button className="btn" onClick={() => window.print()}>Imprimer</button>
+      </PageHeader>
+      <div className="carte"><dl className="infos">
+        <dt>Fournisseur</dt><dd>{r.fournisseur?.raisonSociale}</dd><dt>Dépôt</dt><dd>{r.depot?.libelle}</dd><dt>Date</dt><dd>{date(r.date)}</dd>
+        <dt>BL fournisseur</dt><dd>{r.referenceBl}</dd>{r.bonCommande && <><dt>Commande</dt><dd><Link to={`/achats/commandes/${r.bonCommandeId}`}>{r.bonCommande.numero}</Link></dd></>}
+      </dl></div>
+      <table className="table">
+        <thead><tr><th>Article</th><th className="num">Qté</th><th className="num">Coût unit.</th><th>Lot</th><th>Expiration</th><th>N° de série</th><th className="num">Valeur</th></tr></thead>
+        <tbody>{r.lignes.map((x: any) => <tr key={x.id}><td>{x.article?.code} {x.article?.designation}</td><td className="num">{qte(x.quantite)}</td><td className="num">{money(x.coutUnitaire)}</td>
+          <td>{x.numeroLot}</td><td>{date(x.dateExpiration)}</td><td><small>{x.numerosSerie}</small></td><td className="num">{money(x.quantite * x.coutUnitaire)}</td></tr>)}</tbody>
+        <tfoot><tr><td colSpan={6}>Total HT</td><td className="num">{money(r.totalHt)}</td></tr></tfoot>
+      </table>
+    </>
+  );
+}
+
+export function ReceptionForm() {
+  const [sp] = useSearchParams();
+  const nav = useNavigate();
+  const l = useListes();
+  const [r, setR] = useState<any>(null);
+  const [fourn, setFourn] = useState("");
+  const [err, setErr] = useState<string | null>(null);
+  useEffect(() => {
+    const bcId = sp.get("bc");
+    if (bcId) api.get(`/achats/commandes/${bcId}`).then((d) => {
+      const c = d.commande;
+      setFourn(c.fournisseur.raisonSociale);
+      setR({ bonCommandeId: c.id, fournisseurId: c.fournisseurId, depotId: c.depotId, date: today(), referenceBl: "", notes: "", solderBonCommande: false,
+        lignes: c.lignes.filter((x: any) => x.quantite > x.quantiteRecue).map((x: any) => ({
+          article: x.article, articleId: x.articleId, ligneBonCommandeId: x.id, reliquat: x.quantite - x.quantiteRecue,
+          quantite: x.quantite - x.quantiteRecue, coutUnitaire: r3(x.prixUnitaireHt * (1 - x.remisePct / 100)), zoneId: null,
+          numeroLot: "", dateExpiration: null, dateFabrication: null, prixVenteLot: null, numerosSerie: "",
+        })) });
+    });
+    else if (l) setR({ bonCommandeId: null, fournisseurId: null, depotId: l.depots[0]?.id, date: today(), referenceBl: "", notes: "", lignes: [] });
+  }, [sp, l]);
+  if (!r || !l) return null;
+  const b = bind(r, setR);
+  const zones = l.depots.find((d: any) => d.id === r.depotId)?.zones ?? [];
+  const majL = (i: number, p: any) => setR({ ...r, lignes: r.lignes.map((x: any, j: number) => (j === i ? { ...x, ...p } : x)) });
+  async function valider() {
+    if (!r.fournisseurId) return setErr("Choisissez un fournisseur.");
+    const res = await action(() => api.post("/achats/receptions", { ...r, lignes: r.lignes.map(({ article, reliquat, ...x }: any) => x) }), setErr,
+      "Valider la réception ? Le stock, les lots / n° de série et les coûts seront mis à jour.");
+    if (res) nav(`/achats/receptions/${res.id}`);
+  }
+  return (
+    <>
+      <PageHeader titre={r.bonCommandeId ? "Réception de commande" : "Réception sans commande"}>
+        <button className="btn" onClick={() => nav(-1)}>Annuler</button>
+        <button className="btn primaire" onClick={valider}>Valider la réception</button>
+      </PageHeader>
+      <Erreur msg={err} />
+      <div className="carte form-grille">
+        <Field label="Fournisseur" large>{r.bonCommandeId ? <b>{fourn}</b> :
+          <TierPicker type="fournisseur" value={r.fournisseurId} label={fourn} onChange={(t) => { setR({ ...r, fournisseurId: t.id }); setFourn(`${t.code} — ${t.raisonSociale}`); }} />}</Field>
+        <Field label="Dépôt"><select {...b.select("depotId")} disabled={!!r.bonCommandeId}><Options items={l.depots} vide={false} /></select></Field>
+        <Field label="Date"><input {...b.date("date")} /></Field>
+        <Field label="N° BL fournisseur"><input {...b.text("referenceBl")} /></Field>
+        {r.bonCommandeId && <div className="field checks"><span>Reliquats</span><label><input {...b.check("solderBonCommande")} /> Solder la commande (reliquats abandonnés)</label></div>}
+      </div>
+      <div className="carte">
+        <table className="table edit">
+          <thead><tr><th>Article</th>{r.bonCommandeId && <th className="num">Reliquat</th>}<th style={{ width: 90 }}>Qté reçue</th><th style={{ width: 110 }}>Coût unit. HT</th><th>Zone</th><th>Traçabilité</th><th></th></tr></thead>
+          <tbody>
+            {r.lignes.map((x: any, i: number) => (
+              <tr key={i}>
+                <td>{x.article?.code} <small>{x.article?.designation}</small></td>
+                {r.bonCommandeId && <td className="num">{qte(x.reliquat)}</td>}
+                <td><input type="number" step="any" value={x.quantite} onChange={(e) => majL(i, { quantite: Number(e.target.value) })} /></td>
+                <td><input type="number" step="any" value={x.coutUnitaire} onChange={(e) => majL(i, { coutUnitaire: Number(e.target.value) })} /></td>
+                <td><select value={x.zoneId ?? ""} onChange={(e) => majL(i, { zoneId: e.target.value ? Number(e.target.value) : null })}><Options items={zones} label="code" /></select></td>
+                <td>
+                  {x.article?.suivi === "Lot" && <div className="trace">
+                    <input placeholder="N° de lot *" value={x.numeroLot} onChange={(e) => majL(i, { numeroLot: e.target.value })} />
+                    {x.article?.gereExpiration && <label>Exp. * <input type="date" value={x.dateExpiration ?? ""} onChange={(e) => majL(i, { dateExpiration: e.target.value || null })} /></label>}
+                    <label>Fab. <input type="date" value={x.dateFabrication ?? ""} onChange={(e) => majL(i, { dateFabrication: e.target.value || null })} /></label>
+                    {x.article?.modePrix === "ParLot" && <input type="number" step="any" placeholder="Prix vente lot (option)" value={x.prixVenteLot ?? ""} onChange={(e) => majL(i, { prixVenteLot: e.target.value === "" ? null : Number(e.target.value) })} />}
+                  </div>}
+                  {x.article?.suivi === "Serie" && <textarea rows={2} placeholder={`${x.quantite} n° de série (un par ligne)`} value={x.numerosSerie} onChange={(e) => majL(i, { numerosSerie: e.target.value })} />}
+                  {x.article?.suivi === "Aucun" && <small>—</small>}
+                </td>
+                <td>{!r.bonCommandeId && <button className="btn lien" onClick={() => setR({ ...r, lignes: r.lignes.filter((_: any, j: number) => j !== i) })}>✕</button>}</td>
+              </tr>
+            ))}
+            {!r.bonCommandeId && <tr className="ajout"><td colSpan={7}>
+              <ArticlePicker stockable label="" placeholder="+ Ajouter un article reçu…" onChange={async (a) => {
+                const full = (await api.get(`/articles/${a.id}`)).article;
+                setR({ ...r, lignes: [...r.lignes, { article: full, articleId: a.id, ligneBonCommandeId: null, quantite: 1, coutUnitaire: full.dernierPrixAchat || full.prixAchatHt,
+                  zoneId: null, numeroLot: "", dateExpiration: null, dateFabrication: null, prixVenteLot: null, numerosSerie: "" }] });
+              }} />
+            </td></tr>}
+          </tbody>
+        </table>
+      </div>
+    </>
+  );
+}

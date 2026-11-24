@@ -112,7 +112,7 @@ public class StockService(ErpDbContext db, AccesDepots acces)
             foreach (var num in series)
             {
                 var sn = await db.NumerosSerie.FirstOrDefaultAsync(x => x.ArticleId == a.Id && x.Numero == num);
-                if (sn is { Statut: StatutSerie.EnStock }) throw new ErreurMetier($"Le n° de série {num} est déjà en stock.");
+                if (sn is { Statut: StatutSerie.EnStock, DepotId: not null }) throw new ErreurMetier($"Le n° de série {num} est déjà en stock.");
                 if (sn == null) { sn = new NumeroSerie { ArticleId = a.Id, Numero = num }; db.NumerosSerie.Add(sn); }
                 sn.Statut = StatutSerie.EnStock;
                 sn.DepotId = e.DepotId;

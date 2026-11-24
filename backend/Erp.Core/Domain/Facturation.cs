@@ -85,6 +85,7 @@ public class LigneDocument : Entity
 
     // Stock / traçabilité
     public int? LotId { get; set; }
+    public Lot? Lot { get; set; }
     /// <summary>Numéros de série vendus, séparés par des virgules.</summary>
     public string? NumerosSerie { get; set; }
     /// <summary>Coût unitaire de revient au moment de la vente (calcul de la marge).</summary>

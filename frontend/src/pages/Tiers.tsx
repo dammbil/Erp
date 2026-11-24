@@ -237,7 +237,8 @@ export function TierForm() {
 
 function PrixSpecifiques({ tierId }: { tierId: number }) {
   const { data, reload } = useLoad<any[]>(`/tiers/${tierId}/prix`);
-  const { data: articles } = useLoad<any[]>("/articles?actif=true");
+  const { data: arts } = useLoad<any>("/articles?actif=true&vue=vente&taille=2000");
+  const articles = arts?.items;
   const [n, setN] = useState<any>({ articleId: null, prixHt: null, remisePct: 0, dateDebut: null, dateFin: null });
   const [err, setErr] = useState<string | null>(null);
   const b = bind(n, setN);

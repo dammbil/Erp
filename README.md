@@ -19,6 +19,14 @@ ERP de gestion commerciale pour la Tunisie. Premier module : **facturation**, en
 | **Traites** | Génération d'un échéancier de lettres de change depuis une facture · **impression** (cadre complet ou calage sur formules pré-imprimées avec décalages X/Y) · suivi : émise, acceptée, remise à l'encaissement, payée (règlement créé automatiquement), impayée |
 | **Impression** | Facture / devis / avoir A4 avec logo, mentions, RIB, récapitulatif TVA, net à payer après retenue · export PDF via le navigateur |
 | **Facture électronique** | Génération du XML **TEIF** (El Fatoora / TTN) · validation par le XSD officiel · signature via l'outil du certificat ou import du XML signé · suivi du dépôt (référence TTN, accepté / rejeté) |
+| **Articles** | Articles et prestations · code-barres, marque, réf. fournisseur · **familles arborescentes** (famille › sous-famille) avec valeurs par défaut · **variantes** générées par produit cartésien d'attributs libres (taille, couleur, pointure, contenance…) ; chaque variante est un article complet (stock, prix, code-barres) · propagation du modèle aux variantes |
+| **Traçabilité** | Sans suivi, **par lot** (avec ou sans **date d'expiration**, date de fabrication, blocage/quarantaine) ou **par n° de série** · sorties FEFO ou FIFO · alerte péremption |
+| **Dépôts** | Dépôts et **zones** · stock par article / dépôt / zone / lot · stock négatif autorisable par dépôt · **utilisateurs limités à leurs dépôts affectés** : ils ne voient que ces dépôts et les articles qui s'y trouvent (en stock ou référencés) |
+| **Mouvements** | Journal complet (réception, vente, retour, transfert, ajustement, inventaire, stock initial) · ajustements motivés · transferts inter-dépôts / inter-zones en conservant lot, série et coût · facture validée = sortie de stock, avoir = réintégration (paramétrable) |
+| **Inventaire** | Par dépôt, par zone ou par famille (tournant) · photo du stock théorique · saisie du comptage, ajout de lots / séries trouvés · écarts valorisés · validation = mouvements d'écart |
+| **Valorisation & prix** | **CMUP** recalculé à chaque entrée, coût réel du lot / de la série, dernier prix d'achat ou prix standard · prix de vente fixe, **coût + marge** ou **prix par lot** · prix plancher bloquant · coût de revient figé sur chaque ligne de facture |
+| **Marges** | Marge théorique du catalogue (taux de marge, taux de marque, coefficient) · **marges réalisées** par article, famille ou client sur une période |
+| **Achats** | **Seuils min/max** par article et par dépôt · **proposition de réapprovisionnement** (stock + commandes en cours ≤ min → commande jusqu'au max, colisage et quantité minimale) · génération des **bons de commande** par fournisseur · réceptions totales ou partielles (création des lots / séries, mise à jour des coûts), reliquats, solde |
 | **Paramétrage** | Société, TVA, retenues, régimes fiscaux, modes et conditions de paiement, banques, règles de remise, familles, unités, formes juridiques, numérotation, timbre, traites, facture électronique |
 
 ## Démarrage avec Docker
@@ -62,9 +70,11 @@ Dès qu'une migration existe, l'application l'applique automatiquement au démar
 ```
 backend/
   Erp.Core/            Domaine et règles métier sans dépendance (calculs, TVA, timbre, retenue,
-                       tarification, montant en lettres, MF/RIB/IBAN, générateur TEIF)
+                       tarification, montant en lettres, MF/RIB/IBAN, générateur TEIF,
+                       CMUP, FEFO/FIFO, marges, réapprovisionnement, variantes)
   Erp.Core.Checks/     Contrôles automatisés de la logique métier
-  Erp.Api/             API REST : EF Core/PostgreSQL, services, contrôleurs, authentification par cookie
+  Erp.Api/             API REST : EF Core/PostgreSQL, services (StockService = moteur unique des mouvements),
+                       contrôleurs, authentification par cookie, périmètre par dépôt (AccesDepots)
 frontend/
   src/pages/           Écrans (tiers, articles, documents, règlements, traites, e-factures, paramétrage)
   src/print/           Impressions facture et traites
@@ -78,6 +88,12 @@ taxes dont timbre). Les codes (`I-01`, `I-11`, `I-1602`…) sont regroupés dans
 **validez-les avec le guide et le XSD officiels TTN de votre version avant la mise en production**, en déposant
 `TEIF.xsd` dans `teif/`. La signature XAdES nécessite votre certificat (ANCE / TTN) — voir `teif/README.md`.
 
+## Mise à jour d'une base existante
+
+Le schéma est créé au premier démarrage (`EnsureCreated`), qui **n'ajoute pas** les nouvelles tables d'une base déjà créée.
+Tant qu'il n'y a pas de données réelles, repartez d'une base vide : `docker compose down -v && docker compose up -d --build`.
+Avant la production, générez une migration initiale (voir « Migrations EF Core ») pour les évolutions suivantes.
+
 ## Prochains modules envisagés
 
-Achats et factures fournisseurs (certificats de retenue émis), stock, bons de livraison, comptabilité, rôles utilisateurs.
+Factures fournisseurs (certificats de retenue émis), bons de livraison clients, comptabilité, droits fins par rôle.

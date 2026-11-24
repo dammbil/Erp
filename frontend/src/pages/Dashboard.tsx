@@ -22,6 +22,9 @@ export default function Dashboard() {
             <div className="kpi alerte-kpi"><span>Échu ({d.facturesEchues} facture·s)</span><b>{money(d.montantEchu)}</b></div>
             <div className="kpi"><span>Traites à échoir (30 j)</span><b>{money(d.traitesAEcheance)}</b></div>
             <div className="kpi"><span>Brouillons / devis en cours</span><b>{d.brouillons} / {d.devisEnCours}</b></div>
+            <Link to="/stock/expirations" className={`kpi ${d.lotsAExpirer ? "alerte-kpi" : ""}`}><span>Lots à expirer (30 j)</span><b>{d.lotsAExpirer}</b></Link>
+            <Link to="/achats/commandes?statut=Valide" className="kpi"><span>Commandes fournisseurs en attente</span><b>{d.commandesEnAttente}</b></Link>
+            <Link to="/stock/etat?alerte=sousMin" className="kpi"><span>Stock</span><b>Alertes min/max →</b></Link>
           </div>
           <div className="grille2">
             <section className="carte">

@@ -60,7 +60,7 @@ export default function PrintDocument() {
         <tbody>
           {d.lignes.map((l: any) => (
             <tr key={l.id}>
-              <td>{l.codeArticle}</td><td className="pre">{l.designation}</td><td className="n">{l.quantite}</td><td>{l.unite}</td>
+              <td>{l.codeArticle}</td><td className="pre">{l.designation}{(l.lot || l.numerosSerie) && <div className="trace-doc">{l.lot && `Lot ${l.lot.numero}${l.lot.dateExpiration ? ` — exp. ${date(l.lot.dateExpiration)}` : ""}`}{l.numerosSerie && ` N° série : ${l.numerosSerie}`}</div>}</td><td className="n">{l.quantite}</td><td>{l.unite}</td>
               <td className="n">{money(l.prixUnitaireHt)}</td><td className="n">{l.remisePct || ""}</td><td className="n">{l.tauxTvaValeur}</td>
               <td className="n">{money(l.montantHt)}</td>
             </tr>

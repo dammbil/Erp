@@ -38,6 +38,24 @@ export function badgeClass(statut: string) {
       Brouillon: "b-gris", Valide: "b-bleu", PayePartiel: "b-orange", Paye: "b-vert", Annule: "b-rouge", Transforme: "b-gris",
       Emise: "b-gris", Acceptee: "b-bleu", RemiseEncaissement: "b-orange", Payee: "b-vert", Impayee: "b-rouge", Annulee: "b-rouge",
       Genere: "b-gris", Signe: "b-bleu", Envoye: "b-orange", Accepte: "b-vert", Rejete: "b-rouge",
+      PartiellementRecu: "b-orange", Recu: "b-vert", Cloture: "b-gris", EnComptage: "b-orange",
     } as Record<string, string>
   )[statut] ?? "b-gris";
 }
+
+export const SUIVIS: Record<string, string> = { Aucun: "Aucun", Lot: "Par lot", Serie: "Par n° de série" };
+export const VALORISATIONS: Record<string, string> = {
+  Cmup: "Coût moyen pondéré (CMUP)", PrixLot: "Coût réel du lot / de la série", DernierPrixAchat: "Dernier prix d'achat", Standard: "Prix d'achat standard",
+};
+export const MODES_PRIX: Record<string, string> = { Fixe: "Prix fixe", MargeSurCout: "Coût + taux de marge", ParLot: "Prix par lot" };
+export const TYPES_MVT: Record<string, string> = {
+  Reception: "Réception", Vente: "Vente", RetourClient: "Retour client", RetourFournisseur: "Retour fournisseur",
+  TransfertSortie: "Transfert (sortie)", TransfertEntree: "Transfert (entrée)", AjustementEntree: "Ajustement +",
+  AjustementSortie: "Ajustement −", Inventaire: "Inventaire", StockInitial: "Stock initial",
+};
+export const STATUTS_BC: Record<string, string> = {
+  Brouillon: "Brouillon", Valide: "Validé", PartiellementRecu: "Reçu partiellement", Recu: "Reçu", Cloture: "Soldé", Annule: "Annulé",
+};
+export const STATUTS_INV: Record<string, string> = { EnComptage: "En comptage", Valide: "Validé", Annule: "Annulé" };
+export const qte = (v: number | null | undefined) => (v ?? 0).toLocaleString("fr-FR", { maximumFractionDigits: 3 });
+export const pct = (v: number | null | undefined) => `${(v ?? 0).toLocaleString("fr-FR", { maximumFractionDigits: 2 })} %`;
