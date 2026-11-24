@@ -8,7 +8,9 @@ namespace Erp.Api.Controllers;
 
 [ApiController]
 [Route("api/param")]
-public class ParametrageController(ErpDbContext db, Erp.Api.Services.AccesDepots acces) : ControllerBase
+public record CertificatSaisie(string FichierBase64, string? MotDePasse);
+
+public class ParametrageController(ErpDbContext db, Erp.Api.Services.AccesDepots acces, Erp.Api.Services.Secrets secrets) : ControllerBase
 {
     [HttpGet("societe")]
     public Task<Societe> Societe() => db.Societes.AsNoTracking().FirstAsync();
@@ -40,6 +42,7 @@ public class ParametrageController(ErpDbContext db, Erp.Api.Services.AccesDepots
         // Les secrets ne quittent jamais le serveur
         if (!string.IsNullOrEmpty(p.EfactureMotDePasse)) p.EfactureMotDePasse = Masque;
         if (!string.IsNullOrEmpty(p.EfactureP12MotDePasse)) p.EfactureP12MotDePasse = Masque;
+        if (!string.IsNullOrEmpty(p.EfactureP12)) p.EfactureP12 = Masque;
         return p;
     }
 
@@ -48,11 +51,51 @@ public class ParametrageController(ErpDbContext db, Erp.Api.Services.AccesDepots
     {
         var ex = await db.Parametres.FirstAsync();
         p.Id = ex.Id;
-        if (p.EfactureMotDePasse == Masque) p.EfactureMotDePasse = ex.EfactureMotDePasse;
-        if (p.EfactureP12MotDePasse == Masque) p.EfactureP12MotDePasse = ex.EfactureP12MotDePasse;
+        // Secrets : « ******** » ou vide = inchangé ; sinon chiffré. Le certificat se gère par /param/certificat.
+        p.EfactureMotDePasse = string.IsNullOrEmpty(p.EfactureMotDePasse) || p.EfactureMotDePasse == Masque ? ex.EfactureMotDePasse : secrets.Chiffrer(p.EfactureMotDePasse);
+        p.EfactureP12 = ex.EfactureP12; p.EfactureP12MotDePasse = ex.EfactureP12MotDePasse;
+        p.EfactureCertSujet = ex.EfactureCertSujet; p.EfactureCertEmetteur = ex.EfactureCertEmetteur; p.EfactureCertFin = ex.EfactureCertFin;
+        if (p.EfactureNiveau is < 1 or > 3) p.EfactureNiveau = 1;
         db.Entry(ex).CurrentValues.SetValues(p);
         await db.SaveChangesAsync();
         return await Generaux();
+    }
+
+    /// <summary>Certificat logiciel .p12 / .pfx : vérifié (clé privée, validité), puis enregistré chiffré avec son mot de passe.</summary>
+    [HttpPost("certificat"), Microsoft.AspNetCore.Authorization.Authorize(Roles = "Admin")]
+    public async Task<object> Certificat(CertificatSaisie c)
+    {
+        var octets = Convert.FromBase64String(c.FichierBase64.Contains(',') ? c.FichierBase64[(c.FichierBase64.IndexOf(',') + 1)..] : c.FichierBase64);
+        var tmp = Path.GetTempFileName();
+        try
+        {
+            await System.IO.File.WriteAllBytesAsync(tmp, octets);
+            System.Security.Cryptography.X509Certificates.X509Certificate2Collection chaine;
+            try { chaine = Erp.Signature.XadesSigner.ChargerChaine(tmp, c.MotDePasse); }
+            catch { throw new Erp.Api.Services.ErreurMetier("Lecture du certificat impossible : mot de passe incorrect ou fichier non PKCS#12. Un .p12 à l'ancien format se convertit avec : openssl pkcs12 -legacy -in ancien.p12 -out tmp.pem -nodes, puis openssl pkcs12 -export -in tmp.pem -out nouveau.p12"); }
+            var cert = chaine.Cast<System.Security.Cryptography.X509Certificates.X509Certificate2>().FirstOrDefault(x => x.HasPrivateKey)
+                       ?? throw new Erp.Api.Services.ErreurMetier("Le fichier ne contient pas de clé privée.");
+            if (cert.NotAfter < DateTime.Now) throw new Erp.Api.Services.ErreurMetier($"Le certificat a expiré le {cert.NotAfter:dd/MM/yyyy}.");
+            if (System.Security.Cryptography.X509Certificates.RSACertificateExtensions.GetRSAPrivateKey(cert) == null) throw new Erp.Api.Services.ErreurMetier("Seuls les certificats RSA sont pris en charge (RSA-SHA256).");
+            var p = await db.Parametres.FirstAsync();
+            p.EfactureP12 = secrets.Chiffrer(Convert.ToBase64String(octets));
+            p.EfactureP12MotDePasse = secrets.Chiffrer(c.MotDePasse ?? "");
+            p.EfactureCertSujet = cert.GetNameInfo(System.Security.Cryptography.X509Certificates.X509NameType.SimpleName, false);
+            p.EfactureCertEmetteur = cert.GetNameInfo(System.Security.Cryptography.X509Certificates.X509NameType.SimpleName, true);
+            p.EfactureCertFin = cert.NotAfter.ToUniversalTime();
+            await db.SaveChangesAsync();
+            return new { sujet = p.EfactureCertSujet, emetteur = p.EfactureCertEmetteur, fin = p.EfactureCertFin };
+        }
+        finally { System.IO.File.Delete(tmp); }
+    }
+
+    [HttpDelete("certificat"), Microsoft.AspNetCore.Authorization.Authorize(Roles = "Admin")]
+    public async Task<IActionResult> SupprimerCertificat()
+    {
+        var p = await db.Parametres.FirstAsync();
+        p.EfactureP12 = null; p.EfactureP12MotDePasse = null; p.EfactureCertSujet = null; p.EfactureCertEmetteur = null; p.EfactureCertFin = null;
+        await db.SaveChangesAsync();
+        return NoContent();
     }
 
     /// <summary>Toutes les listes de référence en un appel (formulaires du frontend).</summary>

@@ -7,4 +7,8 @@
     <RootNamespace>Erp.Core</RootNamespace>
   </PropertyGroup>
 
+  <ItemGroup>
+    <None Include="Teif\xsd\*.*" Link="teif-xsd\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>

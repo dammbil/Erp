@@ -184,3 +184,14 @@ select[multiple] { min-height: 60px; }
 .etapes span.fait { background: #ecfdf3; color: var(--vert); font-weight: 600; }
 .etapes span.ko { background: #fef3f2; color: var(--rouge); font-weight: 600; }
 td.actions { display: flex; gap: 6px; }
+.radio { display: block; margin: 6px 0; }
+.radio small { display: block; margin-left: 22px; color: var(--doux); }
+.grille3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+.efacture-reglages .carte { margin-bottom: 12px; }
+button.kpi { text-align: left; cursor: pointer; font: inherit; }
+.kpi.selection { border-color: var(--primaire); box-shadow: 0 0 0 2px var(--primaire-clair); }
+.barre-lot { margin-bottom: 10px; color: var(--doux); }
+.fichiers { font-size: 13px; margin-top: 8px; }
+details.journal { margin-top: 10px; }
+details.journal summary { cursor: pointer; color: var(--doux); }
+label.btn { cursor: pointer; }

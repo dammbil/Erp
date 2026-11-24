@@ -95,8 +95,8 @@ export default function PrintDocument() {
           </tbody>
         </table>
       </div>
-      {p?.efactureActive && data.efacture?.referenceTtn && (
-        <div className="ttn-ref imprime"><QrCode valeur={data.efacture.qrContenu ?? data.efacture.referenceTtn} taille={90} />
+      {p?.efactureActive && p?.efactureQrImpression && data.efacture?.statut === "Accepte" && data.efacture?.referenceTtn && (
+        <div className="ttn-ref imprime"><QrCode valeur={data.efacture.qrContenu || data.efacture.referenceTtn} taille={p.efactureQrTailleMm || 25} unite="mm" />
           <div>Facture électronique El Fatoora<br />Référence TTN : <b>{data.efacture.referenceTtn}</b></div></div>
       )}
       <div className="signatures"><div>Cachet et signature</div>{d.type === "Devis" && <div>Bon pour accord (client)</div>}</div>

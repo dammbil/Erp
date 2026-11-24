@@ -26,7 +26,8 @@ export const STATUTS_TRAITE: Record<string, string> = {
   Payee: "Payée", Impayee: "Impayée", Annulee: "Annulée",
 };
 export const STATUTS_EF: Record<string, string> = {
-  Genere: "Générée", Valide: "Conforme XSD", Signe: "Signée", Envoye: "Déposée", Accepte: "Acceptée TTN", Rejete: "Rejetée",
+  NonGeneree: "Non générée", Genere: "XML généré", Valide: "XML généré", Signe: "Signée", Envoye: "Envoyée à TTN",
+  Accepte: "Validée TTN", Rejete: "Rejetée par TTN", Erreur: "Erreur d'envoi",
 };
 export const TYPES_ID: Record<string, string> = {
   MatriculeFiscal: "Matricule fiscal", Cin: "CIN", Passeport: "Passeport", CarteSejour: "Carte de séjour", Autre: "Autre / étranger",
@@ -38,7 +39,7 @@ export function badgeClass(statut: string) {
       Brouillon: "b-gris", Valide: "b-bleu", PayePartiel: "b-orange", Paye: "b-vert", Annule: "b-rouge", Transforme: "b-gris",
       Emise: "b-gris", Acceptee: "b-bleu", RemiseEncaissement: "b-orange", Payee: "b-vert", Impayee: "b-rouge", Annulee: "b-rouge",
       Genere: "b-gris", Signe: "b-bleu", Envoye: "b-orange", Accepte: "b-vert", Rejete: "b-rouge",
-      PartiellementRecu: "b-orange", Recu: "b-vert", Cloture: "b-gris", EnComptage: "b-orange",
+      PartiellementRecu: "b-orange", NonGeneree: "b-gris", Erreur: "b-rouge", Recu: "b-vert", Cloture: "b-gris", EnComptage: "b-orange",
     } as Record<string, string>
   )[statut] ?? "b-gris";
 }

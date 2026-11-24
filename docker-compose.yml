@@ -25,13 +25,11 @@ services:
       ERP_ADMIN_PASSWORD: ${ERP_ADMIN_PASSWORD:-ChangeMe!2026}
       EINVOICE_XSD_PATH: /app/teif/TEIF.xsd
       EINVOICE_SIGN_COMMAND: ${EINVOICE_SIGN_COMMAND:-}
-      EINVOICE_P12_PATH: /app/teif/cachet.p12
-      EINVOICE_P12_PASSWORD: ${EINVOICE_P12_PASSWORD:-}
       TEJ_XSD_PATH: /app/teif/TEJ.xsd
       TZ: Africa/Tunis
     volumes:
-      - ./teif:/app/teif          # TEIF.xsd, TEJ.xsd, cachet.p12 (signature El Fatoora)
-      - dpkeys:/root/.aspnet/DataProtection-Keys
+      - ./teif:/app/teif          # TEJ.xsd (schéma officiel TEJ)
+      - dpkeys:/root/.aspnet/DataProtection-Keys   # clés de chiffrement des secrets (certificat, mot de passe TTN) : à sauvegarder
     ports:
       - "${ERP_PORT:-8090}:8080"
 

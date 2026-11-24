@@ -154,7 +154,18 @@ public class Traite : Entity
     public string? Notes { get; set; }
 }
 
-public enum StatutEfacture { Genere, Valide, Signe, Envoye, Accepte, Rejete }
+/// <summary>Non générée → XML généré → Signée → Envoyée à TTN → Validée TTN (référence + CEV) / Rejetée / Erreur d'envoi.</summary>
+public enum StatutEfacture { Genere, Valide, Signe, Envoye, Accepte, Rejete, Erreur }
+
+public class JournalEfacture : Entity
+{
+    public int DocumentId { get; set; }
+    public DateTime Date { get; set; } = DateTime.UtcNow;
+    public string? Utilisateur { get; set; }
+    public string Operation { get; set; } = "";
+    public StatutEfacture? Statut { get; set; }
+    public string? Message { get; set; }
+}
 
 public class FactureElectronique : Entity
 {
@@ -169,7 +180,14 @@ public class FactureElectronique : Entity
     public string? NumeroDepot { get; set; }
     /// <summary>XML retourné par TTN (signé TTN, avec référence).</summary>
     public string? XmlTtn { get; set; }
+    /// <summary>Cachet électronique visible (QR code) renvoyé par TTN : texte ou image base64.</summary>
     public string? QrContenu { get; set; }
+    public string? Signataire { get; set; }
+    /// <summary>Message de retour du dépôt saveEfact.</summary>
+    public string? TtnRetour { get; set; }
+    /// <summary>Date de la référence TTN (ddMMyyHHmm).</summary>
+    public string? TtnDate { get; set; }
+    public DateTime? ValideLe { get; set; }
     public string? DerniereReponse { get; set; }
     public int NbConsultations { get; set; }
     public DateTime? DerniereConsultation { get; set; }

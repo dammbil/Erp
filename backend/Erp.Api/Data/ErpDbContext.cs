@@ -32,6 +32,7 @@ public class ErpDbContext(DbContextOptions<ErpDbContext> options) : DbContext(op
     public DbSet<Imputation> Imputations => Set<Imputation>();
     public DbSet<Traite> Traites => Set<Traite>();
     public DbSet<FactureElectronique> FacturesElectroniques => Set<FactureElectronique>();
+    public DbSet<JournalEfacture> JournalEfacture => Set<JournalEfacture>();
 
     // Stock
     public DbSet<Attribut> Attributs => Set<Attribut>();
@@ -183,6 +184,7 @@ public class ErpDbContext(DbContextOptions<ErpDbContext> options) : DbContext(op
         });
         m.Entity<Traite>().HasIndex(x => x.Numero).IsUnique();
         m.Entity<FactureElectronique>().HasIndex(x => x.DocumentId).IsUnique();
+        m.Entity<JournalEfacture>().HasIndex(x => x.DocumentId);
 
         // Aucune suppression en cascade hors compositions : un élément utilisé ne peut pas être supprimé.
         var compositions = new[]
