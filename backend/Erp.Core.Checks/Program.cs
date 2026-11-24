@@ -85,17 +85,31 @@ var tarif = Tarification.Determiner(art, cli, pt, regles, p, new DateOnly(2026, 
 Eq(180m, tarif.PrixHt, "prix client");
 Eq(14.5m, tarif.RemisePct, "remise cumulée 10 % puis 5 %");
 
-// TEIF
-var soc = new Societe { RaisonSociale = "EHR TECH", MatriculeFiscal = "1234567A/A/M/000", Rib = rib, Ville = "Tunis" };
+// TEIF (structure du module Dolibarr OxyPro, validée contre le XSD TTN 1.8.8 embarqué)
+Eq("0817570VAM000", TeifBuilder.MatriculeTeif("817570/V/A/M/000"), "MF TEIF : 6 chiffres complétés");
+Eq("1234567AAM000", TeifBuilder.MatriculeTeif("1234567 a a m"), "MF TEIF : établissement absent = 000");
+Eq("", TeifBuilder.MatriculeTeif("1234567I/A/M/000"), "MF TEIF : lettre clé interdite");
+Eq("I-02", TeifBuilder.IdentifiantClient(new Tier { TypeIdentifiant = TypeIdentifiant.Cin, Identifiant = "01234567" })?.Type, "identifiant CIN");
+Eq("I-04", TeifBuilder.IdentifiantClient(new Tier { TypeIdentifiant = TypeIdentifiant.Autre, Identifiant = "I-04:FR123" })?.Type, "identifiant étranger");
+Eq("MILLE DEUX CENT TRENTE-QUATRE DINARS ET CINQ CENTS MILLIMES", TeifBuilder.MontantLettresTeif(1234.5m), "lettres TEIF");
+var soc = new Societe { RaisonSociale = "EHR TECH", MatriculeFiscal = "1234567A/A/M/000", Rib = rib, Ville = "Tunis", Adresse = "Rue 1", Telephone = "71000000", Email = "a@b.tn" };
 tier.MatriculeFiscal = "7654321B/A/M/000";
+tier.Code = "C00001";
 doc.Numero = "FA2026-00001";
+doc.Statut = StatutDocument.Valide;
 doc.ClientNom = "Client";
-var xml = TeifBuilder.VersTexte(TeifBuilder.Generer(doc, soc, p));
-Eq(true, xml.Contains("<TEIF controlingAgency=\"TTN\" version=\"1.8.8\">"), "TEIF racine");
+doc.ModePaiement = new ModePaiement { Code = "VIR", Libelle = "Virement" };
+var res = TeifBuilder.Generer(doc, soc);
+Eq("", string.Join(" | ", res.Erreurs), "TEIF conforme au XSD 1.8.8 (remise globale répartie)");
+var xml = res.Xml ?? "";
+Eq(true, xml.Contains("<TEIF version=\"1.8.8\" controlingAgency=\"TTN\">"), "TEIF racine");
 Eq(true, xml.Contains("1234567AAM000"), "TEIF émetteur");
-Eq(true, xml.Contains("droit de timbre"), "TEIF timbre");
-Eq(true, xml.Contains("I-1602"), "TEIF TVA");
-
+Eq(true, xml.Contains("I-1601") && xml.Contains("I-1602"), "TEIF timbre et TVA");
+var av = new Document { Type = TypeDocument.Avoir, Numero = "AV2026-00001", Statut = StatutDocument.Valide, Tier = tier, ClientNom = "Client",
+    DocumentOrigine = doc, Lignes = { new LigneDocument { Designation = "Retour", Quantite = 1, PrixUnitaireHt = 100, TauxTvaValeur = 19 } } };
+CalculDocument.Recalculer(av, p);
+var resAv = TeifBuilder.Generer(av, soc);
+Eq("", string.Join(" | ", resAv.Erreurs), "TEIF avoir conforme (I-12, référence I-89)");
 
 // ================= Stock =================
 Eq(10.000m, StockCalculs.NouveauCmup(0, 0, 5, 10), "CMUP première entrée");
@@ -175,14 +189,26 @@ Eq(true, netOk, "TEJ net servi = TTC − RS");
 // ================= Signature XAdES (certificat de test auto-signé) =================
 {
     using var rsaKey = System.Security.Cryptography.RSA.Create(2048);
-    var req = new System.Security.Cryptography.X509Certificates.CertificateRequest("CN=Test Cachet ERP", rsaKey,
+    var req = new System.Security.Cryptography.X509Certificates.CertificateRequest("CN=Test Cachet ERP, O=EHR TECH, C=TN", rsaKey,
         System.Security.Cryptography.HashAlgorithmName.SHA256, System.Security.Cryptography.RSASignaturePadding.Pkcs1);
     using var certTest = req.CreateSelfSigned(DateTimeOffset.Now.AddDays(-1), DateTimeOffset.Now.AddYears(1));
-    var xmlSigne = Erp.Signature.XadesSigner.Signer(xml, certTest, new Erp.Signature.PolitiqueSignature("urn:2.16.788.1.2.1", null, "http://www.w3.org/2001/04/xmlenc#sha256"));
-    Eq(true, Erp.Signature.XadesSigner.Verifier(xmlSigne, out var sujet), "XAdES : signature valide");
-    Eq(true, xmlSigne.Contains("urn:2.16.788.1.2.1") && xmlSigne.Contains("SignedProperties"), "XAdES : politique TTN et propriétés signées");
+    var xmlSigne = Erp.Signature.XadesSigner.Signer(xml, certTest, new Erp.Signature.PolitiqueSignature());
+    var v = Erp.Signature.XadesSigner.Verifier(xmlSigne);
+    Eq("", string.Join(" | ", v.Erreurs), "XAdES : signature valide");
+    Eq(true, xmlSigne.Contains("Id=\"SigFrs\"") && xmlSigne.Contains("r-id-frs") && xmlSigne.Contains("xades-SigFrs") && xmlSigne.Contains("IssuerSerialV2"), "XAdES : structure TTN");
+    Eq("", string.Join(" | ", TeifBuilder.ValiderSchema(xmlSigne, signe: true)), "XAdES : TEIF signé conforme au XSD withSig");
     var altere = xmlSigne.Replace("FA2026-00001", "FA2026-99999");
-    Eq(false, Erp.Signature.XadesSigner.Verifier(altere, out _), "XAdES : document altéré détecté");
+    Eq(false, Erp.Signature.XadesSigner.Verifier(altere).Ok, "XAdES : document altéré détecté");
+    // RefTtnVal ajouté par TTN : hors périmètre de la signature
+    var avecTtn = xmlSigne.Replace("<ds:Signature Id=\"SigFrs\"", "<RefTtnVal><ReferenceTTN refID=\"I-88\">X</ReferenceTTN></RefTtnVal><ds:Signature Id=\"SigFrs\"");
+    Eq(true, avecTtn.Contains("<RefTtnVal>"), "XAdES : bloc RefTtnVal inséré (test)");
+    Eq(true, Erp.Signature.XadesSigner.Verifier(avecTtn).Ok, "XAdES : bloc RefTtnVal de TTN exclu de l'empreinte");
+    var dossier = Environment.GetEnvironmentVariable("ERP_EXPORT_SIGNATURE");
+    if (!string.IsNullOrEmpty(dossier))
+    {
+        File.WriteAllText(Path.Combine(dossier, "signe.xml"), xmlSigne);
+        File.WriteAllText(Path.Combine(dossier, "cert.pem"), certTest.ExportCertificatePem());
+    }
 }
 
 Console.WriteLine(echecs == 0 ? "\nTous les contrôles passent." : $"\n{echecs} échec(s).");

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { api } from "../api";
 import { Erreur, Field, Info, Modal, Options, PageHeader, action, bind, invaliderListes, useListes, useLoad } from "../ui";
+import { date } from "../format";
 
 type Champ = { k: string; l: string; t?: "text" | "num" | "bool" | "date" | "select"; opts?: [string, string][]; ref?: string; refLabel?: string };
 type Table = { titre: string; url: string; champs: Champ[]; aide?: string; groupe: string };
@@ -202,7 +203,7 @@ export function ParamSociete() {
 
 export function ParamGeneraux() {
   return (
-    <FormeUnique url="/param/generaux" titre="Paramètres généraux" champs={(b, o) => (
+    <FormeUnique url="/param/generaux" titre="Paramètres généraux" champs={(b, o, set) => (
       <>
         <h3 className="large">Timbre fiscal</h3>
         <div className="field checks"><span>Timbre</span><label><input {...b.check("timbreActif")} /> Appliquer le timbre fiscal</label></div>
@@ -232,38 +233,7 @@ export function ParamGeneraux() {
         <div className="field large checks"><span>Module</span>
           <label><input {...b.check("efactureActive")} /> <b>Activer la facture électronique</b> (désactivé : aucun écran ni traitement El Fatoora)</label>
         </div>
-        {o.efactureActive && <>
-          <Field label="Mode de dépôt">
-            <select {...b.select("efactureMode", false)}><option value="Manuel">Manuel (dépôt sur le portail El Fatoora)</option><option value="Api">API web service TTN (EDI)</option></select>
-          </Field>
-          <Field label="Signature">
-            <select {...b.select("efactureSignature", false)}>
-              <option value="CachetP12">Cachet électronique .p12 sur le serveur</option>
-              <option value="CommandeExterne">Outil externe (commande serveur)</option>
-              <option value="ImportManuel">Import du XML signé (DigiGo, TunTrust…)</option>
-            </select>
-          </Field>
-          <Field label="Version TEIF"><input {...b.text("efactureVersionTeif")} /></Field>
-          <Field label="Identifiant TTN (matricule déclaré à TTN)" aide="Vide = matricule fiscal de la société"><input {...b.text("efactureIdentifiantTtn")} /></Field>
-          <div className="field checks"><span>Automatisation</span><label><input {...b.check("efactureAutomatique")} /> Générer, signer et envoyer à la validation de la facture</label></div>
-          {o.efactureSignature === "CachetP12" && <>
-            <Field label="Chemin du cachet .p12" aide="Ex. /app/teif/cachet.p12 (dossier teif/ monté dans le conteneur)"><input {...b.text("efactureP12Chemin")} /></Field>
-            <Field label="Mot de passe du cachet"><input type="password" autoComplete="new-password" {...b.text("efactureP12MotDePasse")} /></Field>
-          </>}
-          <Field label="Politique de signature (identifiant)"><input {...b.text("efacturePolitiqueId")} /></Field>
-          <Field label="Empreinte de la politique (base64)" aide="Fournie par TTN / TunTrust ; vide = non incluse"><input {...b.text("efacturePolitiqueHash")} /></Field>
-          {o.efactureMode === "Api" && <>
-            <div className="field checks"><span>Environnement</span><label><input {...b.check("efactureProduction")} /> Production (décoché = test / sandbox)</label></div>
-            <Field label="URL du web service — test" large><input {...b.text("efactureUrlTest")} placeholder="URL fournie par TTN (WSDL sans ?wsdl)" /></Field>
-            <Field label="URL du web service — production" large><input {...b.text("efactureUrlProduction")} /></Field>
-            <Field label="Login TTN"><input {...b.text("efactureLogin")} autoComplete="off" /></Field>
-            <Field label="Mot de passe TTN"><input type="password" autoComplete="new-password" {...b.text("efactureMotDePasse")} /></Field>
-            <Field label="Espace de noms SOAP" aide="targetNamespace du WSDL TTN"><input {...b.text("efactureSoapNamespace")} /></Field>
-            <Field label="Opération de dépôt"><input {...b.text("efactureOperationEnvoi")} /></Field>
-            <Field label="Opération de consultation"><input {...b.text("efactureOperationConsultation")} /></Field>
-            <Field label="Consultation automatique (minutes)"><input {...b.num("efactureIntervalleConsultationMin")} /></Field>
-          </>}
-        </>}
+        {o.efactureActive && <EfactureReglages b={b} o={o} set={set} />}
         <h3 className="large">Certificats de retenue à la source — plateforme TEJ</h3>
         <div className="field large checks"><span>Module</span>
           <label><input {...b.check("tejActif")} /> <b>Activer TEJ</b> : export XML des certificats et suivi des dépôts</label>
@@ -275,5 +245,108 @@ export function ParamGeneraux() {
         </>}
       </>
     )} />
+  );
+}
+
+function Radio({ o, set, k, v, titre, aide }: { o: any; set: (x: any) => void; k: string; v: any; titre: string; aide?: string }) {
+  return (
+    <label className="radio">
+      <input type="radio" checked={o[k] === v} onChange={() => set({ ...o, [k]: v })} /> <b>{titre}</b>
+      {aide && <small>{aide}</small>}
+    </label>
+  );
+}
+
+/** Réglages El Fatoora, organisés comme le module Dolibarr « Facture électronique » (OxyPro). */
+function EfactureReglages({ b, o, set }: { b: ReturnType<typeof bind>; o: any; set: (x: any) => void }) {
+  const [err, setErr] = useState<string | null>(null);
+  const [info, setInfo] = useState<string | null>(null);
+  const [fichier, setFichier] = useState<string | null>(null);
+  const [mdp, setMdp] = useState("");
+  return (
+    <div className="large efacture-reglages">
+      <Erreur msg={err} />
+      {info && <Info>{info}</Info>}
+      <div className="grille3">
+        <div className="carte">
+          <h3>Niveau de traitement</h3>
+          <Radio o={o} set={set} k="efactureNiveau" v={1} titre="XML TEIF seulement" aide="L'ERP produit le XML ; la signature et le dépôt se font sur le portail El Fatoora." />
+          <Radio o={o} set={set} k="efactureNiveau" v={2} titre="XML TEIF signé" aide="L'ERP produit le XML signé, à déposer sur le portail El Fatoora." />
+          <Radio o={o} set={set} k="efactureNiveau" v={3} titre="Signé et envoyé à TTN" aide="Dépôt par le web service El Fatoora, puis référence TTN et QR code imprimés sur la facture." />
+        </div>
+        <div className="carte">
+          <h3>Signature</h3>
+          <Radio o={o} set={set} k="efactureSignature" v="CachetP12" titre="Certificat logiciel (.p12 / .pfx) sur le serveur" aide="L'ERP signe lui-même (certificat ci-dessous)." />
+          <Radio o={o} set={set} k="efactureSignature" v="Externe" titre="Hors ERP : clé USB (DigiGO, TunTrust) ou signature mobile" aide="Téléchargez le XML, signez-le avec votre outil, puis importez le XML signé (une facture ou un lot)." />
+        </div>
+        <div className="carte">
+          <h3>Abonnement El Fatoora</h3>
+          <Radio o={o} set={set} k="efactureAbonnement" v="Aucun" titre="Pas encore abonné" aide="Génération et signature possibles ; envoi à TTN désactivé." />
+          <Radio o={o} set={set} k="efactureAbonnement" v="Test" titre="Phase de test d'intégration" aide="Envois vers l'adresse de test indiquée par TTN." />
+          <Radio o={o} set={set} k="efactureAbonnement" v="Production" titre="Production" />
+        </div>
+      </div>
+      <div className="form-grille">
+        <Field label="Factures concernées">
+          <select {...b.select("efacturePerimetre", false)}>
+            <option value="Tous">Toutes les factures</option><option value="Entreprises">Seulement les entreprises (client avec matricule fiscal)</option>
+            <option value="Manuel">À la demande</option>
+          </select>
+        </Field>
+        <div className="field checks"><span>Traitement automatique</span><label><input {...b.check("efactureAutomatique")} /> À la validation d'une facture concernée, lancer le traitement réglé</label></div>
+        <Field label="Rôle du signataire"><input {...b.text("efactureRole")} /></Field>
+        <div className="field checks"><span>Observation</span><label><input {...b.check("efactureNotePublique")} /> Transmettre l'objet et les notes de la facture</label></div>
+        <Field label="Version TEIF"><input {...b.text("efactureVersionTeif")} /></Field>
+      </div>
+
+      {o.efactureSignature === "CachetP12" && (
+        <div className="carte">
+          <h3>Certificat</h3>
+          {o.efactureCertSujet
+            ? <p>Certificat enregistré : <b>{o.efactureCertSujet}</b> — émis par {o.efactureCertEmetteur} — valable jusqu'au <b>{date(o.efactureCertFin?.slice(0, 10))}</b>
+                {" "}<button className="btn petit danger" onClick={async () => { if (await action(() => api.del("/param/certificat").then(() => true), setErr, "Supprimer le certificat enregistré ?")) set({ ...o, efactureCertSujet: null, efactureCertFin: null, efactureCertEmetteur: null }); }}>Supprimer</button></p>
+            : <p className="aide">Aucun certificat enregistré.</p>}
+          <div className="form-grille">
+            <Field label="Fichier .p12 / .pfx"><input type="file" accept=".p12,.pfx" onChange={(e) => {
+              const f = e.target.files?.[0]; if (!f) return;
+              const r = new FileReader(); r.onload = () => setFichier(r.result as string); r.readAsDataURL(f);
+            }} /></Field>
+            <Field label="Mot de passe"><input type="password" autoComplete="new-password" value={mdp} onChange={(e) => setMdp(e.target.value)} /></Field>
+            <Field label=" "><button className="btn" disabled={!fichier} onClick={async () => {
+              const r = await action(() => api.post("/param/certificat", { fichierBase64: fichier, motDePasse: mdp }), setErr);
+              if (r) { setInfo(`Certificat vérifié et enregistré (chiffré) : ${r.sujet}, valable jusqu'au ${date(r.fin?.slice(0, 10))}.`); setMdp(""); setFichier(null);
+                set({ ...o, efactureCertSujet: r.sujet, efactureCertEmetteur: r.emetteur, efactureCertFin: r.fin }); }
+            }}>Vérifier et enregistrer</button></Field>
+          </div>
+          <div className="form-grille">
+            <Field label="Politique de signature (OID)"><input {...b.text("efacturePolitiqueId")} /></Field>
+            <Field label="Empreinte SHA-256 de la politique"><input {...b.text("efacturePolitiqueHash")} /></Field>
+            <Field label="URI de la politique" large><input {...b.text("efacturePolitiqueUri")} /></Field>
+          </div>
+        </div>
+      )}
+
+      {o.efactureNiveau === 3 && (
+        <div className="carte">
+          <h3>TTN / El Fatoora (web service)</h3>
+          <div className="form-grille">
+            <Field label="Adresse du service — production" large><input {...b.text("efactureUrlProduction")} /></Field>
+            <Field label="Adresse du service — test" large><input {...b.text("efactureUrlTest")} placeholder="Adresse de test indiquée par TTN" /></Field>
+            <Field label="Identifiant"><input {...b.text("efactureLogin")} autoComplete="off" /></Field>
+            <Field label="Mot de passe" aide="laisser « •••• » pour le conserver"><input type="password" autoComplete="new-password" {...b.text("efactureMotDePasse")} /></Field>
+            <Field label="Matricule fiscal du compte" aide="vide = matricule de la société"><input {...b.text("efactureIdentifiantTtn")} /></Field>
+            <Field label="Relevé des statuts (minutes)"><input {...b.num("efactureIntervalleConsultationMin")} /></Field>
+          </div>
+          <p className="aide">TTN n'accepte en général que les appels venant de l'adresse IP déclarée à l'adhésion : déclarez celle du serveur de l'ERP.
+            Enregistrez avant de tester.</p>
+          <button className="btn" onClick={async () => { const r = await action(() => api.post("/efactures/tester-connexion"), setErr); if (r) setInfo(r.message); }}>Tester la connexion</button>
+        </div>
+      )}
+
+      <div className="form-grille">
+        <div className="field checks"><span>QR code sur la facture</span><label><input {...b.check("efactureQrImpression")} /> Imprimer la référence TTN et le QR code (CEV) des factures validées par TTN</label></div>
+        <Field label="Taille du QR code (mm)"><input {...b.num("efactureQrTailleMm")} /></Field>
+      </div>
+    </div>
   );
 }

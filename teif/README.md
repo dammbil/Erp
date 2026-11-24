@@ -2,11 +2,8 @@
 
 | Fichier | Rôle |
 |---|---|
-| `TEIF.xsd` | Schéma officiel TEIF (TTN) : contrôle des factures électroniques générées |
-| `TEJ.xsd` | Schéma officiel du fichier des certificats de retenue (jibaya.tn, archive « plateforme-TEJ-shemas-xsd ») |
-| `cachet.p12` | Cachet / certificat électronique qualifié (TunTrust) pour la signature XAdES — mot de passe dans `.env` (`EINVOICE_P12_PASSWORD`) ou dans le paramétrage |
+| `TEJ.xsd` | Schéma officiel du fichier des certificats de retenue (jibaya.tn) : contrôle des dépôts TEJ |
 
-Sans XSD, les fichiers sont générés mais non contrôlés. Avec la signature DigiGo ou un autre outil,
-choisissez « Import du XML signé » ou « Outil externe » (`EINVOICE_SIGN_COMMAND`, placeholders `{input}` `{output}`).
-
-Ne versionnez jamais `cachet.p12` (il est exclu par `.gitignore`).
+Les schémas TEIF 1.8.8 de la facture électronique sont fournis avec l'application (`backend/Erp.Core/Teif/xsd`).
+Le certificat de signature (.p12 / .pfx) se charge dans Paramétrage › Facture électronique › Certificat : il y est vérifié
+puis enregistré chiffré, avec son mot de passe. Sauvegardez le volume `dpkeys` (clés de chiffrement).

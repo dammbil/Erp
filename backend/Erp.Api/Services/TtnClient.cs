@@ -1,90 +1,105 @@
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using Erp.Core.Domain;
 using Erp.Core.Services;
 
 namespace Erp.Api.Services;
 
-public record ReponseTtn(bool Succes, string? IdDepot, string? Reference, StatutEfacture? Statut, string? XmlRetour, string? Qr,
-    string? Message, string Brute);
+public record AcquittementTtn(string Code, string Message);
+public record DepotConsulte(string Id, string Numero, string Reference, string Date, string Montant, string Xml, List<AcquittementTtn> Acquittements);
+public record RefTtn(string Reference, string Cev, string Date);
+public record ConfigTtn(string Url, string Login, string MotDePasse, string Matricule);
 
 /// <summary>
-/// Client du web service SOAP El Fatoora (TTN) : dépôt (saveEfact) et consultation (consultEfact).
-/// URL, espace de noms et noms d'opérations sont paramétrables (Paramétrage › Facture électronique) :
-/// renseignez-les d'après le WSDL et le guide d'intégration remis par TTN à l'adhésion (mode EDI).
-/// La réponse brute est conservée pour contrôle.
+/// Client du web service SOAP El Fatoora (TTN), service EfactService, espace de noms http://services.elfatoura.tradenet.com.tn/ :
+/// saveEfact(login, password, matricule, documentEfact) pour le dépôt d'un TEIF signé (base64) ;
+/// consultEfact(login, password, matricule, efactCriteria/documentNumber) pour la consultation (idSaveEfact, generatedRef,
+/// xmlContent = XML signé par TTN avec RefTtnVal, listAcknowlegments = erreurs). Même protocole que le module Dolibarr OxyPro.
 /// </summary>
-public class TtnClient(HttpClient http, ILogger<TtnClient> log)
+public class TtnClient(HttpClient http)
 {
-    static XNamespace Soap => "http://schemas.xmlsoap.org/soap/envelope/";
+    public const string Ns = "http://services.elfatoura.tradenet.com.tn/";
+    public string Brut { get; private set; } = "";
 
-    static string Url(Parametres p) =>
-        (p.EfactureProduction ? p.EfactureUrlProduction : p.EfactureUrlTest)
-        ?? throw new ErreurMetier($"URL du service TTN ({(p.EfactureProduction ? "production" : "test")}) non renseignée dans le paramétrage.");
+    static string Echap(string s) => System.Security.SecurityElement.Escape(s) ?? "";
 
-    static string Matricule(Parametres p, Societe s) =>
-        !string.IsNullOrWhiteSpace(p.EfactureIdentifiantTtn) ? p.EfactureIdentifiantTtn! : Validateurs.MatriculeCompact(s.MatriculeFiscal);
+    static string Enveloppe(ConfigTtn c, string operation, string corps) =>
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+        + $"<soapenv:Envelope xmlns:soapenv=\"http://schemas.xmlsoap.org/soap/envelope/\" xmlns:ser=\"{Ns}\">"
+        + $"<soapenv:Header/><soapenv:Body><ser:{operation}>"
+        + $"<login>{Echap(c.Login)}</login><password>{Echap(c.MotDePasse)}</password><matricule>{Echap(c.Matricule)}</matricule>"
+        + corps + $"</ser:{operation}></soapenv:Body></soapenv:Envelope>";
 
-    XElement Corps(Parametres p, Societe s, string operation, params object[] contenu)
+    async Task<XDocument> Appeler(ConfigTtn c, string xml)
     {
-        if (string.IsNullOrWhiteSpace(p.EfactureLogin) || string.IsNullOrWhiteSpace(p.EfactureMotDePasse))
-            throw new ErreurMetier("Identifiants TTN (login / mot de passe) non renseignés dans le paramétrage.");
-        XNamespace ns = p.EfactureSoapNamespace ?? "";
-        return new XElement(ns + operation,
-            new XElement("login", p.EfactureLogin), new XElement("password", p.EfactureMotDePasse),
-            new XElement("matricule", Matricule(p, s)), contenu);
-    }
-
-    async Task<XDocument> Appeler(Parametres p, XElement corps)
-    {
-        var env = new XDocument(new XElement(Soap + "Envelope", new XAttribute(XNamespace.Xmlns + "soapenv", Soap.NamespaceName),
-            new XElement(Soap + "Header"), new XElement(Soap + "Body", corps)));
-        using var req = new HttpRequestMessage(HttpMethod.Post, Url(p)) { Content = new StringContent(env.ToString(SaveOptions.DisableFormatting), Encoding.UTF8, "text/xml") };
-        req.Headers.Add("SOAPAction", "\"\"");
-        using var res = await http.SendAsync(req);
-        var texte = await res.Content.ReadAsStringAsync();
+        Brut = "";
+        HttpResponseMessage res;
+        try
+        {
+            using var req = new HttpRequestMessage(HttpMethod.Post, c.Url) { Content = new StringContent(xml, Encoding.UTF8, "text/xml") };
+            req.Headers.Add("SOAPAction", "\"\"");
+            res = await http.SendAsync(req);
+        }
+        catch (Exception e) { throw new ErreurMetier("TTN injoignable : " + e.Message); }
+        Brut = await res.Content.ReadAsStringAsync();
         XDocument doc;
-        try { doc = XDocument.Parse(texte); }
-        catch { throw new ErreurMetier($"Réponse TTN illisible (HTTP {(int)res.StatusCode}) : {texte[..Math.Min(400, texte.Length)]}"); }
+        try { doc = XDocument.Parse(Brut); }
+        catch { throw new ErreurMetier($"Réponse TTN illisible (HTTP {(int)res.StatusCode}) : {Regex.Replace(Brut, "<[^>]+>", " ")[..Math.Min(200, Brut.Length)]}"); }
         var fault = doc.Descendants().FirstOrDefault(e => e.Name.LocalName == "Fault");
         if (fault != null)
         {
-            var msg = fault.Descendants().FirstOrDefault(e => e.Name.LocalName is "faultstring" or "Text")?.Value ?? fault.Value;
-            throw new ErreurMetier("TTN a refusé la demande : " + msg);
+            var msg = fault.Descendants().FirstOrDefault(e => e.Name.LocalName is "faultstring" or "Text")?.Value.Trim();
+            throw new ErreurMetier("TTN a refusé la demande : " + (string.IsNullOrEmpty(msg) ? "erreur SOAP" : msg));
         }
-        if (!res.IsSuccessStatusCode) throw new ErreurMetier($"Service TTN indisponible (HTTP {(int)res.StatusCode}).");
+        if ((int)res.StatusCode >= 400) throw new ErreurMetier($"Erreur HTTP {(int)res.StatusCode}");
         return doc;
     }
 
-    static string? Valeur(XDocument d, params string[] noms) =>
-        d.Descendants().FirstOrDefault(e => noms.Contains(e.Name.LocalName, StringComparer.OrdinalIgnoreCase) && !e.HasElements)?.Value?.Trim();
-
-    public async Task<ReponseTtn> Deposer(Parametres p, Societe s, string xmlSigne)
+    /// <summary>Dépôt d'une facture signée ; renvoie le message de retour de TTN.</summary>
+    public async Task<string> Deposer(ConfigTtn c, string xmlSigne)
     {
-        var corps = Corps(p, s, p.EfactureOperationEnvoi, new XElement("documentEfact", Convert.ToBase64String(Encoding.UTF8.GetBytes(xmlSigne))));
-        var rep = await Appeler(p, corps);
-        var id = Valeur(rep, "idSaveEfact", "return", "idDepot", "id");
-        log.LogInformation("Dépôt TTN : {Id}", id);
-        return new ReponseTtn(!string.IsNullOrWhiteSpace(id), id, null, StatutEfacture.Envoye, null, null,
-            string.IsNullOrWhiteSpace(id) ? "Aucun identifiant de dépôt dans la réponse TTN." : null, rep.ToString());
+        var doc = await Appeler(c, Enveloppe(c, "saveEfact", $"<documentEfact>{Convert.ToBase64String(Encoding.UTF8.GetBytes(xmlSigne))}</documentEfact>"));
+        var ret = doc.Descendants().FirstOrDefault(e => e.Name.LocalName == "saveEfactResponse")
+            ?.Elements().FirstOrDefault(e => e.Name.LocalName == "return");
+        return ret?.Value.Trim() ?? "";
     }
 
-    public async Task<ReponseTtn> Consulter(Parametres p, Societe s, string idDepot)
+    /// <summary>Consultation des dépôts d'une facture par son numéro (le plus récent en premier).</summary>
+    public async Task<List<DepotConsulte>> Consulter(ConfigTtn c, string numero)
     {
-        var corps = Corps(p, s, p.EfactureOperationConsultation, new XElement("efactCriteria", new XElement("idSaveEfact", idDepot)));
-        var rep = await Appeler(p, corps);
-        var reference = Valeur(rep, "generatedRef", "referenceTTN", "refTTN", "reference");
-        var statut = Valeur(rep, "status", "statut", "etat", "acknowledgmentStatus");
-        var erreurs = string.Join(" ; ", rep.Descendants().Where(e => e.Name.LocalName is "errorMessage" or "message" or "error" && !e.HasElements).Select(e => e.Value.Trim()).Where(v => v != ""));
-        string? xmlRetour = null;
-        var contenu = Valeur(rep, "xmlContent", "documentEfact", "efact");
-        if (!string.IsNullOrWhiteSpace(contenu))
-            try { xmlRetour = Encoding.UTF8.GetString(Convert.FromBase64String(contenu)); } catch { xmlRetour = contenu; }
-        var qr = Valeur(rep, "qrCode", "qr", "qrcode");
-        StatutEfacture? st = null;
-        var s2 = (statut ?? "").ToLowerInvariant();
-        if (!string.IsNullOrWhiteSpace(reference) || s2.Contains("valid") || s2.Contains("accept") || s2 == "ok") st = StatutEfacture.Accepte;
-        else if (s2.Contains("rej") || s2.Contains("refus") || s2.Contains("err") || erreurs.Length > 0) st = StatutEfacture.Rejete;
-        return new ReponseTtn(true, idDepot, reference, st, xmlRetour, qr ?? reference, erreurs.Length > 0 ? erreurs : statut, rep.ToString());
+        var doc = await Appeler(c, Enveloppe(c, "consultEfact", $"<efactCriteria><documentNumber>{Echap(numero)}</documentNumber></efactCriteria>"));
+        var reponse = doc.Descendants().FirstOrDefault(e => e.Name.LocalName == "consultEfactResponse");
+        if (reponse == null) return new();
+        string V(XElement n, string nom) => n.Elements().FirstOrDefault(e => e.Name.LocalName == nom)?.Value.Trim() ?? "";
+        var items = reponse.Descendants()
+            .Where(n => n.Name.LocalName is "item" or "efactCriteria" or "return" && n.Elements().Any(e => e.Name.LocalName is "documentNumber" or "idSaveEfact"))
+            .Select(n =>
+            {
+                var acq = n.Elements().Where(e => e.Name.LocalName == "listAcknowlegments")
+                    .SelectMany(l => l.Elements().Any(e => e.Name.LocalName == "message") ? new[] { l } : l.Descendants().Where(d => d.Elements().Any(e => e.Name.LocalName == "message")).ToArray())
+                    .Select(a => new AcquittementTtn(V(a, "code"), V(a, "message"))).ToList();
+                var x = V(n, "xmlContent");
+                string xmlTtn = "";
+                if (x != "") try { xmlTtn = Encoding.UTF8.GetString(Convert.FromBase64String(x)); } catch { xmlTtn = ""; }
+                return new DepotConsulte(V(n, "idSaveEfact"), V(n, "documentNumber"), V(n, "generatedRef"), V(n, "dateProcess"), V(n, "amount"), xmlTtn, acq);
+            }).ToList();
+        return items.OrderByDescending(i => long.TryParse(i.Id, out var v) ? v : 0).ToList();
+    }
+
+    /// <summary>Référence TTN contenue dans le XML renvoyé par TTN (bloc RefTtnVal : ReferenceTTN, ReferenceCEV, ReferenceDate).</summary>
+    public static RefTtn? LireRefTtn(string xml)
+    {
+        if (string.IsNullOrWhiteSpace(xml)) return null;
+        try
+        {
+            var d = XDocument.Parse(xml);
+            var r = d.Descendants().FirstOrDefault(e => e.Name.LocalName == "RefTtnVal");
+            if (r == null) return null;
+            string V(string nom) => r.Elements().FirstOrDefault(e => e.Name.LocalName == nom)?.Value.Trim() ?? "";
+            var date = r.Elements().FirstOrDefault(e => e.Name.LocalName == "ReferenceDate")?.Descendants().FirstOrDefault(e => e.Name.LocalName == "DateText")?.Value.Trim() ?? "";
+            return new RefTtn(V("ReferenceTTN"), V("ReferenceCEV"), date);
+        }
+        catch { return null; }
     }
 }

@@ -85,17 +85,32 @@ teif/                  Dossier pour le XSD officiel TEIF et l'outil de signature
 
 ## Facture électronique El Fatoora (activable)
 
-Paramétrage › Paramètres généraux › « Activer la facture électronique ». Désactivé, aucun écran ni traitement El Fatoora n'apparaît.
+Même logique que le module Dolibarr « Facture électronique » v1.0.1 (OxyPro Tunisie). Paramétrage › Paramètres généraux ›
+« Activer la facture électronique » ; désactivé, aucun écran ni traitement El Fatoora n'apparaît.
 
-1. **TEIF** : XML généré depuis la facture / l'avoir validé (`TeifBuilder`), contrôlé par `teif/TEIF.xsd`.
-2. **Signature XAdES-BES** (`Erp.Signature`) : RSA-SHA256, C14N exclusive, `SigningCertificateV2`, politique TTN `urn:2.16.788.1.2.1`
-   (empreinte de politique paramétrable). Trois modes : cachet `.p12` sur le serveur, outil externe, ou import d'un XML signé ailleurs (DigiGo…).
-3. **Dépôt** : mode *API* (web service SOAP TTN : opérations `saveEfact` / `consultEfact`, URL test / production, login, mot de passe,
-   matricule — tout est paramétrable d'après le WSDL remis par TTN) ou mode *manuel* (dépôt sur le portail puis saisie de la référence).
-4. **Suivi** : consultation automatique des dépôts en attente, référence TTN, XML retourné et **QR code** imprimés sur la facture.
-5. Option « automatique » : génération + signature + envoi dès la validation ; un client peut être exclu (fiche client).
+| Réglage | Choix |
+|---|---|
+| Niveau | 1. XML TEIF seulement · 2. XML TEIF signé · 3. Signé et envoyé à TTN |
+| Signature | certificat logiciel .p12 / .pfx sur le serveur (vérifié, stocké chiffré) · hors ERP (clé USB DigiGO / TunTrust, mobile) puis import du XML signé |
+| Abonnement | pas encore abonné (envoi désactivé) · phase de test · production |
+| Factures concernées | toutes · seulement les entreprises (client I-01) · à la demande ; traitement automatique à la validation |
 
-Codes TEIF dans `TeifBuilder.Codes` : à valider avec le guide TTN de votre version.
+- **TEIF 1.8.8** (`TeifBuilder`) : même structure et mêmes codes que le module (I-62/I-64, I-31/I-32, I-11/I-12 + référence I-89,
+  I-114/I-116, I-121, moyens I-13x, PytFii I-142, remises I-151, I-183/I-171, I-176/I-182/I-181/I-180, timbre I-1601, TVA I-1602).
+  Chaque XML est **validé contre le schéma TTN 1.8.8** embarqué (`Erp.Core/Teif/xsd`, licence MIT) ; une erreur de schéma bloque la génération.
+  Identifiants client : matricule fiscal (I-01), CIN 8 chiffres (I-02), carte de séjour 9 chiffres (I-03), `I-04:identifiant` (étranger).
+- **Signature XAdES-B** (`Erp.Signature`) identique au module : `SigFrs`, C14N exclusive, RSA-SHA256, référence `r-id-frs` avec les
+  deux filtres XPath (hors `ds:Signature` et `RefTtnVal`), `SignedProperties`, `SigningCertificateV2` (SHA-1 + `IssuerSerialV2`),
+  politique TTN `urn:2.16.788.1.2.1`, rôle du signataire. Vérifiée par l'outil indépendant **xmlsec1** (2/2 références ; modification détectée).
+- **Import d'un XML signé** : signature, empreinte, n° de facture, total TTC et schéma « withSig » contrôlés (une facture ou un lot).
+- **Web service El Fatoora** : `saveEfact` puis `consultEfact` par n° de facture (espace `http://services.elfatoura.tradenet.com.tn/`) ;
+  référence TTN et CEV lus dans le bloc `RefTtnVal` du XML renvoyé ; rejets avec codes et messages (`listAcknowlegments`) ;
+  relevé automatique des factures déposées ; bouton « Tester la connexion ». TTN n'accepte en général que l'IP déclarée à l'adhésion.
+- **Suivi** : journal de chaque opération, onglet par facture (contrôles, actions, fichiers TEIF / signé / validé TTN, QR),
+  page de suivi avec compteurs par état et actions par lot (traiter, générer, zip à signer, signer, envoyer, actualiser, import multiple).
+- **QR code (CEV)** : image renvoyée par TTN ou QR généré à partir du CEV / de la référence, imprimé sur la facture (taille réglable).
+- Comme dans le module, l'adresse du service, le message de dépôt et la forme du CEV sont **à confirmer en phase de test avec TTN** ;
+  les réponses brutes sont conservées pour ce réglage.
 
 ## Certificats de retenue à la source — TEJ (activable)
 

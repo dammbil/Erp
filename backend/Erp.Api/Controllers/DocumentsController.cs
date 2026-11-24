@@ -61,7 +61,7 @@ public class DocumentsController(ErpDbContext db, DocumentService service, Efact
             traites = await db.Traites.AsNoTracking().Where(t => t.DocumentId == id).OrderBy(t => t.DateEcheance).ToListAsync(),
             efacture = await db.FacturesElectroniques.AsNoTracking().Where(e => e.DocumentId == id)
                 .Select(e => new { e.Id, e.Statut, e.ReferenceTtn, e.Message, e.GenereLe, e.EnvoyeLe, e.SigneLe, e.Empreinte, e.NumeroDepot, e.QrContenu,
-                    e.DerniereConsultation, Signe = e.XmlSigne != null, RetourTtn = e.XmlTtn != null })
+                    e.DerniereConsultation, e.Signataire, e.TtnRetour, e.TtnDate, Signe = e.XmlSigne != null, RetourTtn = e.XmlTtn != null })
                 .FirstOrDefaultAsync(),
             derives = await db.Documents.AsNoTracking().Where(x => x.DocumentOrigineId == id)
                 .Select(x => new { x.Id, x.Type, x.Numero, x.Statut, x.TotalTtc }).ToListAsync()

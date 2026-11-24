@@ -7,73 +7,85 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Erp.Api.Controllers;
 
-public record StatutEfactureSaisie(StatutEfacture Statut, string? ReferenceTtn, string? Message, string? Qr = null);
-public record XmlSigneSaisie(string Xml);
+public record XmlSaisie(string Xml);
+public record ReferenceSaisie(string Reference, string? Cev);
+public record LotSaisie(List<int> Ids, string Action);
+public record ImportLotSaisie(List<FichierSigne> Fichiers);
 
 [ApiController]
 [Route("api/efactures")]
 public class EfacturesController(ErpDbContext db, EfactureService service) : ControllerBase
 {
+    /// <summary>Factures et avoirs validés de la période avec leur état El Fatoora, et compteurs par état.</summary>
     [HttpGet]
-    public async Task<object> Liste(StatutEfacture? statut) =>
-        await db.FacturesElectroniques.AsNoTracking().Where(e => statut == null || e.Statut == statut)
-            .OrderByDescending(e => e.GenereLe)
-            .Select(e => new
-            {
-                e.Id, e.DocumentId, e.Document!.Numero, e.Document.Type, e.Document.Date, Tier = e.Document.Tier!.RaisonSociale,
-                e.Document.TotalTtc, e.Statut, e.ReferenceTtn, e.GenereLe, e.EnvoyeLe, e.Message, Signe = e.XmlSigne != null
-            }).Take(500).ToListAsync();
-
-    [HttpPost("{documentId:int}/generer")]
-    public async Task<FactureElectronique> Generer(int documentId) => await service.Generer(documentId);
-
-    [HttpPost("{documentId:int}/envoyer")]
-    public async Task<FactureElectronique> Envoyer(int documentId) => await service.Envoyer(documentId);
-
-    [HttpPost("{documentId:int}/consulter")]
-    public async Task<FactureElectronique> Consulter(int documentId) => await service.Consulter(documentId);
-
-    /// <summary>Génère, signe et envoie en une fois (selon le paramétrage).</summary>
-    [HttpPost("{documentId:int}/traiter")]
-    public async Task<object> Traiter(int documentId)
+    public async Task<object> Liste(DateOnly? du, DateOnly? au, string? etat, string? q)
     {
-        await service.Generer(documentId);
-        var p = await db.Parametres.AsNoTracking().FirstAsync();
-        if (p.EfactureSignature != ModeSignatureEfacture.ImportManuel) await service.Signer(documentId);
-        if (p.EfactureMode == ModeEfacture.Api && p.EfactureSignature != ModeSignatureEfacture.ImportManuel) await service.Envoyer(documentId);
-        return new { ok = true };
+        var comptables = new[] { StatutDocument.Valide, StatutDocument.PayePartiel, StatutDocument.Paye };
+        var r = db.Documents.AsNoTracking().Where(d => d.Type != TypeDocument.Devis && comptables.Contains(d.Statut));
+        if (du != null) r = r.Where(d => d.Date >= du);
+        if (au != null) r = r.Where(d => d.Date <= au);
+        if (!string.IsNullOrWhiteSpace(q)) r = r.Where(d => (d.Numero ?? "").ToLower().Contains(q.ToLower()) || d.Tier!.RaisonSociale.ToLower().Contains(q.ToLower()));
+        var items = await r.OrderByDescending(d => d.Date).ThenByDescending(d => d.Id).Take(1000).Select(d => new
+        {
+            DocumentId = d.Id, d.Numero, d.Type, d.Date, Tier = d.Tier!.RaisonSociale, d.TotalTtc,
+            Ef = db.FacturesElectroniques.Where(e => e.DocumentId == d.Id)
+                .Select(e => new { e.Statut, e.ReferenceTtn, e.Message, e.EnvoyeLe, e.ValideLe, Signe = e.XmlSigne != null }).FirstOrDefault()
+        }).ToListAsync();
+        var lignes = items.Select(x => new
+        {
+            x.DocumentId, x.Numero, x.Type, x.Date, x.Tier, x.TotalTtc,
+            Etat = x.Ef == null ? "NonGeneree" : x.Ef.Statut.ToString(), x.Ef?.ReferenceTtn, x.Ef?.Message, Signe = x.Ef?.Signe ?? false
+        }).ToList();
+        var compteurs = lignes.GroupBy(x => x.Etat).ToDictionary(g => g.Key, g => g.Count());
+        return new { compteurs, items = string.IsNullOrEmpty(etat) ? lignes : lignes.Where(x => x.Etat == etat).ToList() };
     }
 
-    /// <summary>Consulte immédiatement tous les dépôts en attente de réponse TTN.</summary>
-    [HttpPost("consulter-en-attente")]
-    public async Task<object> ConsulterEnAttente()
+    [HttpGet("{documentId:int}")]
+    public async Task<object> Lire(int documentId) => new
     {
-        var ids = await db.FacturesElectroniques.AsNoTracking().Where(e => e.Statut == StatutEfacture.Envoye && e.NumeroDepot != null)
-            .Select(e => e.DocumentId).ToListAsync();
-        var erreurs = new List<string>();
-        foreach (var id in ids)
-            try { await service.Consulter(id); } catch (Exception e) { erreurs.Add($"#{id} : {e.Message}"); }
-        return new { consultees = ids.Count, erreurs };
+        efacture = await db.FacturesElectroniques.AsNoTracking().Where(e => e.DocumentId == documentId).Select(e => new
+        {
+            e.Id, e.Statut, e.ReferenceTtn, e.QrContenu, e.TtnDate, e.Message, e.GenereLe, e.SigneLe, e.Signataire, e.EnvoyeLe, e.ValideLe,
+            e.NumeroDepot, e.TtnRetour, e.DerniereConsultation, e.Empreinte, Signe = e.XmlSigne != null, RetourTtn = e.XmlTtn != null, AXml = e.Xml != ""
+        }).FirstOrDefaultAsync(),
+        journal = await db.JournalEfacture.AsNoTracking().Where(j => j.DocumentId == documentId).OrderByDescending(j => j.Date).ThenByDescending(j => j.Id)
+            .Take(100).ToListAsync()
+    };
+
+    [HttpGet("{documentId:int}/controle")]
+    public async Task<object> Controle(int documentId)
+    {
+        var r = await service.Controler(documentId);
+        return new { r.Erreurs, r.Avertissements, r.Ht, r.Tva, r.Timbre, r.Ttc, r.Client, r.Matricule };
     }
 
-    [HttpPost("{documentId:int}/signer")]
-    public async Task<FactureElectronique> Signer(int documentId) => await service.Signer(documentId);
+    [HttpPost("{documentId:int}/generer")] public async Task<object> Generer(int documentId) { await service.Generer(documentId); return Ok(); }
+    [HttpPost("{documentId:int}/signer")] public async Task<object> Signer(int documentId) { await service.Signer(documentId); return Ok(); }
+    [HttpPost("{documentId:int}/envoyer")] public async Task<object> Envoyer(int documentId) { await service.Envoyer(documentId); return Ok(); }
+    [HttpPost("{documentId:int}/actualiser")] public async Task<object> Actualiser(int documentId) { await service.Actualiser(documentId); return Ok(); }
+    [HttpPost("{documentId:int}/traiter")] public async Task<object> Traiter(int documentId) { await service.Traiter(documentId); return Ok(); }
+    [HttpPost("{documentId:int}/importer-signe")] public async Task<object> ImporterSigne(int documentId, XmlSaisie s) { await service.ImporterSigne(documentId, s.Xml); return Ok(); }
+    [HttpPost("{documentId:int}/importer-ttn")] public async Task<object> ImporterTtn(int documentId, XmlSaisie s) { await service.ImporterRetourTtn(documentId, s.Xml); return Ok(); }
+    [HttpPost("{documentId:int}/reference")] public async Task<object> Reference(int documentId, ReferenceSaisie s) { await service.SaisirReference(documentId, s.Reference, s.Cev); return Ok(); }
 
-    [HttpPost("{documentId:int}/importer-signe")]
-    public async Task<FactureElectronique> ImporterSigne(int documentId, XmlSigneSaisie s) => await service.ImporterSigne(documentId, s.Xml);
+    [HttpPost("lot")] public Task<ResultatLot> Lot(LotSaisie s) => service.Lot(s.Ids, s.Action);
+    [HttpPost("importer-lot")] public Task<ResultatLot> ImporterLot(ImportLotSaisie s) => service.ImporterLot(s.Fichiers);
 
-    [HttpPost("{documentId:int}/statut")]
-    public async Task<FactureElectronique> Statut(int documentId, StatutEfactureSaisie s) =>
-        await service.MajStatut(documentId, s.Statut, s.ReferenceTtn, s.Message, s.Qr);
+    [HttpGet("a-signer.zip")]
+    public async Task<IActionResult> ASigner(string ids) =>
+        File(await service.ZipASigner(ids.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(int.Parse).ToList()), "application/zip", "teif_a_signer.zip");
 
+    [HttpPost("tester-connexion"), Microsoft.AspNetCore.Authorization.Authorize(Roles = "Admin")]
+    public async Task<object> Tester() => new { message = await service.TesterConnexion() };
+
+    /// <summary>XML : type = teif | signe | ttn.</summary>
     [HttpGet("{documentId:int}/xml")]
-    public async Task<IActionResult> Telecharger(int documentId, bool signe = false, bool ttn = false)
+    public async Task<IActionResult> Telecharger(int documentId, string type = "teif")
     {
         var e = await db.FacturesElectroniques.AsNoTracking().Include(x => x.Document).FirstOrDefaultAsync(x => x.DocumentId == documentId);
-        if (e == null) return NotFound();
-        var xml = ttn ? e.XmlTtn : signe ? e.XmlSigne : e.Xml;
-        if (xml == null) return NotFound();
-        var nom = $"{e.Document!.Numero}{(ttn ? "_ttn" : signe ? "_signe" : "")}.xml".Replace('/', '-');
-        return File(Encoding.UTF8.GetBytes(xml), "application/xml", nom);
+        var xml = type switch { "signe" => e?.XmlSigne, "ttn" => e?.XmlTtn, _ => e?.Xml };
+        if (string.IsNullOrEmpty(xml)) return NotFound();
+        var suffixe = type switch { "signe" => "_teif_signe", "ttn" => "_teif_ttn", _ => "_teif" };
+        return File(Encoding.UTF8.GetBytes(xml), "application/xml", $"{e!.Document!.Numero}{suffixe}.xml".Replace('/', '-'));
     }
 }

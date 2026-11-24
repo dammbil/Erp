@@ -6,8 +6,11 @@ public abstract class Entity
 }
 
 public enum TypePersonne { Physique, Morale }
-public enum ModeEfacture { Manuel, Api }
-public enum ModeSignatureEfacture { CachetP12, CommandeExterne, ImportManuel }
+/// <summary>Certificat logiciel sur le serveur, ou signature hors ERP (clé USB DigiGO / TunTrust, mobile) puis import du XML signé.</summary>
+public enum ModeSignatureEfacture { CachetP12, Externe }
+public enum AbonnementEfacture { Aucun, Test, Production }
+/// <summary>Factures concernées : toutes, seulement les entreprises (client I-01), ou à la demande.</summary>
+public enum PerimetreEfacture { Tous, Entreprises, Manuel }
 public enum BaseRetenue { TTC, HT, TVA }
 public enum CibleRemise { Tous, Tier, Famille, Article }
 
@@ -56,29 +59,41 @@ public class Parametres : Entity
     public bool TraiteImprimerCadre { get; set; } = true;
     public decimal TraiteDecalageXmm { get; set; }
     public decimal TraiteDecalageYmm { get; set; }
-    // Facture électronique (TEIF / El Fatoora - TTN)
+    // Facture électronique (TEIF / El Fatoora - TTN) — logique du module Dolibarr « Facture électronique » (OxyPro)
     public bool EfactureActive { get; set; }
     public string EfactureVersionTeif { get; set; } = "1.8.8";
-    public string? EfactureIdentifiantTtn { get; set; }
-    public ModeEfacture EfactureMode { get; set; } = ModeEfacture.Manuel;
-    public bool EfactureProduction { get; set; }
-    public string? EfactureUrlTest { get; set; }
-    public string? EfactureUrlProduction { get; set; }
-    public string? EfactureLogin { get; set; }
-    public string? EfactureMotDePasse { get; set; }
-    public string EfactureSoapNamespace { get; set; } = "";
-    public string EfactureOperationEnvoi { get; set; } = "saveEfact";
-    public string EfactureOperationConsultation { get; set; } = "consultEfact";
-    public ModeSignatureEfacture EfactureSignature { get; set; } = ModeSignatureEfacture.CachetP12;
-    /// <summary>Chemin du cachet PKCS#12 sur le serveur (ex. /app/teif/cachet.p12).</summary>
-    public string? EfactureP12Chemin { get; set; }
-    public string? EfactureP12MotDePasse { get; set; }
-    public string EfacturePolitiqueId { get; set; } = "urn:2.16.788.1.2.1";
-    public string? EfacturePolitiqueHash { get; set; }
-    public string EfacturePolitiqueHashAlgo { get; set; } = "http://www.w3.org/2001/04/xmlenc#sha256";
-    /// <summary>À la validation d'une facture : générer, signer et (mode API) envoyer automatiquement.</summary>
+    /// <summary>1 = XML TEIF seulement, 2 = XML TEIF signé, 3 = signé et envoyé à TTN.</summary>
+    public int EfactureNiveau { get; set; } = 1;
+    public ModeSignatureEfacture EfactureSignature { get; set; } = ModeSignatureEfacture.Externe;
+    public AbonnementEfacture EfactureAbonnement { get; set; } = AbonnementEfacture.Aucun;
+    public PerimetreEfacture EfacturePerimetre { get; set; } = PerimetreEfacture.Tous;
+    /// <summary>À la validation d'une facture concernée, lancer le traitement du niveau réglé.</summary>
     public bool EfactureAutomatique { get; set; }
+    public string EfactureRole { get; set; } = "Gérant";
+    /// <summary>Transmettre l'objet / les notes de la facture (observation I-48).</summary>
+    public bool EfactureNotePublique { get; set; } = true;
+    // Web service El Fatoora
+    public string? EfactureUrlTest { get; set; }
+    public string? EfactureUrlProduction { get; set; } = "http://elfatoura.tradenet.com.tn/ElfatouraServices/EfactService";
+    public string? EfactureLogin { get; set; }
+    /// <summary>Mot de passe TTN, chiffré (Data Protection).</summary>
+    public string? EfactureMotDePasse { get; set; }
+    /// <summary>Matricule fiscal du compte EDI (vide = matricule de la société).</summary>
+    public string? EfactureIdentifiantTtn { get; set; }
     public int EfactureIntervalleConsultationMin { get; set; } = 15;
+    // Certificat logiciel (.p12 / .pfx), chiffré
+    public string? EfactureP12 { get; set; }
+    public string? EfactureP12MotDePasse { get; set; }
+    public string? EfactureCertSujet { get; set; }
+    public string? EfactureCertEmetteur { get; set; }
+    public DateTime? EfactureCertFin { get; set; }
+    // Politique de signature TTN
+    public string EfacturePolitiqueId { get; set; } = "urn:2.16.788.1.2.1";
+    public string? EfacturePolitiqueHash { get; set; } = "3J1oMkha+OAlm9hBNCcAS+/nbKokG8Gf9N3XPipP7yg=";
+    public string? EfacturePolitiqueUri { get; set; } = "http://www.tradenet.com.tn/portal/telechargerTelechargement?lien=Politique_de_Signature_de_la_facture_electronique.pdf";
+    // Impression
+    public bool EfactureQrImpression { get; set; } = true;
+    public int EfactureQrTailleMm { get; set; } = 25;
     // Certificats de retenue à la source - plateforme TEJ
     public bool TejActif { get; set; }
     /// <summary>Catégorie du déclarant dans le fichier TEJ (PM personne morale, PP personne physique).</summary>

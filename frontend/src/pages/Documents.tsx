@@ -5,7 +5,7 @@ import { calculer } from "../calcul";
 import TierPicker from "../components/TierPicker";
 import ArticlePicker from "../components/ArticlePicker";
 import { ChoixTracabilite } from "./Stock";
-import QrCode from "../components/QrCode";
+import EfactureFacture from "../components/EfactureFacture";
 import { SLUG_TYPE, STATUTS_DOC, STATUTS_EF, STATUTS_TRAITE, TYPE_SLUG, addDays, date, money, today } from "../format";
 import { Badge, Erreur, Field, Info, Modal, Options, PageHeader, Pagination, action, bind, useListes, useLoad } from "../ui";
 
@@ -250,7 +250,7 @@ export function DocumentView() {
   const { data, error, reload } = useLoad(`/documents/${id}`, [id]);
   const l = useListes();
   const [err, setErr] = useState<string | null>(null);
-  const [modal, setModal] = useState<"traites" | "avoir" | "signe" | "statutEf" | null>(null);
+  const [modal, setModal] = useState<"traites" | "avoir" | null>(null);
   if (!data) return <Erreur msg={error} />;
   const d = data.document;
   const valide = !["Brouillon", "Annule"].includes(d.statut);
@@ -351,52 +351,14 @@ export function DocumentView() {
               </table>
             </div>
           )}
-          {comptable && <EfactureBloc docId={d.id} ef={data.efacture} parametres={l?.parametres} onChange={reload} setErr={setErr} ouvrir={setModal} />}
+          {comptable && <EfactureFacture docId={d.id} parametres={l?.parametres} />}
         </div>
         <Totaux t={tot} retenue={d.type === "Facture" ? d.retenuePrevue : 0} />
       </div>
 
       {modal === "traites" && <ModalTraites doc={d} lieu={l?.parametres.traiteLieuCreation} onClose={() => setModal(null)} onDone={() => { setModal(null); reload(); }} />}
       {modal === "avoir" && <ModalImputerAvoir avoir={d} onClose={() => setModal(null)} onDone={() => { setModal(null); reload(); }} />}
-      {modal === "signe" && <ModalXmlSigne docId={d.id} onClose={() => setModal(null)} onDone={() => { setModal(null); reload(); }} />}
-      {modal === "statutEf" && <ModalStatutEf docId={d.id} ef={data.efacture} onClose={() => setModal(null)} onDone={() => { setModal(null); reload(); }} />}
     </>
-  );
-}
-
-function EfactureBloc({ docId, ef, parametres, onChange, setErr, ouvrir }: any) {
-  const [occupe, setOccupe] = useState(false);
-  if (!parametres?.efactureActive) return null;
-  const api_ = parametres.efactureMode === "Api";
-  const run = async (url: string, conf?: string) => {
-    setOccupe(true);
-    try { if (await action(() => api.post(url), setErr, conf)) onChange(); } finally { setOccupe(false); }
-  };
-  const depose = ef && ["Envoye", "Accepte"].includes(ef.statut);
-  return (
-    <div className="carte">
-      <h2>Facture électronique El Fatoora {ef && <Badge statut={ef.statut} libelle={STATUTS_EF[ef.statut]} />}
-        <small className="aide">{api_ ? `API TTN — ${parametres.efactureProduction ? "production" : "test"}` : "dépôt manuel sur le portail"}</small></h2>
-      {ef?.referenceTtn && <div className="ttn-ref"><QrCode valeur={ef.qrContenu ?? ef.referenceTtn} taille={96} /><div>Référence TTN<br /><b>{ef.referenceTtn}</b></div></div>}
-      {ef?.numeroDepot && <p className="aide">N° de dépôt : {ef.numeroDepot}{ef.derniereConsultation ? ` — dernière consultation ${new Date(ef.derniereConsultation).toLocaleString("fr-FR")}` : ""}</p>}
-      {ef?.message && <pre className="message">{ef.message}</pre>}
-      <div className="etapes">
-        <span className={ef ? "fait" : ""}>1. TEIF</span><span className={ef?.signe ? "fait" : ""}>2. Signature</span>
-        <span className={depose ? "fait" : ""}>3. Dépôt TTN</span><span className={ef?.statut === "Accepte" ? "fait" : ef?.statut === "Rejete" ? "ko" : ""}>4. Validation</span>
-      </div>
-      <div className="actions">
-        {!ef && <button className="btn primaire" disabled={occupe} onClick={() => run(`/efactures/${docId}/traiter`)}>Générer{parametres.efactureSignature !== "ImportManuel" ? ", signer" : ""}{api_ && parametres.efactureSignature !== "ImportManuel" ? " et envoyer" : ""}</button>}
-        {!depose && <button className="btn" disabled={occupe} onClick={() => run(`/efactures/${docId}/generer`)}>{ef ? "Régénérer le TEIF" : "Générer le TEIF seul"}</button>}
-        {ef && !depose && parametres.efactureSignature !== "ImportManuel" && <button className="btn" disabled={occupe} onClick={() => run(`/efactures/${docId}/signer`)}>Signer</button>}
-        {ef && !depose && <button className="btn" onClick={() => ouvrir("signe")}>Importer le XML signé</button>}
-        {ef?.signe && !depose && api_ && <button className="btn primaire" disabled={occupe} onClick={() => run(`/efactures/${docId}/envoyer`, "Déposer la facture signée sur El Fatoora ?")}>Envoyer à TTN</button>}
-        {ef?.numeroDepot && ef.statut !== "Accepte" && <button className="btn" disabled={occupe} onClick={() => run(`/efactures/${docId}/consulter`)}>Consulter TTN</button>}
-        {ef && <a className="btn" href={`/api/efactures/${docId}/xml`}>XML TEIF</a>}
-        {ef?.signe && <a className="btn" href={`/api/efactures/${docId}/xml?signe=true`}>XML signé</a>}
-        {ef?.retourTtn && <a className="btn" href={`/api/efactures/${docId}/xml?ttn=true`}>XML TTN</a>}
-        {ef && <button className="btn" onClick={() => ouvrir("statutEf")}>{api_ ? "Corriger le statut" : "Saisir la référence TTN"}</button>}
-      </div>
-    </div>
   );
 }
 
@@ -448,44 +410,6 @@ function ModalImputerAvoir({ avoir, onClose, onDone }: any) {
         <button className="btn primaire" onClick={async () => {
           if (await action(() => api.post(`/documents/${avoir.id}/imputer-avoir`, { factureId, montant }).then(() => true), setErr)) onDone();
         }}>Imputer</button>
-      </div>
-    </Modal>
-  );
-}
-
-function ModalXmlSigne({ docId, onClose, onDone }: any) {
-  const [err, setErr] = useState<string | null>(null);
-  return (
-    <Modal titre="Importer le XML signé" onClose={onClose}>
-      <Erreur msg={err} />
-      <input type="file" accept=".xml" onChange={async (e) => {
-        const f = e.target.files?.[0];
-        if (!f) return;
-        const xml = await f.text();
-        if (await action(() => api.post(`/efactures/${docId}/importer-signe`, { xml }), setErr)) onDone();
-      }} />
-    </Modal>
-  );
-}
-
-function ModalStatutEf({ docId, ef, onClose, onDone }: any) {
-  const [s, setS] = useState<any>({ statut: ef?.statut === "Signe" || ef?.statut === "Genere" ? "Accepte" : ef?.statut ?? "Accepte", referenceTtn: ef?.referenceTtn ?? "", message: "", qr: ef?.qrContenu ?? "" });
-  const [err, setErr] = useState<string | null>(null);
-  const b = bind(s, setS);
-  return (
-    <Modal titre="Statut El Fatoora" onClose={onClose}>
-      <Erreur msg={err} />
-      <div className="form-grille">
-        <Field label="Statut">
-          <select {...b.select("statut", false)}>{Object.entries(STATUTS_EF).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
-        </Field>
-        <Field label="Référence TTN"><input {...b.text("referenceTtn")} /></Field>
-        <Field label="Contenu du QR code (vide = référence TTN)" large><input {...b.text("qr")} /></Field>
-        <Field label="Message / motif de rejet" large><textarea {...b.text("message")} /></Field>
-      </div>
-      <div className="modal-actions">
-        <button className="btn" onClick={onClose}>Annuler</button>
-        <button className="btn primaire" onClick={async () => { if (await action(() => api.post(`/efactures/${docId}/statut`, s), setErr)) onDone(); }}>Enregistrer</button>
       </div>
     </Modal>
   );
