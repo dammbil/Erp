@@ -33,7 +33,7 @@ public class DocumentsController(ErpDbContext db, DocumentService service) : Con
                              || (d.Objet ?? "").ToLower().Contains(s));
         }
         var total = await r.CountAsync();
-        var totaux = await r.GroupBy(_ => 1).Select(g => new { ht = g.Sum(d => d.TotalHt), ttc = g.Sum(d => d.TotalTtc) }).FirstOrDefaultAsync();
+        var totaux = new { ht = await r.SumAsync(d => d.TotalHt), ttc = await r.SumAsync(d => d.TotalTtc) };
         var items = await r.OrderByDescending(d => d.Date).ThenByDescending(d => d.Id).Skip((page - 1) * taille).Take(taille)
             .Select(d => new
             {
