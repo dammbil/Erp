@@ -10,9 +10,9 @@ const TABLES: Record<string, Table> = {
   tva: { groupe: "Fiscalité", titre: "Taux de TVA", url: "/param/tva", champs: [
     { k: "code", l: "Code" }, { k: "libelle", l: "Libellé" }, { k: "taux", l: "Taux %", t: "num" }, { k: "parDefaut", l: "Par défaut", t: "bool" }, { k: "actif", l: "Actif", t: "bool" }] },
   retenues: { groupe: "Fiscalité", titre: "Retenues à la source", url: "/param/retenues",
-    aide: "Le seuil s'apprécie sur le TTC de la facture (0 = toujours). La base indique sur quoi s'applique le taux.",
+    aide: "Le seuil s'apprécie sur le TTC de la facture (0 = toujours). La base indique sur quoi s'applique le taux. Le code TEJ (ex. RS1_000001) est celui de la nomenclature des opérations du cahier des charges TEJ : obligatoire pour l'export.",
     champs: [{ k: "code", l: "Code" }, { k: "libelle", l: "Libellé" }, { k: "taux", l: "Taux %", t: "num" }, { k: "seuil", l: "Seuil TTC", t: "num" },
-      { k: "base", l: "Base", t: "select", opts: [["TTC", "TTC"], ["HT", "HT"], ["TVA", "Montant de TVA"]] }, { k: "actif", l: "Actif", t: "bool" }] },
+      { k: "base", l: "Base", t: "select", opts: [["TTC", "TTC"], ["HT", "HT"], ["TVA", "Montant de TVA"]] }, { k: "codeTej", l: "Code opération TEJ" }, { k: "actif", l: "Actif", t: "bool" }] },
   "regimes-fiscaux": { groupe: "Fiscalité", titre: "Régimes fiscaux", url: "/param/regimes-fiscaux", champs: [
     { k: "code", l: "Code" }, { k: "libelle", l: "Libellé" }, { k: "exonereTva", l: "Exonéré / suspendu TVA", t: "bool" },
     { k: "exonereTimbre", l: "Exonéré du timbre", t: "bool" }, { k: "mentionFacture", l: "Mention sur facture" }, { k: "actif", l: "Actif", t: "bool" }] },
@@ -202,7 +202,7 @@ export function ParamSociete() {
 
 export function ParamGeneraux() {
   return (
-    <FormeUnique url="/param/generaux" titre="Paramètres généraux" champs={(b) => (
+    <FormeUnique url="/param/generaux" titre="Paramètres généraux" champs={(b, o) => (
       <>
         <h3 className="large">Timbre fiscal</h3>
         <div className="field checks"><span>Timbre</span><label><input {...b.check("timbreActif")} /> Appliquer le timbre fiscal</label></div>
@@ -228,10 +228,51 @@ export function ParamGeneraux() {
         <div className="field checks"><span>Papier</span><label><input {...b.check("traiteImprimerCadre")} /> Imprimer le cadre (papier blanc)</label></div>
         <Field label="Décalage horizontal (mm)" aide="Calage sur traites pré-imprimées"><input {...b.num("traiteDecalageXmm")} /></Field>
         <Field label="Décalage vertical (mm)"><input {...b.num("traiteDecalageYmm")} /></Field>
-        <h3 className="large">Facture électronique (TEIF / El Fatoora)</h3>
-        <div className="field checks"><span>Module</span><label><input {...b.check("efactureActive")} /> Activer la facture électronique</label></div>
-        <Field label="Version TEIF"><input {...b.text("efactureVersionTeif")} /></Field>
-        <Field label="Identifiant TTN"><input {...b.text("efactureIdentifiantTtn")} /></Field>
+        <h3 className="large">Facture électronique — El Fatoora (TTN)</h3>
+        <div className="field large checks"><span>Module</span>
+          <label><input {...b.check("efactureActive")} /> <b>Activer la facture électronique</b> (désactivé : aucun écran ni traitement El Fatoora)</label>
+        </div>
+        {o.efactureActive && <>
+          <Field label="Mode de dépôt">
+            <select {...b.select("efactureMode", false)}><option value="Manuel">Manuel (dépôt sur le portail El Fatoora)</option><option value="Api">API web service TTN (EDI)</option></select>
+          </Field>
+          <Field label="Signature">
+            <select {...b.select("efactureSignature", false)}>
+              <option value="CachetP12">Cachet électronique .p12 sur le serveur</option>
+              <option value="CommandeExterne">Outil externe (commande serveur)</option>
+              <option value="ImportManuel">Import du XML signé (DigiGo, TunTrust…)</option>
+            </select>
+          </Field>
+          <Field label="Version TEIF"><input {...b.text("efactureVersionTeif")} /></Field>
+          <Field label="Identifiant TTN (matricule déclaré à TTN)" aide="Vide = matricule fiscal de la société"><input {...b.text("efactureIdentifiantTtn")} /></Field>
+          <div className="field checks"><span>Automatisation</span><label><input {...b.check("efactureAutomatique")} /> Générer, signer et envoyer à la validation de la facture</label></div>
+          {o.efactureSignature === "CachetP12" && <>
+            <Field label="Chemin du cachet .p12" aide="Ex. /app/teif/cachet.p12 (dossier teif/ monté dans le conteneur)"><input {...b.text("efactureP12Chemin")} /></Field>
+            <Field label="Mot de passe du cachet"><input type="password" autoComplete="new-password" {...b.text("efactureP12MotDePasse")} /></Field>
+          </>}
+          <Field label="Politique de signature (identifiant)"><input {...b.text("efacturePolitiqueId")} /></Field>
+          <Field label="Empreinte de la politique (base64)" aide="Fournie par TTN / TunTrust ; vide = non incluse"><input {...b.text("efacturePolitiqueHash")} /></Field>
+          {o.efactureMode === "Api" && <>
+            <div className="field checks"><span>Environnement</span><label><input {...b.check("efactureProduction")} /> Production (décoché = test / sandbox)</label></div>
+            <Field label="URL du web service — test" large><input {...b.text("efactureUrlTest")} placeholder="URL fournie par TTN (WSDL sans ?wsdl)" /></Field>
+            <Field label="URL du web service — production" large><input {...b.text("efactureUrlProduction")} /></Field>
+            <Field label="Login TTN"><input {...b.text("efactureLogin")} autoComplete="off" /></Field>
+            <Field label="Mot de passe TTN"><input type="password" autoComplete="new-password" {...b.text("efactureMotDePasse")} /></Field>
+            <Field label="Espace de noms SOAP" aide="targetNamespace du WSDL TTN"><input {...b.text("efactureSoapNamespace")} /></Field>
+            <Field label="Opération de dépôt"><input {...b.text("efactureOperationEnvoi")} /></Field>
+            <Field label="Opération de consultation"><input {...b.text("efactureOperationConsultation")} /></Field>
+            <Field label="Consultation automatique (minutes)"><input {...b.num("efactureIntervalleConsultationMin")} /></Field>
+          </>}
+        </>}
+        <h3 className="large">Certificats de retenue à la source — plateforme TEJ</h3>
+        <div className="field large checks"><span>Module</span>
+          <label><input {...b.check("tejActif")} /> <b>Activer TEJ</b> : export XML des certificats et suivi des dépôts</label>
+        </div>
+        {o.tejActif && <>
+          <Field label="Catégorie du déclarant"><select {...b.select("tejCategorieContribuable", false)}><option value="PM">PM — personne morale</option><option value="PP">PP — personne physique</option></select></Field>
+          <Field label="Version du schéma TEJ"><input {...b.text("tejVersionSchema")} /></Field>
+          <p className="large aide">Renseignez le code TEJ de chaque taux (Paramétrage › Retenues à la source) et déposez le XSD officiel (jibaya.tn) sous teif/TEJ.xsd pour contrôler les fichiers.</p>
+        </>}
       </>
     )} />
   );

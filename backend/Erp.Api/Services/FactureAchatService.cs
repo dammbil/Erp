@@ -243,17 +243,26 @@ public class FactureAchatService(ErpDbContext db, SequenceService sequences, Acc
 
         if (p.MontantRetenue > 0)
         {
-            var num = factures.ToDictionary(x => x.Id, x => x.NumeroFournisseur);
+            var parId = factures.ToDictionary(x => x.Id);
+            var lignesCert = new List<LigneCertificat>();
+            foreach (var imp in p.Imputations.Where(x => x.MontantRetenue > 0))
+            {
+                var fa = parId[imp.FactureId];
+                await db.Entry(fa).Collection(x => x.Lignes).LoadAsync();
+                foreach (var op in Operations.Ventiler(fa, imp.MontantBrut, imp.MontantRetenue))
+                    lignesCert.Add(new LigneCertificat
+                    {
+                        Nature = taux!.Libelle, CodeTej = taux.CodeTej, AnneeFacturation = fa.Date.Year, Factures = fa.NumeroFournisseur,
+                        Taux = imp.TauxRetenueValeur, TauxTva = op.TauxTva, MontantHt = op.Ht, MontantTva = op.Tva, MontantTtc = op.Ttc,
+                        Base = Montant.A3(imp.BaseRetenue * (imp.MontantBrut == 0 ? 0 : op.Ttc / imp.MontantBrut)),
+                        MontantBrut = op.Ttc, MontantRetenue = op.Retenue
+                    });
+            }
             var cert = new CertificatRetenue
             {
                 Numero = await sequences.Suivant("CRS", s.Date), Date = s.Date, FournisseurId = fr.Id, PaiementId = p.Id,
                 BeneficiaireNom = fr.NomComplet, BeneficiaireIdentifiant = fr.IdentifiantFiscal, BeneficiaireAdresse = fr.AdresseComplete,
-                MontantBrut = p.Imputations.Where(x => x.MontantRetenue > 0).Sum(x => x.MontantBrut), MontantRetenue = p.MontantRetenue,
-                Lignes = p.Imputations.Where(x => x.MontantRetenue > 0).GroupBy(x => x.TauxRetenueValeur).Select(g => new LigneCertificat
-                {
-                    Nature = taux!.Libelle, Taux = g.Key, Base = g.Sum(x => x.BaseRetenue), MontantBrut = g.Sum(x => x.MontantBrut),
-                    MontantRetenue = g.Sum(x => x.MontantRetenue), Factures = string.Join(", ", g.Select(x => num[x.FactureId]))
-                }).ToList()
+                MontantBrut = lignesCert.Sum(x => x.MontantBrut), MontantRetenue = p.MontantRetenue, Lignes = lignesCert
             };
             cert.MontantNet = cert.MontantBrut - cert.MontantRetenue;
             db.CertificatsRetenue.Add(cert);

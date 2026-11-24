@@ -114,13 +114,44 @@ public class CertificatRetenue : Entity
     public decimal MontantRetenue { get; set; }
     public decimal MontantNet { get; set; }
     public bool Annule { get; set; }
+    // Plateforme TEJ
+    public StatutTej TejStatut { get; set; } = StatutTej.NonDeclare;
+    public int? TejDepotId { get; set; }
+    public string? TejReference { get; set; }
+    public string? TejMessage { get; set; }
     public List<LigneCertificat> Lignes { get; set; } = new();
+}
+
+public enum StatutTej { NonDeclare, Exporte, Accepte, Rejete }
+public enum StatutDepotTej { Genere, Depose, Accepte, Rejete }
+
+/// <summary>Fichier XML déposé sur TEJ (un par mois, ou dépôt rectificatif).</summary>
+public class DepotTej : Entity
+{
+    public int Annee { get; set; }
+    public int Mois { get; set; }
+    /// <summary>0 = dépôt initial, autre = rectificatif (selon le cahier des charges).</summary>
+    public int ActeDepot { get; set; }
+    public StatutDepotTej Statut { get; set; } = StatutDepotTej.Genere;
+    public string Xml { get; set; } = "";
+    public int NbCertificats { get; set; }
+    public decimal TotalRetenue { get; set; }
+    public string? Message { get; set; }
+    public string? CreePar { get; set; }
+    public DateTime GenereLe { get; set; } = DateTime.UtcNow;
 }
 
 public class LigneCertificat : Entity
 {
     public int CertificatRetenueId { get; set; }
     public string Nature { get; set; } = "";
+    public string? CodeTej { get; set; }
+    public int? AnneeFacturation { get; set; }
+    public decimal TauxTva { get; set; }
+    public decimal MontantHt { get; set; }
+    public decimal MontantTva { get; set; }
+    /// <summary>TTC de l'opération (= montant brut payé).</summary>
+    public decimal MontantTtc { get; set; }
     public string? Factures { get; set; }
     public decimal Taux { get; set; }
     public decimal Base { get; set; }

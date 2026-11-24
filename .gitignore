@@ -9,3 +9,5 @@ backend/Erp.Api/wwwroot/
 .env
 *.log
 *.tsbuildinfo
+teif/*.p12
+teif/*.pfx

@@ -164,6 +164,7 @@ export function TierForm() {
             <span>Timbre fiscal</span>
             <label><input {...b.check("soumisTimbre")} /> Soumis au timbre</label>
           </div>
+          {t.estClient && <div className="field checks"><span>Facture électronique</span><label><input {...b.check("factureElectronique")} /> Destinataire El Fatoora</label></div>}
           <div className="field checks">
             <span>Retenue à la source</span>
             <label><input {...b.check("soumisRetenue")} /> Le client pratique la retenue</label>

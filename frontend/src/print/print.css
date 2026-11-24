@@ -89,3 +89,4 @@
 .c-sign { display: flex; justify-content: space-between; margin-top: auto; }
 .c-sign div:last-child { width: 70mm; text-align: center; border-top: 1px dotted #888; padding-top: 1mm; min-height: 14mm; }
 .c-coupe { text-align: center; color: #999; margin: 3mm 0; font-size: 10px; }
+.ttn-ref.imprime { display: flex; align-items: center; gap: 4mm; margin-top: 4mm; border: 1px solid #bbb; padding: 2mm; width: fit-content; }

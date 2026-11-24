@@ -13,6 +13,8 @@ import { DocumentForm, DocumentView, DocumentsList } from "./pages/Documents";
 import { EtatRetenues, ReglementForm, ReglementsList } from "./pages/Reglements";
 import Traites from "./pages/Traites";
 import Efactures from "./pages/Efactures";
+import Tej from "./pages/Tej";
+import { useListes } from "./ui";
 import { ParamGeneraux, ParamIndex, ParamSociete, ParamTable } from "./pages/Parametrage";
 import PrintDocument from "./print/PrintDocument";
 import PrintTraites from "./print/PrintTraites";
@@ -27,12 +29,12 @@ const MENU: { titre: string; liens: [string, string][] }[] = [
   { titre: "", liens: [["/", "Tableau de bord"]] },
   { titre: "Ventes", liens: [["/documents/devis", "Devis"], ["/documents/factures", "Factures"], ["/documents/avoirs", "Avoirs"]] },
   { titre: "Encaissements", liens: [["/reglements", "Règlements"], ["/traites", "Traites"], ["/reglements/retenues", "Retenues à la source"]] },
-  { titre: "Facture électronique", liens: [["/efactures", "El Fatoora (TEIF)"]] },
+  { titre: "Facture électronique", liens: [["/efactures", "El Fatoora (TTN)"]] },
   { titre: "Articles & stock", liens: [["/articles", "Articles & prestations"], ["/stock/etat", "État du stock"], ["/stock/mouvement", "Ajustement / transfert"],
     ["/stock/inventaires", "Inventaires"], ["/stock/mouvements", "Mouvements"], ["/stock/expirations", "Péremptions"], ["/stock/depots", "Dépôts & zones"]] },
   { titre: "Achats", liens: [["/achats/proposition", "Réapprovisionnement"], ["/achats/commandes", "Bons de commande"], ["/achats/receptions", "Réceptions"],
     ["/achats/a-facturer", "Réceptions à facturer"], ["/achats/factures", "Factures fournisseurs"], ["/achats/factures?avoirs=1", "Avoirs fournisseurs"],
-    ["/achats/paiements", "Paiements fournisseurs"], ["/achats/certificats", "Certificats de retenue"], ["/achats/declaration-retenues", "Déclaration des retenues"],
+    ["/achats/paiements", "Paiements fournisseurs"], ["/achats/certificats", "Certificats de retenue"], ["/achats/tej", "Dépôts TEJ"], ["/achats/declaration-retenues", "Déclaration des retenues"],
     ["/achats/dettes", "Dettes fournisseurs"]] },
   { titre: "Analyse", liens: [["/marges", "Marges"]] },
   { titre: "Référentiel", liens: [["/tiers?type=client", "Clients"], ["/tiers?type=fournisseur", "Fournisseurs"], ["/tiers?type=prospect", "Prospects"]] },
@@ -42,7 +44,10 @@ const ADMIN_SEULEMENT = ["/utilisateurs", "/parametrage"];
 
 function Layout({ children }: { children: React.ReactNode }) {
   const { user, setUser } = useAuth();
+  const listes = useListes();
   const nav = useNavigate();
+  const masque = (to: string) => (to === "/efactures" && listes && !listes.parametres.efactureActive)
+    || (to === "/achats/tej" && listes && !listes.parametres.tejActif);
   const loc = useLocation();
   const actif = (to: string) => {
     const [p, q] = to.split("?");
@@ -53,10 +58,10 @@ function Layout({ children }: { children: React.ReactNode }) {
       <aside className="sidebar">
         <div className="logo">ERP<span>Facturation</span></div>
         <nav>
-          {MENU.map((g) => (
+          {MENU.filter((g) => g.liens.some(([to]) => !masque(to))).map((g) => (
             <div key={g.titre} className="groupe">
               {g.titre && <div className="groupe-titre">{g.titre}</div>}
-              {g.liens.filter(([to]) => user?.role === "Admin" || !ADMIN_SEULEMENT.includes(to)).map(([to, l]) => (
+              {g.liens.filter(([to]) => (user?.role === "Admin" || !ADMIN_SEULEMENT.includes(to)) && !masque(to)).map(([to, l]) => (
                 <NavLink key={to} to={to} end className={() => (actif(to) ? "active" : "")}>{l}</NavLink>
               ))}
             </div>
@@ -132,6 +137,7 @@ export default function App() {
                 <Route path="/achats/certificats" element={<Certificats />} />
                 <Route path="/achats/declaration-retenues" element={<DeclarationRetenues />} />
                 <Route path="/achats/dettes" element={<DettesFournisseurs />} />
+                <Route path="/achats/tej" element={<Tej />} />
                 <Route path="/utilisateurs" element={<Utilisateurs />} />
                 <Route path="/documents/:slug" element={<DocumentsList />} />
                 <Route path="/documents/:slug/nouveau" element={<DocumentForm />} />

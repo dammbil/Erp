@@ -152,5 +152,38 @@ Eq(11.000m, CalculAchat.AjusterCmup(10, 50, 50, 1), "écart de prix sur stock in
 Eq(10.200m, CalculAchat.AjusterCmup(10, 50, 10, 1), "écart réparti sur le stock");
 Eq(10.000m, CalculAchat.AjusterCmup(10, 0, 10, 1), "stock consommé : pas d'ajustement");
 
+// ================= TEJ =================
+var ops = Operations.Ventiler(fa, fa.TotalTtc, 19.310m);
+Eq(2, ops.Count, "ventilation : une opération par taux de TVA");
+Eq(fa.TotalTtc, ops.Sum(o => o.Ttc), "Σ TTC = brut payé (timbre inclus)");
+Eq(19.310m, ops.Sum(o => o.Retenue), "Σ retenue = retenue opérée");
+Eq(fa.TotalTva, ops.Sum(o => o.Tva), "Σ TVA");
+Eq("1234500", TejBuilder.Millimes(1234.5m), "montant en millimes");
+Eq("1234567A", TejBuilder.IdentifiantTej("1234567A/A/M/000"), "identifiant TEJ");
+var cert = new CertificatRetenue { Numero = "CR2026-00001", BeneficiaireNom = "Fournisseur", BeneficiaireIdentifiant = "7654321B/A/M/000", MontantRetenue = 19.310m,
+    Lignes = ops.Select(o => new LigneCertificat { Nature = "RS 1,5 %", CodeTej = "RS1_000001", Taux = 1.5m, TauxTva = o.TauxTva, MontantHt = o.Ht, MontantTva = o.Tva,
+        MontantTtc = o.Ttc, MontantBrut = o.Ttc, MontantRetenue = o.Retenue }).ToList() };
+var socT = new Societe { MatriculeFiscal = "1234567A/A/M/000" };
+var lotTej = new[] { new TejBuilder.CertificatTej(cert, TypeIdentifiant.MatriculeFiscal, true, new DateOnly(2026, 11, 20)) };
+Eq(0, TejBuilder.Controler(socT, lotTej).Count, "contrôles TEJ");
+var tej = TejBuilder.Generer(socT, new Parametres(), 2026, 11, 0, lotTej).ToString();
+Eq(true, tej.Contains("<Ref_certif_chez_declarant>CR2026-00001</Ref_certif_chez_declarant>"), "TEJ référence certificat");
+Eq(true, tej.Contains("IdTypeOperation=\"RS1_000001\""), "TEJ code opération");
+var netOk = ops.All(o => tej.Contains($"<MontantNetServi>{TejBuilder.Millimes(o.Ttc - o.Retenue)}</MontantNetServi>"));
+Eq(true, netOk, "TEJ net servi = TTC − RS");
+
+// ================= Signature XAdES (certificat de test auto-signé) =================
+{
+    using var rsaKey = System.Security.Cryptography.RSA.Create(2048);
+    var req = new System.Security.Cryptography.X509Certificates.CertificateRequest("CN=Test Cachet ERP", rsaKey,
+        System.Security.Cryptography.HashAlgorithmName.SHA256, System.Security.Cryptography.RSASignaturePadding.Pkcs1);
+    using var certTest = req.CreateSelfSigned(DateTimeOffset.Now.AddDays(-1), DateTimeOffset.Now.AddYears(1));
+    var xmlSigne = Erp.Signature.XadesSigner.Signer(xml, certTest, new Erp.Signature.PolitiqueSignature("urn:2.16.788.1.2.1", null, "http://www.w3.org/2001/04/xmlenc#sha256"));
+    Eq(true, Erp.Signature.XadesSigner.Verifier(xmlSigne, out var sujet), "XAdES : signature valide");
+    Eq(true, xmlSigne.Contains("urn:2.16.788.1.2.1") && xmlSigne.Contains("SignedProperties"), "XAdES : politique TTN et propriétés signées");
+    var altere = xmlSigne.Replace("FA2026-00001", "FA2026-99999");
+    Eq(false, Erp.Signature.XadesSigner.Verifier(altere, out _), "XAdES : document altéré détecté");
+}
+
 Console.WriteLine(echecs == 0 ? "\nTous les contrôles passent." : $"\n{echecs} échec(s).");
 return echecs == 0 ? 0 : 1;

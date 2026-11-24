@@ -5,6 +5,7 @@ import { calculer } from "../calcul";
 import TierPicker from "../components/TierPicker";
 import ArticlePicker from "../components/ArticlePicker";
 import { ChoixTracabilite } from "./Stock";
+import QrCode from "../components/QrCode";
 import { SLUG_TYPE, STATUTS_DOC, STATUTS_EF, STATUTS_TRAITE, TYPE_SLUG, addDays, date, money, today } from "../format";
 import { Badge, Erreur, Field, Info, Modal, Options, PageHeader, Pagination, action, bind, useListes, useLoad } from "../ui";
 
@@ -121,6 +122,7 @@ export function DocumentForm() {
     if (valider) {
       const v = await action(() => api.post(`/documents/${r.id}/valider`), setErr, "Valider le document ? Il recevra un numéro définitif et ne sera plus modifiable.");
       if (!v) { nav(`/documents/modifier/${r.id}`, { replace: true }); return; }
+      if (v.efactureMessage) window.alert(v.efactureMessage);
     }
     nav(`/documents/voir/${r.id}`);
   }
@@ -258,6 +260,7 @@ export function DocumentView() {
 
   const go = async (url: string, conf?: string, redirect = false) => {
     const r = await action(() => api.post(url), setErr, conf);
+    if (r?.efactureMessage) window.alert(r.efactureMessage);
     if (r && redirect && r.id) nav(`/documents/voir/${r.id}`); else if (r !== undefined || !conf) reload();
   };
 
@@ -348,7 +351,7 @@ export function DocumentView() {
               </table>
             </div>
           )}
-          {comptable && <EfactureBloc docId={d.id} ef={data.efacture} actif={l?.parametres.efactureActive} onChange={reload} setErr={setErr} ouvrir={setModal} />}
+          {comptable && <EfactureBloc docId={d.id} ef={data.efacture} parametres={l?.parametres} onChange={reload} setErr={setErr} ouvrir={setModal} />}
         </div>
         <Totaux t={tot} retenue={d.type === "Facture" ? d.retenuePrevue : 0} />
       </div>
@@ -361,21 +364,37 @@ export function DocumentView() {
   );
 }
 
-function EfactureBloc({ docId, ef, actif, onChange, setErr, ouvrir }: any) {
-  const run = async (url: string) => { if (await action(() => api.post(url), setErr)) onChange(); };
+function EfactureBloc({ docId, ef, parametres, onChange, setErr, ouvrir }: any) {
+  const [occupe, setOccupe] = useState(false);
+  if (!parametres?.efactureActive) return null;
+  const api_ = parametres.efactureMode === "Api";
+  const run = async (url: string, conf?: string) => {
+    setOccupe(true);
+    try { if (await action(() => api.post(url), setErr, conf)) onChange(); } finally { setOccupe(false); }
+  };
+  const depose = ef && ["Envoye", "Accepte"].includes(ef.statut);
   return (
     <div className="carte">
-      <h2>Facture électronique (TEIF / El Fatoora) {ef && <Badge statut={ef.statut} libelle={STATUTS_EF[ef.statut]} />}</h2>
-      {!actif && <p className="aide">Module désactivé dans Paramétrage › Paramètres généraux (vous pouvez tout de même générer le XML).</p>}
+      <h2>Facture électronique El Fatoora {ef && <Badge statut={ef.statut} libelle={STATUTS_EF[ef.statut]} />}
+        <small className="aide">{api_ ? `API TTN — ${parametres.efactureProduction ? "production" : "test"}` : "dépôt manuel sur le portail"}</small></h2>
+      {ef?.referenceTtn && <div className="ttn-ref"><QrCode valeur={ef.qrContenu ?? ef.referenceTtn} taille={96} /><div>Référence TTN<br /><b>{ef.referenceTtn}</b></div></div>}
+      {ef?.numeroDepot && <p className="aide">N° de dépôt : {ef.numeroDepot}{ef.derniereConsultation ? ` — dernière consultation ${new Date(ef.derniereConsultation).toLocaleString("fr-FR")}` : ""}</p>}
       {ef?.message && <pre className="message">{ef.message}</pre>}
-      {ef?.referenceTtn && <p>Référence TTN : <b>{ef.referenceTtn}</b></p>}
+      <div className="etapes">
+        <span className={ef ? "fait" : ""}>1. TEIF</span><span className={ef?.signe ? "fait" : ""}>2. Signature</span>
+        <span className={depose ? "fait" : ""}>3. Dépôt TTN</span><span className={ef?.statut === "Accepte" ? "fait" : ef?.statut === "Rejete" ? "ko" : ""}>4. Validation</span>
+      </div>
       <div className="actions">
-        {(!ef || !["Envoye", "Accepte"].includes(ef.statut)) && <button className="btn" onClick={() => run(`/efactures/${docId}/generer`)}>{ef ? "Régénérer le XML" : "Générer le XML TEIF"}</button>}
-        {ef && <a className="btn" href={`/api/efactures/${docId}/xml`}>Télécharger XML</a>}
-        {ef && !ef.signe && <button className="btn" onClick={() => run(`/efactures/${docId}/signer`)}>Signer (outil configuré)</button>}
-        {ef && <button className="btn" onClick={() => ouvrir("signe")}>Importer XML signé</button>}
+        {!ef && <button className="btn primaire" disabled={occupe} onClick={() => run(`/efactures/${docId}/traiter`)}>Générer{parametres.efactureSignature !== "ImportManuel" ? ", signer" : ""}{api_ && parametres.efactureSignature !== "ImportManuel" ? " et envoyer" : ""}</button>}
+        {!depose && <button className="btn" disabled={occupe} onClick={() => run(`/efactures/${docId}/generer`)}>{ef ? "Régénérer le TEIF" : "Générer le TEIF seul"}</button>}
+        {ef && !depose && parametres.efactureSignature !== "ImportManuel" && <button className="btn" disabled={occupe} onClick={() => run(`/efactures/${docId}/signer`)}>Signer</button>}
+        {ef && !depose && <button className="btn" onClick={() => ouvrir("signe")}>Importer le XML signé</button>}
+        {ef?.signe && !depose && api_ && <button className="btn primaire" disabled={occupe} onClick={() => run(`/efactures/${docId}/envoyer`, "Déposer la facture signée sur El Fatoora ?")}>Envoyer à TTN</button>}
+        {ef?.numeroDepot && ef.statut !== "Accepte" && <button className="btn" disabled={occupe} onClick={() => run(`/efactures/${docId}/consulter`)}>Consulter TTN</button>}
+        {ef && <a className="btn" href={`/api/efactures/${docId}/xml`}>XML TEIF</a>}
         {ef?.signe && <a className="btn" href={`/api/efactures/${docId}/xml?signe=true`}>XML signé</a>}
-        {ef && <button className="btn" onClick={() => ouvrir("statutEf")}>Mettre à jour le statut TTN</button>}
+        {ef?.retourTtn && <a className="btn" href={`/api/efactures/${docId}/xml?ttn=true`}>XML TTN</a>}
+        {ef && <button className="btn" onClick={() => ouvrir("statutEf")}>{api_ ? "Corriger le statut" : "Saisir la référence TTN"}</button>}
       </div>
     </div>
   );
@@ -450,7 +469,7 @@ function ModalXmlSigne({ docId, onClose, onDone }: any) {
 }
 
 function ModalStatutEf({ docId, ef, onClose, onDone }: any) {
-  const [s, setS] = useState<any>({ statut: ef?.statut ?? "Envoye", referenceTtn: ef?.referenceTtn ?? "", message: "" });
+  const [s, setS] = useState<any>({ statut: ef?.statut === "Signe" || ef?.statut === "Genere" ? "Accepte" : ef?.statut ?? "Accepte", referenceTtn: ef?.referenceTtn ?? "", message: "", qr: ef?.qrContenu ?? "" });
   const [err, setErr] = useState<string | null>(null);
   const b = bind(s, setS);
   return (
@@ -461,6 +480,7 @@ function ModalStatutEf({ docId, ef, onClose, onDone }: any) {
           <select {...b.select("statut", false)}>{Object.entries(STATUTS_EF).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
         </Field>
         <Field label="Référence TTN"><input {...b.text("referenceTtn")} /></Field>
+        <Field label="Contenu du QR code (vide = référence TTN)" large><input {...b.text("qr")} /></Field>
         <Field label="Message / motif de rejet" large><textarea {...b.text("message")} /></Field>
       </div>
       <div className="modal-actions">
