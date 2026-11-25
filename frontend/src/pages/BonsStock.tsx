@@ -1,3 +1,4 @@
+import { locale } from "../i18n";
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { api, qs } from "../api";
@@ -282,7 +283,7 @@ export function BonStockView() {
             {x.bonOrigineId && <tr><td>Bon d'origine</td><td><Link to={`/stock/bons/voir/${x.bonOrigineId}`}>#{x.bonOrigineId}</Link></td></tr>}
             {x.factureId && <tr><td>Facture</td><td><Link to={`/documents/voir/${x.factureId}`}>{x.facture ?? "brouillon"}</Link></td></tr>}
             <tr><td>Créé par</td><td>{x.creePar}</td></tr>
-            {x.validePar && <tr><td>Validé par</td><td>{x.validePar} le {new Date(x.valideLe).toLocaleString("fr-FR")}</td></tr>}
+            {x.validePar && <tr><td>Validé par</td><td>{x.validePar} le {new Date(x.valideLe).toLocaleString(locale)}</td></tr>}
           </tbody></table>
           {x.notes && <p className="pre">{x.notes}</p>}
         </div>
@@ -309,7 +310,7 @@ export function BonStockView() {
         <table className="table">
           <thead><tr><th>Date</th><th>Type</th><th>Article</th><th>Dépôt</th><th>Lot / série</th><th className="num">Qté</th><th className="num">Coût</th><th>Réf.</th><th>Par</th></tr></thead>
           <tbody>{x.mouvements.map((m: any) => (
-            <tr key={m.id}><td>{new Date(m.date).toLocaleString("fr-FR")}</td><td>{TYPES_MVT[m.type]}</td><td>{m.article}</td><td>{m.depot}</td><td>{m.lot ?? m.serie}</td>
+            <tr key={m.id}><td>{new Date(m.date).toLocaleString(locale)}</td><td>{TYPES_MVT[m.type]}</td><td>{m.article}</td><td>{m.depot}</td><td>{m.lot ?? m.serie}</td>
               <td className={`num ${m.quantite < 0 ? "rouge" : ""}`}>{m.quantite > 0 ? "+" : ""}{qte(m.quantite)}</td><td className="num">{money(m.coutUnitaire)}</td><td>{m.reference}</td><td>{m.utilisateur}</td></tr>
           ))}</tbody>
         </table>

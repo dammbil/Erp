@@ -1,3 +1,4 @@
+import { locale } from "../i18n";
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { api, qs } from "../api";
@@ -461,7 +462,7 @@ export function MouvementsArticle({ articleId }: { articleId: number }) {
         <tbody>
           {data?.items.map((m: any) => (
             <tr key={m.id}>
-              <td>{new Date(m.date).toLocaleString("fr-FR")}</td><td>{TYPES_MVT[m.type]}</td><td>{m.depot}</td><td>{m.zone}</td><td>{m.lot ?? m.serie}</td>
+              <td>{new Date(m.date).toLocaleString(locale)}</td><td>{TYPES_MVT[m.type]}</td><td>{m.depot}</td><td>{m.zone}</td><td>{m.lot ?? m.serie}</td>
               <td className={`num ${m.quantite < 0 ? "rouge" : ""}`}>{m.quantite > 0 ? "+" : ""}{qte(m.quantite)}</td>
               <td className="num">{money(m.coutUnitaire)}</td><td className="num">{money(m.coutMoyenApres)}</td>
               <td>{m.documentId ? <Link to={`/documents/voir/${m.documentId}`}>{m.reference}</Link> : m.reference} {m.motif && <small>{m.motif}</small>}</td>

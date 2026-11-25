@@ -1,3 +1,4 @@
+import ChoixLangue from "../components/ChoixLangue";
 import { FormEvent, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "../api";
@@ -29,6 +30,7 @@ export default function Login() {
         <label className="field"><span>Identifiant</span><input value={login} onChange={(e) => setLogin(e.target.value)} autoFocus /></label>
         <label className="field"><span>Mot de passe</span><input type="password" value={mdp} onChange={(e) => setMdp(e.target.value)} /></label>
         <button className="btn primaire plein">Se connecter</button>
+        <ChoixLangue className="plein" />
       </form>
     </div>
   );

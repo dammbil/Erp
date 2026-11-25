@@ -1,3 +1,5 @@
+import { langue } from "../i18n";
+import { montantEnLettres } from "../lettres";
 import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import { api } from "../api";
@@ -45,7 +47,7 @@ export default function PrintCertificat() {
         </tbody>
         <tfoot><tr><td colSpan={4}>Total</td><td className="n">{money(c.montantBrut)}</td><td></td><td className="n">{money(c.montantRetenue)}</td><td className="n">{money(c.montantNet)}</td></tr></tfoot>
       </table>
-      <p>Arrêté le présent certificat à la somme de <b>{d.montantEnLettres}</b> au titre de la retenue à la source.</p>
+      <p>Arrêté le présent certificat à la somme de <b>{langue === "fr" ? d.montantEnLettres : montantEnLettres(c.montantRetenue, langue)}</b> au titre de la retenue à la source.</p>
       {par?.tejActif && <p className="c-petit"><b>TEJ :</b> {c.tejStatut === "Accepte" ? `certificat déposé sur la plateforme TEJ${c.tejReference ? ` — réf. ${c.tejReference}` : ""}` : "seul le certificat établi sur la plateforme TEJ a valeur légale ; ce document est un justificatif interne."}</p>}
       {d.paiement && <p className="c-petit">Paiement {d.paiement.numero} du {date(d.paiement.date)} — {d.paiement.mode}{d.paiement.reference ? ` n° ${d.paiement.reference}` : ""}</p>}
       <div className="c-sign"><div>Fait à {soc.ville || "……"}, le {date(c.date)}</div><div>Cachet et signature du payeur</div></div>

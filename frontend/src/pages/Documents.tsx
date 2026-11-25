@@ -1,3 +1,5 @@
+import { langue } from "../i18n";
+import { montantEnLettres } from "../lettres";
 import { Fragment, useEffect, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { api, qs } from "../api";
@@ -129,7 +131,7 @@ export function DocumentForm() {
 
   return (
     <>
-      <PageHeader titre={`${doc.id ? "Modifier" : "Nouveau"} ${doc.type === "Devis" ? "devis" : doc.type === "Avoir" ? "avoir" : "facture"}`}>
+      <PageHeader titre={doc.type === "Devis" ? (doc.id ? "Modifier le devis" : "Nouveau devis") : doc.type === "Avoir" ? (doc.id ? "Modifier l'avoir" : "Nouvel avoir") : (doc.id ? "Modifier la facture" : "Nouvelle facture")}>
         <button className="btn" onClick={() => nav(-1)}>Annuler</button>
         <button className="btn" onClick={() => enregistrer(false)}>Enregistrer le brouillon</button>
         <button className="btn primaire" onClick={() => enregistrer(true)}>Enregistrer et valider</button>
@@ -326,7 +328,7 @@ export function DocumentView() {
 
       <div className="grille2">
         <div>
-          <div className="carte"><p className="aide">Arrêté le présent document à la somme de :</p><p><b>{data.montantEnLettres}</b></p>{d.notes && <p className="pre">{d.notes}</p>}</div>
+          <div className="carte"><p className="aide">Arrêté le présent document à la somme de :</p><p><b>{langue === "fr" ? data.montantEnLettres : montantEnLettres(d.totalTtc, langue)}</b></p>{d.notes && <p className="pre">{d.notes}</p>}</div>
           {comptable && (
             <div className="carte">
               <h2>Paiements — reste {money(d.totalTtc - d.montantRegle)}</h2>
