@@ -12,6 +12,7 @@ namespace Erp.Api.Services;
 public class AccesDepots(ErpDbContext db, IHttpContextAccessor http)
 {
     List<int>? _depots;
+    List<int>? _virtuels;
     bool? _tous;
 
     ClaimsPrincipal? User => http.HttpContext?.User;
@@ -25,6 +26,8 @@ public class AccesDepots(ErpDbContext db, IHttpContextAccessor http)
         var u = await db.Utilisateurs.AsNoTracking().Include(x => x.Depots).FirstOrDefaultAsync(x => x.Id == id);
         _tous = u == null ? false : u.Role == RoleUtilisateur.Admin || u.TousDepots;
         _depots = u?.Depots.Select(d => d.DepotId).ToList() ?? new();
+        // Dépôts techniques (matériel loué chez les clients) : accessibles à tous pour les sorties / retours de location
+        _virtuels = await db.Depots.AsNoTracking().Where(d => d.Virtuel).Select(d => d.Id).ToListAsync();
     }
 
     public async Task<bool> TousDepots() { await Charger(); return _tous!.Value; }
@@ -32,7 +35,7 @@ public class AccesDepots(ErpDbContext db, IHttpContextAccessor http)
     /// <summary>Identifiants des dépôts autorisés (null = tous).</summary>
     public async Task<List<int>?> Depots() { await Charger(); return _tous!.Value ? null : _depots; }
 
-    public async Task<bool> Autorise(int depotId) { await Charger(); return _tous!.Value || _depots!.Contains(depotId); }
+    public async Task<bool> Autorise(int depotId) { await Charger(); return _tous!.Value || _depots!.Contains(depotId) || _virtuels!.Contains(depotId); }
 
     public async Task Verifier(int? depotId)
     {

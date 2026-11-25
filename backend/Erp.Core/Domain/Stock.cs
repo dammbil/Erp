@@ -52,6 +52,10 @@ public class Depot : Entity
     public bool ParDefaut { get; set; }
     public bool AutoriserStockNegatif { get; set; }
     public bool Actif { get; set; } = true;
+    /// <summary>Dépôt d'où sort le matériel loué.</summary>
+    public bool Location { get; set; }
+    /// <summary>Dépôt technique (matériel chez les clients) : non saisissable, accessible à tous.</summary>
+    public bool Virtuel { get; set; }
     public List<Zone> Zones { get; set; } = new();
 }
 
@@ -135,7 +139,7 @@ public class StockLigne : Entity
 public enum TypeMouvement
 {
     Reception, Vente, RetourClient, RetourFournisseur, TransfertSortie, TransfertEntree,
-    AjustementEntree, AjustementSortie, Inventaire, StockInitial
+    AjustementEntree, AjustementSortie, Inventaire, StockInitial, LocationSortie, LocationRetour
 }
 
 public class MouvementStock : Entity
@@ -291,7 +295,7 @@ public class LigneReception : Entity
 
 // ------------------------------------------------------------------ Bons de stock (seuls documents qui mouvementent le stock,
 // avec les réceptions fournisseurs et les inventaires) : le stock bouge à la validation, jamais à la saisie.
-public enum TypeBonStock { Transfert, Livraison, RetourClient, Correction }
+public enum TypeBonStock { Transfert, Livraison, RetourClient, Correction, LocationSortie, LocationRetour }
 public enum StatutBonStock { Brouillon, Valide, Facture, Annule }
 
 public class BonStock : Entity
@@ -323,6 +327,8 @@ public class BonStock : Entity
     public int? BonOrigineId { get; set; }
     /// <summary>Facture qui reprend ce bon de livraison.</summary>
     public int? FactureId { get; set; }
+    /// <summary>Bon de location (sortie / retour) : contrat concerné.</summary>
+    public int? ContratLocationId { get; set; }
     public string? CreePar { get; set; }
     public DateTime CreeLe { get; set; } = DateTime.UtcNow;
     public string? ValidePar { get; set; }
@@ -357,4 +363,10 @@ public class LigneBonStock : Entity
     public decimal RemisePct { get; set; }
     public int? TauxTvaId { get; set; }
     public string? Motif { get; set; }
+    // Location
+    /// <summary>Article non récupérable (consommable, accessoire cédé) : sorti définitivement et facturé une fois au prix de vente.</summary>
+    public bool NonRecuperable { get; set; }
+    public int? LigneContratId { get; set; }
+    /// <summary>Non récupérable : facture qui l'a repris.</summary>
+    public int? FactureId { get; set; }
 }

@@ -53,10 +53,16 @@ export const TYPES_MVT: Record<string, string> = {
   Reception: "Réception", Vente: "Vente", RetourClient: "Retour client", RetourFournisseur: "Retour fournisseur",
   TransfertSortie: "Transfert (sortie)", TransfertEntree: "Transfert (entrée)", AjustementEntree: "Ajustement +",
   AjustementSortie: "Ajustement −", Inventaire: "Inventaire", StockInitial: "Stock initial",
+  LocationSortie: "Location (sortie)", LocationRetour: "Location (retour)",
 };
 export const STATUTS_BC: Record<string, string> = {
   Brouillon: "Brouillon", Valide: "Validé", PartiellementRecu: "Reçu partiellement", Recu: "Reçu", Cloture: "Soldé", Annule: "Annulé",
 };
 export const STATUTS_INV: Record<string, string> = { EnComptage: "En comptage", Valide: "Validé", Annule: "Annulé" };
+export const UNITES_LOC: Record<string, string> = { Jour: "Jour", Semaine: "Semaine", Mois: "Mois", Forfait: "Forfait" };
+export const PERIODICITES_LOC: Record<string, string> = {
+  Mensuelle: "Mensuelle (fin de mois)", Hebdomadaire: "Hebdomadaire", Quotidienne: "Quotidienne", FinDeContrat: "En fin de contrat", Manuelle: "Manuelle",
+};
+export const STATUTS_CTL: Record<string, string> = { Brouillon: "Brouillon", EnCours: "En cours", Termine: "Terminé", Annule: "Annulé" };
 export const qte = (v: number | null | undefined) => (v ?? 0).toLocaleString("fr-FR", { maximumFractionDigits: 3 });
 export const pct = (v: number | null | undefined) => `${(v ?? 0).toLocaleString("fr-FR", { maximumFractionDigits: 2 })} %`;

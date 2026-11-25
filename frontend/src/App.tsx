@@ -10,6 +10,8 @@ import { EtatStock, Expirations, Marges, Mouvements } from "./pages/Stock";
 import { BonStockForm, BonStockView, BonsStockList } from "./pages/BonsStock";
 import PrintBonStock from "./print/PrintBonStock";
 import Numerotation from "./pages/Numerotation";
+import { ContratForm, ContratView, ContratsList, LocationsAFacturer, MaterielChezClients } from "./pages/Locations";
+import PrintContrat from "./print/PrintContrat";
 import { InventaireSaisie, InventairesList } from "./pages/Inventaires";
 import { CommandeForm, CommandeView, CommandesList, Proposition, ReceptionForm, ReceptionView, ReceptionsList } from "./pages/Achats";
 import { DocumentForm, DocumentView, DocumentsList } from "./pages/Documents";
@@ -40,6 +42,8 @@ const MENU: { titre: string; liens: [string, string][] }[] = [
     ["/achats/a-facturer", "Réceptions à facturer"], ["/achats/factures", "Factures fournisseurs"], ["/achats/factures?avoirs=1", "Avoirs fournisseurs"],
     ["/achats/paiements", "Paiements fournisseurs"], ["/achats/certificats", "Certificats de retenue"], ["/achats/tej", "Dépôts TEJ"], ["/achats/declaration-retenues", "Déclaration des retenues"],
     ["/achats/dettes", "Dettes fournisseurs"]] },
+  { titre: "Location", liens: [["/locations", "Contrats de location"], ["/stock/bons/location-sorties", "Bons de location"], ["/stock/bons/location-retours", "Retours de location"],
+    ["/locations/a-facturer", "Locations à facturer"], ["/locations/chez-clients", "Matériel chez les clients"]] },
   { titre: "Analyse", liens: [["/marges", "Marges"]] },
   { titre: "Référentiel", liens: [["/tiers", "Tous les tiers"], ["/tiers?type=client", "Clients"], ["/tiers?type=fournisseur", "Fournisseurs"], ["/tiers?type=prospect", "Prospects"]] },
   { titre: "Administration", liens: [["/parametrage", "Paramétrage"], ["/utilisateurs", "Utilisateurs"]] },
@@ -51,7 +55,8 @@ function Layout({ children }: { children: React.ReactNode }) {
   const listes = useListes();
   const nav = useNavigate();
   const masque = (to: string) => (to === "/efactures" && listes && !listes.parametres.efactureActive)
-    || (to === "/achats/tej" && listes && !listes.parametres.tejActif);
+    || (to === "/achats/tej" && listes && !listes.parametres.tejActif)
+    || ((to.startsWith("/locations") || to.startsWith("/stock/bons/location-")) && listes && !listes.parametres.locationActive);
   const loc = useLocation();
   const actif = (to: string) => {
     const [p, q] = to.split("?");
@@ -102,6 +107,7 @@ export default function App() {
         <Route path="/impression/document/:id" element={<PrintDocument />} />
         <Route path="/impression/traites" element={<PrintTraites />} />
         <Route path="/impression/bon-stock/:id" element={<PrintBonStock />} />
+        <Route path="/impression/contrat-location/:id" element={<PrintContrat />} />
         <Route path="/impression/certificat/:id" element={<PrintCertificat />} />
         <Route
           path="*"
@@ -119,6 +125,12 @@ export default function App() {
                 <Route path="/stock/depots" element={<Depots />} />
                 <Route path="/stock/etat" element={<EtatStock />} />
                 <Route path="/stock/mouvements" element={<Mouvements />} />
+                <Route path="/locations" element={<ContratsList />} />
+                <Route path="/locations/nouveau" element={<ContratForm />} />
+                <Route path="/locations/modifier/:id" element={<ContratForm />} />
+                <Route path="/locations/a-facturer" element={<LocationsAFacturer />} />
+                <Route path="/locations/chez-clients" element={<MaterielChezClients />} />
+                <Route path="/locations/:id" element={<ContratView />} />
                 <Route path="/stock/bons/voir/:id" element={<BonStockView />} />
                 <Route path="/stock/bons/modifier/:id" element={<BonStockForm />} />
                 <Route path="/stock/bons/:slug" element={<BonsStockList />} />

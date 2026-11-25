@@ -7,10 +7,15 @@ import { TYPES_MVT, date, money, qte, r3, today } from "../format";
 import { Badge, Erreur, Field, Info, Options, PageHeader, action, bind, useListes, useLoad } from "../ui";
 import { ChoixTracabilite } from "./Stock";
 
-export const SLUG_BON: Record<string, string> = { transferts: "Transfert", livraisons: "Livraison", retours: "RetourClient", corrections: "Correction" };
-export const BON_SLUG: Record<string, string> = { Transfert: "transferts", Livraison: "livraisons", RetourClient: "retours", Correction: "corrections" };
-export const TYPES_BON: Record<string, string> = { Transfert: "Bon de transfert", Livraison: "Bon de livraison", RetourClient: "Bon de retour client", Correction: "Correction de stock" };
-const TITRES_LISTE: Record<string, string> = { Transfert: "Bons de transfert", Livraison: "Bons de livraison", RetourClient: "Bons de retour client", Correction: "Corrections de stock" };
+export const SLUG_BON: Record<string, string> = { transferts: "Transfert", livraisons: "Livraison", retours: "RetourClient", corrections: "Correction",
+  "location-sorties": "LocationSortie", "location-retours": "LocationRetour" };
+export const BON_SLUG: Record<string, string> = { Transfert: "transferts", Livraison: "livraisons", RetourClient: "retours", Correction: "corrections",
+  LocationSortie: "location-sorties", LocationRetour: "location-retours" };
+export const TYPES_BON: Record<string, string> = { Transfert: "Bon de transfert", Livraison: "Bon de livraison", RetourClient: "Bon de retour client", Correction: "Correction de stock",
+  LocationSortie: "Bon de location", LocationRetour: "Bon de retour de location" };
+const TITRES_LISTE: Record<string, string> = { Transfert: "Bons de transfert", Livraison: "Bons de livraison", RetourClient: "Bons de retour client", Correction: "Corrections de stock",
+  LocationSortie: "Bons de location (sorties)", LocationRetour: "Retours de location" };
+const estLocation = (t: string) => t === "LocationSortie" || t === "LocationRetour";
 export const STATUTS_BON: Record<string, string> = { Brouillon: "Brouillon", Valide: "Validé", Facture: "Facturé", Annule: "Annulé" };
 
 const EXPLICATION: Record<string, string> = {
@@ -18,6 +23,8 @@ const EXPLICATION: Record<string, string> = {
   Livraison: "La validation sort le stock du dépôt (FEFO/FIFO ou lot/série choisis). Les bons validés se facturent ensuite, seuls ou regroupés ; la facture ne touche plus au stock.",
   RetourClient: "La validation réintègre la marchandise retournée dans le dépôt. Établissez l'avoir correspondant depuis la facture.",
   Correction: "Ajout ou diminution manuelle du stock. Le motif est obligatoire ; le stock n'est modifié qu'à la validation.",
+  LocationSortie: "Créé depuis un contrat de location. À la validation, le matériel passe du dépôt de location au dépôt « chez les clients » (il reste valorisé) ; les articles cochés « non récupérable » sont sortis définitivement et facturés une fois. La date du bon est le début de la location facturée.",
+  LocationRetour: "Créé depuis un contrat de location. À la validation, le matériel revient du dépôt « chez les clients » au dépôt de location. La date du bon est la fin de la location facturée.",
 };
 
 export function BonsStockList() {
@@ -44,7 +51,8 @@ export function BonsStockList() {
     <>
       <PageHeader titre={TITRES_LISTE[type]}>
         {bl && sel.length > 0 && <button className="btn primaire" onClick={facturer}>Facturer la sélection ({sel.length})</button>}
-        <Link className="btn primaire" to={`/stock/bons/${slug}/nouveau`}>+ Nouveau</Link>
+        {!estLocation(type) ? <Link className="btn primaire" to={`/stock/bons/${slug}/nouveau`}>+ Nouveau</Link>
+          : <Link className="btn primaire" to="/locations">Contrats de location</Link>}
       </PageHeader>
       <Info>{EXPLICATION[type]}</Info>
       <Erreur msg={err} />
@@ -56,7 +64,7 @@ export function BonsStockList() {
       </div>
       <table className="table">
         <thead><tr>{bl && <th></th>}<th>N°</th><th>Date</th><th>Statut</th><th>{type === "Transfert" ? "Source → destination" : "Dépôt"}</th>
-          {(bl || type === "RetourClient") && <th>Client</th>}{type === "Correction" && <th>Motif</th>}<th>Réf.</th><th className="num">Lignes</th>
+          {(bl || type === "RetourClient" || estLocation(type)) && <th>Client</th>}{type === "Correction" && <th>Motif</th>}<th>Réf.</th><th className="num">Lignes</th>
           {bl && <th className="num">Montant HT</th>}{bl && <th>Facture</th>}</tr></thead>
         <tbody>
           {data?.map((x) => (
@@ -65,7 +73,7 @@ export function BonsStockList() {
               <td><Link to={`/stock/bons/voir/${x.id}`}>{x.numero ?? `Brouillon #${x.id}`}</Link></td><td>{date(x.date)}</td>
               <td><Badge statut={x.statut} libelle={STATUTS_BON[x.statut]} /></td>
               <td>{x.depot}{x.depotCible && ` → ${x.depotCible}`}</td>
-              {(bl || type === "RetourClient") && <td>{x.tier}</td>}{type === "Correction" && <td>{x.motif}</td>}
+              {(bl || type === "RetourClient" || estLocation(type)) && <td>{x.tier}</td>}{type === "Correction" && <td>{x.motif}</td>}
               <td>{x.reference}</td><td className="num">{x.nbLignes}</td>
               {bl && <td className="num">{money(x.montantHt)}</td>}
               {bl && <td>{x.factureId && <Link to={`/documents/voir/${x.factureId}`}>{x.facture ?? "brouillon"}</Link>}</td>}
@@ -103,14 +111,17 @@ export function BonStockForm() {
   const b = bind(bon, setBon);
   const zones = (d: number | null) => l.depots.find((x: any) => x.id === d)?.zones ?? [];
   const avecPrix = type === "Livraison" || type === "RetourClient";
+  const location = estLocation(type);
+  const depotTrace = type === "LocationRetour" ? l.parametres?.locationDepotClientsId : bon.depotId;
   const entrante = (x: any) => type === "RetourClient" || (type === "Correction" && x.sens > 0);
+  const prixLigne = (x: any) => avecPrix || (type === "LocationSortie" && x.nonRecuperable);
   const majLigne = (i: number, v: any) => setBon((o: any) => ({ ...o, lignes: o.lignes.map((x: any, j: number) => (j === i ? { ...x, ...v } : x)) }));
   const motifs = (l.motifs ?? []).map((m: any) => ({ ...m, id: m.libelle }));
 
   async function choisirArticle(i: number, a: any) {
     const base = { articleId: a.id, article: a, codeArticle: a.code, designation: a.designation, unite: a.unite?.code ?? a.unite ?? "", tauxTvaId: a.tauxTvaId,
       lotId: null, numeroLot: "", numerosSerie: "" };
-    if (avecPrix && bon.tierId) {
+    if ((avecPrix || type === "LocationSortie") && bon.tierId) {
       const t = await api.get(`/tarif${qs({ articleId: a.id, tierId: bon.tierId, quantite: bon.lignes[i].quantite, date: bon.date })}`);
       majLigne(i, { ...base, prixUnitaireHt: t.prixHt, remisePct: t.remisePct, tauxTvaId: t.tauxTvaId });
     } else majLigne(i, { ...base, prixUnitaireHt: a.prixVenteHt ?? 0 });
@@ -151,6 +162,11 @@ export function BonStockForm() {
           <Field label="Client *" large><TierPicker value={bon.tierId} label={bon.tierLabel} onChange={(t) => setBon({ ...bon, tierId: t.id, tierLabel: `${t.code} — ${t.raisonSociale}` })} /></Field>
           {type === "Livraison" && <Field label="Adresse de livraison" large aide="Vide = adresse du client"><input {...b.text("adresseLivraison")} /></Field>}
         </>}
+        {location && <>
+          <Field label="Contrat">{bon.contratLocationId ? <Link to={`/locations/${bon.contratLocationId}`}>{bon.contrat ?? `#${bon.contratLocationId}`}</Link> : "—"}</Field>
+          <Field label="Client">{bon.tier?.nom ?? ""}</Field>
+          {type === "LocationSortie" && <Field label="Adresse du chantier / de livraison" large><input {...b.text("adresseLivraison")} /></Field>}
+        </>}
         {type === "Correction" && <>
           <Field label="Motif *"><select {...b.select("motif", false)}><Options items={motifs} vide="Choisir…" /></select></Field>
           <div className="field checks"><span>Nature</span><label><input {...b.check("stockInitial")} /> Stock initial (reprise) : les ajouts recalculent le coût moyen</label></div>
@@ -160,14 +176,14 @@ export function BonStockForm() {
       </div>
 
       <table className="table lignes-saisie">
-        <thead><tr><th style={{ width: 220 }}>Article</th><th>Désignation / traçabilité</th>{type === "Correction" && <th>Sens</th>}<th style={{ width: 90 }}>Qté</th>
+        <thead><tr><th style={{ width: 220 }}>Article</th><th>Désignation / traçabilité</th>{type === "Correction" && <th>Sens</th>}{type === "LocationSortie" && <th title="Consommable / accessoire cédé : sorti définitivement et facturé">Non récup.</th>}<th style={{ width: 90 }}>Qté</th>
           <th>Zone</th>{type !== "Transfert" && type !== "Livraison" && <th style={{ width: 110 }}>Coût unit.</th>}
-          {avecPrix && <><th style={{ width: 110 }}>PU HT</th><th style={{ width: 70 }}>Rem.%</th><th>TVA</th></>}
+          {(avecPrix || type === "LocationSortie") && <><th style={{ width: 110 }}>PU HT</th><th style={{ width: 70 }}>Rem.%</th><th>TVA</th></>}
           {type === "Correction" && <th>Motif ligne</th>}<th></th></tr></thead>
         <tbody>
           {bon.lignes.map((x: any, i: number) => (
             <tr key={i}>
-              <td><ArticlePicker label={x.codeArticle ?? ""} stockable={type !== "Livraison"} depotId={bon.depotId} onChange={(a) => choisirArticle(i, a)} /></td>
+              <td><ArticlePicker label={x.codeArticle ?? ""} stockable={type !== "Livraison" && !(type === "LocationSortie" && x.nonRecuperable)} depotId={depotTrace} onChange={(a) => choisirArticle(i, a)} /></td>
               <td>
                 <textarea rows={1} value={x.designation} onChange={(e) => majLigne(i, { designation: e.target.value })} />
                 {x.article && x.article.suivi !== "Aucun" && (entrante(x)
@@ -178,9 +194,10 @@ export function BonStockForm() {
                         <input placeholder={x.lotId ? `Lot d'origine #${x.lotId}` : "N° de lot (nouveau ou existant)"} value={x.numeroLot} onChange={(e) => majLigne(i, { numeroLot: e.target.value })} />
                         <input type="date" value={x.dateExpiration ?? ""} onChange={(e) => majLigne(i, { dateExpiration: e.target.value || null })} />
                       </div>)
-                  : <ChoixTracabilite article={x.article} depotId={bon.depotId} value={x}
+                  : <ChoixTracabilite article={x.article} depotId={depotTrace} value={x}
                       onChange={(v) => majLigne(i, x.article.suivi === "Serie" ? { numerosSerie: v.numerosSerie, quantite: v.quantite || x.quantite } : { lotId: v.lotId })} />)}
               </td>
+              {type === "LocationSortie" && <td><input type="checkbox" checked={!!x.nonRecuperable} onChange={(e) => majLigne(i, { nonRecuperable: e.target.checked, ligneContratId: null })} /></td>}
               {type === "Correction" && <td>
                 <select value={x.sens} onChange={(e) => majLigne(i, { sens: Number(e.target.value), lotId: null, numeroLot: "", numerosSerie: "" })}>
                   <option value={1}>+ Ajout</option><option value={-1}>− Diminution</option>
@@ -191,7 +208,8 @@ export function BonStockForm() {
               {type !== "Transfert" && type !== "Livraison" && <td>{entrante(x)
                 ? <input type="number" step="any" placeholder="coût actuel" value={x.coutUnitaire ?? ""} onChange={(e) => majLigne(i, { coutUnitaire: e.target.value === "" ? null : Number(e.target.value) })} />
                 : <small className="aide">coût du stock</small>}</td>}
-              {avecPrix && <>
+              {type === "LocationSortie" && !x.nonRecuperable && <td colSpan={3}><small className="aide">tarif du contrat</small></td>}
+              {prixLigne(x) && <>
                 <td><input type="number" step="any" value={x.prixUnitaireHt} onChange={(e) => majLigne(i, { prixUnitaireHt: Number(e.target.value) })} /></td>
                 <td><input type="number" step="any" value={x.remisePct} onChange={(e) => majLigne(i, { remisePct: Number(e.target.value) })} /></td>
                 <td><select value={x.tauxTvaId ?? ""} onChange={(e) => majLigne(i, { tauxTvaId: e.target.value ? Number(e.target.value) : null })}><Options items={l.tva} label={(t) => `${t.taux} %`} vide="0 %" /></select></td>
@@ -259,6 +277,7 @@ export function BonStockView() {
           <table><tbody>
             <tr><td>Date</td><td>{date(x.date)}</td></tr>
             {x.reference && <tr><td>Référence</td><td>{x.reference}</td></tr>}
+            {x.contratLocationId && <tr><td>Contrat de location</td><td><Link to={`/locations/${x.contratLocationId}`}>{x.contrat ?? `#${x.contratLocationId}`}</Link></td></tr>}
             {x.origine && <tr><td>Devis</td><td><Link to={`/documents/voir/${x.documentOrigineId}`}>{x.origine}</Link></td></tr>}
             {x.bonOrigineId && <tr><td>Bon d'origine</td><td><Link to={`/stock/bons/voir/${x.bonOrigineId}`}>#{x.bonOrigineId}</Link></td></tr>}
             {x.factureId && <tr><td>Facture</td><td><Link to={`/documents/voir/${x.factureId}`}>{x.facture ?? "brouillon"}</Link></td></tr>}
@@ -269,13 +288,14 @@ export function BonStockView() {
         </div>
       </div>
       <table className="table">
-        <thead><tr><th>Code</th><th>Désignation</th><th>Lot / séries</th>{x.type === "Correction" && <th>Sens</th>}<th className="num">Qté</th><th>Zone</th>
+        <thead><tr><th>Code</th><th>Désignation</th><th>Lot / séries</th>{x.type === "Correction" && <th>Sens</th>}{x.type === "LocationSortie" && <th>Nature</th>}<th className="num">Qté</th><th>Zone</th>
           <th className="num">Coût unit.</th>{x.type === "Livraison" && <><th className="num">PU HT</th><th className="num">Rem.</th></>}{x.type === "Correction" && <th>Motif</th>}</tr></thead>
         <tbody>
           {x.lignes.map((y: any) => (
             <tr key={y.id}>
               <td>{y.articleId ? <Link to={`/articles/${y.articleId}`}>{y.codeArticle}</Link> : y.codeArticle}</td><td>{y.designation}</td>
               <td>{y.lot}{y.dateExpiration && <small> exp. {date(y.dateExpiration)}</small>} {y.numerosSerie && <small>{y.numerosSerie}</small>}</td>
+              {x.type === "LocationSortie" && <td>{y.nonRecuperable ? <span className="badge b-orange">non récupérable{y.factureId ? " · facturé" : ""}</span> : <span className="badge b-bleu">loué</span>}</td>}
               {x.type === "Correction" && <td className={y.sens < 0 ? "rouge" : ""}>{y.sens < 0 ? "− Diminution" : "+ Ajout"}</td>}
               <td className="num">{qte(y.quantite)} {y.unite}</td><td>{y.zone}</td><td className="num">{y.coutUnitaire != null ? money(y.coutUnitaire) : ""}</td>
               {x.type === "Livraison" && <><td className="num">{money(y.prixUnitaireHt)}</td><td className="num">{y.remisePct || ""}</td></>}

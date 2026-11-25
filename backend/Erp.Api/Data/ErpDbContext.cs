@@ -63,6 +63,9 @@ public class ErpDbContext(DbContextOptions<ErpDbContext> options) : DbContext(op
     public DbSet<DepotTej> DepotsTej => Set<DepotTej>();
     public DbSet<BonStock> BonsStock => Set<BonStock>();
     public DbSet<LigneBonStock> LignesBonStock => Set<LigneBonStock>();
+    public DbSet<ContratLocation> ContratsLocation => Set<ContratLocation>();
+    public DbSet<LigneContratLocation> LignesContratLocation => Set<LigneContratLocation>();
+    public DbSet<FactureLocation> FacturesLocation => Set<FactureLocation>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder b)
     {
@@ -147,6 +150,18 @@ public class ErpDbContext(DbContextOptions<ErpDbContext> options) : DbContext(op
             e.HasIndex(x => x.Numero).IsUnique();
             e.HasMany(x => x.Lignes).WithOne().HasForeignKey(x => x.CertificatRetenueId);
         });
+        m.Entity<ContratLocation>(e =>
+        {
+            e.HasIndex(x => x.Numero).IsUnique();
+            e.HasOne(x => x.Tier).WithMany().HasForeignKey(x => x.TierId);
+            e.HasOne(x => x.Depot).WithMany().HasForeignKey(x => x.DepotId);
+            e.HasMany(x => x.Lignes).WithOne().HasForeignKey(x => x.ContratLocationId);
+        });
+        m.Entity<FactureLocation>(e =>
+        {
+            e.HasIndex(x => x.DocumentId);
+            e.HasOne<ContratLocation>().WithMany().HasForeignKey(x => x.ContratLocationId);
+        });
         m.Entity<BonStock>(e =>
         {
             e.HasIndex(x => new { x.Type, x.Numero }).IsUnique();
@@ -200,7 +215,7 @@ public class ErpDbContext(DbContextOptions<ErpDbContext> options) : DbContext(op
         {
             typeof(LigneDocument), typeof(Contact), typeof(CompteBancaire), typeof(PrixTier), typeof(AttributValeur),
             typeof(ArticleAttribut), typeof(ArticleVarianteValeur), typeof(UtilisateurDepot), typeof(ArticleDepot),
-            typeof(InventaireLigne), typeof(LigneBonCommande), typeof(LigneReception), typeof(LigneFactureAchat), typeof(LigneCertificat), typeof(LigneBonStock)
+            typeof(InventaireLigne), typeof(LigneBonCommande), typeof(LigneReception), typeof(LigneFactureAchat), typeof(LigneCertificat), typeof(LigneBonStock), typeof(LigneContratLocation)
         };
         foreach (var fk in m.Model.GetEntityTypes().SelectMany(e => e.GetForeignKeys()))
         {

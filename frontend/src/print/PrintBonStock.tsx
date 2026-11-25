@@ -4,7 +4,8 @@ import { api } from "../api";
 import { date, money, qte } from "../format";
 import "./print.css";
 
-const TITRES: Record<string, string> = { Transfert: "BON DE TRANSFERT", Livraison: "BON DE LIVRAISON", RetourClient: "BON DE RETOUR", Correction: "BON DE CORRECTION DE STOCK" };
+const TITRES: Record<string, string> = { Transfert: "BON DE TRANSFERT", Livraison: "BON DE LIVRAISON", RetourClient: "BON DE RETOUR", Correction: "BON DE CORRECTION DE STOCK",
+  LocationSortie: "BON DE LOCATION", LocationRetour: "BON DE RETOUR DE LOCATION" };
 
 export default function PrintBonStock() {
   const { id } = useParams();
@@ -44,6 +45,7 @@ export default function PrintBonStock() {
             <tr><td>Date</td><td>{date(x.date)}</td></tr>
             {x.reference && <tr><td>Référence</td><td>{x.reference}</td></tr>}
             {x.origine && <tr><td>Devis</td><td>{x.origine}</td></tr>}
+            {x.contrat && <tr><td>Contrat</td><td>{x.contrat}</td></tr>}
             {x.facture && <tr><td>Facture</td><td>{x.facture}</td></tr>}
           </tbody></table>
         </div>
@@ -70,7 +72,7 @@ export default function PrintBonStock() {
           {x.lignes.map((l: any) => (
             <tr key={l.id}>
               <td>{l.codeArticle}</td>
-              <td className="pre">{l.designation}{(l.lot || l.numerosSerie) && <div className="trace-doc">{l.lot && `Lot ${l.lot}${l.dateExpiration ? ` — exp. ${date(l.dateExpiration)}` : ""}`}{l.numerosSerie && ` N° série : ${l.numerosSerie}`}</div>}
+              <td className="pre">{l.designation}{l.nonRecuperable && <b> (non récupérable)</b>}{(l.lot || l.numerosSerie) && <div className="trace-doc">{l.lot && `Lot ${l.lot}${l.dateExpiration ? ` — exp. ${date(l.dateExpiration)}` : ""}`}{l.numerosSerie && ` N° série : ${l.numerosSerie}`}</div>}
                 {l.motif && <div className="trace-doc">Motif : {l.motif}</div>}</td>
               {x.type === "Correction" && <td>{l.sens < 0 ? "−" : "+"}</td>}
               <td className="n">{qte(l.quantite)}</td><td>{l.unite}</td>
@@ -89,7 +91,7 @@ export default function PrintBonStock() {
       </div>
       <div className="signatures">
         <div>{x.type === "Transfert" ? "Expéditeur" : x.type === "Correction" ? "Établi par" : "Magasinier"}</div>
-        <div>{x.type === "Transfert" ? "Réceptionnaire" : x.type === "Correction" ? "Approuvé par" : "Client (cachet et signature)"}</div>
+        <div>{x.type === "Transfert" ? "Réceptionnaire" : x.type === "Correction" ? "Approuvé par" : x.type === "LocationRetour" ? "Client (matériel restitué)" : "Client (matériel reçu en bon état)"}</div>
       </div>
       <footer>{soc.piedDePage && <div>{soc.piedDePage}</div>}</footer>
     </div>

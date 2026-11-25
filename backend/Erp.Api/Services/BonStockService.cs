@@ -7,10 +7,10 @@ namespace Erp.Api.Services;
 
 public record LigneBonSaisie(int? ArticleId, string? CodeArticle, string Designation, string? Unite, decimal Quantite, int Sens,
     int? ZoneId, int? LotId, string? NumeroLot, DateOnly? DateExpiration, string? NumerosSerie, decimal? CoutUnitaire,
-    decimal PrixUnitaireHt, decimal RemisePct, int? TauxTvaId, string? Motif);
+    decimal PrixUnitaireHt, decimal RemisePct, int? TauxTvaId, string? Motif, bool NonRecuperable = false, int? LigneContratId = null);
 
 public record BonStockSaisie(TypeBonStock Type, DateOnly Date, int DepotId, int? ZoneId, int? DepotCibleId, int? ZoneCibleId, int? TierId,
-    string? AdresseLivraison, string? Motif, bool StockInitial, string? Reference, string? Notes, List<LigneBonSaisie> Lignes);
+    string? AdresseLivraison, string? Motif, bool StockInitial, string? Reference, string? Notes, List<LigneBonSaisie> Lignes, int? ContratLocationId = null);
 
 /// <summary>
 /// Bons de transfert, de livraison, de retour client et de correction : le stock n'est mouvementé qu'à la validation.
@@ -20,7 +20,8 @@ public class BonStockService(ErpDbContext db, StockService stock, SequenceServic
 {
     public static string CodeSequence(TypeBonStock t) => t switch
     {
-        TypeBonStock.Transfert => "BT", TypeBonStock.Livraison => "BL", TypeBonStock.RetourClient => "BRC", _ => "BCS"
+        TypeBonStock.Transfert => "BT", TypeBonStock.Livraison => "BL", TypeBonStock.RetourClient => "BRC",
+        TypeBonStock.LocationSortie => "BLO", TypeBonStock.LocationRetour => "BRL", _ => "BCS"
     };
 
     public async Task<BonStock?> Charger(int id)
@@ -34,8 +35,45 @@ public class BonStockService(ErpDbContext db, StockService stock, SequenceServic
         return b;
     }
 
+    public static bool EstLocation(TypeBonStock t) => t is TypeBonStock.LocationSortie or TypeBonStock.LocationRetour;
+
+    /// <summary>Dépôt virtuel « Matériel chez les clients » (créé au premier besoin).</summary>
+    public async Task<int> DepotClients()
+    {
+        var p = await db.Parametres.FirstAsync();
+        if (p.LocationDepotClientsId != null && await db.Depots.AnyAsync(d => d.Id == p.LocationDepotClientsId)) return p.LocationDepotClientsId.Value;
+        var d = await db.Depots.FirstOrDefaultAsync(x => x.Virtuel);
+        if (d == null)
+        {
+            d = new Depot { Code = "LOC-CLIENTS", Libelle = "Matériel en location chez les clients", Virtuel = true, AutoriserStockNegatif = false };
+            db.Depots.Add(d);
+            await db.SaveChangesAsync();
+        }
+        p.LocationDepotClientsId = d.Id;
+        await db.SaveChangesAsync();
+        return d.Id;
+    }
+
+    /// <summary>Quantités chez le client par article pour un contrat (hors bon <paramref name="sauf"/>).</summary>
+    public async Task<Dictionary<int, decimal>> ChezClient(int contratId, int? sauf = null)
+    {
+        var virtuel = await DepotClients();
+        var bons = db.BonsStock.Where(b => b.ContratLocationId == contratId && b.Id != sauf).Select(b => b.Id);
+        return await db.Mouvements.AsNoTracking().Where(m => m.DepotId == virtuel && m.BonStockId != null && bons.Contains(m.BonStockId.Value))
+            .GroupBy(m => m.ArticleId).Select(g => new { g.Key, Q = g.Sum(m => m.Quantite) }).ToDictionaryAsync(x => x.Key, x => x.Q);
+    }
+
     async Task Appliquer(BonStock b, BonStockSaisie s)
     {
+        if (EstLocation(s.Type))
+        {
+            var c = await db.ContratsLocation.AsNoTracking().FirstOrDefaultAsync(x => x.Id == s.ContratLocationId)
+                    ?? throw new ErreurMetier("Un bon de location se rattache à un contrat de location.");
+            if (c.Statut != StatutContratLocation.EnCours) throw new ErreurMetier("Le contrat de location doit être validé (en cours).");
+            s = s with { TierId = c.TierId, AdresseLivraison = string.IsNullOrWhiteSpace(s.AdresseLivraison) ? c.AdresseChantier : s.AdresseLivraison };
+            if (s.Type == TypeBonStock.LocationRetour && s.Lignes.Any(l => l.NonRecuperable))
+                throw new ErreurMetier("Les articles non récupérables ne se retournent pas.");
+        }
         await acces.Verifier(s.DepotId);
         b.Type = s.Type; b.Date = s.Date; b.DepotId = s.DepotId; b.ZoneId = s.ZoneId; b.Reference = s.Reference; b.Notes = s.Notes;
         b.Motif = string.IsNullOrWhiteSpace(s.Motif) ? null : s.Motif.Trim();
@@ -48,6 +86,8 @@ public class BonStockService(ErpDbContext db, StockService stock, SequenceServic
                 await acces.Verifier(s.DepotCibleId);
                 b.DepotCibleId = s.DepotCibleId; b.ZoneCibleId = s.ZoneCibleId;
                 break;
+            case TypeBonStock.LocationSortie:
+            case TypeBonStock.LocationRetour:
             case TypeBonStock.Livraison:
             case TypeBonStock.RetourClient:
                 var t = await db.Tiers.AsNoTracking().FirstOrDefaultAsync(x => x.Id == s.TierId) ?? throw new ErreurMetier("Choisissez le client.");
@@ -60,12 +100,13 @@ public class BonStockService(ErpDbContext db, StockService stock, SequenceServic
         }
         var ids = s.Lignes.Where(l => l.ArticleId != null).Select(l => l.ArticleId!.Value).Distinct().ToList();
         var arts = await db.Articles.AsNoTracking().Include(a => a.Unite).Where(a => ids.Contains(a.Id)).ToDictionaryAsync(a => a.Id);
+        b.ContratLocationId = EstLocation(s.Type) ? s.ContratLocationId : null;
         db.LignesBonStock.RemoveRange(b.Lignes);
         b.Lignes = s.Lignes.Where(l => l.Quantite != 0 && (l.ArticleId != null || !string.IsNullOrWhiteSpace(l.Designation))).Select((l, i) =>
         {
             Article? a = l.ArticleId != null ? arts.GetValueOrDefault(l.ArticleId.Value) ?? throw new ErreurMetier("Article introuvable.") : null;
             if (a != null && a.EstModele) throw new ErreurMetier($"{a.Code} est un modèle : choisissez une variante.");
-            if (s.Type != TypeBonStock.Livraison && (a == null || !a.Stockable))
+            if (s.Type != TypeBonStock.Livraison && !(s.Type == TypeBonStock.LocationSortie && l.NonRecuperable) && (a == null || !a.Stockable))
                 throw new ErreurMetier($"Ligne {i + 1} : article géré en stock obligatoire.");
             if (l.Quantite < 0) throw new ErreurMetier($"Ligne {i + 1} : quantité négative (utilisez le sens « diminution »).");
             return new LigneBonStock
@@ -75,7 +116,7 @@ public class BonStockService(ErpDbContext db, StockService stock, SequenceServic
                 ZoneId = l.ZoneId, LotId = l.LotId, NumeroLot = string.IsNullOrWhiteSpace(l.NumeroLot) ? null : l.NumeroLot.Trim(), DateExpiration = l.DateExpiration,
                 NumerosSerie = string.IsNullOrWhiteSpace(l.NumerosSerie) ? null : string.Join(",", StockCalculs.DecouperSeries(l.NumerosSerie)),
                 CoutUnitaire = l.CoutUnitaire, PrixUnitaireHt = l.PrixUnitaireHt, RemisePct = l.RemisePct, TauxTvaId = l.TauxTvaId ?? a?.TauxTvaId,
-                Motif = l.Motif
+                Motif = l.Motif, NonRecuperable = s.Type == TypeBonStock.LocationSortie && l.NonRecuperable, LigneContratId = l.LigneContratId
             };
         }).ToList();
     }
@@ -116,7 +157,29 @@ public class BonStockService(ErpDbContext db, StockService stock, SequenceServic
         if (b.Lignes.Count == 0) throw new ErreurMetier("Le bon ne contient aucune ligne.");
         if (b.Type == TypeBonStock.Correction && string.IsNullOrWhiteSpace(b.Motif) && b.Lignes.Any(l => string.IsNullOrWhiteSpace(l.Motif)))
             throw new ErreurMetier("Le motif de la correction est obligatoire.");
-        if (b.Type == TypeBonStock.Livraison && b.Tier?.Bloque == true) throw new ErreurMetier("Ce client est bloqué.");
+        if (b.Type is TypeBonStock.Livraison or TypeBonStock.LocationSortie && b.Tier?.Bloque == true) throw new ErreurMetier("Ce client est bloqué.");
+        int? virtuel = null;
+        if (EstLocation(b.Type))
+        {
+            var c = await db.ContratsLocation.AsNoTracking().FirstAsync(x => x.Id == b.ContratLocationId);
+            if (c.Statut != StatutContratLocation.EnCours) throw new ErreurMetier("Le contrat de location n'est pas en cours.");
+            if (b.Date < c.DateDebut) throw new ErreurMetier($"La date du bon précède le début du contrat ({c.DateDebut:dd/MM/yyyy}).");
+            if (c.FactureJusquau != null && b.Date <= c.FactureJusquau)
+                throw new ErreurMetier($"La location est déjà facturée jusqu'au {c.FactureJusquau:dd/MM/yyyy} : la date du bon doit être postérieure.");
+            virtuel = await DepotClients();
+            var articlesContrat = await db.LignesContratLocation.Where(x => x.ContratLocationId == c.Id && !x.NonRecuperable && x.ArticleId != null)
+                .Select(x => x.ArticleId!.Value).ToListAsync();
+            var horsContrat = b.Lignes.FirstOrDefault(l => !l.NonRecuperable && l.ArticleId != null && !articlesContrat.Contains(l.ArticleId.Value));
+            if (horsContrat != null)
+                throw new ErreurMetier($"{horsContrat.CodeArticle} n'est pas au contrat : ajoutez-le au contrat (avec son tarif) ou cochez « non récupérable ».");
+            if (b.Type == TypeBonStock.LocationRetour)
+            {
+                var chez = await ChezClient(c.Id, b.Id);
+                foreach (var g in b.Lignes.Where(l => l.ArticleId != null).GroupBy(l => l.ArticleId!.Value))
+                    if (g.Sum(l => l.Quantite) > chez.GetValueOrDefault(g.Key))
+                        throw new ErreurMetier($"{g.First().CodeArticle} : retour supérieur à la quantité chez le client ({chez.GetValueOrDefault(g.Key):0.###}).");
+            }
+        }
 
         await using var tx = await db.Database.BeginTransactionAsync();
         b.Numero = await sequences.Suivant(CodeSequence(b.Type), b.Date);
@@ -128,6 +191,19 @@ public class BonStockService(ErpDbContext db, StockService stock, SequenceServic
             var motif = l.Motif ?? b.Motif;
             switch (b.Type)
             {
+                case TypeBonStock.LocationSortie when l.NonRecuperable:
+                    l.CoutUnitaire = await stock.Sortir(new SortieStock(a.Id, b.DepotId, l.Quantite, l.LotId, l.ZoneId ?? b.ZoneId, series),
+                        new Contexte(TypeMouvement.Vente, b.Numero, $"Location {refClient} (non récupérable)", BonStockId: b.Id));
+                    break;
+                case TypeBonStock.LocationSortie:
+                    l.CoutUnitaire = (l.LotId != null ? (await db.Lots.FindAsync(l.LotId))?.CoutUnitaire : null) ?? StockCalculs.CoutReference(a);
+                    await stock.Transferer(a.Id, b.DepotId, l.ZoneId ?? b.ZoneId, virtuel!.Value, null, l.Quantite, l.LotId, series,
+                        b.Numero, $"Location {refClient}", b.Id, TypeMouvement.LocationSortie, TypeMouvement.LocationSortie);
+                    break;
+                case TypeBonStock.LocationRetour:
+                    await stock.Transferer(a.Id, virtuel!.Value, null, b.DepotId, l.ZoneId ?? b.ZoneId, l.Quantite, l.LotId, series,
+                        b.Numero, $"Retour location {refClient}", b.Id, TypeMouvement.LocationRetour, TypeMouvement.LocationRetour);
+                    break;
                 case TypeBonStock.Transfert:
                     await stock.Transferer(a.Id, b.DepotId, l.ZoneId ?? b.ZoneId, b.DepotCibleId!.Value, b.ZoneCibleId, l.Quantite, l.LotId, series,
                         b.Numero, motif, b.Id);
@@ -163,6 +239,8 @@ public class BonStockService(ErpDbContext db, StockService stock, SequenceServic
         return b;
     }
 
+    static bool SansCout(TypeMouvement t) => t is TypeMouvement.TransfertSortie or TypeMouvement.TransfertEntree or TypeMouvement.LocationSortie or TypeMouvement.LocationRetour;
+
     /// <summary>Annulation d'un bon validé : contre-mouvement de chaque mouvement passé par le bon (dans l'ordre inverse).</summary>
     public async Task<BonStock> Annuler(int id, string? motif)
     {
@@ -170,6 +248,22 @@ public class BonStockService(ErpDbContext db, StockService stock, SequenceServic
         await acces.Verifier(b.DepotId);
         if (b.Statut == StatutBonStock.Brouillon) throw new ErreurMetier("Un brouillon se supprime.");
         if (b.Statut == StatutBonStock.Annule) throw new ErreurMetier("Bon déjà annulé.");
+        if (EstLocation(b.Type))
+        {
+            var c = await db.ContratsLocation.AsNoTracking().FirstAsync(x => x.Id == b.ContratLocationId);
+            if (c.FactureJusquau != null && b.Date <= c.FactureJusquau)
+                throw new ErreurMetier($"La location est facturée jusqu'au {c.FactureJusquau:dd/MM/yyyy} : supprimez d'abord le brouillon de facture de la période ou établissez un avoir.");
+            if (await db.LignesBonStock.AnyAsync(l => l.BonStockId == id && l.FactureId != null))
+                throw new ErreurMetier("Des articles non récupérables de ce bon sont déjà facturés.");
+            if (b.Type == TypeBonStock.LocationSortie)
+            {
+                var chez = await ChezClient(c.Id, b.Id);
+                var sortis = await db.Mouvements.AsNoTracking().Where(m => m.BonStockId == id && m.Quantite > 0 && m.Type == TypeMouvement.LocationSortie)
+                    .GroupBy(m => m.ArticleId).Select(g => new { g.Key, Q = g.Sum(m => m.Quantite) }).ToListAsync();
+                if (sortis.Any(x => chez.GetValueOrDefault(x.Key) < 0))
+                    throw new ErreurMetier("Du matériel de ce bon a déjà été retourné : annulez d'abord le bon de retour.");
+            }
+        }
         if (b.FactureId != null) throw new ErreurMetier("Ce bon de livraison est repris sur une facture : supprimez le brouillon de facture ou établissez un avoir et un bon de retour.");
         var mvts = await db.Mouvements.AsNoTracking().Include(m => m.NumeroSerie).Where(m => m.BonStockId == id)
             .OrderByDescending(m => m.Id).ToListAsync();
@@ -182,12 +276,20 @@ public class BonStockService(ErpDbContext db, StockService stock, SequenceServic
             var q = Math.Abs(m.Quantite);
             if (m.Quantite < 0)
                 await stock.Entrer(new EntreeStock(m.ArticleId, m.DepotId, m.ZoneId, q, m.CoutUnitaire, m.LotId, Series: series),
-                    new Contexte(m.Type switch { TypeMouvement.Vente => TypeMouvement.RetourClient, TypeMouvement.TransfertSortie => TypeMouvement.TransfertEntree, _ => TypeMouvement.AjustementEntree },
-                        reference, lib, BonStockId: b.Id, MajCoutMoyen: m.Type != TypeMouvement.TransfertSortie));
+                    new Contexte(m.Type switch
+                        {
+                            TypeMouvement.Vente => TypeMouvement.RetourClient, TypeMouvement.TransfertSortie => TypeMouvement.TransfertEntree,
+                            TypeMouvement.LocationSortie => TypeMouvement.LocationRetour, TypeMouvement.LocationRetour => TypeMouvement.LocationSortie,
+                            _ => TypeMouvement.AjustementEntree
+                        }, reference, lib, BonStockId: b.Id, MajCoutMoyen: !SansCout(m.Type)));
             else
                 await stock.Sortir(new SortieStock(m.ArticleId, m.DepotId, q, m.LotId, m.ZoneId, series),
-                    new Contexte(m.Type == TypeMouvement.TransfertEntree ? TypeMouvement.TransfertSortie : TypeMouvement.AjustementSortie, reference, lib,
-                        BonStockId: b.Id, MajCoutMoyen: m.Type != TypeMouvement.TransfertEntree));
+                    new Contexte(m.Type switch
+                        {
+                            TypeMouvement.TransfertEntree => TypeMouvement.TransfertSortie,
+                            TypeMouvement.LocationSortie => TypeMouvement.LocationRetour, TypeMouvement.LocationRetour => TypeMouvement.LocationSortie,
+                            _ => TypeMouvement.AjustementSortie
+                        }, reference, lib, BonStockId: b.Id, MajCoutMoyen: !SansCout(m.Type)));
         }
         b.Statut = StatutBonStock.Annule;
         b.Notes = string.Join("\n", new[] { b.Notes, lib }.Where(x => !string.IsNullOrWhiteSpace(x)));

@@ -218,5 +218,25 @@ Eq(true, netOk, "TEJ net servi = TTC − RS");
     }
 }
 
+// ---------- Location
+{
+    var d = (int j, int m) => new DateOnly(2026, m, j);
+    var mv = new List<MouvementLocation> { new(d(10, 1), 2, false), new(d(20, 1), 1, true), new(d(5, 2), 1, true) };
+    var jan = LocationCalculs.Calculer(mv, new PeriodeLocation(d(1, 1), d(31, 1)), UniteLocation.Jour);
+    Eq(2 * 11m + 1 * 11m, jan.Unites, "location : quantité-jours janvier (jour de retour facturé)");
+    var janSansRetour = LocationCalculs.Calculer(mv, new PeriodeLocation(d(1, 1), d(31, 1)), UniteLocation.Jour, jourRetourFacture: false);
+    Eq(2 * 10m + 1 * 12m, janSansRetour.Unites, "location : jour de retour non facturé");
+    var fev = LocationCalculs.Calculer(mv, new PeriodeLocation(d(1, 2), d(28, 2)), UniteLocation.Jour);
+    Eq(5m, fev.Unites, "location : février jusqu'au retour");
+    var moisPlein = LocationCalculs.Calculer(new List<MouvementLocation> { new(d(1, 1), 3, false) }, new PeriodeLocation(d(1, 3), d(31, 3)), UniteLocation.Mois);
+    Eq(3m, moisPlein.Unites, "location : mois calendaire entier = 1 mois par article");
+    var semaine = LocationCalculs.Calculer(new List<MouvementLocation> { new(d(1, 3), 1, false), new(d(14, 3), 1, true) }, new PeriodeLocation(d(1, 3), d(31, 3)), UniteLocation.Semaine);
+    Eq(2m, semaine.Unites, "location : 14 jours = 2 semaines");
+    var mini = LocationCalculs.Calculer(new List<MouvementLocation> { new(d(1, 3), 2, false), new(d(1, 3), 2, true) }, new PeriodeLocation(d(1, 3), d(31, 3)), UniteLocation.Jour, minimum: 3);
+    Eq(6m, mini.Unites, "location : minimum facturé (3 jours × 2)");
+    Eq(new PeriodeLocation(d(15, 2), d(28, 2)), LocationCalculs.ProchainePeriode(d(15, 2), PeriodiciteLocation.Mensuelle, d(31, 12)), "location : période mensuelle → fin de mois");
+    Eq(new PeriodeLocation(d(15, 2), d(20, 2)), LocationCalculs.ProchainePeriode(d(15, 2), PeriodiciteLocation.Mensuelle, d(20, 2)), "location : période plafonnée au retour");
+}
+
 Console.WriteLine(echecs == 0 ? "\nTous les contrôles passent." : $"\n{echecs} échec(s).");
 return echecs == 0 ? 0 : 1;

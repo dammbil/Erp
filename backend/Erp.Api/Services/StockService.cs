@@ -210,7 +210,8 @@ public class StockService(ErpDbContext db, AccesDepots acces)
 
     /// <summary>Transfert entre dépôts (ou entre zones d'un même dépôt) en conservant lot, série et coût.</summary>
     public async Task Transferer(int articleId, int depotSource, int? zoneSource, int depotCible, int? zoneCible,
-        decimal quantite, int? lotId, IEnumerable<string>? series, string reference, string? motif, int? bonStockId = null)
+        decimal quantite, int? lotId, IEnumerable<string>? series, string reference, string? motif, int? bonStockId = null,
+        TypeMouvement typeSortie = TypeMouvement.TransfertSortie, TypeMouvement typeEntree = TypeMouvement.TransfertEntree)
     {
         if (depotSource == depotCible && zoneSource == zoneCible) throw new ErreurMetier("Source et destination identiques.");
         await acces.Verifier(depotCible);
@@ -223,9 +224,9 @@ public class StockService(ErpDbContext db, AccesDepots acces)
                 var sn = await db.NumerosSerie.AsNoTracking().FirstOrDefaultAsync(x => x.ArticleId == articleId && x.Numero == num);
                 var cout = sn?.CoutUnitaire ?? 0;
                 await Sortir(new SortieStock(articleId, depotSource, 1, null, zoneSource, new[] { num }),
-                    new Contexte(TypeMouvement.TransfertSortie, reference, motif, MajCoutMoyen: false, BonStockId: bonStockId));
+                    new Contexte(typeSortie, reference, motif, MajCoutMoyen: false, BonStockId: bonStockId));
                 await Entrer(new EntreeStock(articleId, depotCible, zoneCible, 1, cout, Series: new[] { num }, DateExpiration: sn?.DateExpiration),
-                    new Contexte(TypeMouvement.TransfertEntree, reference, motif, MajCoutMoyen: false, BonStockId: bonStockId));
+                    new Contexte(typeEntree, reference, motif, MajCoutMoyen: false, BonStockId: bonStockId));
             }
             return;
         }
@@ -242,9 +243,9 @@ public class StockService(ErpDbContext db, AccesDepots acces)
         foreach (var al in alloc)
         {
             var cout = await Sortir(new SortieStock(articleId, depotSource, al.Quantite, al.LotId, al.ZoneId ?? zoneSource),
-                new Contexte(TypeMouvement.TransfertSortie, reference, motif, MajCoutMoyen: false, BonStockId: bonStockId));
+                new Contexte(typeSortie, reference, motif, MajCoutMoyen: false, BonStockId: bonStockId));
             await Entrer(new EntreeStock(articleId, depotCible, zoneCible, al.Quantite, cout, LotId: al.LotId),
-                new Contexte(TypeMouvement.TransfertEntree, reference, motif, MajCoutMoyen: false, BonStockId: bonStockId));
+                new Contexte(typeEntree, reference, motif, MajCoutMoyen: false, BonStockId: bonStockId));
         }
     }
 }
