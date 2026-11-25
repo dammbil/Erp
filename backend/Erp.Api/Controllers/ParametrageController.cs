@@ -112,7 +112,7 @@ public class ParametrageController(ErpDbContext db, Erp.Api.Services.AccesDepots
         unites = await db.Unites.AsNoTracking().OrderBy(x => x.Code).ToListAsync(),
         familles = await db.Familles.AsNoTracking().Where(x => x.Actif).OrderBy(x => x.Libelle).ToListAsync(),
         depots = await (await acces.FiltrerDepots(db.Depots.AsNoTracking().Include(d => d.Zones)))
-            .Where(d => d.Actif).OrderByDescending(d => d.ParDefaut).ThenBy(d => d.Code).ToListAsync(),
+            .Where(d => d.Actif && !d.Virtuel).OrderByDescending(d => d.ParDefaut).ThenBy(d => d.Code).ToListAsync(),
         motifs = await db.MotifsAjustement.AsNoTracking().Where(x => x.Actif).ToListAsync(),
         attributs = await db.Attributs.AsNoTracking().Include(a => a.Valeurs).Where(a => a.Actif).OrderBy(a => a.Ordre).ToListAsync(),
         parametres = await Generaux(),

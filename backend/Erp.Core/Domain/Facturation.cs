@@ -92,6 +92,8 @@ public class LigneDocument : Entity
     public decimal CoutUnitaire { get; set; }
     /// <summary>Ligne de bon de livraison facturée (le stock a été sorti par le bon).</summary>
     public int? LigneBonStockId { get; set; }
+    /// <summary>Ligne de location (prestation de mise à disposition) : sans coût de revient ni prix plancher.</summary>
+    public bool Location { get; set; }
     public decimal MargeHt => MontantHt - Quantite * CoutUnitaire;
 }
 

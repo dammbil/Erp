@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { api, qs } from "../api";
 import TierPicker from "../components/TierPicker";
 import CodeAuto from "../components/CodeAuto";
-import { MODES_PRIX, SUIVIS, TYPES_MVT, VALORISATIONS, date, money, pct, qte } from "../format";
+import { MODES_PRIX, SUIVIS, TYPES_MVT, VALORISATIONS, date, money, pct, qte, UNITES_LOC } from "../format";
 import { Badge, Erreur, Field, Info, Options, PageHeader, Pagination, action, bind, invaliderListes, useListes, useLoad } from "../ui";
 
 /** Familles triées en arbre, libellés indentés (Famille › Sous-famille). */
@@ -67,6 +67,7 @@ const nouvelArticle = (l: any) => ({
   id: 0, code: "", designation: "", type: "Article", actif: true, gereStock: true, suivi: "Aucun", gereExpiration: false,
   delaiAlerteExpirationJours: 30, valorisation: "Cmup", modePrix: "Fixe", prixVenteHt: 0, prixAchatHt: 0, tauxMarge: 0,
   prixVenteMinHt: 0, stockMin: 0, stockMax: 0, delaiApproJours: 0, quantiteMinCommande: 0, multipleCommande: 0,
+  louable: false, uniteLocation: "Jour", prixLocationJour: 0, prixLocationSemaine: 0, prixLocationMois: 0, cautionLocation: 0,
   tauxTvaId: l?.tva.find((t: any) => t.parDefaut)?.id ?? l?.tva[0]?.id,
 });
 
@@ -120,6 +121,7 @@ export function ArticleForm() {
   }
 
   const onglets: [string, string][] = [["general", "Général"], ["stock", "Stock & traçabilité"], ["prix", "Prix & marge"], ["appro", "Approvisionnement"]];
+  if (l?.parametres?.locationActive && a.type === "Article") onglets.splice(3, 0, ["location", a.louable ? "Location ✓" : "Location"]);
   if (a.id && !a.modeleId && a.type === "Article") onglets.push(["variantes", a.estModele ? `Variantes (${info?.variantes?.length ?? 0})` : "Variantes"]);
   if (a.id && stockable && !a.estModele) {
     onglets.push(["quantites", "Stock par dépôt"]);
@@ -234,6 +236,22 @@ export function ArticleForm() {
             </tbody></table>
             {a.modePrix === "ParLot" && <p className="aide">Prix par lot : prix fixé sur le lot, sinon coût du lot + taux de marge. Voir l'onglet Lots.</p>}
           </div>
+        </div>
+      )}
+
+      {onglet === "location" && (
+        <div className="carte form-grille">
+          <div className="field large checks"><span>Location</span>
+            <label><input {...b.check("louable")} /> <b>Article louable</b> (matériel, équipement, véhicule… proposé dans les contrats de location)</label>
+          </div>
+          {a.louable && <>
+            <Field label="Unité de tarif par défaut"><select {...b.select("uniteLocation", false)}>{Object.entries(UNITES_LOC).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></Field>
+            <Field label="Prix HT / jour"><input {...b.num("prixLocationJour")} /></Field>
+            <Field label="Prix HT / semaine"><input {...b.num("prixLocationSemaine")} /></Field>
+            <Field label="Prix HT / mois"><input {...b.num("prixLocationMois")} /></Field>
+            <Field label="Caution par unité"><input {...b.num("cautionLocation")} /></Field>
+            <p className="aide large">Le matériel loué sort d'un dépôt de location vers le dépôt technique « Matériel en location chez les clients » et y revient au retour : il reste valorisé dans le stock. Gérez-le de préférence par n° de série pour suivre chaque équipement.</p>
+          </>}
         </div>
       )}
 

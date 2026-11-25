@@ -201,6 +201,8 @@ export function ParamSociete() {
 }
 
 export function ParamGeneraux() {
+  const listes = useListes();
+  const depotsLocation = listes?.depots?.filter((d: any) => d.location) ?? [];
   return (
     <FormeUnique url="/param/generaux" titre="Paramètres généraux" champs={(b, o, set) => (
       <>
@@ -231,6 +233,19 @@ export function ParamGeneraux() {
           <label><input {...b.check("efactureActive")} /> <b>Activer la facture électronique</b> (désactivé : aucun écran ni traitement El Fatoora)</label>
         </div>
         {o.efactureActive && <EfactureReglages b={b} o={o} set={set} />}
+        <h3 className="large">Location de matériel</h3>
+        <div className="field large checks"><span>Module</span>
+          <label><input {...b.check("locationActive")} /> <b>Activer la location</b> : contrats, bons de sortie / retour, facturation par période</label>
+        </div>
+        {o.locationActive && <>
+          <Field label="Dépôt de location par défaut" aide="Marquez les dépôts de location dans Articles & stock › Dépôts">
+            <select {...b.select("locationDepotId")}><Options items={depotsLocation} vide="(premier dépôt de location)" /></select>
+          </Field>
+          <div className="field checks"><span>Comptage</span><label><input {...b.check("locationJourRetourFacture")} /> Le jour du retour est facturé</label></div>
+          <Field label="Tarif mensuel sur période partielle" aide="0 = au prorata du mois calendaire (un mois entier = 1 mois)"><input {...b.num("locationJoursParMois")} /></Field>
+          <Field label="Durée minimale facturée" aide="Par ligne et par période, dans l'unité du tarif (0 = aucune)"><input {...b.num("locationMinimumFacture")} /></Field>
+          <Field label="Conditions générales de location" large aide="Imprimées sur les contrats"><textarea rows={4} {...b.text("locationConditions")} /></Field>
+        </>}
         <h3 className="large">Certificats de retenue à la source — plateforme TEJ</h3>
         <div className="field large checks"><span>Module</span>
           <label><input {...b.check("tejActif")} /> <b>Activer TEJ</b> : export XML des certificats et suivi des dépôts</label>

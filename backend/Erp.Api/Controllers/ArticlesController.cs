@@ -24,7 +24,7 @@ public class ArticlesController(ErpDbContext db, ArticleService service, AccesDe
     /// <param name="vue">« catalogue » (modèles + articles simples, défaut), « vente » (articles vendables : simples + variantes), « tout »</param>
     [HttpGet]
     public async Task<object> Liste(string? q, TypeArticle? type, bool? actif, int? familleId, TypeSuivi? suivi, int? depotId,
-        string vue = "catalogue", int? modeleId = null, int page = 1, int taille = 200)
+        string vue = "catalogue", int? modeleId = null, int page = 1, int taille = 200, bool? louable = null)
     {
         var r = await acces.FiltrerArticles(db.Articles.AsNoTracking());
         if (!string.IsNullOrWhiteSpace(q))
@@ -36,6 +36,7 @@ public class ArticlesController(ErpDbContext db, ArticleService service, AccesDe
         if (type != null) r = r.Where(a => a.Type == type);
         if (actif != null) r = r.Where(a => a.Actif == actif);
         if (suivi != null) r = r.Where(a => a.Suivi == suivi);
+        if (louable != null) r = r.Where(a => a.Louable == louable);
         if (familleId != null)
         {
             var f = await FamilleEtSousFamilles(familleId.Value);
@@ -52,6 +53,7 @@ public class ArticlesController(ErpDbContext db, ArticleService service, AccesDe
             a.Id, a.Code, a.Designation, a.Type, a.CodeBarre, a.EstModele, a.ModeleId, a.Suivi, a.GereExpiration, a.GereStock,
             a.PrixVenteHt, a.PrixAchatHt, a.CoutMoyen, a.DernierPrixAchat, a.TauxMarge, a.ModePrix, a.Valorisation, a.Actif,
             a.StockMin, a.StockMax, a.TauxTvaId, a.UniteId,
+            a.Louable, a.UniteLocation, a.PrixLocationJour, a.PrixLocationSemaine, a.PrixLocationMois, a.CautionLocation,
             Famille = a.Famille != null ? a.Famille.Libelle : null,
             Unite = a.Unite != null ? a.Unite.Code : null,
             Tva = a.TauxTva != null ? a.TauxTva.Taux : 0,

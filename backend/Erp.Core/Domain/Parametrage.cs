@@ -94,6 +94,19 @@ public class Parametres : Entity
     // Impression
     public bool EfactureQrImpression { get; set; } = true;
     public int EfactureQrTailleMm { get; set; } = 25;
+    // Location (matériel, équipements, véhicules…)
+    public bool LocationActive { get; set; }
+    /// <summary>Dépôt de location proposé par défaut (dépôts marqués « dépôt de location »).</summary>
+    public int? LocationDepotId { get; set; }
+    /// <summary>Dépôt virtuel « Matériel chez les clients » : le matériel loué y est transféré à la sortie et en revient au retour.</summary>
+    public int? LocationDepotClientsId { get; set; }
+    /// <summary>Le jour du retour est facturé (comptage inclusif début → fin).</summary>
+    public bool LocationJourRetourFacture { get; set; } = true;
+    /// <summary>Tarif mensuel sur une période partielle : 0 = au prorata du mois calendaire (un mois entier = 1), sinon jours / cette base (ex. 30).</summary>
+    public int LocationJoursParMois { get; set; }
+    /// <summary>Durée minimale facturée par ligne et par période, dans l'unité du tarif (0 = aucune).</summary>
+    public decimal LocationMinimumFacture { get; set; }
+    public string? LocationConditions { get; set; }
     // Certificats de retenue à la source - plateforme TEJ
     public bool TejActif { get; set; }
     /// <summary>Catégorie du déclarant dans le fichier TEJ (PM personne morale, PP personne physique).</summary>

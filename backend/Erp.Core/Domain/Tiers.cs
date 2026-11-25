@@ -125,6 +125,14 @@ public class Article : Entity
     public ModeValorisation Valorisation { get; set; } = ModeValorisation.Cmup;
     public ModePrixVente ModePrix { get; set; } = ModePrixVente.Fixe;
     public decimal PrixVenteHt { get; set; }
+    // Location
+    public bool Louable { get; set; }
+    public UniteLocation UniteLocation { get; set; } = UniteLocation.Jour;
+    public decimal PrixLocationJour { get; set; }
+    public decimal PrixLocationSemaine { get; set; }
+    public decimal PrixLocationMois { get; set; }
+    /// <summary>Caution (dépôt de garantie) par unité louée.</summary>
+    public decimal CautionLocation { get; set; }
     /// <summary>Prix d'achat standard (référence / mode « Standard »).</summary>
     public decimal PrixAchatHt { get; set; }
     /// <summary>Coût moyen unitaire pondéré, recalculé à chaque entrée.</summary>

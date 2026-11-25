@@ -34,7 +34,7 @@ public class BonsStockController(ErpDbContext db, BonStockService service, Acces
         return await r.OrderByDescending(b => b.Date).ThenByDescending(b => b.Id).Take(500).Select(b => new
         {
             b.Id, b.Type, b.Numero, b.Statut, b.Date, b.DepotId, Depot = b.Depot!.Libelle, DepotCible = b.DepotCible != null ? b.DepotCible.Libelle : null,
-            b.TierId, Tier = b.Tier != null ? b.Tier.RaisonSociale : null, b.Motif, b.Reference, b.FactureId,
+            b.TierId, Tier = b.Tier != null ? b.Tier.RaisonSociale : null, b.Motif, b.Reference, b.FactureId, b.ContratLocationId,
             Facture = db.Documents.Where(d => d.Id == b.FactureId).Select(d => d.Numero).FirstOrDefault(),
             NbLignes = b.Lignes.Count, Quantite = b.Lignes.Sum(l => l.Quantite),
             MontantHt = b.Lignes.Sum(l => l.Quantite * l.PrixUnitaireHt * (1 - l.RemisePct / 100)), b.CreePar, b.ValidePar
@@ -58,7 +58,8 @@ public class BonsStockController(ErpDbContext db, BonStockService service, Acces
             b.Id, b.Type, b.Numero, b.Statut, b.Date, b.DepotId, Depot = b.Depot?.Libelle, b.ZoneId, Zone = b.ZoneId != null ? zones.GetValueOrDefault(b.ZoneId.Value) : null,
             b.DepotCibleId, DepotCible = b.DepotCible?.Libelle, b.ZoneCibleId, ZoneCible = b.ZoneCibleId != null ? zones.GetValueOrDefault(b.ZoneCibleId.Value) : null,
             b.TierId, Tier = b.Tier == null ? null : new { b.Tier.Id, b.Tier.Code, Nom = b.Tier.NomComplet, b.Tier.MatriculeFiscal, Adresse = b.Tier.AdresseComplete, b.Tier.Telephone },
-            b.AdresseLivraison, b.Motif, b.StockInitial, b.Reference, b.Notes, b.DocumentOrigineId, b.BonOrigineId, b.FactureId,
+            b.AdresseLivraison, b.Motif, b.StockInitial, b.Reference, b.Notes, b.DocumentOrigineId, b.BonOrigineId, b.FactureId, b.ContratLocationId,
+            Contrat = await db.ContratsLocation.Where(c => c.Id == b.ContratLocationId).Select(c => c.Numero).FirstOrDefaultAsync(),
             Facture = await db.Documents.Where(d => d.Id == b.FactureId).Select(d => d.Numero).FirstOrDefaultAsync(),
             Origine = await db.Documents.Where(d => d.Id == b.DocumentOrigineId).Select(d => d.Numero).FirstOrDefaultAsync(),
             b.CreePar, b.CreeLe, b.ValidePar, b.ValideLe,
@@ -67,7 +68,8 @@ public class BonsStockController(ErpDbContext db, BonStockService service, Acces
                 l.Id, l.Ordre, l.ArticleId, l.CodeArticle, l.Designation, l.Unite, l.Quantite, l.Sens, l.ZoneId,
                 Zone = l.ZoneId != null ? zones.GetValueOrDefault(l.ZoneId.Value) : null, l.LotId, Lot = l.Lot?.Numero ?? l.NumeroLot,
                 l.NumeroLot, DateExpiration = l.Lot?.DateExpiration ?? l.DateExpiration, l.NumerosSerie, l.CoutUnitaire, l.PrixUnitaireHt,
-                l.RemisePct, l.TauxTvaId, l.Motif, Suivi = l.Article?.Suivi, Stockable = l.Article?.Stockable ?? false
+                l.RemisePct, l.TauxTvaId, l.Motif, Suivi = l.Article?.Suivi, Stockable = l.Article?.Stockable ?? false,
+                l.NonRecuperable, l.LigneContratId, l.FactureId
             }),
             Mouvements = mouvements
         };

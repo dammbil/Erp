@@ -140,7 +140,7 @@ export function Depots() {
           {data?.map((d) => (
             <tr key={d.id} className={`${admin ? "clic" : ""} ${d.actif ? "" : "inactif"}`} onClick={() => { if (admin) { setErr(null); setEdit(JSON.parse(JSON.stringify(d))); } }}>
               <td>{d.code}</td><td>{d.libelle} {d.parDefaut && <span className="badge b-vert">par défaut</span>}</td><td>{d.adresse}</td><td>{d.responsable}</td>
-              <td>{d.zones.map((z: any) => z.code).join(", ")}</td><td>{d.autoriserStockNegatif && <span className="badge b-orange">négatif autorisé</span>}</td>
+              <td>{d.zones.map((z: any) => z.code).join(", ")}</td><td>{d.autoriserStockNegatif && <span className="badge b-orange">négatif autorisé</span>}{d.location && <span className="badge b-bleu">location</span>}{d.virtuel && <span className="badge b-gris">technique</span>}</td>
             </tr>
           ))}
         </tbody>
@@ -155,6 +155,7 @@ export function Depots() {
             <Field label="Responsable"><input {...b.text("responsable")} /></Field>
             <div className="field checks"><span>Options</span>
               <label><input {...b.check("parDefaut")} /> Dépôt par défaut</label>
+              <label><input {...b.check("location")} /> Dépôt de location (matériel loué)</label>
               <label><input {...b.check("autoriserStockNegatif")} /> Autoriser le stock négatif</label>
               <label><input {...b.check("actif")} /> Actif</label>
             </div>

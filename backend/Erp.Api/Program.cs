@@ -20,6 +20,7 @@ builder.Services.AddScoped<SequenceService>();
 builder.Services.AddScoped<TierService>();
 builder.Services.AddScoped<DocumentService>();
 builder.Services.AddScoped<BonStockService>();
+builder.Services.AddScoped<LocationService>();
 builder.Services.AddScoped<ReglementService>();
 builder.Services.AddScoped<EfactureService>();
 builder.Services.AddHttpContextAccessor();

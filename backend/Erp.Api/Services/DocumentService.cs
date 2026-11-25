@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Erp.Api.Services;
 
 public record LigneSaisie(int? ArticleId, string? CodeArticle, string Designation, string? Unite, decimal Quantite,
-    decimal PrixUnitaireHt, decimal RemisePct, int? TauxTvaId, int? LotId = null, string? NumerosSerie = null, decimal CoutUnitaire = 0, int? LigneBonStockId = null);
+    decimal PrixUnitaireHt, decimal RemisePct, int? TauxTvaId, int? LotId = null, string? NumerosSerie = null, decimal CoutUnitaire = 0, int? LigneBonStockId = null, bool Location = false);
 
 public record DocumentSaisie(TypeDocument Type, int TierId, DateOnly Date, DateOnly? DateEcheance, int? ModePaiementId,
     int? ConditionPaiementId, string? ReferenceClient, string? Objet, decimal RemiseGlobalePct, bool AppliquerTimbre,
@@ -79,9 +79,10 @@ public class DocumentService(ErpDbContext db, SequenceService sequences, TierSer
             TauxTvaValeur = l.TauxTvaId != null && tvas.TryGetValue(l.TauxTvaId.Value, out var tv) ? tv.Taux : 0,
             LotId = l.LotId,
             LigneBonStockId = l.LigneBonStockId,
+            Location = l.Location,
             NumerosSerie = string.IsNullOrWhiteSpace(l.NumerosSerie) ? null : string.Join(",", StockCalculs.DecouperSeries(l.NumerosSerie)),
             // Coût estimé (définitif à la validation, selon la valorisation du stock)
-            CoutUnitaire = l.CoutUnitaire > 0 ? l.CoutUnitaire
+            CoutUnitaire = l.Location ? 0 : l.CoutUnitaire > 0 ? l.CoutUnitaire
                 : l.ArticleId != null && arts.TryGetValue(l.ArticleId.Value, out var ar) ? StockCalculs.CoutReference(ar) : 0
         }).ToList();
         CalculDocument.Recalculer(doc, p, tier);
@@ -115,6 +116,20 @@ public class DocumentService(ErpDbContext db, SequenceService sequences, TierSer
         db.Documents.Remove(doc);
         // Les bons de livraison repris par ce brouillon redeviennent à facturer
         await db.BonsStock.Where(b => b.FactureId == id).ExecuteUpdateAsync(x => x.SetProperty(b => b.FactureId, (int?)null));
+        // Location : la période facturée par ce brouillon redevient à facturer
+        await db.LignesBonStock.Where(l => l.FactureId == id).ExecuteUpdateAsync(x => x.SetProperty(l => l.FactureId, (int?)null));
+        var periodes = await db.FacturesLocation.Where(f => f.DocumentId == id).ToListAsync();
+        foreach (var c in periodes.Select(f => f.ContratLocationId).Distinct())
+        {
+            var contrat = await db.ContratsLocation.FindAsync(c);
+            var reste = await db.FacturesLocation.Where(f => f.ContratLocationId == c && f.DocumentId != id).Select(f => (DateOnly?)f.Au).MaxAsync();
+            if (contrat != null)
+            {
+                contrat.FactureJusquau = reste;
+                if (contrat.Statut == StatutContratLocation.Termine) { contrat.Statut = StatutContratLocation.EnCours; contrat.ClotureLe = null; }
+            }
+        }
+        db.FacturesLocation.RemoveRange(periodes);
         await db.SaveChangesAsync();
     }
 
@@ -138,7 +153,7 @@ public class DocumentService(ErpDbContext db, SequenceService sequences, TierSer
         var ids = doc.Lignes.Where(l => l.ArticleId != null).Select(l => l.ArticleId!.Value).ToList();
         var arts = await db.Articles.AsNoTracking().Where(a => ids.Contains(a.Id)).ToDictionaryAsync(a => a.Id);
         if (doc.Type != TypeDocument.Avoir)
-            foreach (var l in doc.Lignes.Where(l => l.ArticleId != null))
+            foreach (var l in doc.Lignes.Where(l => l.ArticleId != null && !l.Location))
             {
                 var a = arts[l.ArticleId!.Value];
                 var net = l.PrixUnitaireHt * (1 - l.RemisePct / 100) * (1 - doc.RemiseGlobalePct / 100);
@@ -153,7 +168,7 @@ public class DocumentService(ErpDbContext db, SequenceService sequences, TierSer
         // et de retour (le coût de revient vient du bon) ; sinon coût de référence de l'article, pour le calcul de marge.
         var lignesBon = doc.Lignes.Where(l => l.LigneBonStockId != null).Select(l => l.LigneBonStockId!.Value).ToList();
         var couts = await db.LignesBonStock.AsNoTracking().Where(l => lignesBon.Contains(l.Id)).ToDictionaryAsync(l => l.Id, l => l.CoutUnitaire ?? 0);
-        foreach (var l in doc.Lignes.Where(l => l.ArticleId != null))
+        foreach (var l in doc.Lignes.Where(l => l.ArticleId != null && !l.Location))
         {
             if (l.LigneBonStockId != null && couts.TryGetValue(l.LigneBonStockId.Value, out var c) && c > 0) l.CoutUnitaire = c;
             else if (l.CoutUnitaire == 0) l.CoutUnitaire = StockCalculs.CoutReference(arts[l.ArticleId!.Value]);
@@ -186,7 +201,7 @@ public class DocumentService(ErpDbContext db, SequenceService sequences, TierSer
         src.AppliquerTimbre, src.Notes, src.Id,
         src.Lignes.OrderBy(l => l.Ordre).Select(l => new LigneSaisie(l.ArticleId, l.CodeArticle, l.Designation, l.Unite,
             l.Quantite, l.PrixUnitaireHt, l.RemisePct, l.TauxTvaId,
-            l.LotId, l.NumerosSerie, type == TypeDocument.Avoir ? l.CoutUnitaire : 0)).ToList(),
+            l.LotId, l.NumerosSerie, type == TypeDocument.Avoir ? l.CoutUnitaire : 0, null, l.Location)).ToList(),
         src.DepotId);
 
     public async Task<Document> TransformerEnFacture(int devisId, string? utilisateur)
