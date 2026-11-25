@@ -1,3 +1,4 @@
+import { locale } from "../i18n";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { api, qs } from "../api";
@@ -39,7 +40,7 @@ export default function Tej() {
       <Erreur msg={err} />
       <div className="filtres">
         <select value={per.mois} onChange={(e) => setPer({ ...per, mois: Number(e.target.value) })}>
-          {Array.from({ length: 12 }, (_, i) => <option key={i + 1} value={i + 1}>{new Date(2000, i, 1).toLocaleDateString("fr-FR", { month: "long" })}</option>)}
+          {Array.from({ length: 12 }, (_, i) => <option key={i + 1} value={i + 1}>{new Date(2000, i, 1).toLocaleDateString(locale, { month: "long" })}</option>)}
         </select>
         <input type="number" value={per.annee} style={{ width: 100 }} onChange={(e) => setPer({ ...per, annee: Number(e.target.value) })} />
         <label>Acte de dépôt <select value={acte} onChange={(e) => setActe(Number(e.target.value))}><option value={0}>0 — dépôt initial</option><option value={1}>1 — rectificatif</option></select></label>
@@ -66,7 +67,7 @@ export default function Tej() {
           <tbody>
             {depots?.map((d) => (
               <tr key={d.id}>
-                <td>{String(d.mois).padStart(2, "0")}/{d.annee}</td><td>{d.acteDepot}</td><td>{new Date(d.genereLe).toLocaleString("fr-FR")}</td>
+                <td>{String(d.mois).padStart(2, "0")}/{d.annee}</td><td>{d.acteDepot}</td><td>{new Date(d.genereLe).toLocaleString(locale)}</td>
                 <td className="num">{d.nbCertificats}</td><td className="num">{money(d.totalRetenue)}</td>
                 <td><Badge statut={badge(d.statut)} libelle={STATUTS_DEPOT[d.statut]} /></td>
                 <td><small>{d.message}</small></td>

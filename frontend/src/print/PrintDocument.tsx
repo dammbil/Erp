@@ -1,3 +1,5 @@
+import { langue } from "../i18n";
+import { montantEnLettres } from "../lettres";
 import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import { api } from "../api";
@@ -74,7 +76,7 @@ export default function PrintDocument() {
             <thead><tr><th>Taux TVA</th><th>Base HT</th><th>Montant TVA</th></tr></thead>
             <tbody>{data.recapTva.map((r: any) => <tr key={r.taux}><td>{r.taux} %</td><td className="n">{money(r.base)}</td><td className="n">{money(r.montant)}</td></tr>)}</tbody>
           </table>
-          <p className="lettres">Arrêté{d.type === "Devis" ? " le présent devis" : "e la présente facture"} à la somme de :<br /><b>{data.montantEnLettres}</b></p>
+          <p className="lettres">{d.type === "Devis" ? "Arrêté le présent devis à la somme de :" : d.type === "Avoir" ? "Arrêté le présent avoir à la somme de :" : "Arrêtée la présente facture à la somme de :"}<br /><b>{langue === "fr" ? data.montantEnLettres : montantEnLettres(d.totalTtc, langue)}</b></p>
           {d.mentionFiscale && <p className="mention">{d.mentionFiscale}</p>}
           {d.modePaiement && <p>Mode de paiement : {d.modePaiement.libelle}</p>}
           {d.notes && <p className="pre">{d.notes}</p>}

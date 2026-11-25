@@ -1,8 +1,9 @@
+import { langue } from "../i18n";
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { api } from "../api";
 import { date, money } from "../format";
-import { enLettres } from "../lettres";
+import { montantEnLettres } from "../lettres";
 import "./print.css";
 
 /**
@@ -40,7 +41,7 @@ export default function PrintTraites() {
           </div>
           <div className="t-texte">
             Contre cette lettre de change, veuillez payer à l'ordre de <b>{soc.raisonSociale}</b> la somme de :
-            <div className="t-lettres">{enLettres(t.montant)}</div>
+            <div className="t-lettres">{montantEnLettres(t.montant, langue)}</div>
           </div>
           <div className="t-ligne t-bas">
             <div className="t-tire">

@@ -1,7 +1,8 @@
+import { locale } from "./i18n";
 export const money = (v: number | null | undefined, d = 3) =>
-  (v ?? 0).toLocaleString("fr-FR", { minimumFractionDigits: d, maximumFractionDigits: d });
+  (v ?? 0).toLocaleString(locale, { minimumFractionDigits: d, maximumFractionDigits: d });
 
-export const date = (v?: string | null) => (v ? new Date(v + (v.length === 10 ? "T00:00:00" : "")).toLocaleDateString("fr-FR") : "");
+export const date = (v?: string | null) => (v ? new Date(v + (v.length === 10 ? "T00:00:00" : "")).toLocaleDateString(locale) : "");
 
 export const today = () => new Date().toISOString().slice(0, 10);
 
@@ -64,5 +65,5 @@ export const PERIODICITES_LOC: Record<string, string> = {
   Mensuelle: "Mensuelle (fin de mois)", Hebdomadaire: "Hebdomadaire", Quotidienne: "Quotidienne", FinDeContrat: "En fin de contrat", Manuelle: "Manuelle",
 };
 export const STATUTS_CTL: Record<string, string> = { Brouillon: "Brouillon", EnCours: "En cours", Termine: "Terminé", Annule: "Annulé" };
-export const qte = (v: number | null | undefined) => (v ?? 0).toLocaleString("fr-FR", { maximumFractionDigits: 3 });
-export const pct = (v: number | null | undefined) => `${(v ?? 0).toLocaleString("fr-FR", { maximumFractionDigits: 2 })} %`;
+export const qte = (v: number | null | undefined) => (v ?? 0).toLocaleString(locale, { maximumFractionDigits: 3 });
+export const pct = (v: number | null | undefined) => `${(v ?? 0).toLocaleString(locale, { maximumFractionDigits: 2 })} %`;

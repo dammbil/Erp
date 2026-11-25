@@ -1,3 +1,4 @@
+import { locale } from "../i18n";
 import { useState } from "react";
 import { api } from "../api";
 import { STATUTS_EF, money } from "../format";
@@ -80,7 +81,7 @@ export default function EfactureFacture({ docId, parametres }: { docId: number; 
           <table className="table">
             <tbody>
               {data.journal.map((j: any) => (
-                <tr key={j.id}><td>{new Date(j.date).toLocaleString("fr-FR")}</td><td>{j.operation}</td><td>{j.utilisateur}</td><td className="pre"><small>{j.message}</small></td></tr>
+                <tr key={j.id}><td>{new Date(j.date).toLocaleString(locale)}</td><td>{j.operation}</td><td>{j.utilisateur}</td><td className="pre"><small>{j.message}</small></td></tr>
               ))}
             </tbody>
           </table>

@@ -10,6 +10,7 @@ import { EtatStock, Expirations, Marges, Mouvements } from "./pages/Stock";
 import { BonStockForm, BonStockView, BonsStockList } from "./pages/BonsStock";
 import PrintBonStock from "./print/PrintBonStock";
 import Numerotation from "./pages/Numerotation";
+import ChoixLangue from "./components/ChoixLangue";
 import { ContratForm, ContratView, ContratsList, LocationsAFacturer, MaterielChezClients } from "./pages/Locations";
 import PrintContrat from "./print/PrintContrat";
 import { InventaireSaisie, InventairesList } from "./pages/Inventaires";
@@ -78,6 +79,7 @@ function Layout({ children }: { children: React.ReactNode }) {
         </nav>
         <div className="user">
           <div>{user?.nom}</div>
+          <ChoixLangue />
           <button className="btn lien" onClick={async () => { await api.post("/auth/logout"); setUser(null); nav("/connexion"); }}>
             Déconnexion
           </button>

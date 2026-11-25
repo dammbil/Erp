@@ -79,7 +79,7 @@ textarea { resize: vertical; }
 
 .table { width: 100%; border-collapse: collapse; background: #fff; border: 1px solid var(--bord); border-radius: var(--rayon); overflow: hidden; }
 .carte .table { border: none; }
-.table th { text-align: left; font-weight: 600; font-size: 12px; color: var(--doux); background: #f8f9fb; padding: 9px 10px; border-bottom: 1px solid var(--bord); }
+.table th { text-align: start; font-weight: 600; font-size: 12px; color: var(--doux); background: #f8f9fb; padding: 9px 10px; border-bottom: 1px solid var(--bord); }
 .table td { padding: 8px 10px; border-bottom: 1px solid #eef0f3; vertical-align: top; }
 .table tfoot td { font-weight: 600; background: #f8f9fb; }
 .table.edit td { padding: 4px; }
@@ -88,7 +88,7 @@ textarea { resize: vertical; }
 .table tr.clic:hover td { background: #f8fbfa; }
 .table tr.inactif td { color: #98a2b3; }
 .table tr.a-verifier td { background: #fffaeb; }
-.num, .table th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.num, .table th.num { text-align: end; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .vide { text-align: center; color: var(--doux); padding: 18px !important; }
 .rouge { color: var(--rouge); font-weight: 600; }
 .pre { white-space: pre-wrap; }
@@ -137,7 +137,7 @@ pre.message { background: #f8f9fb; padding: 10px; border-radius: 6px; white-spac
   border: 1px solid var(--bord); border-radius: 6px; box-shadow: 0 8px 24px rgba(16, 24, 40, .12); max-height: 320px; overflow: auto; }
 .suggestions li { padding: 7px 9px; border-radius: 4px; cursor: pointer; }
 .suggestions li:hover { background: var(--primaire-clair); }
-.suggestions small { color: var(--doux); margin-left: 6px; }
+.suggestions small { color: var(--doux); margin-inline-start: 6px; }
 
 .modal-fond { position: fixed; inset: 0; background: rgba(16, 24, 40, .45); display: flex; align-items: flex-start; justify-content: center; padding: 60px 16px; z-index: 50; overflow-y: auto; }
 .modal { background: #fff; border-radius: 10px; padding: 18px 20px; width: min(760px, 100%); box-shadow: 0 20px 50px rgba(16, 24, 40, .25); }
@@ -185,10 +185,10 @@ select[multiple] { min-height: 60px; }
 .etapes span.ko { background: #fef3f2; color: var(--rouge); font-weight: 600; }
 td.actions { display: flex; gap: 6px; }
 .radio { display: block; margin: 6px 0; }
-.radio small { display: block; margin-left: 22px; color: var(--doux); }
+.radio small { display: block; margin-inline-start: 22px; color: var(--doux); }
 .grille3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
 .efacture-reglages .carte { margin-bottom: 12px; }
-button.kpi { text-align: left; cursor: pointer; font: inherit; }
+button.kpi { text-align: start; cursor: pointer; font: inherit; }
 .kpi.selection { border-color: var(--primaire); box-shadow: 0 0 0 2px var(--primaire-clair); }
 .barre-lot { margin-bottom: 10px; color: var(--doux); }
 .fichiers { font-size: 13px; margin-top: 8px; }
@@ -199,3 +199,11 @@ input.lecture { background: #f1f4f3; color: #555; cursor: not-allowed; }
 tr.modifie td { background: #fffbe6; }
 .alerte.avertissement { background: #fffaeb; color: #7a4b00; border: 1px solid #fedf89; }
 .field.roles label { font-weight: 600; }
+
+/* ---- Langues : arabe (droite à gauche) */
+html[lang="ar"] body { font-family: "Segoe UI", "Noto Naskh Arabic", "Noto Sans Arabic", Tahoma, "Arial", sans-serif; }
+[dir="rtl"] input[type="number"] { direction: ltr; text-align: end; }
+[dir="rtl"] .barre-print { right: auto; left: 10px; }
+[dir="rtl"] .traite { direction: ltr; } /* formulaire normalisé de la lettre de change */
+.choix-langue { margin: 6px 0; width: 100%; font-size: 12px; }
+.choix-langue.plein { margin-top: 10px; }

@@ -8,7 +8,7 @@
 .facture .emetteur { line-height: 1.5; }
 .facture .emetteur .nom { font-size: 16px; font-weight: 700; }
 .facture .logo { max-height: 22mm; max-width: 60mm; object-fit: contain; display: block; margin-bottom: 4px; }
-.facture .titre-doc h1 { font-size: 22px; letter-spacing: .06em; margin: 0 0 6px; text-align: right; display: block; }
+.facture .titre-doc h1 { font-size: 22px; letter-spacing: .06em; margin: 0 0 6px; text-align: end; display: block; }
 .facture .titre-doc table td { padding: 1px 6px; }
 .facture .titre-doc table td:first-child { color: #555; }
 .facture .client { margin: 8mm 0 5mm auto; width: 95mm; border: 1px solid #999; border-radius: 4px; padding: 3mm 4mm; line-height: 1.5; }
@@ -19,7 +19,7 @@
 .facture table.lignes th { background: #eef2f1; border: 1px solid #bbb; padding: 4px; font-size: 10px; }
 .facture table.lignes td { border-left: 1px solid #bbb; border-right: 1px solid #bbb; padding: 3px 4px; vertical-align: top; }
 .facture table.lignes tbody tr:last-child td { border-bottom: 1px solid #bbb; }
-.facture .n { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.facture .n { text-align: end; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .facture .pre { white-space: pre-wrap; }
 .facture .bas { display: flex; justify-content: space-between; gap: 8mm; margin-top: 5mm; }
 .facture .gauche { flex: 1; }
@@ -76,7 +76,7 @@
 /* ---------- Certificat de retenue (2 exemplaires A4) ---------- */
 .certificat { position: relative; border: 1.2px solid #333; padding: 5mm 6mm; font-size: 10.5px; height: 128mm; display: flex; flex-direction: column; gap: 2.5mm; overflow: hidden; }
 .c-entete { display: flex; justify-content: space-between; gap: 6mm; line-height: 1.45; }
-.c-titre { text-align: right; font-weight: 800; font-size: 14px; letter-spacing: .04em; }
+.c-titre { text-align: end; font-weight: 800; font-size: 14px; letter-spacing: .04em; }
 .c-titre small { display: block; font-weight: 400; font-size: 10px; letter-spacing: 0; margin-top: 1mm; }
 .c-bloc { border: 1px solid #999; border-radius: 1mm; padding: 1.5mm 2.5mm; line-height: 1.5; }
 .c-lib { font-size: 8.5px; text-transform: uppercase; color: #555; }
@@ -84,7 +84,7 @@
 .c-table th, .c-table td { border: 1px solid #999; padding: 2px 4px; }
 .c-table th { background: #eef2f1; font-size: 9.5px; }
 .c-table tfoot td { font-weight: 700; }
-.c-table .n { text-align: right; white-space: nowrap; }
+.c-table .n { text-align: end; white-space: nowrap; }
 .c-petit { font-size: 9px; color: #555; }
 .c-sign { display: flex; justify-content: space-between; margin-top: auto; }
 .c-sign div:last-child { width: 70mm; text-align: center; border-top: 1px dotted #888; padding-top: 1mm; min-height: 14mm; }

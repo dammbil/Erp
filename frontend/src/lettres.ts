@@ -37,3 +37,69 @@ export function enLettres(montant: number) {
   if (f) t += ` et ${nombre(f)} millime${f > 1 ? "s" : ""}`;
   return t[0].toUpperCase() + t.slice(1);
 }
+
+// ---------------------------------------------------------------- Anglais
+const EN_U = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen",
+  "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen"];
+const EN_D = ["", "", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"];
+function en1000(n: number): string {
+  const c = Math.floor(n / 100), r = n % 100, p: string[] = [];
+  if (c) p.push(`${EN_U[c]} hundred`);
+  if (r) p.push(r < 20 ? EN_U[r] : EN_D[Math.floor(r / 10)] + (r % 10 ? `-${EN_U[r % 10]}` : ""));
+  return p.join(c && r ? " and " : " ");
+}
+export function nombreEn(n: number): string {
+  if (n === 0) return "zero";
+  const p: string[] = [];
+  for (const [v, s] of [[1e9, "billion"], [1e6, "million"], [1e3, "thousand"]] as const) {
+    const q = Math.floor(n / v); n %= v;
+    if (q) p.push(`${en1000(q)} ${s}`);
+  }
+  if (n) p.push(en1000(n));
+  return p.join(" ");
+}
+
+// ---------------------------------------------------------------- Arabe (forme administrative usuelle)
+const AR_U = ["صفر", "واحد", "اثنان", "ثلاثة", "أربعة", "خمسة", "ستة", "سبعة", "ثمانية", "تسعة", "عشرة",
+  "أحد عشر", "اثنا عشر", "ثلاثة عشر", "أربعة عشر", "خمسة عشر", "ستة عشر", "سبعة عشر", "ثمانية عشر", "تسعة عشر"];
+const AR_D = ["", "", "عشرون", "ثلاثون", "أربعون", "خمسون", "ستون", "سبعون", "ثمانون", "تسعون"];
+const AR_C = ["", "مائة", "مائتان", "ثلاثمائة", "أربعمائة", "خمسمائة", "ستمائة", "سبعمائة", "ثمانمائة", "تسعمائة"];
+function ar1000(n: number): string {
+  const c = Math.floor(n / 100), r = n % 100, p: string[] = [];
+  if (c) p.push(AR_C[c]);
+  if (r) p.push(r < 20 ? AR_U[r] : (r % 10 ? `${AR_U[r % 10]} و${AR_D[Math.floor(r / 10)]}` : AR_D[Math.floor(r / 10)]));
+  return p.join(" و");
+}
+function arGroupe(q: number, un: string, deux: string, pluriel: string): string {
+  if (q === 1) return un;
+  if (q === 2) return deux;
+  if (q >= 3 && q <= 10) return `${ar1000(q)} ${pluriel}`;
+  return `${ar1000(q)} ${un}`;
+}
+export function nombreAr(n: number): string {
+  if (n === 0) return AR_U[0];
+  const p: string[] = [];
+  for (const [v, un, deux, pl] of [[1e9, "مليار", "ملياران", "مليارات"], [1e6, "مليون", "مليونان", "ملايين"], [1e3, "ألف", "ألفان", "آلاف"]] as const) {
+    const q = Math.floor(n / v); n %= v;
+    if (q) p.push(arGroupe(q, un, deux, pl));
+  }
+  if (n) p.push(ar1000(n));
+  return p.join(" و");
+}
+
+/** Montant en toutes lettres dans la langue de l'interface (dinars et millimes). */
+export function montantEnLettres(montant: number, langue: string): string {
+  const e = Math.floor(montant + 1e-9);
+  const f = Math.round((montant - e) * 1000);
+  if (langue === "en") {
+    let t = `${nombreEn(e)} dinar${e > 1 ? "s" : ""}`;
+    if (f) t += ` and ${nombreEn(f)} millime${f > 1 ? "s" : ""}`;
+    return t[0].toUpperCase() + t.slice(1);
+  }
+  if (langue === "ar") {
+    let t = `${nombreAr(e)} دينار`;
+    if (f) t += ` و${nombreAr(f)} مليم`;
+    return t;
+  }
+  return enLettres(montant);
+}

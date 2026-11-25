@@ -1,3 +1,4 @@
+import { locale } from "../i18n";
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { api, qs } from "../api";
@@ -119,7 +120,7 @@ export function FactureAchatForm() {
 
   return (
     <>
-      <PageHeader titre={`${f.id ? "Modifier" : "Nouvelle"} ${f.estAvoir ? "facture d'avoir" : "facture"} fournisseur`}>
+      <PageHeader titre={f.estAvoir ? (f.id ? "Modifier l'avoir fournisseur" : "Nouvel avoir fournisseur") : (f.id ? "Modifier la facture fournisseur" : "Nouvelle facture fournisseur")}>
         <button className="btn" onClick={() => nav(-1)}>Annuler</button>
         <button className="btn" onClick={() => enregistrer(false)}>Enregistrer le brouillon</button>
         <button className="btn primaire" onClick={() => enregistrer(true)}>Enregistrer et valider</button>
@@ -442,7 +443,7 @@ export function DeclarationRetenues() {
       <Info>Récapitulatif des certificats émis sur le mois, pour préparer la déclaration mensuelle des retenues et leur reversement. Vérifiez les rubriques et taux avec votre déclaration officielle.</Info>
       <div className="filtres">
         <select value={per.mois} onChange={(e) => setPer({ ...per, mois: Number(e.target.value) })}>
-          {Array.from({ length: 12 }, (_, i) => <option key={i + 1} value={i + 1}>{new Date(2000, i, 1).toLocaleDateString("fr-FR", { month: "long" })}</option>)}
+          {Array.from({ length: 12 }, (_, i) => <option key={i + 1} value={i + 1}>{new Date(2000, i, 1).toLocaleDateString(locale, { month: "long" })}</option>)}
         </select>
         <input type="number" value={per.annee} style={{ width: 100 }} onChange={(e) => setPer({ ...per, annee: Number(e.target.value) })} />
       </div>
