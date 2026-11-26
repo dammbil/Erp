@@ -107,7 +107,7 @@ public class CaisseService(ErpDbContext db, SequenceService sequences, IHttpCont
         var date = DateOnly.FromDateTime(DateTime.Today);
         if (await DerniereCloture(c.Id) is { } clo && date < clo) date = clo;
         await Ajouter(c, date, m.Type, -m.Montant, $"Annulation {m.Numero} — {motif}", m.Reference, m.TierId,
-            x => { x.ReglementId = m.ReglementId; x.PaiementFournisseurId = m.PaiementFournisseurId; x.TransfertId = m.TransfertId; }, controlerSolde: m.Montant > 0);
+            x => { x.ReglementId = m.ReglementId; x.PaiementFournisseurId = m.PaiementFournisseurId; x.TransfertId = m.TransfertId; x.TicketPosId = m.TicketPosId; }, controlerSolde: m.Montant > 0);
     }
 
     // ------------------------------------------------------------------ Mouvements divers
@@ -144,14 +144,18 @@ public class CaisseService(ErpDbContext db, SequenceService sequences, IHttpCont
     public Task EncaisserReglement(Caisse c, Reglement r, string client) =>
         Ajouter(c, r.Date, TypeMouvementCaisse.Encaissement, r.Montant, $"Règlement {r.Numero} — {client}", r.Reference, r.TierId, x => x.ReglementId = r.Id);
 
+    public Task EncaisserTicket(Caisse c, TicketPos t, decimal especes) =>
+        Ajouter(c, t.Date, TypeMouvementCaisse.Encaissement, especes, $"Ticket {t.Numero} — {t.ClientNom}", null, t.TierId, x => x.TicketPosId = t.Id);
+
     public Task DecaisserPaiement(Caisse c, PaiementFournisseur p, string fournisseur) =>
         Ajouter(c, p.Date, TypeMouvementCaisse.Decaissement, -p.MontantNet, $"Paiement {p.Numero} — {fournisseur}", p.Reference, p.FournisseurId,
             x => x.PaiementFournisseurId = p.Id);
 
     /// <summary>Suppression d'un règlement ou d'un paiement : ses mouvements de caisse sont retirés (ou contre-passés si clôturés).</summary>
-    public async Task AnnulerPaiement(int? reglementId, int? paiementId, string numero)
+    public async Task AnnulerPaiement(int? reglementId, int? paiementId, string numero, int? ticketId = null)
     {
-        var ms = await db.MouvementsCaisse.Where(m => (reglementId != null && m.ReglementId == reglementId) || (paiementId != null && m.PaiementFournisseurId == paiementId))
+        var ms = await db.MouvementsCaisse.Where(m => (reglementId != null && m.ReglementId == reglementId) || (paiementId != null && m.PaiementFournisseurId == paiementId)
+                                                      || (ticketId != null && m.TicketPosId == ticketId))
             .OrderBy(m => m.Id).ToListAsync();
         if (ms.Count == 0) return;
         if (ms.All(m => m.ClotureId == null)) { db.MouvementsCaisse.RemoveRange(ms); await db.SaveChangesAsync(); return; }
@@ -160,7 +164,7 @@ public class CaisseService(ErpDbContext db, SequenceService sequences, IHttpCont
         if (net != 0) await Retirer(new MouvementCaisse
         {
             CaisseId = ms[0].CaisseId, Type = ms[0].Type, Montant = net, Numero = ms[0].Numero, Reference = ms[0].Reference, TierId = ms[0].TierId,
-            ReglementId = reglementId, PaiementFournisseurId = paiementId, ClotureId = -1
+            ReglementId = reglementId, PaiementFournisseurId = paiementId, TicketPosId = ticketId, ClotureId = -1
         }, $"suppression de {numero}");
     }
 

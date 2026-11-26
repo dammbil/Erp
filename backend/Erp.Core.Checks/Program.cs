@@ -299,5 +299,20 @@ Eq(true, netOk, "TEJ net servi = TTC − RS");
     Eq(new DateOnly(2026, 4, 15), mc.Suivante(new DateOnly(2026, 1, 15)), "charge récurrente trimestrielle");
 }
 
+// ---------- Point de vente
+{
+    var lt = new LigneTicket { Quantite = 2, PrixUnitaireTtc = 11.9m, RemisePct = 10, TauxTva = 19 };
+    PosCalculs.Calculer(lt);
+    Eq(21.42m, lt.MontantTtc, "POS : TTC = 2 × 11,900 − 10 %");
+    Eq(18m, lt.MontantHt, "POS : HT extrait du TTC");
+    Eq(3.42m, lt.MontantTva, "POS : TVA = TTC − HT");
+    Eq(null, PosCalculs.ControlerPaiement(21.42m, 30, 0, out var rendu), "POS : espèces suffisantes");
+    Eq(8.58m, rendu, "POS : rendu de monnaie");
+    Eq(true, PosCalculs.ControlerPaiement(21.42m, 0, 25, out _) != null, "POS : pas de rendu sur la carte");
+    Eq(true, PosCalculs.ControlerPaiement(21.42m, 10, 5, out _) != null, "POS : paiement insuffisant refusé");
+    var artPos = new Article { PrixVenteHt = 10 };
+    Eq(11.9m, PosCalculs.PrixTtc(artPos, 19), "POS : prix catalogue TTC");
+}
+
 Console.WriteLine(echecs == 0 ? "\nTous les contrôles passent." : $"\n{echecs} échec(s).");
 return echecs == 0 ? 0 : 1;

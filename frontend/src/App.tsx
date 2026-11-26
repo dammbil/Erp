@@ -12,6 +12,9 @@ import { BonStockForm, BonStockView, BonsStockList } from "./pages/BonsStock";
 import PrintBonStock from "./print/PrintBonStock";
 import Numerotation from "./pages/Numerotation";
 import Reprise from "./pages/Reprise";
+import PointDeVente, { RapportPos, TicketsPos } from "./pages/Pos";
+import PrintEtiquettes from "./print/PrintEtiquettes";
+import PrintTicket, { PrintRapportPos } from "./print/PrintTicket";
 import { Caisses, CloturesCaisse, JournalCaisse, ParamCaisses, TransfertsTresorerie } from "./pages/Caisse";
 import { AnalyseCharges, ChargeForm, ChargesRecurrentes, EcheancierFournisseurs, ReleveFournisseur } from "./pages/Charges";
 import ChoixLangue from "./components/ChoixLangue";
@@ -64,6 +67,7 @@ const MENU: ModuleMenu[] = [
     { titre: "Factures & charges", liens: [["/achats/factures", "Factures fournisseurs"], ["/achats/factures?avoirs=1", "Avoirs fournisseurs"], ["/achats/charges", "Charges récurrentes"], ["/achats/analyse-charges", "Analyse des charges"]] }] },
   { id: "ventes", titre: "Ventes", icone: "ventes", sections: [
     { liens: [["/documents/devis", "Devis"], ["/documents/factures", "Factures"], ["/documents/avoirs", "Avoirs"]] },
+    { titre: "Point de vente", liens: [["/pos", "Ouvrir le point de vente"], ["/pos/tickets", "Tickets de caisse"], ["/pos/rapport", "Rapport journalier (Z)"]] },
     { titre: "Facture électronique", liens: [["/efactures", "El Fatoora (TTN)"]] }] },
   { id: "location", titre: "Location", icone: "location", sections: [{ liens: [["/locations", "Contrats de location"], ["/stock/bons/location-sorties", "Bons de location"], ["/stock/bons/location-retours", "Retours de location"],
     ["/locations/a-facturer", "Locations à facturer"], ["/locations/chez-clients", "Matériel chez les clients"]] }] },
@@ -102,6 +106,7 @@ function Layout({ children }: { children: React.ReactNode }) {
   const masque = (to: string) => (to === "/efactures" && listes && !listes.parametres.efactureActive)
     || (to === "/achats/tej" && listes && !listes.parametres.tejActif)
     || (to.startsWith("/caisse") && listes && !listes.parametres.caisseActive)
+    || (to.startsWith("/pos") && listes && !listes.parametres.posActive)
     || ((to.startsWith("/locations") || to.startsWith("/stock/bons/location-")) && listes && !listes.parametres.locationActive);
   const loc = useLocation();
   const peut = usePeut();
@@ -206,6 +211,10 @@ export default function App() {
         <Route path="/impression/bon-stock/:id" element={<PrintBonStock />} />
         <Route path="/impression/contrat-location/:id" element={<PrintContrat />} />
         <Route path="/impression/certificat/:id" element={<PrintCertificat />} />
+        <Route path="/impression/etiquettes" element={<PrintEtiquettes />} />
+        <Route path="/impression/ticket/:id" element={<PrintTicket />} />
+        <Route path="/impression/rapport-pos" element={<PrintRapportPos />} />
+        <Route path="/pos" element={<PointDeVente />} />
         <Route
           path="*"
           element={
@@ -277,6 +286,8 @@ export default function App() {
                 <Route path="/parametrage/migration" element={<Reprise />} />
                 <Route path="/parametrage/caisses" element={<ParamCaisses />} />
                 <Route path="/parametrage/modules" element={<ParamModules />} />
+                <Route path="/pos/tickets" element={<TicketsPos />} />
+                <Route path="/pos/rapport" element={<RapportPos />} />
                 <Route path="/caisse" element={<Caisses />} />
                 <Route path="/caisse/journal" element={<JournalCaisse />} />
                 <Route path="/caisse/transferts" element={<TransfertsTresorerie />} />

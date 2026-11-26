@@ -5,6 +5,7 @@ import { Badge, Erreur, Field, Info, Modal, Options, PageHeader, action, bind, i
 import { date } from "../format";
 import CodeAuto from "../components/CodeAuto";
 import Icone from "../components/Icone";
+import TierPicker from "../components/TierPicker";
 
 type Champ = { k: string; l: string; t?: "text" | "num" | "bool" | "date" | "select"; opts?: [string, string][]; ref?: string; refLabel?: string };
 type Table = { titre: string; url: string; champs: Champ[]; aide?: string; groupe: string; seq?: string };
@@ -271,6 +272,173 @@ function ReglagesLocation({ b }: { b: ReturnType<typeof bind> }) {
   );
 }
 
+const MODELE_VIDE = { nom: "", support: "Planche", largeurMm: 63.5, hauteurMm: 38.1, colonnes: 3, lignes: 7, margeHautMm: 15.1, margeGaucheMm: 7.2,
+  ecartHorizontalMm: 2.5, ecartVerticalMm: 0, afficherSociete: false, afficherDesignation: true, afficherCode: true, afficherPrixTtc: true, afficherPrixHt: false,
+  afficherFamille: false, afficherUnite: false, codeBarre: "Code128", codeBarreSurCode: true, taillePolice: 9, taillePrix: 14, bordure: false, parDefaut: false, actif: true };
+
+/** Aperçu d'une étiquette avec un article fictif (échelle écran). */
+function ApercuEtiquette({ m }: { m: any }) {
+  const W = Number(m.largeurMm) || 50, H = Number(m.hauteurMm) || 30;
+  return (
+    <div className="apercu-etq" style={{ width: `${W}mm`, height: `${H}mm`, fontSize: `${m.taillePolice}pt` }}>
+      {m.afficherSociete && <div className="etq-soc">MA SOCIÉTÉ</div>}
+      {m.afficherDesignation && <div className="etq-des">Huile d'olive extra vierge 1 L</div>}
+      <div className="etq-info">{m.afficherCode && <span>ART00012</span>}{m.afficherFamille && <span>Épicerie</span>}</div>
+      {(m.afficherPrixTtc || m.afficherPrixHt) && <div className="etq-prix">
+        {m.afficherPrixTtc && <b style={{ fontSize: `${m.taillePrix}pt` }}>18,500<small> TTC{m.afficherUnite ? " / L" : ""}</small></b>}
+        {m.afficherPrixHt && <span>15,546 HT</span>}</div>}
+      {m.codeBarre !== "Aucun" && <div className="etq-code"><div className={m.codeBarre === "Qr" ? "faux-qr" : "faux-code"} style={{ height: `${Math.max(5, H * 0.32)}mm` }} /></div>}
+    </div>
+  );
+}
+
+/** Modèles d'étiquettes : planche A4 ou rouleau, contenu, code-barres. */
+function ReglagesEtiquettes() {
+  const { data, reload } = useLoad<any[]>("/param/modeles-etiquettes");
+  const [m, setM] = useState<any>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const b = bind(m ?? {}, setM);
+  async function enregistrer() {
+    if (m.parDefaut) for (const x of data ?? []) if (x.parDefaut && x.id !== m.id) await api.put(`/param/modeles-etiquettes/${x.id}`, { ...x, parDefaut: false });
+    if (await action(() => (m.id ? api.put(`/param/modeles-etiquettes/${m.id}`, m) : api.post("/param/modeles-etiquettes", m)), setErr)) { setM(null); reload(); }
+  }
+  return (
+    <>
+      <p className="aide">L'impression se lance depuis la liste des articles (cases à cocher › Étiquettes) ou depuis une réception (une étiquette par unité reçue).</p>
+      <table className="table">
+        <thead><tr><th>Modèle</th><th>Support</th><th>Format</th><th>Code-barres</th><th></th></tr></thead>
+        <tbody>
+          {data?.map((x) => (
+            <tr key={x.id} className={x.actif ? "" : "inactif"}>
+              <td>{x.nom} {x.parDefaut && <Badge statut="Valide" libelle="Par défaut" />}</td>
+              <td>{x.support === "Planche" ? `Planche A4 ${x.colonnes} × ${x.lignes}` : "Rouleau"}</td>
+              <td>{Number(x.largeurMm)} × {Number(x.hauteurMm)} mm</td><td>{x.codeBarre}</td>
+              <td className="actions">
+                <button className="btn lien" onClick={() => setM({ ...x })}>Modifier</button>
+                <button className="btn lien" onClick={() => setM({ ...x, id: 0, nom: `${x.nom} (copie)`, parDefaut: false })}>Dupliquer</button>
+                <button className="btn lien" onClick={async () => { if (await action(() => api.del(`/param/modeles-etiquettes/${x.id}`).then(() => true), setErr, `Supprimer le modèle « ${x.nom} » ?`)) reload(); }}>Supprimer</button>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <Erreur msg={!m ? err : null} />
+      <div className="actions" style={{ marginTop: 10 }}><button className="btn" onClick={() => setM({ ...MODELE_VIDE, id: 0 })}>+ Modèle</button></div>
+      {m && (
+        <Modal titre={m.id ? `Modèle « ${m.nom} »` : "Nouveau modèle d'étiquette"} onClose={() => setM(null)} large>
+          <Erreur msg={err} />
+          <div className="grille-apercu">
+            <div className="form-grille">
+              <Field label="Nom *" large><input {...b.text("nom")} /></Field>
+              <Field label="Support"><select {...b.select("support", false)}><option value="Planche">Planche A4 (imprimante bureau)</option><option value="Rouleau">Rouleau (imprimante d'étiquettes)</option></select></Field>
+              <Field label="Largeur (mm)"><input {...b.num("largeurMm")} /></Field>
+              <Field label="Hauteur (mm)"><input {...b.num("hauteurMm")} /></Field>
+              {m.support === "Planche" && <>
+                <Field label="Colonnes"><input {...b.num("colonnes")} /></Field>
+                <Field label="Lignes"><input {...b.num("lignes")} /></Field>
+                <Field label="Marge haute (mm)"><input {...b.num("margeHautMm")} /></Field>
+                <Field label="Marge gauche (mm)"><input {...b.num("margeGaucheMm")} /></Field>
+                <Field label="Espace entre colonnes (mm)"><input {...b.num("ecartHorizontalMm")} /></Field>
+                <Field label="Espace entre lignes (mm)"><input {...b.num("ecartVerticalMm")} /></Field>
+              </>}
+              <Field label="Code-barres"><select {...b.select("codeBarre", false)}><option value="Aucun">Aucun</option><option value="Code128">Code 128</option><option value="Ean13">EAN-13</option><option value="Qr">QR code</option></select></Field>
+              <Field label="Taille du texte (pt)"><input {...b.num("taillePolice")} /></Field>
+              <Field label="Taille du prix (pt)"><input {...b.num("taillePrix")} /></Field>
+              <div className="field large checks" style={{ flexWrap: "wrap" }}>
+                <span>Contenu</span>
+                <label><input {...b.check("afficherSociete")} /> Société</label>
+                <label><input {...b.check("afficherDesignation")} /> Désignation</label>
+                <label><input {...b.check("afficherCode")} /> Code article</label>
+                <label><input {...b.check("afficherFamille")} /> Famille</label>
+                <label><input {...b.check("afficherPrixTtc")} /> Prix TTC</label>
+                <label><input {...b.check("afficherPrixHt")} /> Prix HT</label>
+                <label><input {...b.check("afficherUnite")} /> Unité</label>
+                <label><input {...b.check("codeBarreSurCode")} /> Code-barres sur le code article si absent</label>
+                <label><input {...b.check("bordure")} /> Bordure (essai de calage)</label>
+                <label><input {...b.check("parDefaut")} /> Modèle par défaut</label>
+                <label><input {...b.check("actif")} /> Actif</label>
+              </div>
+            </div>
+            <div><div className="aide">Aperçu</div><ApercuEtiquette m={m} /></div>
+          </div>
+          <div className="actions" style={{ marginTop: 14 }}>
+            <span style={{ flex: 1 }} />
+            <button className="btn" onClick={() => setM(null)}>Annuler</button>
+            <button className="btn primaire" onClick={enregistrer}>Enregistrer</button>
+          </div>
+        </Modal>
+      )}
+    </>
+  );
+}
+
+/** Aperçu du reçu de caisse avec les réglages en cours. */
+function ApercuRecu({ o }: { o: any }) {
+  return (
+    <div className="apercu-recu" style={{ width: `${o.ticketLargeurMm}mm`, fontSize: `${o.ticketTaillePolice}px` }}>
+      <div className="c">{o.ticketLogo && <div className="faux-logo">LOGO</div>}<b>MA SOCIÉTÉ</b><div>Adresse · Tél.</div><div>MF : 1234567A/A/M/000</div>
+        {o.ticketEntete && <div className="pre">{o.ticketEntete}</div>}</div>
+      <hr />
+      <div>Ticket : <b>TK2026-00042</b></div><div>26/11/2026 18:42</div>
+      {o.ticketAfficherCaissier && <div>Caissier : Ali · Caisse magasin</div>}
+      <hr />
+      <div className="l"><span>Eau minérale 1,5 L<br />6 × 0,850</span><span>5,100</span></div>
+      <div className="l"><span>Pain de mie<br />1 × 2,400</span><span>2,400</span></div>
+      <hr />
+      <div className="l total"><span>TOTAL TTC</span><span>7,500</span></div>
+      <div className="l"><span>Espèces</span><span>10,000</span></div><div className="l"><span>Rendu</span><span>2,500</span></div>
+      {o.ticketDetailTva && <><hr /><div className="l"><span>TVA 7 % (HT 4,766)</span><span>0,334</span></div></>}
+      <hr />
+      {o.ticketPied && <div className="c pre">{o.ticketPied}</div>}
+      {o.ticketCodeBarre && <div className="faux-code" style={{ height: "9mm", margin: "2mm auto 0", width: "70%" }} />}
+    </div>
+  );
+}
+
+function ReglagesPos({ b, o }: { b: ReturnType<typeof bind>; o: any }) {
+  const listes = useListes();
+  const [client, setClient] = useState<any>(null);
+  return (
+    <>
+      <div className="form-grille">
+        <h3 className="large">Vente</h3>
+        <Field label="Dépôt du point de vente" aide="Le stock vendu en sort"><select {...b.select("posDepotId")}><Options items={listes?.depots} vide="(dépôt par défaut)" /></select></Field>
+        <Field label="Client des ventes au comptoir" aide="Vide = « Client comptant » sans fiche">
+          <TierPicker value={o.posClientId} label={client ? `${client.code} — ${client.raisonSociale}` : o.posClientId ? `#${o.posClientId}` : ""}
+            onChange={(t) => { setClient(t); b.select("posClientId").onChange({ target: { value: t?.id ?? "" } }); }} />
+        </Field>
+        <div className="field large checks" style={{ flexWrap: "wrap" }}>
+          <span>Caissier</span>
+          <label><input {...b.check("posModifierPrix")} /> Peut modifier le prix</label>
+          <label><input {...b.check("posRemise")} /> Peut accorder une remise (plafond : remise ligne max. des paramètres généraux)</label>
+          <label><input {...b.check("posTuiles")} /> Articles en tuiles (sinon liste)</label>
+        </div>
+        <p className="aide large">Les espèces vont dans la caisse du caissier si le module Caisse est actif ; les cartes et chèques sont enregistrés sur le ticket. Le Z se clôture avec la caisse.</p>
+        <h3 className="large">Reçu de caisse</h3>
+      </div>
+      <div className="grille-apercu">
+        <div className="form-grille">
+          <Field label="Largeur du papier"><select value={o.ticketLargeurMm} onChange={(e) => b.num("ticketLargeurMm").onChange(e)}>
+            <option value={58}>58 mm</option><option value={80}>80 mm</option></select></Field>
+          <Field label="Taille du texte (px)"><input {...b.num("ticketTaillePolice")} /></Field>
+          <Field label="Nombre d'exemplaires"><input {...b.num("ticketCopies")} min={1} max={5} /></Field>
+          <Field label="En-tête (sous la société)" large><textarea rows={2} {...b.text("ticketEntete")} /></Field>
+          <Field label="Pied de ticket" large><textarea rows={2} {...b.text("ticketPied")} /></Field>
+          <div className="field large checks" style={{ flexDirection: "column", alignItems: "flex-start", gap: 6 }}>
+            <span>Contenu</span>
+            <label><input {...b.check("ticketLogo")} /> Logo de la société</label>
+            <label><input {...b.check("ticketAfficherCaissier")} /> Caissier et caisse</label>
+            <label><input {...b.check("ticketDetailTva")} /> Détail de la TVA</label>
+            <label><input {...b.check("ticketCodeBarre")} /> Code-barres du n° de ticket</label>
+            <label><input {...b.check("ticketImpressionAuto")} /> Impression automatique à la validation</label>
+          </div>
+        </div>
+        <div><div className="aide">Aperçu</div><ApercuRecu o={o} /></div>
+      </div>
+    </>
+  );
+}
+
 const MODULES_ACTIVABLES: ModuleActivable[] = [
   { cle: "efactureActive", titre: "Facture électronique — El Fatoora (TTN)", icone: "efacture",
     resume: "Génération TEIF, signature, envoi et suivi des factures sur la plateforme TTN, QR code sur les impressions.",
@@ -287,6 +455,12 @@ const MODULES_ACTIVABLES: ModuleActivable[] = [
           <Link to="/parametrage/numerotation">Numérotation des pièces de caisse et des transferts</Link>
         </div>
       </div>) },
+  { cle: "posActive", titre: "Point de vente (POS) et reçu de caisse", icone: "pos",
+    resume: "Vente au comptoir en TTC : douchette, tuiles par famille, paiement multiple avec rendu, reçu thermique paramétrable, rapport Z.",
+    reglages: (b, o) => <ReglagesPos b={b} o={o} /> },
+  { cle: "etiquettesActive", titre: "Étiquettes articles", icone: "etiquette",
+    resume: "Étiquettes de prix et de code-barres sur planche A4 ou rouleau, depuis la liste des articles ou une réception.",
+    reglages: () => <ReglagesEtiquettes /> },
   { cle: "locationActive", titre: "Location de matériel", icone: "location",
     resume: "Contrats de location, bons de sortie et de retour, matériel chez les clients, facturation par période.",
     reglages: (b) => <ReglagesLocation b={b} /> },
