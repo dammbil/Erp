@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { api } from "../api";
 import { useAuth } from "../App";
-import { Erreur, Field, Info, Modal, Options, PageHeader, action, bind, useListes, useLoad } from "../ui";
+import { Badge, Erreur, Field, Info, Modal, Options, PageHeader, action, bind, useListes, useLoad } from "../ui";
 
 const ACTIONS: [string, string][] = [["lire", "Lecture"], ["creer", "Création"], ["modifier", "Modification"], ["supprimer", "Suppression"]];
 const CLE_ACTION: Record<string, string> = { lire: "Lire", creer: "Creer", modifier: "Modifier", supprimer: "Supprimer" };
@@ -101,7 +101,7 @@ function Profils({ admin }: { admin: boolean }) {
     if (a === "lire" && !v) { x.creer = false; x.modifier = false; x.supprimer = false; }
     return { ...e, d: { ...e.d, [code]: x } };
   });
-  const colonne = (a: string, v: boolean) => (modules ?? []).forEach((m) => possible(m, a) && basculer(m.code, a, v));
+  const colonne = (a: string, v: boolean) => (modules ?? []).filter((m) => m.actif || inactifs).forEach((m) => possible(m, a) && basculer(m.code, a, v));
   const ligne = (m: any, v: boolean) => ACTIONS.forEach(([a]) => possible(m, a) && basculer(m.code, a, v));
 
   async function enregistrer() {
@@ -110,7 +110,10 @@ function Profils({ admin }: { admin: boolean }) {
     if (await action(() => (edit.id ? api.put(`/profils/${edit.id}`, saisie) : api.post("/profils", saisie)).then(() => true), setErr)) { setEdit(null); reload(); }
   }
 
-  const groupes = [...new Set((modules ?? []).map((m) => m.groupe))];
+  const [inactifs, setInactifs] = useState(false);
+  const affiches = (modules ?? []).filter((m) => m.actif || inactifs);
+  const groupes = [...new Set(affiches.map((m) => m.groupe))];
+  const nbInactifs = (modules ?? []).filter((m) => !m.actif).length;
   return (
     <>
       <div className="actions" style={{ justifyContent: "flex-end" }}>
@@ -136,6 +139,12 @@ function Profils({ admin }: { admin: boolean }) {
             <Field label="Nom *"><input value={edit.nom} onChange={(e) => setEdit({ ...edit, nom: e.target.value })} /></Field>
             <Field label="Description" large><input value={edit.description} onChange={(e) => setEdit({ ...edit, description: e.target.value })} /></Field>
           </div>
+          {nbInactifs > 0 && (
+            <div className="filtres" style={{ marginTop: 10 }}>
+              <label><input type="checkbox" checked={inactifs} onChange={(e) => setInactifs(e.target.checked)} /> Afficher aussi les {nbInactifs} module(s) désactivé(s)</label>
+              <span className="aide">Les modules s'activent dans Administration › Modules ; leurs droits peuvent être préparés à l'avance.</span>
+            </div>
+          )}
           <table className="table droits">
             <thead>
               <tr><th>Module</th>{ACTIONS.map(([a, lib]) => (
@@ -146,9 +155,9 @@ function Profils({ admin }: { admin: boolean }) {
             <tbody>
               {groupes.map((g) => [
                 <tr key={g} className="groupe-ligne"><td colSpan={6}><b>{g}</b></td></tr>,
-                ...(modules ?? []).filter((m) => m.groupe === g).map((m) => (
-                  <tr key={m.code}>
-                    <td>{m.libelle}</td>
+                ...affiches.filter((m) => m.groupe === g).map((m) => (
+                  <tr key={m.code} className={m.actif ? "" : "inactif"}>
+                    <td>{m.libelle}{m.activable && (m.actif ? <small className="aide"> · module activable</small> : <> <Badge statut="Annule" libelle="Désactivé" /></>)}</td>
                     {ACTIONS.map(([a]) => (
                       <td key={a} className="centre">{possible(m, a)
                         ? <input type="checkbox" checked={edit.d[m.code][a]} onChange={(e) => basculer(m.code, a, e.target.checked)} />

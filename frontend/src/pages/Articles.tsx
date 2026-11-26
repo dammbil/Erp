@@ -1,5 +1,6 @@
 import { locale } from "../i18n";
 import EtiquettesModal from "../components/EtiquettesModal";
+import { usePeut } from "../App";
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { api, qs } from "../api";
@@ -24,7 +25,8 @@ export default function ArticlesList() {
   const l = useListes();
   const [choix, setChoix] = useState<Record<number, any>>({});
   const [etiquettes, setEtiquettes] = useState(false);
-  const etiq = !!l?.parametres.etiquettesActive;
+  const peut = usePeut();
+  const etiq = !!l?.parametres.etiquettesActive && peut("etiquettes");
   const [f, setF] = useState<any>({ q: "", familleId: null, type: "", suivi: "", depotId: null, actif: true });
   const [page, setPage] = useState(1);
   useEffect(() => setPage(1), [f]);

@@ -238,7 +238,15 @@ public class ProfilsController(ErpDbContext db, Droits droits) : ControllerBase
 
     /// <summary>Modules soumis à droits et actions possibles.</summary>
     [HttpGet("modules")]
-    public object ListeModules() => Modules.Tous.Select(m => new { m.Code, m.Libelle, m.Groupe, Actions = m.Actions.Select(a => a.ToString()) });
+    public async Task<object> ListeModules()
+    {
+        var p = await db.Parametres.AsNoTracking().FirstAsync();
+        return Modules.Tous.Select(m => new
+        {
+            m.Code, m.Libelle, m.Groupe, Actions = m.Actions.Select(a => a.ToString()), Activable = m.Activation != null,
+            Actif = m.Activation == null || typeof(Parametres).GetProperty(m.Activation)?.GetValue(p) is true
+        });
+    }
 
     static void Appliquer(Profil p, ProfilSaisie s)
     {
