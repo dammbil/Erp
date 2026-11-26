@@ -12,6 +12,7 @@ import { BonStockForm, BonStockView, BonsStockList } from "./pages/BonsStock";
 import PrintBonStock from "./print/PrintBonStock";
 import Numerotation from "./pages/Numerotation";
 import Reprise from "./pages/Reprise";
+import { AnalyseCharges, ChargeForm, ChargesRecurrentes, EcheancierFournisseurs, ReleveFournisseur } from "./pages/Charges";
 import ChoixLangue from "./components/ChoixLangue";
 import { moduleDeRoute, styleDroits, type Droits, type DroitsModule } from "./droits";
 import { ContratForm, ContratView, ContratsList, LocationsAFacturer, MaterielChezClients } from "./pages/Locations";
@@ -55,7 +56,8 @@ const MENU: { titre: string; liens: [string, string][] }[] = [
     ["/stock/bons/corrections", "Corrections de stock"], ["/stock/inventaires", "Inventaires"], ["/stock/mouvements", "Mouvements"], ["/stock/expirations", "Péremptions"], ["/stock/depots", "Dépôts & zones"]] },
   { titre: "Achats", liens: [["/achats/proposition", "Réapprovisionnement"], ["/achats/commandes", "Bons de commande"], ["/achats/receptions", "Réceptions"],
     ["/achats/a-facturer", "Réceptions à facturer"], ["/achats/factures", "Factures fournisseurs"], ["/achats/factures?avoirs=1", "Avoirs fournisseurs"],
-    ["/achats/paiements", "Paiements fournisseurs"], ["/achats/certificats", "Certificats de retenue"], ["/achats/tej", "Dépôts TEJ"], ["/achats/declaration-retenues", "Déclaration des retenues"],
+    ["/achats/charges", "Charges récurrentes"], ["/achats/analyse-charges", "Analyse des charges"],
+    ["/achats/paiements", "Paiements fournisseurs"], ["/achats/echeancier", "Échéancier fournisseurs"], ["/achats/releve", "Relevé fournisseur"], ["/achats/certificats", "Certificats de retenue"], ["/achats/tej", "Dépôts TEJ"], ["/achats/declaration-retenues", "Déclaration des retenues"],
     ["/achats/dettes", "Dettes fournisseurs"]] },
   { titre: "Location", liens: [["/locations", "Contrats de location"], ["/stock/bons/location-sorties", "Bons de location"], ["/stock/bons/location-retours", "Retours de location"],
     ["/locations/a-facturer", "Locations à facturer"], ["/locations/chez-clients", "Matériel chez les clients"]] },
@@ -179,6 +181,11 @@ export default function App() {
                 <Route path="/achats/factures/nouveau" element={<FactureAchatForm />} />
                 <Route path="/achats/factures/:id" element={<FactureAchatView />} />
                 <Route path="/achats/factures/:id/modifier" element={<FactureAchatForm />} />
+                <Route path="/achats/charges" element={<ChargesRecurrentes />} />
+                <Route path="/achats/charges/:id" element={<ChargeForm />} />
+                <Route path="/achats/analyse-charges" element={<AnalyseCharges />} />
+                <Route path="/achats/echeancier" element={<EcheancierFournisseurs />} />
+                <Route path="/achats/releve" element={<ReleveFournisseur />} />
                 <Route path="/achats/paiements" element={<PaiementsList />} />
                 <Route path="/achats/paiements/nouveau" element={<PaiementForm />} />
                 <Route path="/achats/certificats" element={<Certificats />} />

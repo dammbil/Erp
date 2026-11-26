@@ -35,6 +35,9 @@ public class FactureAchat : Entity
     public string? CreePar { get; set; }
     public DateTime CreeLe { get; set; } = DateTime.UtcNow;
     public List<LigneFactureAchat> Lignes { get; set; } = new();
+    public List<EcheanceAchat> Echeances { get; set; } = new();
+    /// <summary>Générée par une charge récurrente.</summary>
+    public int? ModeleChargeId { get; set; }
 
     public decimal ResteAPayer => TotalTtc - MontantRegle;
     public bool EstComptable => Statut is StatutFactureAchat.Validee or StatutFactureAchat.PayeePartiel or StatutFactureAchat.Payee;
@@ -56,6 +59,87 @@ public class LigneFactureAchat : Entity
     public decimal CoutReception { get; set; }
     public decimal MontantHt { get; set; }
     public decimal MontantTva { get; set; }
+    /// <summary>Catégorie de charge (frais généraux) : loyer, électricité, télécom…</summary>
+    public int? CategorieChargeId { get; set; }
+    public CategorieCharge? CategorieCharge { get; set; }
+}
+
+/// <summary>Catégorie de charges / frais généraux (factures fournisseurs sans stock).</summary>
+public class CategorieCharge : Entity
+{
+    public string Code { get; set; } = "";
+    public string Libelle { get; set; } = "";
+    public int? TauxTvaId { get; set; }
+    /// <summary>Compte comptable (classe 6) pour un export ultérieur.</summary>
+    public string? CompteComptable { get; set; }
+    public bool Actif { get; set; } = true;
+}
+
+/// <summary>Échéance de paiement d'une facture fournisseur (une facture peut se payer en plusieurs fois).</summary>
+public class EcheanceAchat : Entity
+{
+    public int FactureAchatId { get; set; }
+    public int Ordre { get; set; }
+    public DateOnly Date { get; set; }
+    public decimal Montant { get; set; }
+}
+
+public enum PeriodiciteCharge { Mensuelle, Bimestrielle, Trimestrielle, Semestrielle, Annuelle }
+
+/// <summary>Charge récurrente : modèle qui génère chaque période un brouillon de facture fournisseur (loyer, abonnement, électricité…).</summary>
+public class ModeleCharge : Entity
+{
+    public string Libelle { get; set; } = "";
+    public int FournisseurId { get; set; }
+    public Tier? Fournisseur { get; set; }
+    public PeriodiciteCharge Periodicite { get; set; } = PeriodiciteCharge.Mensuelle;
+    /// <summary>Date de la prochaine facture à générer.</summary>
+    public DateOnly ProchaineDate { get; set; } = DateOnly.FromDateTime(DateTime.Today);
+    public DateOnly? DateFin { get; set; }
+    /// <summary>Jours entre la date de facture et l'échéance (vide = condition de paiement du fournisseur).</summary>
+    public int? DelaiPaiementJours { get; set; }
+    public int? ModePaiementId { get; set; }
+    public bool AppliquerTimbre { get; set; } = true;
+    /// <summary>Montant variable (électricité, eau) : le brouillon est à compléter ; sinon il reprend les montants du modèle.</summary>
+    public bool MontantVariable { get; set; }
+    public bool Actif { get; set; } = true;
+    public string? Notes { get; set; }
+    public DateTime? DerniereGeneration { get; set; }
+    public List<LigneModeleCharge> Lignes { get; set; } = new();
+
+    public DateOnly Suivante(DateOnly d) => Periodicite switch
+    {
+        PeriodiciteCharge.Bimestrielle => d.AddMonths(2),
+        PeriodiciteCharge.Trimestrielle => d.AddMonths(3),
+        PeriodiciteCharge.Semestrielle => d.AddMonths(6),
+        PeriodiciteCharge.Annuelle => d.AddYears(1),
+        _ => d.AddMonths(1),
+    };
+}
+
+public class LigneModeleCharge : Entity
+{
+    public int ModeleChargeId { get; set; }
+    public int Ordre { get; set; }
+    public string Designation { get; set; } = "";
+    public decimal Quantite { get; set; } = 1;
+    public decimal PrixUnitaireHt { get; set; }
+    public int? TauxTvaId { get; set; }
+    public int? CategorieChargeId { get; set; }
+}
+
+/// <summary>Pièce jointe (scan de facture, contrat…) rattachée à un document de l'ERP.</summary>
+public class PieceJointe : Entity
+{
+    /// <summary>Type de document : FactureAchat, Document, Tier…</summary>
+    public string Entite { get; set; } = "";
+    public int EntiteId { get; set; }
+    public string NomFichier { get; set; } = "";
+    public string TypeMime { get; set; } = "application/octet-stream";
+    public long Taille { get; set; }
+    public byte[] Contenu { get; set; } = [];
+    public DateTime AjouteLe { get; set; } = DateTime.UtcNow;
+    public string? AjoutePar { get; set; }
 }
 
 /// <summary>Paiement d'un fournisseur ; la retenue à la source opérée donne lieu à un certificat.</summary>

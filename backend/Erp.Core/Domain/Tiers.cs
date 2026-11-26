@@ -32,6 +32,8 @@ public class Tier : Entity
     public int? RegimeFiscalId { get; set; }
     public RegimeFiscal? RegimeFiscal { get; set; }
     public bool SoumisTimbre { get; set; } = true;
+    /// <summary>Fournisseur : ses factures comportent le timbre fiscal (valeur par défaut des factures fournisseurs).</summary>
+    public bool TimbreAchat { get; set; } = true;
     /// <summary>Client destinataire de factures électroniques El Fatoora.</summary>
     public bool FactureElectronique { get; set; } = true;
     /// <summary>Le client pratique une retenue à la source sur nos factures.</summary>

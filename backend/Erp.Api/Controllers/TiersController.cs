@@ -40,7 +40,7 @@ public class TiersController(ErpDbContext db, TierService service) : ControllerB
             .Select(t => new
             {
                 t.Id, t.Code, t.RaisonSociale, t.Prenom, t.EstClient, t.EstFournisseur, t.EstProspect,
-                t.MatriculeFiscal, t.Identifiant, t.Ville, t.Telephone, t.Email, t.Actif, t.Bloque, t.PlafondEncours
+                t.MatriculeFiscal, t.Identifiant, t.Ville, t.Telephone, t.Email, t.Actif, t.Bloque, t.PlafondEncours, t.TimbreAchat, t.ModePaiementId
             }).ToListAsync();
         return new { total, items };
     }

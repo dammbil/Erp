@@ -1,3 +1,4 @@
+import PiecesJointes from "../components/PiecesJointes";
 import { locale } from "../i18n";
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
@@ -91,11 +92,12 @@ export function FactureAchatForm() {
     if (id) api.get(`/achats/factures/${id}`).then((r) => {
       const x = r.facture;
       if (x.statut !== "Brouillon") return nav(`/achats/factures/${id}`, { replace: true });
-      setF({ ...x, appliquerTimbre: x.montantTimbre > 0, lignes: x.lignes.map((y: any) => ({ ...y, tauxTvaId: null })) });
+      setF({ ...x, appliquerTimbre: x.montantTimbre > 0, montantTimbre: x.montantTimbre || null, lignes: x.lignes.map((y: any) => ({ ...y, tauxTvaId: null })),
+        echeances: x.echeances.map((e: any) => ({ date: e.date, montant: e.montant })) });
       setFourn(`${x.fournisseur.code} — ${x.fournisseur.raisonSociale}`);
     });
     else if (l) setF({ estAvoir: sp.get("avoir") === "1", fournisseurId: null, numeroFournisseur: "", date: today(), dateReception: today(), dateEcheance: null,
-      modePaiementId: null, remiseGlobalePct: 0, appliquerTimbre: sp.get("avoir") !== "1", ajusterCouts: true, notes: "", lignes: [] });
+      modePaiementId: null, remiseGlobalePct: 0, appliquerTimbre: sp.get("avoir") !== "1", montantTimbre: null, ajusterCouts: true, notes: "", lignes: [], echeances: [] });
   }, [id, l]);
   if (!f || !l) return <Erreur msg={err} />;
   const b = bind(f, setF);
@@ -105,7 +107,22 @@ export function FactureAchatForm() {
   lignes.forEach((x: any) => recap.set(x.tauxTvaValeur, (recap.get(x.tauxTvaValeur) ?? 0) + x.ht));
   const bases = [...recap].map(([t, h]) => { const base = r3(h * (1 - f.remiseGlobalePct / 100)); return { t, base, tva: r3((base * t) / 100) }; });
   const ht = bases.reduce((s, x) => s + x.base, 0), tva = bases.reduce((s, x) => s + x.tva, 0);
-  const timbre = f.appliquerTimbre && !f.estAvoir ? l.parametres.timbreMontant : 0;
+  const timbreOk = f.appliquerTimbre && (!f.estAvoir || l.parametres.timbreSurAvoir);
+  const timbre = timbreOk ? (f.montantTimbre ?? l.parametres.timbreMontant) : 0;
+  const ttc = r3(ht + tva + timbre);
+  const totalEch = r3((f.echeances ?? []).reduce((s: number, e: any) => s + (Number(e.montant) || 0), 0));
+  const repartir = () => {
+    const n = Number(window.prompt("Nombre d'échéances :", "3"));
+    if (!n || n < 1) return;
+    const j = Number(window.prompt("Intervalle entre échéances (jours) :", "30")) || 30;
+    const premiere = f.dateEcheance ?? f.date;
+    const part = Math.floor((ttc / n) * 1000) / 1000;
+    setF({ ...f, echeances: Array.from({ length: n }, (_, i) => {
+      const d = new Date(premiere); d.setDate(d.getDate() + i * j);
+      return { date: d.toISOString().slice(0, 10), montant: i === n - 1 ? r3(ttc - part * (n - 1)) : part };
+    }) });
+  };
+  const majE = (i: number, p: any) => setF({ ...f, echeances: f.echeances.map((x: any, j: number) => (j === i ? { ...x, ...p } : x)) });
 
   async function enregistrer(valider: boolean) {
     if (!f.fournisseurId) return setErr("Choisissez un fournisseur.");
@@ -127,7 +144,7 @@ export function FactureAchatForm() {
       </PageHeader>
       <Erreur msg={err} />
       <div className="carte form-grille">
-        <Field label="Fournisseur *" large><TierPicker type="fournisseur" value={f.fournisseurId} label={fourn} onChange={(t) => { setF({ ...f, fournisseurId: t.id }); setFourn(`${t.code} — ${t.raisonSociale}`); }} /></Field>
+        <Field label="Fournisseur *" large><TierPicker type="fournisseur" value={f.fournisseurId} label={fourn} onChange={(t) => { setF({ ...f, fournisseurId: t.id, appliquerTimbre: !f.estAvoir && t.timbreAchat !== false, modePaiementId: f.modePaiementId ?? t.modePaiementId ?? null }); setFourn(`${t.code} — ${t.raisonSociale}`); }} /></Field>
         <Field label="N° de facture du fournisseur *"><input {...b.text("numeroFournisseur")} /></Field>
         <Field label="Date de facture"><input {...b.date("date")} /></Field>
         <Field label="Date de réception de la facture"><input {...b.date("dateReception")} /></Field>
@@ -137,7 +154,7 @@ export function FactureAchatForm() {
       </div>
       <div className="carte">
         <table className="table edit">
-          <thead><tr><th>Désignation</th><th style={{ width: 90 }}>Qté</th><th style={{ width: 110 }}>PU HT facturé</th><th style={{ width: 70 }}>Rem. %</th><th style={{ width: 90 }}>TVA %</th><th className="num">Coût réception</th><th className="num">Total HT</th><th></th></tr></thead>
+          <thead><tr><th>Désignation</th><th style={{ width: 170 }}>Catégorie de charge</th><th style={{ width: 90 }}>Qté</th><th style={{ width: 110 }}>PU HT facturé</th><th style={{ width: 70 }}>Rem. %</th><th style={{ width: 90 }}>TVA %</th><th className="num">Coût réception</th><th className="num">Total HT</th><th></th></tr></thead>
           <tbody>
             {lignes.map((x: any, i: number) => {
               const net = x.prixUnitaireHt * (1 - (x.remisePct || 0) / 100);
@@ -145,6 +162,12 @@ export function FactureAchatForm() {
               return (
                 <tr key={i}>
                   <td><input value={x.designation} onChange={(e) => majL(i, { designation: e.target.value })} /></td>
+                  <td>{x.articleId ? <small className="aide">article</small> :
+                    <select value={x.categorieChargeId ?? ""} onChange={(e) => {
+                      const c = l.categoriesCharge?.find((y: any) => y.id === Number(e.target.value));
+                      const t = c?.tauxTvaId ? l.tva.find((v: any) => v.id === c.tauxTvaId)?.taux : undefined;
+                      majL(i, { categorieChargeId: c?.id ?? null, ...(t !== undefined ? { tauxTvaValeur: t } : {}), designation: x.designation || c?.libelle || "" });
+                    }}><Options items={l.categoriesCharge} vide="— non classé —" /></select>}</td>
                   <td><input type="number" step="any" value={x.quantite} onChange={(e) => majL(i, { quantite: Number(e.target.value) })} disabled={!!x.ligneReceptionId} /></td>
                   <td><input type="number" step="any" value={x.prixUnitaireHt} onChange={(e) => majL(i, { prixUnitaireHt: Number(e.target.value) })} /></td>
                   <td><input type="number" step="any" value={x.remisePct} onChange={(e) => majL(i, { remisePct: Number(e.target.value) })} /></td>
@@ -156,7 +179,7 @@ export function FactureAchatForm() {
                 </tr>
               );
             })}
-            <tr className="ajout"><td colSpan={8}>
+            <tr className="ajout"><td colSpan={9}>
               <div className="actions">
                 <ArticlePicker label="" placeholder="+ Article / prestation…" onChange={(a) => setF({ ...f, lignes: [...f.lignes,
                   { articleId: a.id, ligneReceptionId: null, designation: `${a.code} — ${a.designation}`, quantite: 1, prixUnitaireHt: a.dernierPrixAchat || a.prixAchatHt, remisePct: 0, tauxTvaValeur: a.tva, coutReception: 0 }] })} />
@@ -171,16 +194,42 @@ export function FactureAchatForm() {
       <div className="grille2">
         <div className="carte form-grille">
           <Field label="Remise globale (%)"><input {...b.num("remiseGlobalePct")} /></Field>
-          {!f.estAvoir && <div className="field checks"><span>Timbre</span><label><input {...b.check("appliquerTimbre")} /> Timbre fiscal facturé ({money(l.parametres.timbreMontant)})</label></div>}
+          {(!f.estAvoir || l.parametres.timbreSurAvoir) && <div className="field checks"><span>Timbre fiscal</span><label><input {...b.check("appliquerTimbre")} /> Facture avec timbre fiscal</label></div>}
+          {timbreOk && <Field label="Montant du timbre" aide={`Paramétrage : ${money(l.parametres.timbreMontant)}`}>
+            <input type="number" step="0.001" min={0} value={f.montantTimbre ?? l.parametres.timbreMontant} onChange={(e) => setF({ ...f, montantTimbre: e.target.value === "" ? null : Number(e.target.value) })} /></Field>}
           {!f.estAvoir && <div className="field checks large"><span>Écarts de prix</span><label><input {...b.check("ajusterCouts")} /> Corriger le coût moyen du stock avec l'écart facture / réception</label></div>}
         </div>
         <div className="carte totaux"><table><tbody>
           <tr className="fort"><td>Total HT</td><td className="num">{money(ht)}</td></tr>
           {bases.map((x) => <tr key={x.t}><td>TVA {x.t} % sur {money(x.base)}</td><td className="num">{money(x.tva)}</td></tr>)}
           {timbre > 0 && <tr><td>Timbre</td><td className="num">{money(timbre)}</td></tr>}
-          <tr className="total"><td>Total TTC</td><td className="num">{money(ht + tva + timbre)}</td></tr>
+          <tr className="total"><td>Total TTC</td><td className="num">{money(ttc)}</td></tr>
         </tbody></table></div>
       </div>
+      {!f.estAvoir && (
+        <div className="carte">
+          <h2>Échéancier de paiement</h2>
+          <p className="aide">Sans échéance saisie, une échéance unique est créée à la date d'échéance pour le TTC. Pour un paiement en plusieurs fois, le total des échéances doit égaler le TTC.</p>
+          {f.echeances?.length > 0 && <table className="table edit" style={{ maxWidth: 520 }}>
+            <thead><tr><th>Date</th><th className="num">Montant</th><th></th></tr></thead>
+            <tbody>
+              {f.echeances.map((e: any, i: number) => (
+                <tr key={i}>
+                  <td><input type="date" value={e.date} onChange={(ev) => majE(i, { date: ev.target.value })} /></td>
+                  <td><input type="number" step="0.001" value={e.montant} onChange={(ev) => majE(i, { montant: Number(ev.target.value) })} /></td>
+                  <td><button className="btn lien" onClick={() => setF({ ...f, echeances: f.echeances.filter((_: any, j: number) => j !== i) })}>✕</button></td>
+                </tr>
+              ))}
+              <tr className={Math.abs(totalEch - ttc) > 0.0005 ? "rouge" : ""}><td>Total{Math.abs(totalEch - ttc) > 0.0005 && ` (écart ${money(r3(ttc - totalEch))})`}</td><td className="num">{money(totalEch)}</td><td></td></tr>
+            </tbody>
+          </table>}
+          <div className="actions">
+            <button className="btn" onClick={repartir}>Répartir en plusieurs échéances…</button>
+            <button className="btn" onClick={() => setF({ ...f, echeances: [...(f.echeances ?? []), { date: f.dateEcheance ?? f.date, montant: r3(ttc - totalEch) }] })}>+ Échéance</button>
+            {f.echeances?.length > 0 && <button className="btn" onClick={() => setF({ ...f, echeances: [] })}>Échéance unique</button>}
+          </div>
+        </div>
+      )}
     </>
   );
 }
@@ -227,7 +276,7 @@ export function FactureAchatView() {
       <div className="carte">
         <table className="table">
           <thead><tr><th>Désignation</th><th className="num">Qté</th><th className="num">PU HT</th><th className="num">Rem.</th><th className="num">TVA</th><th className="num">Coût réception</th><th className="num">Total HT</th></tr></thead>
-          <tbody>{f.lignes.map((x: any) => <tr key={x.id}><td>{x.designation}</td><td className="num">{x.quantite}</td><td className="num">{money(x.prixUnitaireHt)}</td>
+          <tbody>{f.lignes.map((x: any) => <tr key={x.id}><td>{x.designation}{x.categorieCharge && <small className="aide"> · {x.categorieCharge.libelle}</small>}</td><td className="num">{x.quantite}</td><td className="num">{money(x.prixUnitaireHt)}</td>
             <td className="num">{x.remisePct || ""}</td><td className="num">{x.tauxTvaValeur} %</td><td className="num">{x.ligneReceptionId ? money(x.coutReception) : ""}</td><td className="num">{money(x.montantHt)}</td></tr>)}</tbody>
         </table>
       </div>
@@ -249,10 +298,25 @@ export function FactureAchatView() {
         <div className="carte totaux"><table><tbody>
           <tr className="fort"><td>Total HT</td><td className="num">{money(f.totalHt)}</td></tr>
           {data.recapTva.map((r: any) => <tr key={r.taux}><td>TVA {r.taux} % sur {money(r.base)}</td><td className="num">{money(r.montant)}</td></tr>)}
-          {f.montantTimbre > 0 && <tr><td>Timbre</td><td className="num">{money(f.montantTimbre)}</td></tr>}
+          {f.montantTimbre > 0 && <tr><td>Timbre fiscal</td><td className="num">{money(f.montantTimbre)}</td></tr>}
           <tr className="total"><td>Total TTC</td><td className="num">{money(f.totalTtc)}</td></tr>
           {f.montantRetenu > 0 && <tr><td>Retenues opérées</td><td className="num">{money(f.montantRetenu)}</td></tr>}
         </tbody></table></div>
+      </div>
+      <div className="grille2">
+        {!f.estAvoir && data.echeances.length > 0 && (
+          <div className="carte">
+            <h2>Échéancier</h2>
+            <table className="table">
+              <thead><tr><th>Échéance</th><th className="num">Montant</th><th className="num">Réglé</th><th className="num">Reste</th></tr></thead>
+              <tbody>{data.echeances.map((e: any, i: number) => (
+                <tr key={i} className={e.enRetard ? "rouge" : ""}><td>{date(e.date)}{e.enRetard && " — en retard"}</td><td className="num">{money(e.montant)}</td>
+                  <td className="num">{money(e.regle)}</td><td className="num">{e.reste > 0 ? money(e.reste) : "✓"}</td></tr>
+              ))}</tbody>
+            </table>
+          </div>
+        )}
+        <PiecesJointes entite="FactureAchat" id={f.id} />
       </div>
       {imputer && <ImputerAvoir avoir={f} onClose={() => setImputer(false)} onDone={() => { setImputer(false); reload(); }} />}
     </>

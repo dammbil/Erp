@@ -5,11 +5,12 @@ export class ApiError extends Error {
 }
 
 async function request<T>(method: string, url: string, body?: unknown): Promise<T> {
+  const form = body instanceof FormData;
   const res = await fetch(`/api${url}`, {
     method,
     credentials: "same-origin",
-    headers: body !== undefined ? { "Content-Type": "application/json" } : undefined,
-    body: body !== undefined ? JSON.stringify(body) : undefined,
+    headers: body !== undefined && !form ? { "Content-Type": "application/json" } : undefined,
+    body: body === undefined ? undefined : form ? (body as FormData) : JSON.stringify(body),
   });
   if (res.status === 401 && !url.startsWith("/auth/")) {
     window.location.href = "/connexion";
@@ -33,6 +34,8 @@ export const api = {
   post: <T = any>(url: string, body: unknown = {}) => request<T>("POST", url, body),
   put: <T = any>(url: string, body: unknown) => request<T>("PUT", url, body),
   del: <T = any>(url: string) => request<T>("DELETE", url),
+  /** Envoi de fichier (multipart/form-data). */
+  envoyer: <T = any>(url: string, donnees: FormData) => request<T>("POST", url, donnees),
 };
 
 export function qs(params: Record<string, unknown>) {
