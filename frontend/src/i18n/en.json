@@ -2086,5 +2086,11 @@
   "Comptes bancaires de la société (compte de remise)": "Company bank accounts (deposit account)",
   "Modes de paiement : cochez « Chèque (bordereau) »": "Payment methods: tick “Cheque (deposit slip)”",
   "Numérotation des bordereaux": "Deposit slip numbering",
-  "Impression des étiquettes articles": "Item label printing"
+  "Impression des étiquettes articles": "Item label printing",
+  "Dépôt de vente": "Sales warehouse",
+  "Dépôt proposé par défaut": "Default warehouse",
+  "(premier dépôt affecté)": "(first assigned warehouse)",
+  "Chaque caissier vend depuis l'un de ses dépôts affectés (choix dans l'écran de vente) ; celui-ci est proposé s'il lui est affecté": "Each cashier sells from one of their assigned warehouses (chosen on the sales screen); this one is suggested if assigned to them",
+  "Aucun dépôt ne vous est affecté : demandez à l'administrateur (Utilisateurs › dépôts affectés).": "No warehouse is assigned to you: ask the administrator (Users › assigned warehouses).",
+  "Ce dépôt ne vous est pas affecté.": "This warehouse is not assigned to you."
 }

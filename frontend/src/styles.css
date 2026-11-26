@@ -255,7 +255,7 @@ html[lang="ar"] body { font-family: "Segoe UI", "Noto Naskh Arabic", "Noto Sans 
 .pos-entete { display: flex; align-items: center; gap: 12px; padding: 8px 14px; background: #082420; color: #e6f2ef; }
 .pos-entete .btn { padding: 5px 10px; }
 .pos-entete .aide { color: #9fc2b9; }
-.pos-entete select { padding: 4px 8px; }
+.pos-entete select { padding: 4px 8px; color: var(--texte); background: #fff; max-width: 280px; }
 .pos-corps { flex: 1; display: grid; grid-template-columns: 1fr 400px; min-height: 0; }
 .pos-catalogue { display: flex; flex-direction: column; gap: 10px; padding: 12px; min-height: 0; }
 .pos-recherche { font-size: 18px; padding: 12px 14px; }

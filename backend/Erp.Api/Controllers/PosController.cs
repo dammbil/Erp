@@ -22,7 +22,7 @@ public class PosController(ErpDbContext db, PosService service, CaisseService ca
         var caisseActive = await caisses.Active();
         return new
         {
-            DepotId = depot, Depot = await db.Depots.Where(d => d.Id == depot).Select(d => d.Libelle).FirstAsync(),
+            DepotId = depot, Depots = (await service.DepotsVente()).Select(d => new { d.Id, d.Code, d.Libelle }),
             ClientId = p.PosClientId, Client = p.PosClientId == null ? "Client comptant" : await db.Tiers.Where(t => t.Id == p.PosClientId).Select(t => t.RaisonSociale).FirstOrDefaultAsync(),
             CaisseActive = caisseActive,
             Caisses = caisseActive ? await (await caisses.Filtrer(db.Caisses.AsNoTracking())).Where(c => c.Actif).OrderBy(c => c.Code).Select(c => new { c.Id, c.Libelle }).ToListAsync() : null,
@@ -37,10 +37,10 @@ public class PosController(ErpDbContext db, PosService service, CaisseService ca
 
     /// <summary>Articles vendables avec prix TTC et stock du dépôt du POS ; <paramref name="code"/> = code-barres ou code exact (douchette).</summary>
     [HttpGet("articles")]
-    public async Task<object> Articles(string? q, int? familleId, string? code, int taille = 60)
+    public async Task<object> Articles(string? q, int? familleId, string? code, int? depotId, int taille = 60)
     {
         var p = await service.VerifierActif();
-        var depot = await service.Depot(p);
+        var depot = await service.Depot(p, depotId);
         var r = db.Articles.AsNoTracking().Where(a => a.Actif && !a.EstModele);
         if (!string.IsNullOrWhiteSpace(code)) { var c = code.Trim(); r = r.Where(a => a.CodeBarre == c || a.Code == c); }
         else if (!string.IsNullOrWhiteSpace(q))

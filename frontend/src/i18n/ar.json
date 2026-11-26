@@ -2086,5 +2086,11 @@
   "Comptes bancaires de la société (compte de remise)": "الحسابات البنكية للشركة (حساب الإيداع)",
   "Modes de paiement : cochez « Chèque (bordereau) »": "طرق الدفع: اختر «صك (جدول إيداع)»",
   "Numérotation des bordereaux": "ترقيم الجداول",
-  "Impression des étiquettes articles": "طباعة ملصقات المواد"
+  "Impression des étiquettes articles": "طباعة ملصقات المواد",
+  "Dépôt de vente": "مستودع البيع",
+  "Dépôt proposé par défaut": "المستودع المقترح افتراضيًا",
+  "(premier dépôt affecté)": "(أول مستودع مسند)",
+  "Chaque caissier vend depuis l'un de ses dépôts affectés (choix dans l'écran de vente) ; celui-ci est proposé s'il lui est affecté": "يبيع كل أمين صندوق من أحد مستودعاته المسندة (يُختار في شاشة البيع)؛ ويُقترح هذا المستودع إن كان مسندًا إليه",
+  "Aucun dépôt ne vous est affecté : demandez à l'administrateur (Utilisateurs › dépôts affectés).": "لا يوجد مستودع مسند إليك: اطلب ذلك من المسؤول (المستخدمون › المستودعات المسندة).",
+  "Ce dépôt ne vous est pas affecté.": "هذا المستودع غير مسند إليك."
 }

@@ -402,7 +402,8 @@ function ReglagesPos({ b, o }: { b: ReturnType<typeof bind>; o: any }) {
     <>
       <div className="form-grille">
         <h3 className="large">Vente</h3>
-        <Field label="Dépôt du point de vente" aide="Le stock vendu en sort"><select {...b.select("posDepotId")}><Options items={listes?.depots} vide="(dépôt par défaut)" /></select></Field>
+        <Field label="Dépôt proposé par défaut" aide="Chaque caissier vend depuis l'un de ses dépôts affectés (choix dans l'écran de vente) ; celui-ci est proposé s'il lui est affecté">
+          <select {...b.select("posDepotId")}><Options items={listes?.depots} vide="(premier dépôt affecté)" /></select></Field>
         <Field label="Client des ventes au comptoir" aide="Vide = « Client comptant » sans fiche">
           <TierPicker value={o.posClientId} label={client ? `${client.code} — ${client.raisonSociale}` : o.posClientId ? `#${o.posClientId}` : ""}
             onChange={(t) => { setClient(t); b.select("posClientId").onChange({ target: { value: t?.id ?? "" } }); }} />
