@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { api } from "../api";
-import { Erreur, Field, Info, Modal, Options, PageHeader, action, bind, invaliderListes, useListes, useLoad } from "../ui";
+import { Badge, Erreur, Field, Info, Modal, Options, PageHeader, action, bind, invaliderListes, useListes, useLoad } from "../ui";
 import { date } from "../format";
 import CodeAuto from "../components/CodeAuto";
+import Icone from "../components/Icone";
 
 type Champ = { k: string; l: string; t?: "text" | "num" | "bool" | "date" | "select"; opts?: [string, string][]; ref?: string; refLabel?: string };
 type Table = { titre: string; url: string; champs: Champ[]; aide?: string; groupe: string; seq?: string };
@@ -57,7 +58,8 @@ export function ParamIndex() {
         <div className="carte">
           <h2>Général</h2>
           <Link to="/parametrage/societe">Société (en-tête, MF, RIB, logo)</Link>
-          <Link to="/parametrage/generaux">Paramètres généraux (timbre, remises, stock, traites, facture électronique)</Link>
+          <Link to="/parametrage/modules">Modules : activation et réglages (facture électronique, caisse, location, TEJ)</Link>
+          <Link to="/parametrage/generaux">Paramètres généraux (timbre, remises, stock, traites)</Link>
           <Link to="/utilisateurs">Utilisateurs et dépôts affectés</Link>
           <Link to="/parametrage/numerotation">Numérotation et codification (pièces, codes articles, tiers, dépôts…)</Link>
         </div>
@@ -219,8 +221,6 @@ export function ParamSociete() {
 }
 
 export function ParamGeneraux() {
-  const listes = useListes();
-  const depotsLocation = listes?.depots?.filter((d: any) => d.location) ?? [];
   return (
     <FormeUnique url="/param/generaux" titre="Paramètres généraux" champs={(b, o, set) => (
       <>
@@ -246,40 +246,117 @@ export function ParamGeneraux() {
         <div className="field checks"><span>Papier</span><label><input {...b.check("traiteImprimerCadre")} /> Imprimer le cadre (papier blanc)</label></div>
         <Field label="Décalage horizontal (mm)" aide="Calage sur traites pré-imprimées"><input {...b.num("traiteDecalageXmm")} /></Field>
         <Field label="Décalage vertical (mm)"><input {...b.num("traiteDecalageYmm")} /></Field>
-        <h3 className="large">Facture électronique — El Fatoora (TTN)</h3>
-        <div className="field large checks"><span>Module</span>
-          <label><input {...b.check("efactureActive")} /> <b>Activer la facture électronique</b> (désactivé : aucun écran ni traitement El Fatoora)</label>
-        </div>
-        {o.efactureActive && <EfactureReglages b={b} o={o} set={set} />}
-        <h3 className="large">Caisse</h3>
-        <div className="field large checks"><span>Module</span>
-          <label><input {...b.check("caisseActive")} /> <b>Activer la caisse</b> : caisses par utilisateur, espèces des règlements, transferts caisse ↔ banque, clôtures</label>
-        </div>
-        {o.caisseActive && <p className="aide large">Créez les caisses et leurs utilisateurs dans <Link to="/parametrage/caisses">Paramétrage › Caisses</Link>, les comptes de la société dans <Link to="/parametrage/comptes-banque">Comptes bancaires</Link> ; le mode « Espèces » est marqué dans Modes de paiement.</p>}
-        <h3 className="large">Location de matériel</h3>
-        <div className="field large checks"><span>Module</span>
-          <label><input {...b.check("locationActive")} /> <b>Activer la location</b> : contrats, bons de sortie / retour, facturation par période</label>
-        </div>
-        {o.locationActive && <>
-          <Field label="Dépôt de location par défaut" aide="Marquez les dépôts de location dans Articles & stock › Dépôts">
-            <select {...b.select("locationDepotId")}><Options items={depotsLocation} vide="(premier dépôt de location)" /></select>
-          </Field>
-          <div className="field checks"><span>Comptage</span><label><input {...b.check("locationJourRetourFacture")} /> Le jour du retour est facturé</label></div>
-          <Field label="Tarif mensuel sur période partielle" aide="0 = au prorata du mois calendaire (un mois entier = 1 mois)"><input {...b.num("locationJoursParMois")} /></Field>
-          <Field label="Durée minimale facturée" aide="Par ligne et par période, dans l'unité du tarif (0 = aucune)"><input {...b.num("locationMinimumFacture")} /></Field>
-          <Field label="Conditions générales de location" large aide="Imprimées sur les contrats"><textarea rows={4} {...b.text("locationConditions")} /></Field>
-        </>}
-        <h3 className="large">Certificats de retenue à la source — plateforme TEJ</h3>
-        <div className="field large checks"><span>Module</span>
-          <label><input {...b.check("tejActif")} /> <b>Activer TEJ</b> : export XML des certificats et suivi des dépôts</label>
-        </div>
-        {o.tejActif && <>
-          <Field label="Catégorie du déclarant"><select {...b.select("tejCategorieContribuable", false)}><option value="PM">PM — personne morale</option><option value="PP">PP — personne physique</option></select></Field>
-          <Field label="Version du schéma TEJ"><input {...b.text("tejVersionSchema")} /></Field>
-          <p className="large aide">Renseignez le code TEJ de chaque taux (Paramétrage › Retenues à la source) et déposez le XSD officiel (jibaya.tn) sous teif/TEJ.xsd pour contrôler les fichiers.</p>
-        </>}
+        <h3 className="large">Modules</h3>
+        <p className="aide large">La facture électronique, la caisse, la location et la plateforme TEJ s'activent et se règlent dans <Link to="/parametrage/modules">Administration › Modules</Link>.</p>
       </>
     )} />
+  );
+}
+
+type ModuleActivable = { cle: string; titre: string; icone: string; resume: string; reglages?: (b: ReturnType<typeof bind>, o: any, set: (o: any) => void) => React.ReactNode };
+
+function ReglagesLocation({ b }: { b: ReturnType<typeof bind> }) {
+  const listes = useListes();
+  const depotsLocation = listes?.depots?.filter((d: any) => d.location) ?? [];
+  return (
+    <div className="form-grille">
+      <Field label="Dépôt de location par défaut" aide="Marquez les dépôts de location dans Articles & stock › Dépôts">
+        <select {...b.select("locationDepotId")}><Options items={depotsLocation} vide="(premier dépôt de location)" /></select>
+      </Field>
+      <div className="field checks"><span>Comptage</span><label><input {...b.check("locationJourRetourFacture")} /> Le jour du retour est facturé</label></div>
+      <Field label="Tarif mensuel sur période partielle" aide="0 = au prorata du mois calendaire (un mois entier = 1 mois)"><input {...b.num("locationJoursParMois")} /></Field>
+      <Field label="Durée minimale facturée" aide="Par ligne et par période, dans l'unité du tarif (0 = aucune)"><input {...b.num("locationMinimumFacture")} /></Field>
+      <Field label="Conditions générales de location" large aide="Imprimées sur les contrats"><textarea rows={4} {...b.text("locationConditions")} /></Field>
+    </div>
+  );
+}
+
+const MODULES_ACTIVABLES: ModuleActivable[] = [
+  { cle: "efactureActive", titre: "Facture électronique — El Fatoora (TTN)", icone: "efacture",
+    resume: "Génération TEIF, signature, envoi et suivi des factures sur la plateforme TTN, QR code sur les impressions.",
+    reglages: (b, o, set) => <div className="form-grille"><EfactureReglages b={b} o={o} set={set} /></div> },
+  { cle: "caisseActive", titre: "Caisse", icone: "caisse",
+    resume: "Caisses par utilisateur (titulaire et partage), espèces des règlements et paiements, transferts caisse ↔ banque, clôtures avec billetage.",
+    reglages: () => (
+      <div className="cartes-param">
+        <div className="carte">
+          <h2>Paramétrage de la caisse</h2>
+          <Link to="/parametrage/caisses">Caisses : titulaire, utilisateurs partagés, solde d'ouverture, plafond</Link>
+          <Link to="/parametrage/comptes-banque">Comptes bancaires de la société (versements et retraits)</Link>
+          <Link to="/parametrage/modes-paiement">Modes de paiement : cochez « Espèces (caisse) »</Link>
+          <Link to="/parametrage/numerotation">Numérotation des pièces de caisse et des transferts</Link>
+        </div>
+      </div>) },
+  { cle: "locationActive", titre: "Location de matériel", icone: "location",
+    resume: "Contrats de location, bons de sortie et de retour, matériel chez les clients, facturation par période.",
+    reglages: (b) => <ReglagesLocation b={b} /> },
+  { cle: "tejActif", titre: "Certificats de retenue — plateforme TEJ", icone: "envoi",
+    resume: "Export XML des certificats de retenue à la source et suivi des dépôts sur la plateforme TEJ.",
+    reglages: (b) => (
+      <div className="form-grille">
+        <Field label="Catégorie du déclarant"><select {...b.select("tejCategorieContribuable", false)}><option value="PM">PM — personne morale</option><option value="PP">PP — personne physique</option></select></Field>
+        <Field label="Version du schéma TEJ"><input {...b.text("tejVersionSchema")} /></Field>
+        <p className="large aide">Renseignez le code TEJ de chaque taux (Paramétrage › Retenues à la source) et déposez le XSD officiel (jibaya.tn) sous teif/TEJ.xsd pour contrôler les fichiers.</p>
+      </div>) },
+];
+
+/** Administration › Modules : activation, désactivation et réglages des modules optionnels. */
+export function ParamModules() {
+  const [o, setO] = useState<any>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [ok, setOk] = useState<string | null>(null);
+  const [choisi, setChoisi] = useState(MODULES_ACTIVABLES[0].cle);
+  useEffect(() => { api.get("/param/generaux").then(setO).catch((e) => setErr(e.message)); }, []);
+  if (!o) return <Erreur msg={err} />;
+  const b = bind(o, setO);
+  const m = MODULES_ACTIVABLES.find((x) => x.cle === choisi)!;
+  async function enregistrer(nouveau = o, message = "Enregistré.") {
+    const r = await action(() => api.put("/param/generaux", nouveau), setErr);
+    if (r) { setO(r); setOk(message); invaliderListes(); }
+  }
+  async function basculer(x: ModuleActivable) {
+    const actif = !o[x.cle];
+    if (!actif && !confirm(`Désactiver le module « ${x.titre} » ? Ses écrans disparaissent du menu ; les données sont conservées.`)) return;
+    setChoisi(x.cle);
+    await enregistrer({ ...o, [x.cle]: actif }, actif ? `Module « ${x.titre} » activé.` : `Module « ${x.titre} » désactivé.`);
+  }
+  return (
+    <>
+      <PageHeader titre="Modules">
+        <Link className="btn" to="/parametrage">← Paramétrage</Link>
+      </PageHeader>
+      <Info>Activez uniquement les modules utiles : un module désactivé disparaît du menu et de la saisie, ses données sont conservées et réapparaissent à la réactivation.</Info>
+      <Erreur msg={err} />
+      {ok && <div className="alerte info">{ok}</div>}
+      <div className="modules-grille">
+        <div className="modules-liste">
+          {MODULES_ACTIVABLES.map((x) => (
+            <div key={x.cle} className={`module-carte${x.cle === choisi ? " choisi" : ""}${o[x.cle] ? " actif" : ""}`} onClick={() => setChoisi(x.cle)}>
+              <span className="module-icone"><Icone nom={x.icone} /></span>
+              <div className="module-texte"><b>{x.titre}</b><small>{x.resume}</small></div>
+              <label className="interrupteur" onClick={(e) => e.stopPropagation()} title={o[x.cle] ? "Désactiver" : "Activer"}>
+                <input type="checkbox" checked={!!o[x.cle]} onChange={() => basculer(x)} /><span />
+              </label>
+            </div>
+          ))}
+        </div>
+        <div className="carte module-reglages">
+          <h2><Icone nom={m.icone} /> {m.titre} {o[m.cle] ? <Badge statut="Valide" libelle="Actif" /> : <Badge statut="Annule" libelle="Inactif" />}</h2>
+          <p className="aide">{m.resume}</p>
+          {!o[m.cle] ? (
+            <div className="actions"><button className="btn primaire" onClick={() => basculer(m)}>Activer le module</button></div>
+          ) : m.reglages && (
+            <>
+              {m.reglages(b, o, setO)}
+              <div className="actions" style={{ marginTop: 14 }}>
+                <span style={{ flex: 1 }} />
+                <button className="btn primaire" onClick={() => enregistrer()}>Enregistrer les réglages</button>
+              </div>
+            </>
+          )}
+        </div>
+      </div>
+    </>
   );
 }
 

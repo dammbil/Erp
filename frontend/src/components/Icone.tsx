@@ -1,0 +1,22 @@
+/** Icônes au trait (24 × 24) du menu et des écrans. */
+/** Tracés d'icônes (24 × 24, trait). */
+export const ICONES: Record<string, string> = {
+  accueil: "M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10",
+  ventes: "M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h5",
+  encaissements: "M3 7h18v10H3zM3 11h18M7 15h3",
+  efacture: "M6 3h9l4 4v14H6zM9 14l2 2 4-4",
+  stock: "M3 7l9-4 9 4-9 4zM3 7v10l9 4 9-4V7M12 11v10",
+  achats: "M3 6h11v9H3zM14 9h4l3 3v3h-7M7 18a2 2 0 1 0 0-.01M17 18a2 2 0 1 0 0-.01",
+  location: "M15 7a4 4 0 1 1-3.9 4.9L4 19v2h3v-2h2v-2h2l1.5-1.5",
+  analyse: "M4 20V10M10 20V4M16 20v-7M22 20H2",
+  referentiel: "M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21a7 7 0 0 1 14 0M17 11a3 3 0 1 0 0-6M22 21a5 5 0 0 0-5-5",
+  admin: "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-2.9-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.7 1.7 0 0 0 3 14.1H3a2 2 0 1 1 0-4h.1A1.7 1.7 0 0 0 4.6 9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.7 1.7 0 0 0 10 4.6V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 2.9 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0 1.2 2.9H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z",
+  replier: "M15 6l-6 6 6 6",
+  sortie: "M9 21H5V3h4M16 17l5-5-5-5M21 12H9",
+  envoi: "M22 2L11 13M22 2l-7 20-4-9-9-4z",
+  caisse: "M3 9h18v11H3zM5 9V6h14v3M7 13h4M15 16h2M7 16h4",
+};
+export default function Icone({ nom }: { nom: string }) {
+  return <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={ICONES[nom]} /></svg>;
+}
+

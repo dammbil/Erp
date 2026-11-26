@@ -15,6 +15,7 @@ import Reprise from "./pages/Reprise";
 import { Caisses, CloturesCaisse, JournalCaisse, ParamCaisses, TransfertsTresorerie } from "./pages/Caisse";
 import { AnalyseCharges, ChargeForm, ChargesRecurrentes, EcheancierFournisseurs, ReleveFournisseur } from "./pages/Charges";
 import ChoixLangue from "./components/ChoixLangue";
+import Icone from "./components/Icone";
 import { moduleDeRoute, styleDroits, type Droits, type DroitsModule } from "./droits";
 import { ContratForm, ContratView, ContratsList, LocationsAFacturer, MaterielChezClients } from "./pages/Locations";
 import PrintContrat from "./print/PrintContrat";
@@ -26,7 +27,7 @@ import Traites from "./pages/Traites";
 import Efactures from "./pages/Efactures";
 import Tej from "./pages/Tej";
 import { useListes } from "./ui";
-import { ParamGeneraux, ParamIndex, ParamSociete, ParamTable } from "./pages/Parametrage";
+import { ParamGeneraux, ParamIndex, ParamModules, ParamSociete, ParamTable } from "./pages/Parametrage";
 import PrintDocument from "./print/PrintDocument";
 import PrintTraites from "./print/PrintTraites";
 import PrintCertificat from "./print/PrintCertificat";
@@ -50,33 +51,9 @@ export function useModulePage(module: string | null | undefined) {
 type Lien = [string, string];
 type ModuleMenu = { id: string; titre: string; icone: string; sections: { titre?: string; liens: Lien[] }[] };
 
-/** Tracés d'icônes (24 × 24, trait). */
-const ICONES: Record<string, string> = {
-  accueil: "M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10",
-  ventes: "M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h5",
-  encaissements: "M3 7h18v10H3zM3 11h18M7 15h3",
-  efacture: "M6 3h9l4 4v14H6zM9 14l2 2 4-4",
-  stock: "M3 7l9-4 9 4-9 4zM3 7v10l9 4 9-4V7M12 11v10",
-  achats: "M3 6h11v9H3zM14 9h4l3 3v3h-7M7 18a2 2 0 1 0 0-.01M17 18a2 2 0 1 0 0-.01",
-  location: "M15 7a4 4 0 1 1-3.9 4.9L4 19v2h3v-2h2v-2h2l1.5-1.5",
-  analyse: "M4 20V10M10 20V4M16 20v-7M22 20H2",
-  referentiel: "M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21a7 7 0 0 1 14 0M17 11a3 3 0 1 0 0-6M22 21a5 5 0 0 0-5-5",
-  admin: "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-2.9-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.7 1.7 0 0 0 3 14.1H3a2 2 0 1 1 0-4h.1A1.7 1.7 0 0 0 4.6 9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.7 1.7 0 0 0 10 4.6V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 2.9 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0 1.2 2.9H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z",
-  replier: "M15 6l-6 6 6 6",
-  sortie: "M9 21H5V3h4M16 17l5-5-5-5M21 12H9",
-  caisse: "M3 9h18v11H3zM5 9V6h14v3M7 13h4M15 16h2M7 16h4",
-};
-function Icone({ nom }: { nom: string }) {
-  return <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={ICONES[nom]} /></svg>;
-}
-
 const MENU: ModuleMenu[] = [
   { id: "accueil", titre: "Tableau de bord", icone: "accueil", sections: [{ liens: [["/", "Tableau de bord"]] }] },
-  { id: "ventes", titre: "Ventes", icone: "ventes", sections: [{ liens: [["/documents/devis", "Devis"], ["/documents/factures", "Factures"], ["/documents/avoirs", "Avoirs"]] }] },
-  { id: "encaissements", titre: "Encaissements", icone: "encaissements", sections: [{ liens: [["/reglements", "Règlements"], ["/traites", "Traites"], ["/reglements/retenues", "Retenues à la source"]] }] },
-  { id: "caisse", titre: "Caisse", icone: "caisse", sections: [{ liens: [["/caisse", "Caisses et soldes"], ["/caisse/journal", "Journal de caisse"],
-    ["/caisse/transferts", "Transferts caisse / banque"], ["/caisse/clotures", "Clôtures de caisse"]] }] },
-  { id: "efacture", titre: "Facture électronique", icone: "efacture", sections: [{ liens: [["/efactures", "El Fatoora (TTN)"]] }] },
+  { id: "referentiel", titre: "Référentiel", icone: "referentiel", sections: [{ liens: [["/tiers", "Tous les tiers"], ["/tiers?type=client", "Clients"], ["/tiers?type=fournisseur", "Fournisseurs"], ["/tiers?type=prospect", "Prospects"]] }] },
   { id: "stock", titre: "Articles & stock", icone: "stock", sections: [
     { titre: "Articles", liens: [["/articles", "Articles & prestations"], ["/stock/etat", "État du stock"]] },
     { titre: "Bons", liens: [["/stock/bons/livraisons", "Bons de livraison"], ["/stock/bons/retours", "Retours clients"], ["/stock/bons/transferts", "Bons de transfert"], ["/stock/bons/corrections", "Corrections de stock"]] },
@@ -84,19 +61,25 @@ const MENU: ModuleMenu[] = [
     { titre: "Référentiels", liens: [["/stock/depots", "Dépôts & zones"], ["/stock/familles", "Familles d'articles"], ["/stock/attributs", "Attributs de variantes (taille, couleur…)"]] }] },
   { id: "achats", titre: "Achats", icone: "achats", sections: [
     { titre: "Approvisionnement", liens: [["/achats/proposition", "Réapprovisionnement"], ["/achats/commandes", "Bons de commande"], ["/achats/receptions", "Réceptions"], ["/achats/a-facturer", "Réceptions à facturer"]] },
-    { titre: "Factures & charges", liens: [["/achats/factures", "Factures fournisseurs"], ["/achats/factures?avoirs=1", "Avoirs fournisseurs"], ["/achats/charges", "Charges récurrentes"], ["/achats/analyse-charges", "Analyse des charges"]] },
-    { titre: "Paiements", liens: [["/achats/paiements", "Paiements fournisseurs"], ["/achats/echeancier", "Échéancier fournisseurs"], ["/achats/releve", "Relevé fournisseur"], ["/achats/dettes", "Dettes fournisseurs"]] },
-    { titre: "Retenues à la source", liens: [["/achats/certificats", "Certificats de retenue"], ["/achats/tej", "Dépôts TEJ"], ["/achats/declaration-retenues", "Déclaration des retenues"]] }] },
+    { titre: "Factures & charges", liens: [["/achats/factures", "Factures fournisseurs"], ["/achats/factures?avoirs=1", "Avoirs fournisseurs"], ["/achats/charges", "Charges récurrentes"], ["/achats/analyse-charges", "Analyse des charges"]] }] },
+  { id: "ventes", titre: "Ventes", icone: "ventes", sections: [
+    { liens: [["/documents/devis", "Devis"], ["/documents/factures", "Factures"], ["/documents/avoirs", "Avoirs"]] },
+    { titre: "Facture électronique", liens: [["/efactures", "El Fatoora (TTN)"]] }] },
   { id: "location", titre: "Location", icone: "location", sections: [{ liens: [["/locations", "Contrats de location"], ["/stock/bons/location-sorties", "Bons de location"], ["/stock/bons/location-retours", "Retours de location"],
     ["/locations/a-facturer", "Locations à facturer"], ["/locations/chez-clients", "Matériel chez les clients"]] }] },
+  { id: "tresorerie", titre: "Encaissement & décaissement", icone: "encaissements", sections: [
+    { titre: "Encaissements clients", liens: [["/reglements", "Règlements"], ["/traites", "Traites"]] },
+    { titre: "Décaissements fournisseurs", liens: [["/achats/paiements", "Paiements fournisseurs"], ["/achats/echeancier", "Échéancier fournisseurs"], ["/achats/releve", "Relevé fournisseur"], ["/achats/dettes", "Dettes fournisseurs"]] },
+    { titre: "Caisse", liens: [["/caisse", "Caisses et soldes"], ["/caisse/journal", "Journal de caisse"], ["/caisse/transferts", "Transferts caisse / banque"], ["/caisse/clotures", "Clôtures de caisse"]] },
+    { titre: "Retenues à la source", liens: [["/reglements/retenues", "Retenues subies (clients)"], ["/achats/certificats", "Certificats de retenue"], ["/achats/tej", "Dépôts TEJ"], ["/achats/declaration-retenues", "Déclaration des retenues"]] }] },
   { id: "analyse", titre: "Analyse", icone: "analyse", sections: [{ liens: [["/marges", "Marges"]] }] },
-  { id: "referentiel", titre: "Référentiel", icone: "referentiel", sections: [{ liens: [["/tiers", "Tous les tiers"], ["/tiers?type=client", "Clients"], ["/tiers?type=fournisseur", "Fournisseurs"], ["/tiers?type=prospect", "Prospects"]] }] },
   { id: "admin", titre: "Administration", icone: "admin", sections: [
-    { titre: "Paramétrage", liens: [["/parametrage", "Vue d'ensemble"], ["/parametrage/societe", "Société"], ["/parametrage/generaux", "Paramètres généraux"], ["/parametrage/numerotation", "Numérotation et codification"]] },
+    { titre: "Paramétrage", liens: [["/parametrage", "Vue d'ensemble"], ["/parametrage/modules", "Modules"], ["/parametrage/societe", "Société"], ["/parametrage/generaux", "Paramètres généraux"], ["/parametrage/numerotation", "Numérotation et codification"]] },
     { titre: "Trésorerie", liens: [["/parametrage/caisses", "Caisses"], ["/parametrage/comptes-banque", "Comptes bancaires"]] },
     { titre: "Utilisateurs", liens: [["/utilisateurs", "Utilisateurs et profils"]] },
     { titre: "Migration", liens: [["/parametrage/migration", "Reprise Dolibarr"]] }] },
 ];
+
 
 /** Module du menu correspondant à l'adresse courante (lien le plus précis). */
 function moduleMenuDe(chemin: string): string | null {
@@ -293,6 +276,7 @@ export default function App() {
                 <Route path="/parametrage/numerotation" element={<Numerotation />} />
                 <Route path="/parametrage/migration" element={<Reprise />} />
                 <Route path="/parametrage/caisses" element={<ParamCaisses />} />
+                <Route path="/parametrage/modules" element={<ParamModules />} />
                 <Route path="/caisse" element={<Caisses />} />
                 <Route path="/caisse/journal" element={<JournalCaisse />} />
                 <Route path="/caisse/transferts" element={<TransfertsTresorerie />} />
