@@ -84,7 +84,7 @@ h3 { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: v
 .field.checks label { display: flex; gap: 6px; align-items: center; }
 .field.large.checks { flex-direction: row; align-items: center; gap: 18px; }
 input, select, textarea { font: inherit; border: 1px solid #d0d5dd; border-radius: 6px; padding: 7px 9px; background: #fff; color: inherit; width: 100%; }
-input[type=checkbox] { width: auto; accent-color: var(--primaire); }
+input[type=checkbox], input[type=radio] { width: auto; accent-color: var(--primaire); }
 input:focus, select:focus, textarea:focus { outline: 2px solid var(--primaire-clair); border-color: var(--primaire); }
 textarea { resize: vertical; }
 
@@ -152,7 +152,9 @@ pre.message { background: #f8f9fb; padding: 10px; border-radius: 6px; white-spac
 .suggestions { position: absolute; z-index: 20; left: 0; right: 0; top: 100%; margin: 2px 0 0; padding: 4px; list-style: none; background: #fff;
   border: 1px solid var(--bord); border-radius: 6px; box-shadow: 0 8px 24px rgba(16, 24, 40, .12); max-height: 320px; overflow: auto; }
 .suggestions li { padding: 7px 9px; border-radius: 4px; cursor: pointer; }
-.suggestions li:hover { background: var(--primaire-clair); }
+.suggestions li:hover, .suggestions li.actif { background: var(--primaire-clair); }
+.suggestions.flottantes { z-index: 1000; margin: 0; line-height: 1.35; }
+.suggestions.flottantes li { white-space: normal; }
 .suggestions small { color: var(--doux); margin-inline-start: 6px; }
 
 .modal-fond { position: fixed; inset: 0; background: rgba(16, 24, 40, .45); display: flex; align-items: flex-start; justify-content: center; padding: 60px 16px; z-index: 50; overflow-y: auto; }
@@ -226,3 +228,24 @@ html[lang="ar"] body { font-family: "Segoe UI", "Noto Naskh Arabic", "Noto Sans 
 .modal.modal-large { width: min(920px, 96vw); }
 .table.droits td.centre, .table.droits th.centre { text-align: center; }
 .table.droits .groupe-ligne td { background: #f4f6f8; }
+
+/* Administration › Modules */
+.modules-grille { display: grid; grid-template-columns: minmax(300px, 420px) 1fr; gap: 16px; align-items: start; }
+@media (max-width: 1000px) { .modules-grille { grid-template-columns: 1fr; } }
+.modules-liste { display: flex; flex-direction: column; gap: 10px; }
+.module-carte { display: flex; gap: 12px; align-items: center; background: var(--carte); border: 1px solid var(--bord); border-radius: var(--rayon); padding: 12px 14px; cursor: pointer; }
+.module-carte:hover { border-color: #b9c3cf; }
+.module-carte.choisi { border-color: var(--primaire); box-shadow: 0 0 0 2px var(--primaire-clair); }
+.module-icone { flex: none; width: 40px; height: 40px; border-radius: 10px; display: grid; place-items: center; background: #eef1f4; color: var(--doux); }
+.module-carte.actif .module-icone { background: var(--primaire-clair); color: var(--primaire); }
+.module-texte { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.module-texte small { color: var(--doux); font-size: 12px; }
+.module-reglages h2 svg { color: var(--primaire); }
+.interrupteur { position: relative; flex: none; width: 42px; height: 24px; cursor: pointer; }
+.interrupteur input { position: absolute; opacity: 0; width: 0; height: 0; }
+.interrupteur span { position: absolute; inset: 0; background: #d0d5dd; border-radius: 12px; transition: background .2s; }
+.interrupteur span::after { content: ""; position: absolute; top: 3px; inset-inline-start: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; transition: transform .2s; box-shadow: 0 1px 2px rgba(0,0,0,.2); }
+.interrupteur input:checked + span { background: var(--primaire); }
+.interrupteur input:checked + span::after { transform: translateX(18px); }
+[dir="rtl"] .interrupteur input:checked + span::after { transform: translateX(-18px); }
+.interrupteur input:focus-visible + span { outline: 2px solid var(--primaire); outline-offset: 2px; }
