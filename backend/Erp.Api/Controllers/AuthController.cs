@@ -1,3 +1,4 @@
+using Erp.Api.Services;
 using System.Security.Claims;
 using Erp.Api.Data;
 using Erp.Core.Domain;
@@ -22,7 +23,7 @@ public class AuthController(ErpDbContext db) : ControllerBase
     [AllowAnonymous, HttpPost("login")]
     public async Task<IActionResult> Login(Connexion c)
     {
-        var u = await db.Utilisateurs.FirstOrDefaultAsync(x => x.Login == c.Login && x.Actif);
+        var u = await db.Utilisateurs.Include(x => x.Profil).ThenInclude(p => p!.Droits).FirstOrDefaultAsync(x => x.Login == c.Login && x.Actif);
         if (u == null || Hasher.VerifyHashedPassword(u, u.PasswordHash, c.MotDePasse) == PasswordVerificationResult.Failed)
             return Unauthorized(new { message = "Identifiant ou mot de passe incorrect." });
         var id = new ClaimsIdentity(new[]
@@ -34,7 +35,7 @@ public class AuthController(ErpDbContext db) : ControllerBase
         }, CookieAuthenticationDefaults.AuthenticationScheme);
         await HttpContext.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, new ClaimsPrincipal(id),
             new AuthenticationProperties { IsPersistent = true, ExpiresUtc = DateTimeOffset.UtcNow.AddHours(12) });
-        return Ok(new { login = u.Login, nom = u.NomComplet, role = u.Role.ToString() });
+        return Ok(Infos(u));
     }
 
     [HttpPost("logout")]
@@ -44,13 +45,21 @@ public class AuthController(ErpDbContext db) : ControllerBase
         return NoContent();
     }
 
-    [HttpGet("moi")]
-    public object Moi() => new
+    static object Infos(Utilisateur u) => new
     {
-        login = User.Identity!.Name,
-        nom = User.FindFirstValue("nom"),
-        role = User.FindFirstValue(ClaimTypes.Role)
+        login = u.Login, nom = u.NomComplet, role = u.Role.ToString(), profil = u.Profil?.Nom,
+        droits = Droits.Calculer(u.Role == RoleUtilisateur.Admin, u.Profil?.Droits.ToDictionary(d => d.Module) ?? new())
     };
+
+    /// <summary>Utilisateur connecté, rôle et droits relus en base (un changement s'applique sans reconnexion).</summary>
+    [HttpGet("moi")]
+    public async Task<IActionResult> Moi()
+    {
+        var u = await db.Utilisateurs.AsNoTracking().Include(x => x.Profil).ThenInclude(p => p!.Droits)
+            .FirstOrDefaultAsync(x => x.Login == User.Identity!.Name && x.Actif);
+        if (u == null) { await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme); return Unauthorized(); }
+        return Ok(Infos(u));
+    }
 
     [HttpPost("mot-de-passe")]
     public async Task<IActionResult> ChangerMotDePasse(ChangementMotDePasse c)

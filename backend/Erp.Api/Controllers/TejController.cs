@@ -9,6 +9,7 @@ namespace Erp.Api.Controllers;
 
 [ApiController]
 [Route("api/tej")]
+[Module(Modules.Tej)]
 public class TejController(ErpDbContext db, TejService service) : ControllerBase
 {
     /// <summary>Certificats d'un mois avec leur statut TEJ.</summary>

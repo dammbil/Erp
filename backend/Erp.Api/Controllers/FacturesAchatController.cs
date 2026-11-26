@@ -13,6 +13,7 @@ public record ImputationAvoirAchat(int FactureId, decimal Montant);
 
 [ApiController]
 [Route("api/achats")]
+[Module(Modules.FacturesFournisseurs)]
 public class FacturesAchatController(ErpDbContext db, FactureAchatService service) : ControllerBase
 {
     [HttpGet("factures")]
@@ -96,7 +97,7 @@ public class FacturesAchatController(ErpDbContext db, FactureAchatService servic
             }).ToListAsync();
 
     // ------------------------------------------------------------------ Paiements
-    [HttpGet("paiements")]
+    [Module(Modules.PaiementsFournisseurs), HttpGet("paiements")]
     public async Task<object> Paiements(int? fournisseurId, DateOnly? du, DateOnly? au) =>
         await db.PaiementsFournisseur.AsNoTracking()
             .Where(p => (fournisseurId == null || p.FournisseurId == fournisseurId) && (du == null || p.Date >= du) && (au == null || p.Date <= au))
@@ -108,18 +109,18 @@ public class FacturesAchatController(ErpDbContext db, FactureAchatService servic
                 Factures = p.Imputations.Select(i => i.Facture!.NumeroFournisseur).ToList()
             }).ToListAsync();
 
-    [HttpPost("paiements")]
+    [Module(Modules.PaiementsFournisseurs), HttpPost("paiements")]
     public async Task<object> Payer(PaiementSaisie s)
     {
         var p = await service.Payer(s);
         return new { p.Id, p.CertificatId, p.MontantNet, p.MontantRetenue };
     }
 
-    [HttpDelete("paiements/{id:int}")]
+    [Module(Modules.PaiementsFournisseurs), HttpDelete("paiements/{id:int}")]
     public async Task<IActionResult> SupprimerPaiement(int id) { await service.SupprimerPaiement(id); return NoContent(); }
 
     /// <summary>Simulation de la retenue pour une facture et un montant brut.</summary>
-    [HttpGet("retenue")]
+    [Module(Modules.PaiementsFournisseurs), HttpGet("retenue")]
     public async Task<ActionResult<object>> Retenue(int factureId, decimal brut, int? tauxRetenueId)
     {
         var f = await db.FacturesAchat.AsNoTracking().Include(x => x.Fournisseur).FirstOrDefaultAsync(x => x.Id == factureId);
@@ -130,7 +131,7 @@ public class FacturesAchatController(ErpDbContext db, FactureAchatService servic
     }
 
     // ------------------------------------------------------------------ Certificats & déclaration
-    [HttpGet("certificats")]
+    [Module(Modules.PaiementsFournisseurs), HttpGet("certificats")]
     public async Task<object> Certificats(int? fournisseurId, DateOnly? du, DateOnly? au) =>
         await db.CertificatsRetenue.AsNoTracking()
             .Where(c => (fournisseurId == null || c.FournisseurId == fournisseurId) && (du == null || c.Date >= du) && (au == null || c.Date <= au))
@@ -138,7 +139,7 @@ public class FacturesAchatController(ErpDbContext db, FactureAchatService servic
             .Select(c => new { c.Id, c.Numero, c.Date, c.BeneficiaireNom, c.BeneficiaireIdentifiant, c.MontantBrut, c.MontantRetenue, c.MontantNet, c.Annule, c.PaiementId })
             .ToListAsync();
 
-    [HttpGet("certificats/{id:int}")]
+    [Module(Modules.PaiementsFournisseurs), HttpGet("certificats/{id:int}")]
     public async Task<ActionResult<object>> Certificat(int id)
     {
         var c = await db.CertificatsRetenue.AsNoTracking().Include(x => x.Lignes).FirstOrDefaultAsync(x => x.Id == id);
@@ -149,7 +150,7 @@ public class FacturesAchatController(ErpDbContext db, FactureAchatService servic
     }
 
     /// <summary>État des retenues opérées (préparation de la déclaration mensuelle), par taux et par bénéficiaire.</summary>
-    [HttpGet("etat-retenues")]
+    [Module(Modules.PaiementsFournisseurs), HttpGet("etat-retenues")]
     public async Task<object> EtatRetenues(int annee, int mois)
     {
         var du = new DateOnly(annee, mois, 1);
@@ -169,7 +170,7 @@ public class FacturesAchatController(ErpDbContext db, FactureAchatService servic
         };
     }
 
-    [HttpGet("etat-retenues.csv")]
+    [Module(Modules.PaiementsFournisseurs), HttpGet("etat-retenues.csv")]
     public async Task<IActionResult> EtatRetenuesCsv(int annee, int mois)
     {
         var du = new DateOnly(annee, mois, 1);
@@ -188,7 +189,7 @@ public class FacturesAchatController(ErpDbContext db, FactureAchatService servic
     }
 
     /// <summary>Balance âgée des dettes fournisseurs.</summary>
-    [HttpGet("dettes")]
+    [Module(Modules.PaiementsFournisseurs), HttpGet("dettes")]
     public async Task<object> Dettes()
     {
         var auj = DateOnly.FromDateTime(DateTime.Today);

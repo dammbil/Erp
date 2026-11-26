@@ -154,6 +154,41 @@ public static class Seed
             new MotifAjustement { Code = "ECHANT", Libelle = "Échantillon / usage interne" },
             new MotifAjustement { Code = "INIT", Libelle = "Stock initial" });
 
+        if (!await db.Profils.AnyAsync())
+        {
+            // Profils types, modifiables dans Utilisateurs › Profils de droits
+            static ProfilDroit D(string m, string droits) => new()
+            { Module = m, Lire = droits.Contains('L'), Creer = droits.Contains('C'), Modifier = droits.Contains('M'), Supprimer = droits.Contains('S') };
+            static List<ProfilDroit> F(IEnumerable<ProfilDroit> d) => d.GroupBy(x => x.Module).Select(g => new ProfilDroit
+            { Module = g.Key, Lire = g.Any(x => x.Lire), Creer = g.Any(x => x.Creer), Modifier = g.Any(x => x.Modifier), Supprimer = g.Any(x => x.Supprimer) }).ToList();
+            db.Profils.AddRange(
+                new Profil
+                {
+                    Nom = "Commercial", Description = "Tiers, devis, factures, livraisons et encaissements",
+                    Droits = [D(Modules.TableauDeBord, "L"), D(Modules.Tiers, "LCM"), D(Modules.Articles, "L"), D(Modules.Devis, "LCMS"), D(Modules.Factures, "LCM"),
+                        D(Modules.Livraisons, "LCM"), D(Modules.Reglements, "LC"), D(Modules.Stock, "L"), D(Modules.Location, "LCM")]
+                },
+                new Profil
+                {
+                    Nom = "Magasinier", Description = "Stock, transferts, inventaires, réceptions et livraisons",
+                    Droits = [D(Modules.Articles, "L"), D(Modules.Stock, "LCM"), D(Modules.Inventaires, "LCM"), D(Modules.Livraisons, "LCM"),
+                        D(Modules.Receptions, "LCM"), D(Modules.Commandes, "L"), D(Modules.Depots, "L"), D(Modules.Location, "L")]
+                },
+                new Profil
+                {
+                    Nom = "Comptable", Description = "Consultation de tout, règlements, achats, retenues et facture électronique",
+                    Droits = F([.. Modules.Tous.Where(m => m.Code is not (Modules.Utilisateurs or Modules.Reprise)).Select(m => D(m.Code, "L")),
+                        D(Modules.Reglements, "LCMS"), D(Modules.FacturesFournisseurs, "LCMS"), D(Modules.PaiementsFournisseurs, "LCMS"),
+                        D(Modules.Tej, "LCM"), D(Modules.Efacture, "LM")])
+                },
+                new Profil
+                {
+                    Nom = "Consultation", Description = "Lecture seule sur tous les modules sauf l'administration",
+                    Droits = [.. Modules.Tous.Where(m => m.Groupe != "Administration").Select(m => D(m.Code, "L"))]
+                });
+            await db.SaveChangesAsync();
+        }
+
         if (!await db.Utilisateurs.AnyAsync())
         {
             var admin = new Utilisateur { Login = config["ERP_ADMIN_LOGIN"] ?? "admin", NomComplet = "Administrateur", Role = RoleUtilisateur.Admin, TousDepots = true };

@@ -16,7 +16,7 @@ export function InventairesList() {
   return (
     <>
       <PageHeader titre="Inventaires">
-        <button className="btn primaire" onClick={() => { setErr(null); setN({ depotId: l?.depots[0]?.id, zoneId: null, familleId: null, libelle: "", date: today(), inclureArticlesSansStock: true }); }}>+ Nouvel inventaire</button>
+        <button className="btn primaire d-creer" onClick={() => { setErr(null); setN({ depotId: l?.depots[0]?.id, zoneId: null, familleId: null, libelle: "", date: today(), inclureArticlesSansStock: true }); }}>+ Nouvel inventaire</button>
       </PageHeader>
       <table className="table">
         <thead><tr><th>N°</th><th>Date</th><th>Libellé</th><th>Dépôt</th><th>Zone</th><th className="num">Lignes comptées</th><th className="num">Valeur des écarts</th><th>Statut</th></tr></thead>

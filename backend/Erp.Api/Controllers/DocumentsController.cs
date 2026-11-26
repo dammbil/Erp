@@ -11,8 +11,17 @@ public record ImputationAvoir(int FactureId, decimal Montant);
 
 [ApiController]
 [Route("api/documents")]
-public class DocumentsController(ErpDbContext db, DocumentService service, EfactureService efacture) : ControllerBase
+[ModuleDynamique]
+public class DocumentsController(ErpDbContext db, DocumentService service, EfactureService efacture, Droits droits) : ControllerBase
 {
+    static string ModuleDe(TypeDocument t) => t == TypeDocument.Devis ? Modules.Devis : Modules.Factures;
+
+    async Task Exiger(int id, ActionDroit a)
+    {
+        var t = await db.Documents.Where(d => d.Id == id).Select(d => (TypeDocument?)d.Type).FirstOrDefaultAsync();
+        await droits.Exiger(ModuleDe(t ?? TypeDocument.Facture), a);
+    }
+
     string? Utilisateur => User.Identity?.Name;
 
     [HttpGet]
@@ -20,6 +29,15 @@ public class DocumentsController(ErpDbContext db, DocumentService service, Efact
         DateOnly? du, DateOnly? au, bool? nonSoldees, int page = 1, int taille = 50)
     {
         var r = db.Documents.AsNoTracking();
+        if (type != null) await droits.Exiger(ModuleDe(type.Value), ActionDroit.Lire);
+        else
+        {
+            var visibles = new List<TypeDocument>();
+            if (await droits.Peut(Modules.Devis, ActionDroit.Lire)) visibles.Add(TypeDocument.Devis);
+            if (await droits.Peut(Modules.Factures, ActionDroit.Lire)) visibles.AddRange([TypeDocument.Facture, TypeDocument.Avoir]);
+            if (visibles.Count == 0) await droits.Exiger(Modules.Factures, ActionDroit.Lire);
+            r = r.Where(d => visibles.Contains(d.Type));
+        }
         if (type != null) r = r.Where(d => d.Type == type);
         if (statut != null) r = r.Where(d => d.Statut == statut);
         if (tierId != null) r = r.Where(d => d.TierId == tierId);
@@ -48,6 +66,7 @@ public class DocumentsController(ErpDbContext db, DocumentService service, Efact
     [HttpGet("{id:int}")]
     public async Task<ActionResult<object>> Lire(int id)
     {
+        await Exiger(id, ActionDroit.Lire);
         var d = await service.Charger(id);
         if (d == null) return NotFound();
         return new
@@ -69,17 +88,18 @@ public class DocumentsController(ErpDbContext db, DocumentService service, Efact
     }
 
     [HttpPost]
-    public async Task<Document> Creer(DocumentSaisie s) => await service.Creer(s, Utilisateur);
+    public async Task<Document> Creer(DocumentSaisie s) { await droits.Exiger(ModuleDe(s.Type), ActionDroit.Creer); return await service.Creer(s, Utilisateur); }
 
     [HttpPut("{id:int}")]
-    public async Task<Document> Modifier(int id, DocumentSaisie s) => await service.Modifier(id, s);
+    public async Task<Document> Modifier(int id, DocumentSaisie s) { await Exiger(id, ActionDroit.Modifier); return await service.Modifier(id, s); }
 
     [HttpDelete("{id:int}")]
-    public async Task<IActionResult> Supprimer(int id) { await service.Supprimer(id); return NoContent(); }
+    public async Task<IActionResult> Supprimer(int id) { await Exiger(id, ActionDroit.Supprimer); await service.Supprimer(id); return NoContent(); }
 
     [HttpPost("{id:int}/valider")]
     public async Task<object> Valider(int id)
     {
+        await Exiger(id, ActionDroit.Modifier);
         var d = await service.Valider(id);
         // Facture électronique automatique (si activée) : l'échec n'annule pas la validation, il est signalé.
         var efactureMessage = await efacture.TraiterAutomatiquement(id);
@@ -87,24 +107,25 @@ public class DocumentsController(ErpDbContext db, DocumentService service, Efact
     }
 
     [HttpPost("{id:int}/annuler")]
-    public async Task<Document> Annuler(int id) => await service.Annuler(id);
+    public async Task<Document> Annuler(int id) { await Exiger(id, ActionDroit.Modifier); return await service.Annuler(id); }
 
     [HttpPost("{id:int}/transformer")]
-    public async Task<Document> Transformer(int id) => await service.TransformerEnFacture(id, Utilisateur);
+    public async Task<Document> Transformer(int id) { await Exiger(id, ActionDroit.Modifier); await droits.Exiger(Modules.Factures, ActionDroit.Creer); return await service.TransformerEnFacture(id, Utilisateur); }
 
     [HttpPost("{id:int}/dupliquer")]
-    public async Task<Document> Dupliquer(int id) => await service.Dupliquer(id, Utilisateur);
+    public async Task<Document> Dupliquer(int id) { await Exiger(id, ActionDroit.Creer); return await service.Dupliquer(id, Utilisateur); }
 
     [HttpPost("{id:int}/avoir")]
-    public async Task<Document> Avoir(int id) => await service.CreerAvoir(id, Utilisateur);
+    public async Task<Document> Avoir(int id) { await droits.Exiger(Modules.Factures, ActionDroit.Creer); return await service.CreerAvoir(id, Utilisateur); }
 
     [HttpPost("{id:int}/imputer-avoir")]
     public async Task<IActionResult> ImputerAvoir(int id, ImputationAvoir i)
     {
+        await droits.Exiger(Modules.Factures, ActionDroit.Modifier);
         await service.ImputerAvoir(id, i.FactureId, i.Montant);
         return NoContent();
     }
 
     [HttpPost("{id:int}/traites")]
-    public async Task<List<Traite>> Traites(int id, GenerationTraites g) => await service.GenererTraites(id, g);
+    public async Task<List<Traite>> Traites(int id, GenerationTraites g) { await droits.Exiger(Modules.Reglements, ActionDroit.Creer); return await service.GenererTraites(id, g); }
 }

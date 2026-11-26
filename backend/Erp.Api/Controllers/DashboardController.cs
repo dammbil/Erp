@@ -1,3 +1,4 @@
+using Erp.Api.Services;
 using Erp.Api.Data;
 using Erp.Core.Domain;
 using Microsoft.AspNetCore.Mvc;
@@ -7,6 +8,7 @@ namespace Erp.Api.Controllers;
 
 [ApiController]
 [Route("api/dashboard")]
+[Module(Modules.TableauDeBord)]
 public class DashboardController(ErpDbContext db) : ControllerBase
 {
     [HttpGet]

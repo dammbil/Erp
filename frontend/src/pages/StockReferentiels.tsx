@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../api";
-import { useAuth } from "../App";
+import { usePeut } from "../App";
 import { MODES_PRIX, SUIVIS, VALORISATIONS } from "../format";
 import { Erreur, Field, Info, Modal, Options, PageHeader, action, bind, invaliderListes, useListes, useLoad } from "../ui";
 import { arbreFamilles } from "./Articles";
@@ -19,7 +19,7 @@ export function Familles() {
     <>
       <PageHeader titre="Familles d'articles">
         <Link className="btn" to="/articles">← Articles</Link>
-        <button className="btn primaire" onClick={() => { setErr(null); setEdit({ id: 0, code: "", libelle: "", parentId: null, suivi: "Aucun", gereExpiration: false, valorisation: "Cmup", modePrix: "Fixe", tauxMarge: 0, actif: true }); }}>+ Famille</button>
+        <button className="btn primaire d-creer" onClick={() => { setErr(null); setEdit({ id: 0, code: "", libelle: "", parentId: null, suivi: "Aucun", gereExpiration: false, valorisation: "Cmup", modePrix: "Fixe", tauxMarge: 0, actif: true }); }}>+ Famille</button>
       </PageHeader>
       <Info>Arborescence illimitée (famille › sous-famille › …). Les valeurs par défaut (TVA, suivi, valorisation, prix, marge) sont proposées aux nouveaux articles de la famille.</Info>
       <table className="table">
@@ -52,7 +52,7 @@ export function Familles() {
             <div className="field checks"><span>État</span><label><input {...b.check("actif")} /> Active</label></div>
           </div>
           <div className="modal-actions">
-            {edit.id > 0 && <button className="btn danger" onClick={async () => { if (await action(() => api.del(`/param/familles/${edit.id}`).then(() => true), setErr, "Supprimer cette famille ?")) fini(); }}>Supprimer</button>}
+            {edit.id > 0 && <button className="btn danger d-supprimer" onClick={async () => { if (await action(() => api.del(`/param/familles/${edit.id}`).then(() => true), setErr, "Supprimer cette famille ?")) fini(); }}>Supprimer</button>}
             <button className="btn" onClick={() => setEdit(null)}>Annuler</button>
             <button className="btn primaire" onClick={async () => { if (await action(() => edit.id ? api.put(`/param/familles/${edit.id}`, edit) : api.post("/param/familles", edit), setErr)) fini(); }}>Enregistrer</button>
           </div>
@@ -73,7 +73,7 @@ export function Attributs() {
     <>
       <PageHeader titre="Attributs de variantes">
         <Link className="btn" to="/articles">← Articles</Link>
-        <button className="btn primaire" onClick={() => { setErr(null); setEdit({ id: 0, code: "", libelle: "", ordre: (data?.length ?? 0) + 1, actif: true, valeurs: [] }); }}>+ Attribut</button>
+        <button className="btn primaire d-creer" onClick={() => { setErr(null); setEdit({ id: 0, code: "", libelle: "", ordre: (data?.length ?? 0) + 1, actif: true, valeurs: [] }); }}>+ Attribut</button>
       </PageHeader>
       <Info>Définissez librement les axes de variantes : taille, couleur, pointure, contenance, matière, parfum… puis générez les variantes depuis la fiche de l'article modèle.</Info>
       <div className="cartes-param">
@@ -109,7 +109,7 @@ export function Attributs() {
           </table>
           <button className="btn" onClick={() => setEdit({ ...edit, valeurs: [...edit.valeurs, { id: 0, code: "", libelle: "", ordre: edit.valeurs.length + 1 }] })}>+ Valeur</button>
           <div className="modal-actions">
-            {edit.id > 0 && <button className="btn danger" onClick={async () => { if (await action(() => api.del(`/attributs/${edit.id}`).then(() => true), setErr, "Supprimer cet attribut ?")) fini(); }}>Supprimer</button>}
+            {edit.id > 0 && <button className="btn danger d-supprimer" onClick={async () => { if (await action(() => api.del(`/attributs/${edit.id}`).then(() => true), setErr, "Supprimer cet attribut ?")) fini(); }}>Supprimer</button>}
             <button className="btn" onClick={() => setEdit(null)}>Annuler</button>
             <button className="btn primaire" onClick={async () => { if (await action(() => edit.id ? api.put(`/attributs/${edit.id}`, edit) : api.post("/attributs", edit), setErr)) fini(); }}>Enregistrer</button>
           </div>
@@ -120,8 +120,8 @@ export function Attributs() {
 }
 
 export function Depots() {
-  const { user } = useAuth();
-  const admin = user?.role === "Admin";
+  const peut = usePeut();
+  const admin = peut("depots", "modifier");
   const { data, reload } = useLoad<any[]>("/depots");
   const [edit, setEdit] = useState<any>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -131,7 +131,7 @@ export function Depots() {
   return (
     <>
       <PageHeader titre="Dépôts et zones">
-        {admin && <button className="btn primaire" onClick={() => { setErr(null); setEdit({ id: 0, code: "", libelle: "", parDefaut: false, autoriserStockNegatif: false, actif: true, zones: [] }); }}>+ Dépôt</button>}
+        {peut("depots", "creer") && <button className="btn primaire d-creer" onClick={() => { setErr(null); setEdit({ id: 0, code: "", libelle: "", parDefaut: false, autoriserStockNegatif: false, actif: true, zones: [] }); }}>+ Dépôt</button>}
       </PageHeader>
       {!admin && <Info>Vous voyez uniquement les dépôts qui vous sont affectés.</Info>}
       <table className="table">
@@ -182,64 +182,6 @@ export function Depots() {
             }}>Supprimer</button>}
             <button className="btn" onClick={() => setEdit(null)}>Annuler</button>
             <button className="btn primaire" onClick={async () => { if (await action(() => edit.id ? api.put(`/depots/${edit.id}`, edit) : api.post("/depots", edit), setErr)) fini(); }}>Enregistrer</button>
-          </div>
-        </Modal>
-      )}
-    </>
-  );
-}
-
-export function Utilisateurs() {
-  const l = useListes();
-  const { data: depots } = useLoad<any[]>("/depots");
-  const { data, reload } = useLoad<any[]>("/utilisateurs");
-  const [edit, setEdit] = useState<any>(null);
-  const [err, setErr] = useState<string | null>(null);
-  const b = edit ? bind(edit, setEdit) : null;
-  const nomDepot = (id: number) => depots?.find((d) => d.id === id)?.code ?? id;
-  return (
-    <>
-      <PageHeader titre="Utilisateurs">
-        <button className="btn primaire" onClick={() => { setErr(null); setEdit({ id: 0, login: "", nomComplet: "", role: "Utilisateur", actif: true, tousDepots: false, depotIds: [], motDePasse: "" }); }}>+ Utilisateur</button>
-      </PageHeader>
-      <Info>Un utilisateur ne voit que les dépôts qui lui sont affectés, et uniquement les articles présents (en stock ou référencés) dans ces dépôts. Les administrateurs voient tout.</Info>
-      <table className="table">
-        <thead><tr><th>Identifiant</th><th>Nom</th><th>Rôle</th><th>Dépôts</th><th>État</th></tr></thead>
-        <tbody>
-          {data?.map((u) => (
-            <tr key={u.id} className={`clic ${u.actif ? "" : "inactif"}`} onClick={() => { setErr(null); setEdit({ ...u, motDePasse: "" }); }}>
-              <td>{u.login}</td><td>{u.nomComplet}</td><td>{u.role === "Admin" ? "Administrateur" : "Utilisateur"}</td>
-              <td>{u.tousDepots ? <i>Tous</i> : u.depotIds.map(nomDepot).join(", ")}</td><td>{u.actif ? "Actif" : "Désactivé"}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      {edit && b && (
-        <Modal titre={edit.id ? edit.login : "Nouvel utilisateur"} onClose={() => setEdit(null)}>
-          <Erreur msg={err} />
-          <div className="form-grille">
-            <Field label="Identifiant"><input {...b.text("login")} /></Field>
-            <Field label="Nom complet"><input {...b.text("nomComplet")} /></Field>
-            <Field label="Rôle"><select {...b.select("role", false)}><option value="Utilisateur">Utilisateur</option><option value="Admin">Administrateur</option></select></Field>
-            <Field label={edit.id ? "Nouveau mot de passe (vide = inchangé)" : "Mot de passe"}><input type="password" {...b.text("motDePasse")} autoComplete="new-password" /></Field>
-            <div className="field checks"><span>Accès</span>
-              <label><input {...b.check("tousDepots")} disabled={edit.role === "Admin"} /> Tous les dépôts</label>
-              <label><input {...b.check("actif")} /> Compte actif</label>
-            </div>
-            {!edit.tousDepots && edit.role !== "Admin" && (
-              <div className="field large checks"><span>Dépôts affectés</span>
-                {(depots ?? l?.depots ?? []).map((d: any) => (
-                  <label key={d.id}><input type="checkbox" checked={edit.depotIds.includes(d.id)}
-                    onChange={(e) => setEdit({ ...edit, depotIds: e.target.checked ? [...edit.depotIds, d.id] : edit.depotIds.filter((x: number) => x !== d.id) })} /> {d.code} — {d.libelle}</label>
-                ))}
-              </div>
-            )}
-          </div>
-          <div className="modal-actions">
-            <button className="btn" onClick={() => setEdit(null)}>Annuler</button>
-            <button className="btn primaire" onClick={async () => {
-              if (await action(() => (edit.id ? api.put(`/utilisateurs/${edit.id}`, edit) : api.post("/utilisateurs", edit)).then(() => true), setErr)) { setEdit(null); reload(); }
-            }}>Enregistrer</button>
           </div>
         </Modal>
       )}

@@ -9,6 +9,7 @@ namespace Erp.Api.Controllers;
 
 [ApiController]
 [Route("api/depots")]
+[Module(Modules.Depots)]
 public class DepotsController(ErpDbContext db, AccesDepots acces, SequenceService sequences) : ControllerBase
 {
     /// <summary>Dépôts accessibles à l'utilisateur connecté.</summary>
@@ -17,7 +18,7 @@ public class DepotsController(ErpDbContext db, AccesDepots acces, SequenceServic
         await (await acces.FiltrerDepots(db.Depots.AsNoTracking().Include(d => d.Zones.OrderBy(z => z.Code))))
             .Where(d => actif == null || d.Actif == actif).OrderByDescending(d => d.ParDefaut).ThenBy(d => d.Code).ToListAsync();
 
-    [HttpPost, Authorize(Roles = "Admin")]
+    [HttpPost]
     public async Task<Depot> Creer(Depot d)
     {
         d.Id = 0;
@@ -46,7 +47,7 @@ public class DepotsController(ErpDbContext db, AccesDepots acces, SequenceServic
         }
     }
 
-    [HttpPut("{id:int}"), Authorize(Roles = "Admin")]
+    [HttpPut("{id:int}")]
     public async Task<ActionResult<Depot>> Modifier(int id, Depot saisie)
     {
         var d = await db.Depots.Include(x => x.Zones).FirstOrDefaultAsync(x => x.Id == id);
@@ -77,7 +78,7 @@ public class DepotsController(ErpDbContext db, AccesDepots acces, SequenceServic
         return d;
     }
 
-    [HttpDelete("{id:int}"), Authorize(Roles = "Admin")]
+    [HttpDelete("{id:int}")]
     public async Task<IActionResult> Supprimer(int id)
     {
         var d = await db.Depots.Include(x => x.Zones).FirstOrDefaultAsync(x => x.Id == id);
@@ -96,6 +97,7 @@ public class DepotsController(ErpDbContext db, AccesDepots acces, SequenceServic
 
 [ApiController]
 [Route("api/attributs")]
+[Module(Modules.Articles)]
 public class AttributsController(ErpDbContext db, SequenceService sequences) : ControllerBase
 {
     [HttpGet]
@@ -146,26 +148,37 @@ public class AttributsController(ErpDbContext db, SequenceService sequences) : C
     }
 }
 
-public record UtilisateurSaisie(string Login, string NomComplet, RoleUtilisateur Role, bool Actif, bool TousDepots, List<int> DepotIds, string? MotDePasse);
+public record UtilisateurSaisie(string Login, string NomComplet, RoleUtilisateur Role, bool Actif, bool TousDepots, List<int> DepotIds, string? MotDePasse, int? ProfilId = null);
 
 [ApiController]
 [Route("api/utilisateurs")]
-[Authorize(Roles = "Admin")]
-public class UtilisateursController(ErpDbContext db) : ControllerBase
+[Module(Modules.Utilisateurs)]
+public class UtilisateursController(ErpDbContext db, Droits droits) : ControllerBase
 {
     static readonly Microsoft.AspNetCore.Identity.PasswordHasher<Utilisateur> Hasher = new();
 
     [HttpGet]
     public async Task<object> Liste() => await db.Utilisateurs.AsNoTracking().OrderBy(u => u.Login).Select(u => new
     {
-        u.Id, u.Login, u.NomComplet, u.Role, u.Actif, u.TousDepots, DepotIds = u.Depots.Select(d => d.DepotId).ToList()
+        u.Id, u.Login, u.NomComplet, u.Role, u.Actif, u.TousDepots, DepotIds = u.Depots.Select(d => d.DepotId).ToList(), u.ProfilId,
+        Profil = u.Profil != null ? u.Profil.Nom : null
     }).ToListAsync();
 
     async Task Appliquer(Utilisateur u, UtilisateurSaisie s)
     {
         if (string.IsNullOrWhiteSpace(s.Login)) throw new ErreurMetier("Identifiant obligatoire.");
         if (await db.Utilisateurs.AnyAsync(x => x.Login == s.Login && x.Id != u.Id)) throw new ErreurMetier("Cet identifiant existe déjà.");
+        // Seul un administrateur peut créer ou modifier un administrateur ; personne ne change ses propres droits
+        var admin = await droits.EstAdmin();
+        if (!admin && (s.Role == RoleUtilisateur.Admin || u.Role == RoleUtilisateur.Admin))
+            throw new ErreurDroit("Seul un administrateur peut gérer un compte administrateur.");
+        if (u.Login == User.Identity?.Name && !admin && (s.ProfilId != u.ProfilId || s.Role != u.Role))
+            throw new ErreurDroit("Vous ne pouvez pas modifier vos propres droits.");
+        if (s.Role != RoleUtilisateur.Admin && s.ProfilId == null)
+            throw new ErreurMetier("Choisissez le profil de droits de l'utilisateur.");
+        if (s.ProfilId != null && !await db.Profils.AnyAsync(p => p.Id == s.ProfilId)) throw new ErreurMetier("Profil introuvable.");
         u.Login = s.Login.Trim(); u.NomComplet = s.NomComplet; u.Role = s.Role; u.Actif = s.Actif;
+        u.ProfilId = s.Role == RoleUtilisateur.Admin ? null : s.ProfilId;
         u.TousDepots = s.Role == RoleUtilisateur.Admin || s.TousDepots;
         if (!u.TousDepots && s.DepotIds.Count == 0) throw new ErreurMetier("Affectez au moins un dépôt (ou cochez « tous les dépôts »).");
         db.UtilisateurDepots.RemoveRange(u.Depots);
@@ -193,9 +206,90 @@ public class UtilisateursController(ErpDbContext db) : ControllerBase
     {
         var u = await db.Utilisateurs.Include(x => x.Depots).FirstOrDefaultAsync(x => x.Id == id);
         if (u == null) return NotFound();
-        if (u.Login == User.Identity?.Name && (s.Role != RoleUtilisateur.Admin || !s.Actif))
+        if (u.Login == User.Identity?.Name && u.Role == RoleUtilisateur.Admin && (s.Role != RoleUtilisateur.Admin || !s.Actif))
             throw new ErreurMetier("Vous ne pouvez pas retirer vos propres droits d'administrateur.");
         await Appliquer(u, s);
+        await db.SaveChangesAsync();
+        return NoContent();
+    }
+}
+
+public record ProfilDroitSaisie(string Module, bool Lire, bool Creer, bool Modifier, bool Supprimer);
+public record ProfilSaisie(string Nom, string? Description, List<ProfilDroitSaisie> Droits);
+
+/// <summary>Profils de droits : réservés aux administrateurs (un profil ne peut pas s'accorder lui-même des droits).</summary>
+[ApiController]
+[Route("api/profils")]
+[Module(Modules.Utilisateurs)]
+public class ProfilsController(ErpDbContext db, Droits droits) : ControllerBase
+{
+    async Task Admin()
+    {
+        if (!await droits.EstAdmin()) throw new ErreurDroit("Seul un administrateur gère les profils de droits.");
+    }
+
+    [HttpGet]
+    public async Task<object> Liste() => await db.Profils.AsNoTracking().OrderBy(p => p.Nom).Select(p => new
+    {
+        p.Id, p.Nom, p.Description,
+        Droits = p.Droits.Select(d => new { d.Module, d.Lire, d.Creer, d.Modifier, d.Supprimer }).ToList(),
+        NbUtilisateurs = db.Utilisateurs.Count(u => u.ProfilId == p.Id)
+    }).ToListAsync();
+
+    /// <summary>Modules soumis à droits et actions possibles.</summary>
+    [HttpGet("modules")]
+    public object ListeModules() => Modules.Tous.Select(m => new { m.Code, m.Libelle, m.Groupe, Actions = m.Actions.Select(a => a.ToString()) });
+
+    static void Appliquer(Profil p, ProfilSaisie s)
+    {
+        if (string.IsNullOrWhiteSpace(s.Nom)) throw new ErreurMetier("Le nom du profil est obligatoire.");
+        p.Nom = s.Nom.Trim(); p.Description = s.Description;
+        p.Droits.Clear();
+        foreach (var d in s.Droits.Where(d => Modules.Existe(d.Module) && (d.Lire || d.Creer || d.Modifier || d.Supprimer)).GroupBy(d => d.Module))
+        {
+            var m = Modules.Tous.First(x => x.Code == d.Key);
+            bool Ok(ActionDroit a, bool v) => v && m.Actions.Contains(a);
+            p.Droits.Add(new ProfilDroit
+            {
+                Module = d.Key,
+                Creer = d.Any(x => Ok(ActionDroit.Creer, x.Creer)), Modifier = d.Any(x => Ok(ActionDroit.Modifier, x.Modifier)),
+                Supprimer = d.Any(x => Ok(ActionDroit.Supprimer, x.Supprimer)),
+                Lire = true, // écrire suppose de pouvoir lire
+            });
+        }
+    }
+
+    [HttpPost]
+    public async Task<object> Creer(ProfilSaisie s)
+    {
+        await Admin();
+        if (await db.Profils.AnyAsync(p => p.Nom == s.Nom.Trim())) throw new ErreurMetier("Ce nom de profil existe déjà.");
+        var p = new Profil();
+        Appliquer(p, s);
+        db.Profils.Add(p);
+        await db.SaveChangesAsync();
+        return new { p.Id };
+    }
+
+    [HttpPut("{id:int}")]
+    public async Task<IActionResult> Modifier(int id, ProfilSaisie s)
+    {
+        await Admin();
+        var p = await db.Profils.Include(x => x.Droits).FirstOrDefaultAsync(x => x.Id == id) ?? throw new ErreurMetier("Profil introuvable.");
+        if (await db.Profils.AnyAsync(x => x.Nom == s.Nom.Trim() && x.Id != id)) throw new ErreurMetier("Ce nom de profil existe déjà.");
+        db.ProfilDroits.RemoveRange(p.Droits);
+        Appliquer(p, s);
+        await db.SaveChangesAsync();
+        return NoContent();
+    }
+
+    [HttpDelete("{id:int}")]
+    public async Task<IActionResult> Supprimer(int id)
+    {
+        await Admin();
+        if (await db.Utilisateurs.AnyAsync(u => u.ProfilId == id)) throw new ErreurMetier("Ce profil est attribué à des utilisateurs : changez d'abord leur profil.");
+        var p = await db.Profils.FindAsync(id) ?? throw new ErreurMetier("Profil introuvable.");
+        db.Profils.Remove(p);
         await db.SaveChangesAsync();
         return NoContent();
     }

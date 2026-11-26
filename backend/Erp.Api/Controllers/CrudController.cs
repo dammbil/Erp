@@ -9,15 +9,16 @@ namespace Erp.Api.Controllers;
 
 /// <summary>CRUD générique pour les tables de paramétrage.</summary>
 [ApiController]
+[Module(Modules.Parametrage)]
 public abstract class CrudController<T>(ErpDbContext db) : ControllerBase where T : Entity
 {
     protected readonly ErpDbContext Db = db;
     protected virtual IQueryable<T> Requete => Db.Set<T>().AsNoTracking();
 
-    [HttpGet]
+    [LectureLibre, HttpGet]
     public virtual async Task<List<T>> Liste() => await Requete.OrderBy(x => x.Id).ToListAsync();
 
-    [HttpGet("{id:int}")]
+    [LectureLibre, HttpGet("{id:int}")]
     public async Task<ActionResult<T>> Lire(int id) =>
         await Requete.FirstOrDefaultAsync(x => x.Id == id) is { } e ? e : NotFound();
 
@@ -28,7 +29,7 @@ public abstract class CrudController<T>(ErpDbContext db) : ControllerBase where 
     Task<bool> CodeExiste(string code, int id) =>
         Db.Set<T>().AnyAsync(x => EF.Property<string>(x, "Code") == code && x.Id != id);
 
-    [HttpPost, Authorize(Roles = "Admin")]
+    [HttpPost]
     public async Task<ActionResult<T>> Creer(T e)
     {
         e.Id = 0;
@@ -42,7 +43,7 @@ public abstract class CrudController<T>(ErpDbContext db) : ControllerBase where 
         return e;
     }
 
-    [HttpPut("{id:int}"), Authorize(Roles = "Admin")]
+    [HttpPut("{id:int}")]
     public async Task<ActionResult<T>> Modifier(int id, T e)
     {
         var ex = await Db.Set<T>().FindAsync(id);
@@ -59,7 +60,7 @@ public abstract class CrudController<T>(ErpDbContext db) : ControllerBase where 
         return ex;
     }
 
-    [HttpDelete("{id:int}"), Authorize(Roles = "Admin")]
+    [HttpDelete("{id:int}")]
     public async Task<IActionResult> Supprimer(int id)
     {
         var ex = await Db.Set<T>().FindAsync(id);
@@ -79,7 +80,7 @@ public abstract class CrudController<T>(ErpDbContext db) : ControllerBase where 
 [Route("api/param/banques")] public class BanquesController(ErpDbContext db) : CrudController<Banque>(db);
 [Route("api/param/conditions-paiement")] public class ConditionsPaiementController(ErpDbContext db) : CrudController<ConditionPaiement>(db);
 [Route("api/param/unites")] public class UnitesController(ErpDbContext db) : CrudController<Unite>(db);
-[Route("api/param/familles")] public class FamillesController(ErpDbContext db) : CrudController<Famille>(db);
+[Route("api/param/familles"), Module(Modules.Articles)] public class FamillesController(ErpDbContext db) : CrudController<Famille>(db);
 [Route("api/param/sequences")]
 public class SequencesController(ErpDbContext db, SequenceService sequences) : CrudController<Sequence>(db)
 {
@@ -87,12 +88,12 @@ public class SequencesController(ErpDbContext db, SequenceService sequences) : C
     public override async Task<List<Sequence>> Liste() => await Requete.OrderBy(s => s.Groupe).ThenBy(s => s.Id).ToListAsync();
 
     /// <summary>Prochain code proposé et mode de saisie (formulaires) : ?familleId= pour {FAM}, ?depotId= pour {DEP}.</summary>
-    [HttpGet("apercu/{code}")]
+    [LectureLibre, HttpGet("apercu/{code}")]
     public async Task<object> Apercu(string code, int? familleId, int? depotId) =>
         await sequences.Apercu(code, await sequences.Jetons(familleId, depotId));
 
     /// <summary>Remet à zéro les compteurs propres à chaque famille / dépôt d'une séquence.</summary>
-    [HttpPost("{id:int}/raz-groupes"), Authorize(Roles = "Admin")]
+    [HttpPost("{id:int}/raz-groupes")]
     public async Task<object> RazGroupes(int id)
     {
         var s = await Db.Sequences.FindAsync(id) ?? throw new ErreurMetier("Séquence introuvable.");

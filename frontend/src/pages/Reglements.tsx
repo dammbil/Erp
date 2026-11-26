@@ -13,7 +13,7 @@ export function ReglementsList() {
   const b = bind(f, setF);
   return (
     <>
-      <PageHeader titre="Règlements clients"><Link className="btn primaire" to="/reglements/nouveau">+ Règlement</Link></PageHeader>
+      <PageHeader titre="Règlements clients"><Link className="btn primaire d-creer" to="/reglements/nouveau">+ Règlement</Link></PageHeader>
       <div className="filtres">
         <input placeholder="N°, client, référence…" {...b.text("q")} />
         <label>Du <input {...b.date("du")} /></label><label>Au <input {...b.date("au")} /></label>

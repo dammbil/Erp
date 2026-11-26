@@ -1,3 +1,4 @@
+using Erp.Core.Domain;
 using Erp.Api.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -9,10 +10,10 @@ public record ConnexionDolibarr(string Url, string Cle);
 /// <summary>Reprise des données d'un Dolibarr existant (lecture seule par son API REST).</summary>
 [ApiController]
 [Route("api/reprise/dolibarr")]
-[Authorize(Roles = "Admin")]
+[Module(Modules.Reprise)]
 public class RepriseController(RepriseDolibarr reprise, EtatReprise etat) : ControllerBase
 {
-    [HttpPost("tester")]
+    [Droit(ActionDroit.Lire), HttpPost("tester")]
     public Task<object> Tester(ConnexionDolibarr c) => reprise.Tester(c.Url, c.Cle);
 
     [HttpPost("lancer")]

@@ -11,6 +11,7 @@ public record StatutTraiteSaisie(StatutTraite Statut);
 
 [ApiController]
 [Route("api/reglements")]
+[Module(Modules.Reglements)]
 public class ReglementsController(ErpDbContext db, ReglementService service) : ControllerBase
 {
     [HttpGet]
@@ -78,6 +79,7 @@ public class ReglementsController(ErpDbContext db, ReglementService service) : C
 
 [ApiController]
 [Route("api/traites")]
+[Module(Modules.Reglements)]
 public class TraitesController(ErpDbContext db, ReglementService service) : ControllerBase
 {
     [HttpGet]

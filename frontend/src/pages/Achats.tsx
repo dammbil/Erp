@@ -16,7 +16,7 @@ export function CommandesList() {
       <PageHeader titre="Bons de commande fournisseurs">
         <Link className="btn" to="/achats/proposition">Proposition de réapprovisionnement</Link>
         <Link className="btn" to="/achats/receptions">Réceptions</Link>
-        <Link className="btn primaire" to="/achats/commandes/nouveau">+ Bon de commande</Link>
+        <Link className="btn primaire d-creer" to="/achats/commandes/nouveau">+ Bon de commande</Link>
       </PageHeader>
       <div className="filtres">
         <input placeholder="N°, fournisseur…" {...b.text("q")} />
@@ -117,14 +117,14 @@ export function CommandeView() {
         <Link className="btn" to="/achats/commandes">← Liste</Link>
         <button className="btn" onClick={() => window.print()}>Imprimer</button>
         {c.statut === "Brouillon" && <>
-          <Link className="btn" to={`/achats/commandes/${c.id}/modifier`}>Modifier</Link>
-          <button className="btn danger" onClick={async () => { if (await action(() => api.del(`/achats/commandes/${c.id}`).then(() => true), setErr, "Supprimer ce brouillon ?")) nav("/achats/commandes"); }}>Supprimer</button>
-          <button className="btn primaire" onClick={() => statut("Valide", "Valider et numéroter ce bon de commande ?")}>Valider</button>
+          <Link className="btn d-modifier" to={`/achats/commandes/${c.id}/modifier`}>Modifier</Link>
+          <button className="btn danger d-supprimer" onClick={async () => { if (await action(() => api.del(`/achats/commandes/${c.id}`).then(() => true), setErr, "Supprimer ce brouillon ?")) nav("/achats/commandes"); }}>Supprimer</button>
+          <button className="btn primaire d-modifier" onClick={() => statut("Valide", "Valider et numéroter ce bon de commande ?")}>Valider</button>
         </>}
         {["Valide", "Brouillon"].includes(c.statut) && c.statut !== "Brouillon" && <button className="btn danger" onClick={() => statut("Annule", "Annuler ce bon de commande ?")}>Annuler</button>}
         {["Valide", "PartiellementRecu"].includes(c.statut) && <>
-          <button className="btn" onClick={() => statut("Cloture", "Solder le bon de commande ? Les reliquats ne seront plus attendus.")}>Solder</button>
-          <Link className="btn primaire" to={`/achats/receptions/nouveau?bc=${c.id}`}>Réceptionner</Link>
+          <button className="btn d-modifier" onClick={() => statut("Cloture", "Solder le bon de commande ? Les reliquats ne seront plus attendus.")}>Solder</button>
+          <Link className="btn primaire d-creer" to={`/achats/receptions/nouveau?bc=${c.id}`}>Réceptionner</Link>
         </>}
       </PageHeader>
       <Erreur msg={err} />
@@ -220,7 +220,7 @@ export function ReceptionsList() {
     <>
       <PageHeader titre="Réceptions fournisseurs">
         <Link className="btn" to="/achats/commandes">Bons de commande</Link>
-        <Link className="btn primaire" to="/achats/receptions/nouveau">+ Réception sans commande</Link>
+        <Link className="btn primaire d-creer" to="/achats/receptions/nouveau">+ Réception sans commande</Link>
       </PageHeader>
       <table className="table">
         <thead><tr><th>N°</th><th>Date</th><th>Fournisseur</th><th>Dépôt</th><th>Commande</th><th>BL fournisseur</th><th className="num">Lignes</th><th className="num">Valeur HT</th><th>Facture</th></tr></thead>
@@ -296,7 +296,7 @@ export function ReceptionForm() {
     <>
       <PageHeader titre={r.bonCommandeId ? "Réception de commande" : "Réception sans commande"}>
         <button className="btn" onClick={() => nav(-1)}>Annuler</button>
-        <button className="btn primaire" onClick={valider}>Valider la réception</button>
+        <button className="btn primaire d-modifier" onClick={valider}>Valider la réception</button>
       </PageHeader>
       <Erreur msg={err} />
       <div className="carte form-grille">

@@ -9,6 +9,7 @@ namespace Erp.Api.Controllers;
 
 [ApiController]
 [Route("api/stock")]
+[Module(Modules.Stock)]
 public class StockController(ErpDbContext db, AccesDepots acces) : ControllerBase
 {
     /// <param name="alerte">sousMin | surMax | negatif | rupture</param>
@@ -63,7 +64,7 @@ public class StockController(ErpDbContext db, AccesDepots acces) : ControllerBas
     }
 
     /// <summary>Lots disponibles d'un article dans un dépôt, dans l'ordre de sortie (FEFO/FIFO).</summary>
-    [HttpGet("lots-disponibles")]
+    [LectureLibre, HttpGet("lots-disponibles")]
     public async Task<object> LotsDisponibles(int articleId, int depotId)
     {
         await acces.Verifier(depotId);
@@ -81,7 +82,7 @@ public class StockController(ErpDbContext db, AccesDepots acces) : ControllerBas
             .Select(x => new { x.Id, x.Numero, x.DateExpiration, x.Bloque, x.CoutUnitaire, x.PrixVenteHt, x.Quantite, Expire = x.DateExpiration < auj });
     }
 
-    [HttpGet("series-disponibles")]
+    [LectureLibre, HttpGet("series-disponibles")]
     public async Task<object> SeriesDisponibles(int articleId, int depotId)
     {
         await acces.Verifier(depotId);
@@ -134,7 +135,7 @@ public class StockController(ErpDbContext db, AccesDepots acces) : ControllerBas
             }).ToListAsync();
     }
 
-    [HttpGet("~/api/marges/articles")]
+    [Module(Modules.Marges), HttpGet("~/api/marges/articles")]
     public async Task<object> MargesArticles(int? familleId, string? q)
     {
         var r = await acces.FiltrerArticles(db.Articles.AsNoTracking().Where(a => a.Actif && !a.EstModele));
@@ -152,7 +153,7 @@ public class StockController(ErpDbContext db, AccesDepots acces) : ControllerBas
     }
 
     /// <summary>Marges réalisées sur les ventes validées (factures − avoirs), par article, famille ou client.</summary>
-    [HttpGet("~/api/marges/ventes")]
+    [Module(Modules.Marges), HttpGet("~/api/marges/ventes")]
     public async Task<object> MargesVentes(DateOnly? du, DateOnly? au, string axe = "article")
     {
         var docs = db.Documents.AsNoTracking().Where(d => d.Type != TypeDocument.Devis
