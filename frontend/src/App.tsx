@@ -12,6 +12,8 @@ import { BonStockForm, BonStockView, BonsStockList } from "./pages/BonsStock";
 import PrintBonStock from "./print/PrintBonStock";
 import Numerotation from "./pages/Numerotation";
 import Reprise from "./pages/Reprise";
+import { BordereauForm, BordereauxList } from "./pages/Bordereaux";
+import PrintBordereau from "./print/PrintBordereau";
 import PointDeVente, { RapportPos, TicketsPos } from "./pages/Pos";
 import PrintEtiquettes from "./print/PrintEtiquettes";
 import PrintTicket, { PrintRapportPos } from "./print/PrintTicket";
@@ -72,7 +74,7 @@ const MENU: ModuleMenu[] = [
   { id: "location", titre: "Location", icone: "location", sections: [{ liens: [["/locations", "Contrats de location"], ["/stock/bons/location-sorties", "Bons de location"], ["/stock/bons/location-retours", "Retours de location"],
     ["/locations/a-facturer", "Locations à facturer"], ["/locations/chez-clients", "Matériel chez les clients"]] }] },
   { id: "tresorerie", titre: "Encaissement & décaissement", icone: "encaissements", sections: [
-    { titre: "Encaissements clients", liens: [["/reglements", "Règlements"], ["/traites", "Traites"]] },
+    { titre: "Encaissements clients", liens: [["/reglements", "Règlements"], ["/traites", "Traites"], ["/bordereaux/cheques", "Bordereaux de chèques"], ["/bordereaux/traites", "Bordereaux de traites"]] },
     { titre: "Décaissements fournisseurs", liens: [["/achats/paiements", "Paiements fournisseurs"], ["/achats/echeancier", "Échéancier fournisseurs"], ["/achats/releve", "Relevé fournisseur"], ["/achats/dettes", "Dettes fournisseurs"]] },
     { titre: "Caisse", liens: [["/caisse", "Caisses et soldes"], ["/caisse/journal", "Journal de caisse"], ["/caisse/transferts", "Transferts caisse / banque"], ["/caisse/clotures", "Clôtures de caisse"]] },
     { titre: "Retenues à la source", liens: [["/reglements/retenues", "Retenues subies (clients)"], ["/achats/certificats", "Certificats de retenue"], ["/achats/tej", "Dépôts TEJ"], ["/achats/declaration-retenues", "Déclaration des retenues"]] }] },
@@ -107,6 +109,8 @@ function Layout({ children }: { children: React.ReactNode }) {
     || (to === "/achats/tej" && listes && !listes.parametres.tejActif)
     || (to.startsWith("/caisse") && listes && !listes.parametres.caisseActive)
     || (to.startsWith("/pos") && listes && !listes.parametres.posActive)
+    || (to.startsWith("/bordereaux/cheques") && listes && !listes.parametres.bordereauChequesActive)
+    || (to.startsWith("/bordereaux/traites") && listes && !listes.parametres.bordereauTraitesActive)
     || ((to.startsWith("/locations") || to.startsWith("/stock/bons/location-")) && listes && !listes.parametres.locationActive);
   const loc = useLocation();
   const peut = usePeut();
@@ -212,6 +216,7 @@ export default function App() {
         <Route path="/impression/contrat-location/:id" element={<PrintContrat />} />
         <Route path="/impression/certificat/:id" element={<PrintCertificat />} />
         <Route path="/impression/etiquettes" element={<PrintEtiquettes />} />
+        <Route path="/impression/bordereau/:id" element={<PrintBordereau />} />
         <Route path="/impression/ticket/:id" element={<PrintTicket />} />
         <Route path="/impression/rapport-pos" element={<PrintRapportPos />} />
         <Route path="/pos" element={<PointDeVente />} />
@@ -286,6 +291,8 @@ export default function App() {
                 <Route path="/parametrage/migration" element={<Reprise />} />
                 <Route path="/parametrage/caisses" element={<ParamCaisses />} />
                 <Route path="/parametrage/modules" element={<ParamModules />} />
+                <Route path="/bordereaux/:slug" element={<BordereauxList />} />
+                <Route path="/bordereaux/:slug/nouveau" element={<BordereauForm />} />
                 <Route path="/pos/tickets" element={<TicketsPos />} />
                 <Route path="/pos/rapport" element={<RapportPos />} />
                 <Route path="/caisse" element={<Caisses />} />

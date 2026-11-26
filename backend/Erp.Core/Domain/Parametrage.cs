@@ -111,6 +111,9 @@ public class Parametres : Entity
     public bool CaisseActive { get; set; }
     // Étiquettes articles
     public bool EtiquettesActive { get; set; }
+    // Bordereaux de remise en banque
+    public bool BordereauChequesActive { get; set; }
+    public bool BordereauTraitesActive { get; set; }
     // Point de vente (POS) et reçu de caisse
     public bool PosActive { get; set; }
     /// <summary>Dépôt dont sort le stock vendu au POS (vide = dépôt par défaut).</summary>
@@ -230,6 +233,8 @@ public class ModePaiement : Entity
     public bool NecessiteReference { get; set; }
     /// <summary>Paiement en espèces : mouvemente une caisse quand le module Caisse est actif.</summary>
     public bool Especes { get; set; }
+    /// <summary>Paiement par chèque : le règlement peut être remis en banque par bordereau.</summary>
+    public bool Cheque { get; set; }
     /// <summary>Code moyen de paiement TEIF (ex. I-114…), à vérifier dans le guide TTN.</summary>
     public string? CodeTeif { get; set; }
     public bool Actif { get; set; } = true;

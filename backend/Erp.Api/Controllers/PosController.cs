@@ -112,7 +112,7 @@ public class PosController(ErpDbContext db, PosService service, CaisseService ca
 /// <summary>Étiquettes articles : données à imprimer selon un modèle.</summary>
 [ApiController]
 [Route("api/etiquettes")]
-[Module(Modules.Articles)]
+[Module(Modules.Etiquettes)]
 public class EtiquettesController(ErpDbContext db) : ControllerBase
 {
     [LectureLibre, HttpGet("modeles")]

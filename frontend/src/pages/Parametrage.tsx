@@ -23,7 +23,7 @@ const TABLES: Record<string, Table> = {
   "modes-paiement": { groupe: "Paiement", seq: "MPA", titre: "Modes de paiement", url: "/param/modes-paiement", champs: [
     { k: "code", l: "Code" }, { k: "libelle", l: "Libellé" }, { k: "genereTraite", l: "Génère des traites", t: "bool" },
     { k: "nbEcheances", l: "Nb échéances", t: "num" }, { k: "intervalleJours", l: "Intervalle (j)", t: "num" },
-    { k: "necessiteReference", l: "Référence obligatoire", t: "bool" }, { k: "especes", l: "Espèces (caisse)", t: "bool" }, { k: "codeTeif", l: "Code TEIF" }, { k: "actif", l: "Actif", t: "bool" }] },
+    { k: "necessiteReference", l: "Référence obligatoire", t: "bool" }, { k: "especes", l: "Espèces (caisse)", t: "bool" }, { k: "cheque", l: "Chèque (bordereau)", t: "bool" }, { k: "codeTeif", l: "Code TEIF" }, { k: "actif", l: "Actif", t: "bool" }] },
   "comptes-banque": { groupe: "Paiement", titre: "Comptes bancaires de la société", url: "/param/comptes-banque",
     aide: "Comptes de la société utilisés pour les versements d'espèces et les retraits alimentant une caisse.", champs: [
     { k: "code", l: "Code" }, { k: "libelle", l: "Libellé" }, { k: "banqueId", l: "Banque", t: "select", ref: "banques", refLabel: "nom" },
@@ -439,6 +439,20 @@ function ReglagesPos({ b, o }: { b: ReturnType<typeof bind>; o: any }) {
   );
 }
 
+function LiensBordereaux({ cheques }: { cheques?: boolean }) {
+  return (
+    <div className="cartes-param">
+      <div className="carte">
+        <h2>Paramétrage</h2>
+        <Link to="/parametrage/comptes-banque">Comptes bancaires de la société (compte de remise)</Link>
+        {cheques && <Link to="/parametrage/modes-paiement">Modes de paiement : cochez « Chèque (bordereau) »</Link>}
+        <Link to="/parametrage/numerotation">Numérotation des bordereaux</Link>
+        <Link to="/utilisateurs">Droits : module « {cheques ? "Bordereaux de remise de chèques" : "Bordereaux de remise de traites"} » dans les profils</Link>
+      </div>
+    </div>
+  );
+}
+
 const MODULES_ACTIVABLES: ModuleActivable[] = [
   { cle: "efactureActive", titre: "Facture électronique — El Fatoora (TTN)", icone: "efacture",
     resume: "Génération TEIF, signature, envoi et suivi des factures sur la plateforme TTN, QR code sur les impressions.",
@@ -461,6 +475,12 @@ const MODULES_ACTIVABLES: ModuleActivable[] = [
   { cle: "etiquettesActive", titre: "Étiquettes articles", icone: "etiquette",
     resume: "Étiquettes de prix et de code-barres sur planche A4 ou rouleau, depuis la liste des articles ou une réception.",
     reglages: () => <ReglagesEtiquettes /> },
+  { cle: "bordereauChequesActive", titre: "Bordereaux de remise de chèques", icone: "cheque",
+    resume: "Regroupe les chèques reçus des clients sur un bordereau numéroté à déposer à la banque, puis suivi du crédit en compte.",
+    reglages: () => <LiensBordereaux cheques /> },
+  { cle: "bordereauTraitesActive", titre: "Bordereaux de remise de traites", icone: "traite",
+    resume: "Remise des traites clients à l'encaissement par bordereau ; au crédit, les traites passent payées avec leur règlement.",
+    reglages: () => <LiensBordereaux /> },
   { cle: "locationActive", titre: "Location de matériel", icone: "location",
     resume: "Contrats de location, bons de sortie et de retour, matériel chez les clients, facturation par période.",
     reglages: (b) => <ReglagesLocation b={b} /> },

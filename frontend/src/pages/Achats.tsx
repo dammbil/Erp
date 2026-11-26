@@ -1,3 +1,4 @@
+import { usePeut } from "../App";
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { api, qs } from "../api";
@@ -240,7 +241,8 @@ export function ReceptionsList() {
 /** Étiquettes des articles reçus : une par unité. */
 function EtiquettesReception({ id }: { id: number }) {
   const l = useListes();
-  if (!l?.parametres.etiquettesActive) return null;
+  const peut = usePeut();
+  if (!l?.parametres.etiquettesActive || !peut("etiquettes")) return null;
   return <a className="btn" href={`/impression/etiquettes?reception=${id}`} target="_blank">Étiquettes</a>;
 }
 

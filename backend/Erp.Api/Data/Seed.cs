@@ -44,6 +44,8 @@ public static class Seed
             new Sequence { Code = "CRS", Libelle = "Certificats de retenue à la source", Prefixe = "CR" },
             new Sequence { Code = "MVC", Libelle = "Pièces de caisse", Prefixe = "PC" },
             new Sequence { Code = "TCK", Libelle = "Tickets de caisse (POS)", Prefixe = "TK" },
+            new Sequence { Code = "BRQ", Libelle = "Bordereaux de remise de chèques", Prefixe = "BQ" },
+            new Sequence { Code = "BRT", Libelle = "Bordereaux de remise de traites", Prefixe = "BE" },
             new Sequence { Code = "TRS", Libelle = "Transferts caisse / banque", Prefixe = "TT" },
             Code("TIE", "Tiers (code unique client / fournisseur / prospect)", "T", "{P}{N:5}"),
             Code("CLI", "Clients", "C", "{P}{N:5}"),
@@ -75,7 +77,7 @@ public static class Seed
 
         await Si(db.ModesPaiement,
             new ModePaiement { Code = "ESP", Libelle = "Espèces", Especes = true },
-            new ModePaiement { Code = "CHQ", Libelle = "Chèque", NecessiteReference = true },
+            new ModePaiement { Code = "CHQ", Libelle = "Chèque", NecessiteReference = true, Cheque = true },
             new ModePaiement { Code = "VIR", Libelle = "Virement bancaire", NecessiteReference = true },
             new ModePaiement { Code = "TRA", Libelle = "Traite (lettre de change)", GenereTraite = true, NbEcheances = 1, IntervalleJours = 30 },
             new ModePaiement { Code = "CB", Libelle = "Carte bancaire" });
@@ -88,6 +90,8 @@ public static class Seed
             new ModeleEtiquette { Nom = "Rouleau 40 × 25 mm (prix)", Support = SupportEtiquette.Rouleau, LargeurMm = 40, HauteurMm = 25, Colonnes = 1, Lignes = 1,
                 MargeHautMm = 0, MargeGaucheMm = 0, EcartHorizontalMm = 0, TaillePolice = 7, TaillePrix = 12, AfficherCode = false });
         // Base antérieure au module Caisse : le mode « ESP » devient le mode espèces
+        if (!await db.ModesPaiement.AnyAsync(m => m.Cheque))
+            await db.ModesPaiement.Where(m => m.Code == "CHQ").ExecuteUpdateAsync(x => x.SetProperty(m => m.Cheque, true));
         if (!await db.ModesPaiement.AnyAsync(m => m.Especes))
             await db.ModesPaiement.Where(m => m.Code == "ESP").ExecuteUpdateAsync(x => x.SetProperty(m => m.Especes, true));
 
@@ -197,20 +201,21 @@ public static class Seed
                 {
                     Nom = "Commercial", Description = "Tiers, devis, factures, livraisons et encaissements",
                     Droits = [D(Modules.TableauDeBord, "L"), D(Modules.Tiers, "LCM"), D(Modules.Articles, "L"), D(Modules.Devis, "LCMS"), D(Modules.Factures, "LCM"),
-                        D(Modules.Livraisons, "LCM"), D(Modules.Reglements, "LC"), D(Modules.Stock, "L"), D(Modules.Location, "LCM"), D(Modules.Caisse, "LC"), D(Modules.Pos, "LCM")]
+                        D(Modules.Livraisons, "LCM"), D(Modules.Reglements, "LC"), D(Modules.Stock, "L"), D(Modules.Location, "LCM"), D(Modules.Caisse, "LC"), D(Modules.Pos, "LCM"), D(Modules.Etiquettes, "L")]
                 },
                 new Profil
                 {
                     Nom = "Magasinier", Description = "Stock, transferts, inventaires, réceptions et livraisons",
                     Droits = [D(Modules.Articles, "L"), D(Modules.Stock, "LCM"), D(Modules.Inventaires, "LCM"), D(Modules.Livraisons, "LCM"),
-                        D(Modules.Receptions, "LCM"), D(Modules.Commandes, "L"), D(Modules.Depots, "L"), D(Modules.Location, "L")]
+                        D(Modules.Receptions, "LCM"), D(Modules.Commandes, "L"), D(Modules.Depots, "L"), D(Modules.Location, "L"), D(Modules.Etiquettes, "L")]
                 },
                 new Profil
                 {
                     Nom = "Comptable", Description = "Consultation de tout, règlements, achats, retenues et facture électronique",
                     Droits = F([.. Modules.Tous.Where(m => m.Code is not (Modules.Utilisateurs or Modules.Reprise)).Select(m => D(m.Code, "L")),
                         D(Modules.Reglements, "LCMS"), D(Modules.FacturesFournisseurs, "LCMS"), D(Modules.PaiementsFournisseurs, "LCMS"),
-                        D(Modules.Tej, "LCM"), D(Modules.Efacture, "LM"), D(Modules.Caisse, "LCMS")])
+                        D(Modules.Tej, "LCM"), D(Modules.Efacture, "LM"), D(Modules.Caisse, "LCMS"),
+                        D(Modules.BordereauxCheques, "LCMS"), D(Modules.BordereauxTraites, "LCMS")])
                 },
                 new Profil
                 {

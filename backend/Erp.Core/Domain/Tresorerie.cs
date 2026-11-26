@@ -121,3 +121,44 @@ public class ClotureCaisse : Entity
     public string? Utilisateur { get; set; }
     public DateTime CreeLe { get; set; } = DateTime.UtcNow;
 }
+
+public enum TypeBordereau { Cheques, Traites }
+public enum StatutBordereau { Remis, Credite, Annule }
+
+/// <summary>
+/// Bordereau de remise en banque : chèques reçus des clients (règlements par chèque) ou traites à l'encaissement,
+/// déposés sur un compte bancaire de la société. « Crédité » quand la banque a porté le montant au compte.
+/// </summary>
+public class BordereauRemise : Entity
+{
+    public string Numero { get; set; } = "";
+    public TypeBordereau Type { get; set; }
+    public DateOnly Date { get; set; } = DateOnly.FromDateTime(DateTime.Today);
+    public int CompteBanqueId { get; set; }
+    public CompteBanque? CompteBanque { get; set; }
+    public StatutBordereau Statut { get; set; } = StatutBordereau.Remis;
+    public DateOnly? DateCredit { get; set; }
+    public decimal Total { get; set; }
+    public int Nombre { get; set; }
+    public string? Notes { get; set; }
+    public string? Utilisateur { get; set; }
+    public DateTime CreeLe { get; set; } = DateTime.UtcNow;
+    public List<LigneBordereau> Lignes { get; set; } = new();
+}
+
+public class LigneBordereau : Entity
+{
+    public int BordereauId { get; set; }
+    public int Ordre { get; set; }
+    public int? ReglementId { get; set; }
+    public int? TraiteId { get; set; }
+    /// <summary>N° du chèque ou de la traite.</summary>
+    public string Numero { get; set; } = "";
+    public string Tireur { get; set; } = "";
+    public string? Banque { get; set; }
+    public string? Rib { get; set; }
+    public DateOnly? DateEcheance { get; set; }
+    public decimal Montant { get; set; }
+    /// <summary>Statut de la traite avant la remise (rétabli si le bordereau est annulé).</summary>
+    public StatutTraite? StatutAvant { get; set; }
+}

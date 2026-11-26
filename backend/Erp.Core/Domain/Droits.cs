@@ -29,8 +29,11 @@ public class ProfilDroit : Entity
     };
 }
 
-/// <summary>Module soumis à droits. <see cref="Actions"/> : actions qui ont un sens pour le module.</summary>
-public record ModuleErp(string Code, string Libelle, string Groupe, ActionDroit[] Actions);
+/// <summary>
+/// Module soumis à droits. <see cref="Actions"/> : actions qui ont un sens pour le module ;
+/// <see cref="Activation"/> : propriété booléenne de <see cref="Parametres"/> qui active le module (null = toujours actif).
+/// </summary>
+public record ModuleErp(string Code, string Libelle, string Groupe, ActionDroit[] Actions, string? Activation = null);
 
 public static class Modules
 {
@@ -41,31 +44,36 @@ public static class Modules
         Inventaires = "inventaires", Devis = "devis", Factures = "factures", Livraisons = "livraisons", Reglements = "reglements",
         Efacture = "efacture", Commandes = "commandes-fournisseurs", Receptions = "receptions", FacturesFournisseurs = "factures-fournisseurs",
         PaiementsFournisseurs = "paiements-fournisseurs", Tej = "tej", Location = "location", Marges = "marges",
-        Parametrage = "parametrage", Utilisateurs = "utilisateurs", Reprise = "reprise", Caisse = "caisse", Pos = "pos";
+        Parametrage = "parametrage", Utilisateurs = "utilisateurs", Reprise = "reprise", Caisse = "caisse", Pos = "pos",
+        Etiquettes = "etiquettes", BordereauxCheques = "bordereaux-cheques", BordereauxTraites = "bordereaux-traites";
 
+    /// <summary>Dans l'ordre et selon les groupes du menu principal.</summary>
     public static readonly ModuleErp[] Tous =
     [
         new(TableauDeBord, "Tableau de bord", "Général", LectureSeule),
         new(Tiers, "Tiers (clients, fournisseurs, prospects)", "Référentiel", Tout),
-        new(Articles, "Articles, familles et variantes", "Référentiel", Tout),
+        new(Articles, "Articles, familles et variantes", "Articles & stock", Tout),
+        new(Etiquettes, "Impression des étiquettes articles", "Articles & stock", [ActionDroit.Lire], nameof(Parametres.EtiquettesActive)),
+        new(Stock, "Stock : état, mouvements, transferts, corrections", "Articles & stock", Tout),
+        new(Inventaires, "Inventaires", "Articles & stock", Tout),
+        new(Depots, "Dépôts et zones", "Articles & stock", Tout),
+        new(Commandes, "Commandes fournisseurs et réapprovisionnement", "Achats", Tout),
+        new(Receptions, "Réceptions fournisseurs", "Achats", Tout),
+        new(FacturesFournisseurs, "Factures et avoirs fournisseurs, charges", "Achats", Tout),
         new(Devis, "Devis", "Ventes", Tout),
         new(Factures, "Factures et avoirs", "Ventes", Tout),
         new(Livraisons, "Bons de livraison et retours clients", "Ventes", Tout),
-        new(Reglements, "Règlements, traites et retenues subies", "Ventes", Tout),
-        new(Pos, "Point de vente (POS) : tickets, annulations, rapport journalier", "Ventes", Tout),
-        new(Efacture, "Facture électronique (El Fatoora)", "Ventes", [ActionDroit.Lire, ActionDroit.Modifier]),
-        new(Stock, "Stock : état, mouvements, transferts, corrections", "Stock", Tout),
-        new(Inventaires, "Inventaires", "Stock", Tout),
-        new(Depots, "Dépôts et zones", "Stock", Tout),
-        new(Commandes, "Commandes fournisseurs et réapprovisionnement", "Achats", Tout),
-        new(Receptions, "Réceptions fournisseurs", "Achats", Tout),
-        new(FacturesFournisseurs, "Factures et avoirs fournisseurs", "Achats", Tout),
-        new(PaiementsFournisseurs, "Paiements fournisseurs, certificats de retenue, dettes", "Achats", Tout),
-        new(Tej, "Plateforme TEJ", "Achats", [ActionDroit.Lire, ActionDroit.Creer, ActionDroit.Modifier]),
-        new(Location, "Location : contrats, bons, facturation", "Location", Tout),
-        new(Caisse, "Caisse : mouvements, transferts caisse / banque, clôtures", "Trésorerie", Tout),
+        new(Pos, "Point de vente (POS) : tickets, annulations, rapport journalier", "Ventes", Tout, nameof(Parametres.PosActive)),
+        new(Efacture, "Facture électronique (El Fatoora)", "Ventes", [ActionDroit.Lire, ActionDroit.Modifier], nameof(Parametres.EfactureActive)),
+        new(Location, "Location : contrats, bons, facturation", "Location", Tout, nameof(Parametres.LocationActive)),
+        new(Reglements, "Règlements, traites et retenues subies", "Encaissement & décaissement", Tout),
+        new(BordereauxCheques, "Bordereaux de remise de chèques", "Encaissement & décaissement", Tout, nameof(Parametres.BordereauChequesActive)),
+        new(BordereauxTraites, "Bordereaux de remise de traites", "Encaissement & décaissement", Tout, nameof(Parametres.BordereauTraitesActive)),
+        new(PaiementsFournisseurs, "Paiements fournisseurs, certificats de retenue, dettes", "Encaissement & décaissement", Tout),
+        new(Caisse, "Caisse : mouvements, transferts caisse / banque, clôtures", "Encaissement & décaissement", Tout, nameof(Parametres.CaisseActive)),
+        new(Tej, "Plateforme TEJ", "Encaissement & décaissement", [ActionDroit.Lire, ActionDroit.Creer, ActionDroit.Modifier], nameof(Parametres.TejActif)),
         new(Marges, "Analyse des marges", "Analyse", LectureSeule),
-        new(Parametrage, "Paramétrage", "Administration", [ActionDroit.Lire, ActionDroit.Creer, ActionDroit.Modifier, ActionDroit.Supprimer]),
+        new(Parametrage, "Paramétrage", "Administration", Tout),
         new(Utilisateurs, "Utilisateurs et profils de droits", "Administration", Tout),
         new(Reprise, "Reprise de données (Dolibarr)", "Administration", [ActionDroit.Lire, ActionDroit.Creer]),
     ];

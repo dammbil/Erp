@@ -16,6 +16,8 @@ export const ICONES: Record<string, string> = {
   envoi: "M22 2L11 13M22 2l-7 20-4-9-9-4z",
   pos: "M4 4h16v10H4zM8 18h8M12 14v4M7 8h4",
   etiquette: "M3 12V4h8l10 10-8 8zM7.5 7.5h.01",
+  cheque: "M2 7h20v10H2zM5 11h7M5 14h4M15 14h4",
+  traite: "M5 3h11l3 3v15H5zM8 9h8M8 13h8M8 17h5",
   caisse: "M3 9h18v11H3zM5 9V6h14v3M7 13h4M15 16h2M7 16h4",
 };
 export default function Icone({ nom }: { nom: string }) {
