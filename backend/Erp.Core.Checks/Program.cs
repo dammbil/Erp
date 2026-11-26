@@ -238,5 +238,37 @@ Eq(true, netOk, "TEJ net servi = TTC − RS");
     Eq(new PeriodeLocation(d(15, 2), d(20, 2)), LocationCalculs.ProchainePeriode(d(15, 2), PeriodiciteLocation.Mensuelle, d(20, 2)), "location : période plafonnée au retour");
 }
 
+// ---------- Reprise Dolibarr
+{
+    var tj = System.Text.Json.JsonDocument.Parse("""
+    {"id":"12","name":"Société Alpha","client":"3","fournisseur":"1","code_client":"CU2401-0003","code_fournisseur":"SU2401-0001",
+     "idprof1":"B01234562015","idprof2":"1234567APM000","tva_intra":"","address":"Rue 1","zip":"1000","town":"Tunis","country_code":"TN",
+     "status":"1","typent_code":"TE_SMALL","remise_percent":"5"}
+    """).RootElement;
+    var t = DolibarrMapping.Tiers(tj);
+    Eq("CU2401-0003", t.Code, "Dolibarr : code client");
+    Eq(true, t.EstClient && t.EstProspect && t.EstFournisseur, "Dolibarr : rôles client + prospect + fournisseur");
+    Eq("1234567A/P/M/000", t.MatriculeFiscal, "Dolibarr : matricule fiscal trouvé dans idprof2 et normalisé");
+    Eq("B01234562015", t.RegistreCommerce, "Dolibarr : RC depuis idprof1");
+    var ribJ = System.Text.Json.JsonDocument.Parse("""{"code_banque":"08","code_guichet":"080","number":"0123456789012","cle_rib":"97"}""").RootElement;
+    Eq("08080012345678901297", DolibarrMapping.Rib(ribJ), "Dolibarr : RIB 20 chiffres");
+    var pj = System.Text.Json.JsonDocument.Parse("""{"id":5,"ref":"PRD-01","label":"Perceuse","type":"0","price":"120.50000000","tva_tx":"19.000","status_batch":"2","pmp":"80","seuil_stock_alerte":"2","desiredstock":"10","status":"1"}""").RootElement;
+    var a = DolibarrMapping.Article(pj);
+    Eq(TypeSuivi.Serie, a.Suivi, "Dolibarr : produit suivi par n° de série");
+    Eq(120.5m, a.PrixVenteHt, "Dolibarr : prix de vente");
+    var fj = System.Text.Json.JsonDocument.Parse("""
+    {"id":"40","ref":"AV2601-0002","type":"2","status":"2","date":1767225600,"total_ht":"-100.00000000","total_tva":"-19.00000000","total_ttc":"-120.000","revenuestamp":"1.000",
+     "lines":[{"fk_product":"5","qty":"1","subprice":"100","remise_percent":"0","tva_tx":"19.000","total_ht":"-100","total_tva":"-19","total_ttc":"-119","desc":"<p>Retour <b>perceuse</b></p>","product_label":"Perceuse"}]}
+    """).RootElement;
+    var f = DolibarrMapping.Facture(fj, taux => taux == 19 ? 3 : null, id => id == "5" ? (7, "PRD-01") : null);
+    Eq(TypeDocument.Avoir, f.Type, "Dolibarr : avoir");
+    Eq(StatutDocument.Paye, f.Statut, "Dolibarr : statut payé");
+    Eq(120m, f.TotalTtc, "Dolibarr : total TTC en positif, timbre compris");
+    Eq(1m, f.MontantTimbre, "Dolibarr : timbre fiscal (revenuestamp)");
+    Eq("Perceuse\nRetour perceuse", f.Lignes[0].Designation, "Dolibarr : description HTML convertie");
+    Eq(7, f.Lignes[0].ArticleId ?? 0, "Dolibarr : article rattaché");
+    Eq(new DateOnly(2026, 1, 1), f.Date, "Dolibarr : date (horodatage Unix)");
+}
+
 Console.WriteLine(echecs == 0 ? "\nTous les contrôles passent." : $"\n{echecs} échec(s).");
 return echecs == 0 ? 0 : 1;

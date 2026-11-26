@@ -10,6 +10,7 @@ import { EtatStock, Expirations, Marges, Mouvements } from "./pages/Stock";
 import { BonStockForm, BonStockView, BonsStockList } from "./pages/BonsStock";
 import PrintBonStock from "./print/PrintBonStock";
 import Numerotation from "./pages/Numerotation";
+import Reprise from "./pages/Reprise";
 import ChoixLangue from "./components/ChoixLangue";
 import { ContratForm, ContratView, ContratsList, LocationsAFacturer, MaterielChezClients } from "./pages/Locations";
 import PrintContrat from "./print/PrintContrat";
@@ -47,9 +48,9 @@ const MENU: { titre: string; liens: [string, string][] }[] = [
     ["/locations/a-facturer", "Locations à facturer"], ["/locations/chez-clients", "Matériel chez les clients"]] },
   { titre: "Analyse", liens: [["/marges", "Marges"]] },
   { titre: "Référentiel", liens: [["/tiers", "Tous les tiers"], ["/tiers?type=client", "Clients"], ["/tiers?type=fournisseur", "Fournisseurs"], ["/tiers?type=prospect", "Prospects"]] },
-  { titre: "Administration", liens: [["/parametrage", "Paramétrage"], ["/utilisateurs", "Utilisateurs"]] },
+  { titre: "Administration", liens: [["/parametrage", "Paramétrage"], ["/utilisateurs", "Utilisateurs"], ["/reprise", "Reprise Dolibarr"]] },
 ];
-const ADMIN_SEULEMENT = ["/utilisateurs", "/parametrage"];
+const ADMIN_SEULEMENT = ["/utilisateurs", "/parametrage", "/reprise"];
 
 function Layout({ children }: { children: React.ReactNode }) {
   const { user, setUser } = useAuth();
@@ -174,6 +175,7 @@ export default function App() {
                 <Route path="/parametrage/societe" element={<ParamSociete />} />
                 <Route path="/parametrage/generaux" element={<ParamGeneraux />} />
                 <Route path="/parametrage/numerotation" element={<Numerotation />} />
+                <Route path="/reprise" element={<Reprise />} />
                 <Route path="/parametrage/:table" element={<ParamTable />} />
                 <Route path="*" element={<Navigate to="/" />} />
               </Routes>
