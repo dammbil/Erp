@@ -64,12 +64,7 @@ function ListeUtilisateurs() {
               <label><input {...b.check("actif")} /> Compte actif</label>
             </div>
             {!edit.tousDepots && edit.role !== "Admin" && (
-              <div className="field large checks"><span>Dépôts affectés</span>
-                {listeDepots.map((d: any) => (
-                  <label key={d.id}><input type="checkbox" checked={edit.depotIds.includes(d.id)}
-                    onChange={(e) => setEdit({ ...edit, depotIds: e.target.checked ? [...edit.depotIds, d.id] : edit.depotIds.filter((x: number) => x !== d.id) })} /> {d.code} — {d.libelle}</label>
-                ))}
-              </div>
+              <ChoixDepots depots={listeDepots} valeur={edit.depotIds} onChange={(depotIds) => setEdit({ ...edit, depotIds })} />
             )}
           </div>
           <div className="modal-actions">
@@ -176,5 +171,31 @@ function Profils({ admin }: { admin: boolean }) {
         </Modal>
       )}
     </>
+  );
+}
+
+/** Dépôts affectés : liste en colonnes avec recherche, tout cocher / décocher, défilement si nombreux. */
+function ChoixDepots({ depots, valeur, onChange }: { depots: any[]; valeur: number[]; onChange: (ids: number[]) => void }) {
+  const [q, setQ] = useState("");
+  const s = q.trim().toLowerCase();
+  const visibles = depots.filter((d) => !s || `${d.code} ${d.libelle}`.toLowerCase().includes(s));
+  return (
+    <div className="field large choix-depots">
+      <div className="choix-depots-tete">
+        <span>Dépôts affectés <small className="aide">({valeur.length} / {depots.length})</small></span>
+        {depots.length > 8 && <input placeholder="Filtrer…" value={q} onChange={(e) => setQ(e.target.value)} />}
+        <button type="button" className="btn lien" onClick={() => onChange([...new Set([...valeur, ...visibles.map((d) => d.id)])])}>Tout cocher</button>
+        <button type="button" className="btn lien" onClick={() => onChange(valeur.filter((id) => !visibles.some((d) => d.id === id)))}>Tout décocher</button>
+      </div>
+      <div className="choix-depots-liste">
+        {visibles.map((d) => (
+          <label key={d.id} title={`${d.code} — ${d.libelle}`}>
+            <input type="checkbox" checked={valeur.includes(d.id)} onChange={(e) => onChange(e.target.checked ? [...valeur, d.id] : valeur.filter((x) => x !== d.id))} />
+            <span><b>{d.code}</b> {d.libelle}</span>
+          </label>
+        ))}
+        {visibles.length === 0 && <span className="aide">Aucun dépôt.</span>}
+      </div>
+    </div>
   );
 }

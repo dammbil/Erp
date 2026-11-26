@@ -2037,5 +2037,9 @@
   "Le point de vente est désactivé (Administration › Modules).": "نقطة البيع غير مفعّلة (الإدارة › الوحدات).",
   "L'impression d'étiquettes est désactivée (Administration › Modules).": "طباعة الملصقات غير مفعّلة (الإدارة › الوحدات).",
   "Point de vente (POS) : tickets, annulations, rapport journalier": "نقطة البيع: التذاكر، الإلغاءات، التقرير اليومي",
-  "Journée du {0}": "يوم {0}"
+  "Journée du {0}": "يوم {0}",
+  "Tout cocher": "تحديد الكل",
+  "Tout décocher": "إلغاء تحديد الكل",
+  "Filtrer…": "تصفية…",
+  "Aucun dépôt.": "لا يوجد مستودع."
 }
