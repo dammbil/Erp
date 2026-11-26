@@ -16,8 +16,8 @@ export function EtatStock() {
   return (
     <>
       <PageHeader titre="État du stock">
-        <Link className="btn" to="/stock/bons/corrections/nouveau">Correction de stock</Link>
-        <Link className="btn" to="/stock/bons/transferts/nouveau">Transfert</Link>
+        <Link className="btn d-creer" to="/stock/bons/corrections/nouveau">Correction de stock</Link>
+        <Link className="btn d-creer" to="/stock/bons/transferts/nouveau">Transfert</Link>
         <Link className="btn" to="/achats/proposition">Proposition de commande</Link>
         <button className="btn" onClick={() => window.print()}>Imprimer</button>
       </PageHeader>

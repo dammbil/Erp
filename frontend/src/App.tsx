@@ -5,13 +5,15 @@ import Login from "./pages/Login";
 import Dashboard from "./pages/Dashboard";
 import { TierForm, TiersList } from "./pages/Tiers";
 import ArticlesList, { ArticleForm } from "./pages/Articles";
-import { Attributs, Depots, Familles, Utilisateurs } from "./pages/StockReferentiels";
+import { Attributs, Depots, Familles } from "./pages/StockReferentiels";
+import { Utilisateurs } from "./pages/Utilisateurs";
 import { EtatStock, Expirations, Marges, Mouvements } from "./pages/Stock";
 import { BonStockForm, BonStockView, BonsStockList } from "./pages/BonsStock";
 import PrintBonStock from "./print/PrintBonStock";
 import Numerotation from "./pages/Numerotation";
 import Reprise from "./pages/Reprise";
 import ChoixLangue from "./components/ChoixLangue";
+import { moduleDeRoute, styleDroits, type Droits, type DroitsModule } from "./droits";
 import { ContratForm, ContratView, ContratsList, LocationsAFacturer, MaterielChezClients } from "./pages/Locations";
 import PrintContrat from "./print/PrintContrat";
 import { InventaireSaisie, InventairesList } from "./pages/Inventaires";
@@ -28,9 +30,20 @@ import PrintTraites from "./print/PrintTraites";
 import PrintCertificat from "./print/PrintCertificat";
 import { Certificats, DeclarationRetenues, DettesFournisseurs, FactureAchatForm, FactureAchatView, FacturesAchatList, PaiementForm, PaiementsList, ReceptionsAFacturer } from "./pages/FacturesAchat";
 
-type Utilisateur = { login: string; nom: string; role: string };
+type Utilisateur = { login: string; nom: string; role: string; profil?: string | null; droits?: Droits };
 const AuthCtx = createContext<{ user: Utilisateur | null; setUser: (u: Utilisateur | null) => void }>({ user: null, setUser: () => {} });
 export const useAuth = () => useContext(AuthCtx);
+/** Droit de l'utilisateur connecté sur un module. */
+export function usePeut() {
+  const { user } = useAuth();
+  return (module: string, action: keyof DroitsModule = "lire") => user?.role === "Admin" || !!user?.droits?.[module]?.[action];
+}
+/** Un écran dont le module dépend des données (devis / facture, type de bon) le déclare ici pour l'affichage des boutons. */
+const ModulePageCtx = createContext<(m: string | null) => void>(() => {});
+export function useModulePage(module: string | null | undefined) {
+  const set = useContext(ModulePageCtx);
+  useEffect(() => { if (module) set(module); return () => set(null); }, [module]);
+}
 
 const MENU: { titre: string; liens: [string, string][] }[] = [
   { titre: "", liens: [["/", "Tableau de bord"]] },
@@ -50,7 +63,6 @@ const MENU: { titre: string; liens: [string, string][] }[] = [
   { titre: "Référentiel", liens: [["/tiers", "Tous les tiers"], ["/tiers?type=client", "Clients"], ["/tiers?type=fournisseur", "Fournisseurs"], ["/tiers?type=prospect", "Prospects"]] },
   { titre: "Administration", liens: [["/parametrage", "Paramétrage"], ["/utilisateurs", "Utilisateurs"], ["/reprise", "Reprise Dolibarr"]] },
 ];
-const ADMIN_SEULEMENT = ["/utilisateurs", "/parametrage", "/reprise"];
 
 function Layout({ children }: { children: React.ReactNode }) {
   const { user, setUser } = useAuth();
@@ -60,6 +72,10 @@ function Layout({ children }: { children: React.ReactNode }) {
     || (to === "/achats/tej" && listes && !listes.parametres.tejActif)
     || ((to.startsWith("/locations") || to.startsWith("/stock/bons/location-")) && listes && !listes.parametres.locationActive);
   const loc = useLocation();
+  const peut = usePeut();
+  const [modulePage, setModulePage] = useState<string | null>(null);
+  const moduleCourant = modulePage ?? moduleDeRoute(loc.pathname);
+  const autorise = (to: string) => { const m = moduleDeRoute(to); return !m || peut(m, "lire"); };
   const actif = (to: string) => {
     const [p, q] = to.split("?");
     return loc.pathname === p && (!q || loc.search === `?${q}`);
@@ -69,24 +85,32 @@ function Layout({ children }: { children: React.ReactNode }) {
       <aside className="sidebar">
         <div className="logo">ERP<span>Facturation</span></div>
         <nav>
-          {MENU.filter((g) => g.liens.some(([to]) => !masque(to))).map((g) => (
+          {MENU.filter((g) => g.liens.some(([to]) => !masque(to) && autorise(to))).map((g) => (
             <div key={g.titre} className="groupe">
               {g.titre && <div className="groupe-titre">{g.titre}</div>}
-              {g.liens.filter(([to]) => (user?.role === "Admin" || !ADMIN_SEULEMENT.includes(to)) && !masque(to)).map(([to, l]) => (
+              {g.liens.filter(([to]) => autorise(to) && !masque(to)).map(([to, l]) => (
                 <NavLink key={to} to={to} end className={() => (actif(to) ? "active" : "")}>{l}</NavLink>
               ))}
             </div>
           ))}
         </nav>
         <div className="user">
-          <div>{user?.nom}</div>
+          <div>{user?.nom}{user?.profil && <small> · {user.profil}</small>}</div>
           <ChoixLangue />
           <button className="btn lien" onClick={async () => { await api.post("/auth/logout"); setUser(null); nav("/connexion"); }}>
             Déconnexion
           </button>
         </div>
       </aside>
-      <main className="contenu">{children}</main>
+      <style>{styleDroits(user?.role === "Admin" ? undefined : user?.droits, moduleCourant)}</style>
+      <main className="contenu">
+        <ModulePageCtx.Provider value={setModulePage}>
+          {moduleCourant && !peut(moduleCourant, "lire")
+            ? moduleCourant === "tableau-de-bord" ? <div className="carte"><h2>Bienvenue {user?.nom}</h2><p>Choisissez un module dans le menu.</p></div>
+            : <div className="alerte erreur">Vous n'avez pas accès à ce module. Demandez à votre administrateur de l'ajouter à votre profil.</div>
+            : children}
+        </ModulePageCtx.Provider>
+      </main>
     </div>
   );
 }

@@ -1,3 +1,4 @@
+using Erp.Api.Services;
 using Erp.Api.Data;
 using Erp.Core.Domain;
 using Erp.Core.Services;
@@ -10,12 +11,13 @@ public record CertificatSaisie(string FichierBase64, string? MotDePasse);
 
 [ApiController]
 [Route("api/param")]
+[Module(Modules.Parametrage)]
 public class ParametrageController(ErpDbContext db, Erp.Api.Services.AccesDepots acces, Erp.Api.Services.Secrets secrets) : ControllerBase
 {
-    [HttpGet("societe")]
+    [LectureLibre, HttpGet("societe")]
     public Task<Societe> Societe() => db.Societes.AsNoTracking().FirstAsync();
 
-    [HttpPut("societe"), Microsoft.AspNetCore.Authorization.Authorize(Roles = "Admin")]
+    [HttpPut("societe")]
     public async Task<ActionResult<Societe>> MajSociete(Societe s)
     {
         if (!string.IsNullOrWhiteSpace(s.MatriculeFiscal))
@@ -35,7 +37,7 @@ public class ParametrageController(ErpDbContext db, Erp.Api.Services.AccesDepots
 
     const string Masque = "********";
 
-    [HttpGet("generaux")]
+    [LectureLibre, HttpGet("generaux")]
     public async Task<Parametres> Generaux()
     {
         var p = await db.Parametres.AsNoTracking().FirstAsync();
@@ -46,7 +48,7 @@ public class ParametrageController(ErpDbContext db, Erp.Api.Services.AccesDepots
         return p;
     }
 
-    [HttpPut("generaux"), Microsoft.AspNetCore.Authorization.Authorize(Roles = "Admin")]
+    [HttpPut("generaux")]
     public async Task<Parametres> MajGeneraux(Parametres p)
     {
         var ex = await db.Parametres.FirstAsync();
@@ -62,7 +64,7 @@ public class ParametrageController(ErpDbContext db, Erp.Api.Services.AccesDepots
     }
 
     /// <summary>Certificat logiciel .p12 / .pfx : vérifié (clé privée, validité), puis enregistré chiffré avec son mot de passe.</summary>
-    [HttpPost("certificat"), Microsoft.AspNetCore.Authorization.Authorize(Roles = "Admin")]
+    [Droit(ActionDroit.Modifier), HttpPost("certificat")]
     public async Task<object> Certificat(CertificatSaisie c)
     {
         var octets = Convert.FromBase64String(c.FichierBase64.Contains(',') ? c.FichierBase64[(c.FichierBase64.IndexOf(',') + 1)..] : c.FichierBase64);
@@ -89,7 +91,7 @@ public class ParametrageController(ErpDbContext db, Erp.Api.Services.AccesDepots
         finally { System.IO.File.Delete(tmp); }
     }
 
-    [HttpDelete("certificat"), Microsoft.AspNetCore.Authorization.Authorize(Roles = "Admin")]
+    [HttpDelete("certificat")]
     public async Task<IActionResult> SupprimerCertificat()
     {
         var p = await db.Parametres.FirstAsync();
@@ -99,7 +101,7 @@ public class ParametrageController(ErpDbContext db, Erp.Api.Services.AccesDepots
     }
 
     /// <summary>Toutes les listes de référence en un appel (formulaires du frontend).</summary>
-    [HttpGet("listes")]
+    [LectureLibre, HttpGet("listes")]
     public async Task<object> Listes() => new
     {
         tva = await db.TauxTva.AsNoTracking().Where(x => x.Actif).OrderBy(x => x.Taux).ToListAsync(),

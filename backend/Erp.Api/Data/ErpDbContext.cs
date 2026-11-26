@@ -19,6 +19,8 @@ public class ErpDbContext(DbContextOptions<ErpDbContext> options) : DbContext(op
     public DbSet<Unite> Unites => Set<Unite>();
     public DbSet<Famille> Familles => Set<Famille>();
     public DbSet<Utilisateur> Utilisateurs => Set<Utilisateur>();
+    public DbSet<Profil> Profils => Set<Profil>();
+    public DbSet<ProfilDroit> ProfilDroits => Set<ProfilDroit>();
 
     public DbSet<Tier> Tiers => Set<Tier>();
     public DbSet<Contact> Contacts => Set<Contact>();
@@ -86,6 +88,10 @@ public class ErpDbContext(DbContextOptions<ErpDbContext> options) : DbContext(op
         m.Entity<Unite>().HasIndex(x => x.Code).IsUnique();
         m.Entity<Famille>().HasIndex(x => x.Code).IsUnique();
         m.Entity<Utilisateur>().HasIndex(x => x.Login).IsUnique();
+        m.Entity<Utilisateur>().HasOne(x => x.Profil).WithMany().HasForeignKey(x => x.ProfilId).OnDelete(DeleteBehavior.Restrict);
+        m.Entity<Profil>().HasIndex(x => x.Nom).IsUnique();
+        m.Entity<Profil>().HasMany(x => x.Droits).WithOne().HasForeignKey(x => x.ProfilId);
+        m.Entity<ProfilDroit>().HasIndex(x => new { x.ProfilId, x.Module }).IsUnique();
         m.Entity<Article>(e =>
         {
             e.HasIndex(x => x.Code).IsUnique();
@@ -215,7 +221,7 @@ public class ErpDbContext(DbContextOptions<ErpDbContext> options) : DbContext(op
         {
             typeof(LigneDocument), typeof(Contact), typeof(CompteBancaire), typeof(PrixTier), typeof(AttributValeur),
             typeof(ArticleAttribut), typeof(ArticleVarianteValeur), typeof(UtilisateurDepot), typeof(ArticleDepot),
-            typeof(InventaireLigne), typeof(LigneBonCommande), typeof(LigneReception), typeof(LigneFactureAchat), typeof(LigneCertificat), typeof(LigneBonStock), typeof(LigneContratLocation)
+            typeof(InventaireLigne), typeof(LigneBonCommande), typeof(LigneReception), typeof(LigneFactureAchat), typeof(LigneCertificat), typeof(LigneBonStock), typeof(LigneContratLocation), typeof(ProfilDroit)
         };
         foreach (var fk in m.Model.GetEntityTypes().SelectMany(e => e.GetForeignKeys()))
         {

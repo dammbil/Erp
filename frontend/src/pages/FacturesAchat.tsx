@@ -22,7 +22,7 @@ export function FacturesAchatList() {
       <PageHeader titre={avoirs ? "Avoirs fournisseurs" : "Factures fournisseurs"}>
         {!avoirs && <Link className="btn" to="/achats/a-facturer">Réceptions à facturer</Link>}
         <Link className="btn" to="/achats/paiements">Paiements</Link>
-        <Link className="btn primaire" to={`/achats/factures/nouveau${avoirs ? "?avoir=1" : ""}`}>+ {avoirs ? "Avoir" : "Facture"} sans réception</Link>
+        <Link className="btn primaire d-creer" to={`/achats/factures/nouveau${avoirs ? "?avoir=1" : ""}`}>+ {avoirs ? "Avoir" : "Facture"} sans réception</Link>
       </PageHeader>
       <div className="filtres">
         <input placeholder="N° interne, n° fournisseur, fournisseur…" {...b.text("q")} />
@@ -203,13 +203,13 @@ export function FactureAchatView() {
       <PageHeader titre={<>{f.estAvoir ? "Avoir" : "Facture"} fournisseur {f.numero ?? `(brouillon #${f.id})`} <Badge statut={badge(f.statut)} libelle={STATUTS_FA[f.statut]} /></>}>
         <Link className="btn" to={`/achats/factures${f.estAvoir ? "?avoirs=1" : ""}`}>← Liste</Link>
         {f.statut === "Brouillon" && <>
-          <Link className="btn" to={`/achats/factures/${f.id}/modifier`}>Modifier</Link>
-          <button className="btn danger" onClick={async () => { if (await action(() => api.del(`/achats/factures/${f.id}`).then(() => true), setErr, "Supprimer ce brouillon ?")) nav("/achats/factures"); }}>Supprimer</button>
-          <button className="btn primaire" onClick={() => go(`/achats/factures/${f.id}/valider`, "Valider cette facture ?")}>Valider</button>
+          <Link className="btn d-modifier" to={`/achats/factures/${f.id}/modifier`}>Modifier</Link>
+          <button className="btn danger d-supprimer" onClick={async () => { if (await action(() => api.del(`/achats/factures/${f.id}`).then(() => true), setErr, "Supprimer ce brouillon ?")) nav("/achats/factures"); }}>Supprimer</button>
+          <button className="btn primaire d-modifier" onClick={() => go(`/achats/factures/${f.id}/valider`, "Valider cette facture ?")}>Valider</button>
         </>}
-        {comptable && !f.estAvoir && f.statut !== "Payee" && <Link className="btn primaire" to={`/achats/paiements/nouveau?fournisseurId=${f.fournisseurId}&factureId=${f.id}`}>Payer</Link>}
-        {comptable && !f.estAvoir && <button className="btn" onClick={() => go(`/achats/factures/${f.id}/avoir`, "Créer un avoir fournisseur (brouillon) sur cette facture ?", true)}>Créer un avoir</button>}
-        {comptable && f.estAvoir && f.statut !== "Payee" && <button className="btn" onClick={() => setImputer(true)}>Imputer sur une facture</button>}
+        {comptable && !f.estAvoir && f.statut !== "Payee" && <Link className="btn primaire d-creer" to={`/achats/paiements/nouveau?fournisseurId=${f.fournisseurId}&factureId=${f.id}`}>Payer</Link>}
+        {comptable && !f.estAvoir && <button className="btn d-creer" onClick={() => go(`/achats/factures/${f.id}/avoir`, "Créer un avoir fournisseur (brouillon) sur cette facture ?", true)}>Créer un avoir</button>}
+        {comptable && f.estAvoir && f.statut !== "Payee" && <button className="btn d-modifier" onClick={() => setImputer(true)}>Imputer sur une facture</button>}
         {comptable && f.montantRegle === 0 && <button className="btn danger" onClick={() => go(`/achats/factures/${f.id}/annuler`, "Annuler cette facture ? Les réceptions redeviendront à facturer.")}>Annuler</button>}
       </PageHeader>
       <Erreur msg={err} />
@@ -285,7 +285,7 @@ export function PaiementsList() {
     <>
       <PageHeader titre="Paiements fournisseurs">
         <Link className="btn" to="/achats/certificats">Certificats de retenue</Link>
-        <Link className="btn primaire" to="/achats/paiements/nouveau">+ Paiement</Link>
+        <Link className="btn primaire d-creer" to="/achats/paiements/nouveau">+ Paiement</Link>
       </PageHeader>
       <Erreur msg={err} />
       <table className="table">

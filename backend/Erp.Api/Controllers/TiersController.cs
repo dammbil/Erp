@@ -11,10 +11,11 @@ public record RolesTier(bool Client, bool Fournisseur, bool Prospect);
 
 [ApiController]
 [Route("api/tiers")]
+[Module(Modules.Tiers)]
 public class TiersController(ErpDbContext db, TierService service) : ControllerBase
 {
     /// <param name="type">client | fournisseur | prospect</param>
-    [HttpGet]
+    [LectureLibre, HttpGet]
     public async Task<object> Liste(string? q, string? type, bool? actif, int page = 1, int taille = 50)
     {
         var r = db.Tiers.AsNoTracking();
@@ -58,7 +59,7 @@ public class TiersController(ErpDbContext db, TierService service) : ControllerB
     public async Task<Tier> Creer(Tier t) => await service.Creer(t);
 
     /// <summary>Tiers déjà enregistrés avec le même matricule fiscal / identifiant (contrôle à la saisie).</summary>
-    [HttpGet("doublons")]
+    [LectureLibre, HttpGet("doublons")]
     public async Task<object> Doublons(TypeIdentifiant typeIdentifiant, string? matriculeFiscal, string? identifiant, int id = 0) =>
         (await service.Doublons(new Tier { Id = id, TypeIdentifiant = typeIdentifiant, MatriculeFiscal = matriculeFiscal, Identifiant = identifiant })).Select(d => new
     {
@@ -94,7 +95,7 @@ public class TiersController(ErpDbContext db, TierService service) : ControllerB
         return NoContent();
     }
 
-    [HttpGet("{id:int}/encours")]
+    [LectureLibre, HttpGet("{id:int}/encours")]
     public async Task<ActionResult<EncoursTier>> Encours(int id)
     {
         var t = await db.Tiers.FindAsync(id);
@@ -146,7 +147,7 @@ public class TiersController(ErpDbContext db, TierService service) : ControllerB
         return NoContent();
     }
 
-    [HttpGet("verifier-mf")]
+    [LectureLibre, HttpGet("verifier-mf")]
     public object VerifierMf(string mf) => new
     {
         valide = Validateurs.MatriculeFiscalValide(mf),

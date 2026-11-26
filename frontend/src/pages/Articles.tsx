@@ -31,7 +31,7 @@ export default function ArticlesList() {
       <PageHeader titre="Articles & prestations">
         <Link className="btn" to="/stock/familles">Familles</Link>
         <Link className="btn" to="/stock/attributs">Attributs de variantes</Link>
-        <Link className="btn primaire" to="/articles/nouveau">+ Nouvel article</Link>
+        <Link className="btn primaire d-creer" to="/articles/nouveau">+ Nouvel article</Link>
       </PageHeader>
       <div className="filtres">
         <input placeholder="Code, désignation, code-barres, réf. fournisseur…" {...b.text("q")} />
@@ -136,7 +136,7 @@ export function ArticleForm() {
       <PageHeader titre={a.id ? <>{a.code} — {a.designation} {!a.actif && <Badge statut="Annule" libelle="Inactif" />}</> : "Nouvel article"}>
         <Link className="btn" to="/articles">← Liste</Link>
         {a.modeleId && <Link className="btn" to={`/articles/${a.modeleId}`}>Modèle : {a.modele?.code}</Link>}
-        {a.id > 0 && <button className="btn danger" onClick={supprimer}>Supprimer</button>}
+        {a.id > 0 && <button className="btn danger d-supprimer" onClick={supprimer}>Supprimer</button>}
         <button className="btn primaire" onClick={enregistrer}>Enregistrer</button>
       </PageHeader>
       <Erreur msg={err} />

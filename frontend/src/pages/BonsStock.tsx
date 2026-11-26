@@ -1,3 +1,4 @@
+import { useModulePage } from "../App";
 import { locale } from "../i18n";
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
@@ -17,6 +18,7 @@ export const TYPES_BON: Record<string, string> = { Transfert: "Bon de transfert"
 const TITRES_LISTE: Record<string, string> = { Transfert: "Bons de transfert", Livraison: "Bons de livraison", RetourClient: "Bons de retour client", Correction: "Corrections de stock",
   LocationSortie: "Bons de location (sorties)", LocationRetour: "Retours de location" };
 const estLocation = (t: string) => t === "LocationSortie" || t === "LocationRetour";
+const moduleBon = (t: string) => (t === "Livraison" || t === "RetourClient" ? "livraisons" : estLocation(t) ? "location" : "stock");
 export const STATUTS_BON: Record<string, string> = { Brouillon: "Brouillon", Valide: "Validé", Facture: "Facturé", Annule: "Annulé" };
 
 const EXPLICATION: Record<string, string> = {
@@ -51,8 +53,8 @@ export function BonsStockList() {
   return (
     <>
       <PageHeader titre={TITRES_LISTE[type]}>
-        {bl && sel.length > 0 && <button className="btn primaire" onClick={facturer}>Facturer la sélection ({sel.length})</button>}
-        {!estLocation(type) ? <Link className="btn primaire" to={`/stock/bons/${slug}/nouveau`}>+ Nouveau</Link>
+        {bl && sel.length > 0 && <button className="btn primaire dm-factures-creer" onClick={facturer}>Facturer la sélection ({sel.length})</button>}
+        {!estLocation(type) ? <Link className="btn primaire d-creer" to={`/stock/bons/${slug}/nouveau`}>+ Nouveau</Link>
           : <Link className="btn primaire" to="/locations">Contrats de location</Link>}
       </PageHeader>
       <Info>{EXPLICATION[type]}</Info>
@@ -97,6 +99,7 @@ export function BonStockForm() {
   const [sp] = useSearchParams();
   const [bon, setBon] = useState<any>(null);
   const [err, setErr] = useState<string | null>(null);
+  useModulePage(bon ? moduleBon(bon.type) : null);
 
   useEffect(() => {
     if (!l) return;
@@ -237,6 +240,7 @@ export function BonStockView() {
   const nav = useNavigate();
   const [err, setErr] = useState<string | null>(null);
   const { data: x, reload } = useLoad(`/bons-stock/${id}`, [id]);
+  useModulePage(x ? moduleBon(x.type) : null);
   if (!x) return <p>Chargement…</p>;
   const slug = BON_SLUG[x.type];
 
@@ -255,15 +259,15 @@ export function BonStockView() {
         <Link className="btn" to={`/stock/bons/${slug}`}>← Liste</Link>
         <a className="btn" href={`/impression/bon-stock/${x.id}`} target="_blank">Imprimer</a>
         {x.statut === "Brouillon" && <>
-          <Link className="btn" to={`/stock/bons/modifier/${x.id}`}>Modifier</Link>
-          <button className="btn danger" onClick={async () => { if (await action(() => api.del(`/bons-stock/${x.id}`).then(() => true), setErr, "Supprimer ce brouillon ?")) nav(`/stock/bons/${slug}`); }}>Supprimer</button>
-          <button className="btn primaire" onClick={() => go(`/bons-stock/${x.id}/valider`, "Valider le bon ? Le stock sera mouvementé et le bon ne sera plus modifiable.")}>Valider</button>
+          <Link className="btn d-modifier" to={`/stock/bons/modifier/${x.id}`}>Modifier</Link>
+          <button className="btn danger d-supprimer" onClick={async () => { if (await action(() => api.del(`/bons-stock/${x.id}`).then(() => true), setErr, "Supprimer ce brouillon ?")) nav(`/stock/bons/${slug}`); }}>Supprimer</button>
+          <button className="btn primaire d-modifier" onClick={() => go(`/bons-stock/${x.id}/valider`, "Valider le bon ? Le stock sera mouvementé et le bon ne sera plus modifiable.")}>Valider</button>
         </>}
         {x.statut === "Valide" && x.type === "Livraison" && !x.factureId &&
-          <button className="btn primaire" onClick={() => go("/bons-stock/facturer", "Créer une facture (brouillon) à partir de ce bon ?", { ids: [x.id] }, (r) => `/documents/modifier/${r.id}`)}>Facturer</button>}
+          <button className="btn primaire dm-factures-creer" onClick={() => go("/bons-stock/facturer", "Créer une facture (brouillon) à partir de ce bon ?", { ids: [x.id] }, (r) => `/documents/modifier/${r.id}`)}>Facturer</button>}
         {x.type === "Livraison" && ["Valide", "Facture"].includes(x.statut) &&
-          <button className="btn" onClick={() => go(`/bons-stock/${x.id}/retour`, "Créer un bon de retour (brouillon) reprenant ce bon ?", undefined, (r) => `/stock/bons/modifier/${r.id}`)}>Retour client</button>}
-        {x.statut === "Valide" && !x.factureId && <button className="btn danger" onClick={annuler}>Annuler le bon</button>}
+          <button className="btn d-creer" onClick={() => go(`/bons-stock/${x.id}/retour`, "Créer un bon de retour (brouillon) reprenant ce bon ?", undefined, (r) => `/stock/bons/modifier/${r.id}`)}>Retour client</button>}
+        {x.statut === "Valide" && !x.factureId && <button className="btn danger d-modifier" onClick={annuler}>Annuler le bon</button>}
       </PageHeader>
       <Erreur msg={err} />
       <div className="grille2">

@@ -18,7 +18,7 @@ export function ContratsList() {
     <>
       <PageHeader titre="Contrats de location">
         <Link className="btn" to="/locations/a-facturer">Locations à facturer</Link>
-        <Link className="btn primaire" to="/locations/nouveau">+ Nouveau contrat</Link>
+        <Link className="btn primaire d-creer" to="/locations/nouveau">+ Nouveau contrat</Link>
       </PageHeader>
       <Erreur msg={error} />
       <div className="filtres">
@@ -197,15 +197,15 @@ export function ContratView() {
       <PageHeader titre={<>Contrat de location {c.numero ?? `(brouillon #${c.id})`} <Badge statut={badgeCtl(c.statut)} libelle={STATUTS_CTL[c.statut]} /></>}>
         <Link className="btn" to="/locations">← Liste</Link>
         <a className="btn" href={`/impression/contrat-location/${c.id}`} target="_blank">Imprimer le contrat</a>
-        {["Brouillon", "EnCours"].includes(c.statut) && <Link className="btn" to={`/locations/modifier/${c.id}`}>Modifier</Link>}
+        {["Brouillon", "EnCours"].includes(c.statut) && <Link className="btn d-modifier" to={`/locations/modifier/${c.id}`}>Modifier</Link>}
         {c.statut === "Brouillon" && <>
-          <button className="btn danger" onClick={async () => { if (await action(() => api.del(`/locations/${c.id}`).then(() => true), setErr, "Supprimer ce brouillon ?")) nav("/locations"); }}>Supprimer</button>
-          <button className="btn primaire" onClick={() => go(`/locations/${c.id}/valider`, "Valider le contrat ? Il reçoit son numéro et le matériel peut sortir.")}>Valider le contrat</button>
+          <button className="btn danger d-supprimer" onClick={async () => { if (await action(() => api.del(`/locations/${c.id}`).then(() => true), setErr, "Supprimer ce brouillon ?")) nav("/locations"); }}>Supprimer</button>
+          <button className="btn primaire d-modifier" onClick={() => go(`/locations/${c.id}/valider`, "Valider le contrat ? Il reçoit son numéro et le matériel peut sortir.")}>Valider le contrat</button>
         </>}
         {c.statut === "EnCours" && <>
-          <button className="btn primaire" onClick={() => go(`/locations/${c.id}/bon-sortie`, "", undefined, (r) => `/stock/bons/modifier/${r.id}`)}>Bon de location (sortie)</button>
-          {chez > 0 && <button className="btn" onClick={() => go(`/locations/${c.id}/bon-retour`, "", undefined, (r) => `/stock/bons/modifier/${r.id}`)}>Bon de retour</button>}
-          <button className="btn primaire" onClick={() => setFacturer(true)}>Facturer une période</button>
+          <button className="btn primaire d-modifier" onClick={() => go(`/locations/${c.id}/bon-sortie`, "", undefined, (r) => `/stock/bons/modifier/${r.id}`)}>Bon de location (sortie)</button>
+          {chez > 0 && <button className="btn d-modifier" onClick={() => go(`/locations/${c.id}/bon-retour`, "", undefined, (r) => `/stock/bons/modifier/${r.id}`)}>Bon de retour</button>}
+          <button className="btn primaire d-modifier" onClick={() => setFacturer(true)}>Facturer une période</button>
           <button className="btn" onClick={() => {
             const d = window.prompt("Clôturer le contrat. Date de restitution de la caution (AAAA-MM-JJ, vide si aucune) :", c.caution > 0 ? today() : "");
             if (d !== null) go(`/locations/${c.id}/cloturer`, "", { restitutionCaution: d || null });
@@ -322,7 +322,7 @@ export function LocationsAFacturer() {
               <td><input type="checkbox" checked={sel.includes(x.id)} onChange={(e) => setSel(e.target.checked ? [...sel, x.id] : sel.filter((i) => i !== x.id))} /></td>
               <td><Link to={`/locations/${x.id}`}>{x.numero}</Link></td><td>{x.client}</td><td>{PERIODICITES_LOC[x.periodicite]}</td>
               <td>{date(x.periode.du)} → {date(x.periode.au)}</td><td className="num">{money(x.totalHt)}</td>
-              <td><button className="btn petit" onClick={async () => { const r = await action(() => api.post(`/locations/${x.id}/facturer`, {}), setErr); if (r) nav(`/documents/modifier/${r.id}`); }}>Facturer</button></td>
+              <td><button className="btn petit d-modifier" onClick={async () => { const r = await action(() => api.post(`/locations/${x.id}/facturer`, {}), setErr); if (r) nav(`/documents/modifier/${r.id}`); }}>Facturer</button></td>
             </tr>
           ))}
           {data?.length === 0 && <tr><td colSpan={7} className="vide">Rien à facturer à cette date.</td></tr>}

@@ -207,3 +207,6 @@ html[lang="ar"] body { font-family: "Segoe UI", "Noto Naskh Arabic", "Noto Sans 
 [dir="rtl"] .traite { direction: ltr; } /* formulaire normalisé de la lettre de change */
 .choix-langue { margin: 6px 0; width: 100%; font-size: 12px; }
 .choix-langue.plein { margin-top: 10px; }
+.modal.modal-large { width: min(920px, 96vw); }
+.table.droits td.centre, .table.droits th.centre { text-align: center; }
+.table.droits .groupe-ligne td { background: #f4f6f8; }

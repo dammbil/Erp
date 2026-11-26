@@ -1,3 +1,4 @@
+import { useModulePage } from "../App";
 import { langue } from "../i18n";
 import { montantEnLettres } from "../lettres";
 import { Fragment, useEffect, useState } from "react";
@@ -24,7 +25,7 @@ export function DocumentsList() {
   return (
     <>
       <PageHeader titre={TITRE[type]}>
-        {type !== "Avoir" && <Link className="btn primaire" to={`/documents/${slug}/nouveau`}>+ {type === "Devis" ? "Nouveau devis" : "Nouvelle facture"}</Link>}
+        {type !== "Avoir" && <Link className="btn primaire d-creer" to={`/documents/${slug}/nouveau`}>+ {type === "Devis" ? "Nouveau devis" : "Nouvelle facture"}</Link>}
       </PageHeader>
       <div className="filtres">
         <input placeholder="N°, client, objet…" {...b.text("q")} />
@@ -70,6 +71,7 @@ export function DocumentForm() {
   const l = useListes();
   const [doc, setDoc] = useState<any>(null);
   const [tier, setTier] = useState<any>(null);
+  useModulePage(doc ? (doc.type === "Devis" ? "devis" : "factures") : null);
   const [err, setErr] = useState<string | null>(null);
 
   useEffect(() => {
@@ -253,6 +255,7 @@ export function DocumentView() {
   const l = useListes();
   const [err, setErr] = useState<string | null>(null);
   const [modal, setModal] = useState<"traites" | "avoir" | null>(null);
+  useModulePage(data ? (data.document.type === "Devis" ? "devis" : "factures") : null);
   if (!data) return <Erreur msg={error} />;
   const d = data.document;
   const valide = !["Brouillon", "Annule"].includes(d.statut);
@@ -272,22 +275,22 @@ export function DocumentView() {
         <Link className="btn" to={`/documents/${TYPE_SLUG[d.type]}`}>← Liste</Link>
         <a className="btn" href={`/impression/document/${d.id}`} target="_blank">Imprimer</a>
         {d.statut === "Brouillon" && <>
-          <Link className="btn" to={`/documents/modifier/${d.id}`}>Modifier</Link>
-          <button className="btn danger" onClick={async () => { if (await action(() => api.del(`/documents/${d.id}`).then(() => true), setErr, "Supprimer ce brouillon ?")) nav(`/documents/${TYPE_SLUG[d.type]}`); }}>Supprimer</button>
-          <button className="btn primaire" onClick={() => go(`/documents/${d.id}/valider`, "Valider ? Le numéro sera définitif et le document ne sera plus modifiable.")}>Valider</button>
+          <Link className="btn d-modifier" to={`/documents/modifier/${d.id}`}>Modifier</Link>
+          <button className="btn danger d-supprimer" onClick={async () => { if (await action(() => api.del(`/documents/${d.id}`).then(() => true), setErr, "Supprimer ce brouillon ?")) nav(`/documents/${TYPE_SLUG[d.type]}`); }}>Supprimer</button>
+          <button className="btn primaire d-modifier" onClick={() => go(`/documents/${d.id}/valider`, "Valider ? Le numéro sera définitif et le document ne sera plus modifiable.")}>Valider</button>
         </>}
         {d.type === "Devis" && d.statut === "Valide" && <>
           <button className="btn" onClick={() => go(`/documents/${d.id}/annuler`, "Annuler ce devis ?")}>Annuler</button>
-          <button className="btn" onClick={async () => { const r = await action(() => api.post(`/bons-stock/depuis-devis/${d.id}`), setErr, "Créer un bon de livraison (brouillon) reprenant ce devis ?"); if (r) nav(`/stock/bons/modifier/${r.id}`); }}>Créer un bon de livraison</button>
-          <button className="btn primaire" onClick={() => go(`/documents/${d.id}/transformer`, "Transformer ce devis en facture ?", true)}>Transformer en facture</button>
+          <button className="btn dm-livraisons-creer" onClick={async () => { const r = await action(() => api.post(`/bons-stock/depuis-devis/${d.id}`), setErr, "Créer un bon de livraison (brouillon) reprenant ce devis ?"); if (r) nav(`/stock/bons/modifier/${r.id}`); }}>Créer un bon de livraison</button>
+          <button className="btn primaire d-creer" onClick={() => go(`/documents/${d.id}/transformer`, "Transformer ce devis en facture ?", true)}>Transformer en facture</button>
         </>}
         {comptable && d.type === "Facture" && <>
-          {d.statut !== "Paye" && <Link className="btn primaire" to={`/reglements/nouveau?tierId=${d.tierId}&factureId=${d.id}`}>Encaisser</Link>}
-          {d.statut !== "Paye" && <button className="btn" onClick={() => setModal("traites")}>Générer des traites</button>}
-          <button className="btn" onClick={() => go(`/documents/${d.id}/avoir`, "Créer un avoir (brouillon) reprenant cette facture ?", true)}>Créer un avoir</button>
+          {d.statut !== "Paye" && <Link className="btn primaire dm-reglements-creer" to={`/reglements/nouveau?tierId=${d.tierId}&factureId=${d.id}`}>Encaisser</Link>}
+          {d.statut !== "Paye" && <button className="btn dm-reglements-creer" onClick={() => setModal("traites")}>Générer des traites</button>}
+          <button className="btn d-creer" onClick={() => go(`/documents/${d.id}/avoir`, "Créer un avoir (brouillon) reprenant cette facture ?", true)}>Créer un avoir</button>
         </>}
-        {comptable && d.type === "Avoir" && d.statut !== "Paye" && <button className="btn" onClick={() => setModal("avoir")}>Imputer sur une facture</button>}
-        {valide && <button className="btn" onClick={() => go(`/documents/${d.id}/dupliquer`, undefined, true)}>Dupliquer</button>}
+        {comptable && d.type === "Avoir" && d.statut !== "Paye" && <button className="btn d-modifier" onClick={() => setModal("avoir")}>Imputer sur une facture</button>}
+        {valide && <button className="btn d-creer" onClick={() => go(`/documents/${d.id}/dupliquer`, undefined, true)}>Dupliquer</button>}
       </PageHeader>
       <Erreur msg={err} />
 

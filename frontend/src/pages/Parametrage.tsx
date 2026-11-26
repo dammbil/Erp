@@ -97,7 +97,7 @@ export function ParamTable() {
     <>
       <PageHeader titre={cfg.titre}>
         <Link className="btn" to="/parametrage">← Paramétrage</Link>
-        <button className="btn primaire" onClick={() => { setErr(null); setEdit({ id: 0, ...defauts }); }}>+ Ajouter</button>
+        <button className="btn primaire d-creer" onClick={() => { setErr(null); setEdit({ id: 0, ...defauts }); }}>+ Ajouter</button>
       </PageHeader>
       {cfg.aide && <Info>{cfg.aide}</Info>}
       <Erreur msg={error} />
@@ -116,7 +116,7 @@ export function ParamTable() {
           <Erreur msg={err} />
           <ChampsForm champs={cfg.champs} obj={edit} set={setEdit} listes={l} seq={cfg.seq} />
           <div className="modal-actions">
-            {edit.id > 0 && <button className="btn danger" onClick={del}>Supprimer</button>}
+            {edit.id > 0 && <button className="btn danger d-supprimer" onClick={del}>Supprimer</button>}
             <button className="btn" onClick={() => setEdit(null)}>Annuler</button>
             <button className="btn primaire" onClick={save}>Enregistrer</button>
           </div>
@@ -316,7 +316,7 @@ function EfactureReglages({ b, o, set }: { b: ReturnType<typeof bind>; o: any; s
           <h3>Certificat</h3>
           {o.efactureCertSujet
             ? <p>Certificat enregistré : <b>{o.efactureCertSujet}</b> — émis par {o.efactureCertEmetteur} — valable jusqu'au <b>{date(o.efactureCertFin?.slice(0, 10))}</b>
-                {" "}<button className="btn petit danger" onClick={async () => { if (await action(() => api.del("/param/certificat").then(() => true), setErr, "Supprimer le certificat enregistré ?")) set({ ...o, efactureCertSujet: null, efactureCertFin: null, efactureCertEmetteur: null }); }}>Supprimer</button></p>
+                {" "}<button className="btn petit danger d-supprimer" onClick={async () => { if (await action(() => api.del("/param/certificat").then(() => true), setErr, "Supprimer le certificat enregistré ?")) set({ ...o, efactureCertSujet: null, efactureCertFin: null, efactureCertEmetteur: null }); }}>Supprimer</button></p>
             : <p className="aide">Aucun certificat enregistré.</p>}
           <div className="form-grille">
             <Field label="Fichier .p12 / .pfx"><input type="file" accept=".p12,.pfx" onChange={(e) => {

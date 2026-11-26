@@ -11,6 +11,7 @@ public record ClotureContrat(DateOnly? RestitutionCaution);
 /// <summary>Module Location : contrats, bons de sortie / retour, facturation par période.</summary>
 [ApiController]
 [Route("api/locations")]
+[Module(Modules.Location)]
 public class LocationsController(ErpDbContext db, LocationService service, AccesDepots acces) : ControllerBase
 {
     [HttpGet]

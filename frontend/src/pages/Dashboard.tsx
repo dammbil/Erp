@@ -8,9 +8,9 @@ export default function Dashboard() {
   return (
     <>
       <PageHeader titre="Tableau de bord">
-        <Link className="btn primaire" to="/documents/factures/nouveau">+ Facture</Link>
-        <Link className="btn" to="/documents/devis/nouveau">+ Devis</Link>
-        <Link className="btn" to="/reglements/nouveau">+ Règlement</Link>
+        <Link className="btn primaire dm-factures-creer" to="/documents/factures/nouveau">+ Facture</Link>
+        <Link className="btn dm-devis-creer" to="/documents/devis/nouveau">+ Devis</Link>
+        <Link className="btn dm-reglements-creer" to="/reglements/nouveau">+ Règlement</Link>
       </PageHeader>
       <Erreur msg={error} />
       {d && (

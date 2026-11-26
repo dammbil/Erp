@@ -11,6 +11,7 @@ public record SeuilDepot(int DepotId, decimal StockMin, decimal StockMax, int? Z
 
 [ApiController]
 [Route("api/articles")]
+[Module(Modules.Articles)]
 public class ArticlesController(ErpDbContext db, ArticleService service, AccesDepots acces) : ControllerBase
 {
     async Task<List<int>> FamilleEtSousFamilles(int id)
@@ -22,7 +23,7 @@ public class ArticlesController(ErpDbContext db, ArticleService service, AccesDe
     }
 
     /// <param name="vue">« catalogue » (modèles + articles simples, défaut), « vente » (articles vendables : simples + variantes), « tout »</param>
-    [HttpGet]
+    [LectureLibre, HttpGet]
     public async Task<object> Liste(string? q, TypeArticle? type, bool? actif, int? familleId, TypeSuivi? suivi, int? depotId,
         string vue = "catalogue", int? modeleId = null, int page = 1, int taille = 200, bool? louable = null)
     {
@@ -145,7 +146,7 @@ public class ArticlesController(ErpDbContext db, ArticleService service, AccesDe
         return NoContent();
     }
 
-    [HttpGet("{id:int}/lots")]
+    [LectureLibre, HttpGet("{id:int}/lots")]
     public async Task<object> Lots(int id)
     {
         var autorises = await acces.Depots();
@@ -171,7 +172,7 @@ public class ArticlesController(ErpDbContext db, ArticleService service, AccesDe
         return l;
     }
 
-    [HttpGet("{id:int}/series")]
+    [LectureLibre, HttpGet("{id:int}/series")]
     public async Task<object> Series(int id, StatutSerie? statut)
     {
         var autorises = await acces.Depots();
@@ -186,7 +187,7 @@ public class ArticlesController(ErpDbContext db, ArticleService service, AccesDe
     }
 
     /// <summary>Prix, remise, TVA et marge applicables pour un client (et un lot éventuel).</summary>
-    [HttpGet("~/api/tarif")]
+    [LectureLibre, HttpGet("~/api/tarif")]
     public async Task<ActionResult<ResultatTarif>> Tarif(int articleId, int? tierId, decimal quantite = 1, DateOnly? date = null, int? lotId = null)
     {
         var a = await db.Articles.AsNoTracking().Include(x => x.TauxTva).FirstOrDefaultAsync(x => x.Id == articleId);

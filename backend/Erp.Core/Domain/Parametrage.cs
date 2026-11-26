@@ -317,5 +317,8 @@ public class Utilisateur : Entity
     public string NomComplet { get; set; } = "";
     public string PasswordHash { get; set; } = "";
     public RoleUtilisateur Role { get; set; } = RoleUtilisateur.Utilisateur;
+    /// <summary>Profil de droits (les administrateurs ont tous les droits).</summary>
+    public int? ProfilId { get; set; }
+    public Profil? Profil { get; set; }
     public bool Actif { get; set; } = true;
 }

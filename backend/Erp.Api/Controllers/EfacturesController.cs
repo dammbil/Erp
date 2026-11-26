@@ -14,6 +14,7 @@ public record ImportLotSaisie(List<FichierSigne> Fichiers);
 
 [ApiController]
 [Route("api/efactures")]
+[Module(Modules.Efacture)]
 public class EfacturesController(ErpDbContext db, EfactureService service) : ControllerBase
 {
     /// <summary>Factures et avoirs validés de la période avec leur état El Fatoora, et compteurs par état.</summary>
@@ -40,7 +41,7 @@ public class EfacturesController(ErpDbContext db, EfactureService service) : Con
         return new { compteurs, items = string.IsNullOrEmpty(etat) ? lignes : lignes.Where(x => x.Etat == etat).ToList() };
     }
 
-    [HttpGet("{documentId:int}")]
+    [LectureLibre, HttpGet("{documentId:int}")]
     public async Task<object> Lire(int documentId) => new
     {
         efacture = await db.FacturesElectroniques.AsNoTracking().Where(e => e.DocumentId == documentId).Select(e => new
@@ -68,14 +69,14 @@ public class EfacturesController(ErpDbContext db, EfactureService service) : Con
     [HttpPost("{documentId:int}/importer-ttn")] public async Task<object> ImporterTtn(int documentId, XmlSaisie s) { await service.ImporterRetourTtn(documentId, s.Xml); return Ok(); }
     [HttpPost("{documentId:int}/reference")] public async Task<object> Reference(int documentId, ReferenceSaisie s) { await service.SaisirReference(documentId, s.Reference, s.Cev); return Ok(); }
 
-    [HttpPost("lot")] public Task<ResultatLot> Lot(LotSaisie s) => service.Lot(s.Ids, s.Action);
-    [HttpPost("importer-lot")] public Task<ResultatLot> ImporterLot(ImportLotSaisie s) => service.ImporterLot(s.Fichiers);
+    [Droit(ActionDroit.Modifier), HttpPost("lot")] public Task<ResultatLot> Lot(LotSaisie s) => service.Lot(s.Ids, s.Action);
+    [Droit(ActionDroit.Modifier), HttpPost("importer-lot")] public Task<ResultatLot> ImporterLot(ImportLotSaisie s) => service.ImporterLot(s.Fichiers);
 
     [HttpGet("a-signer.zip")]
     public async Task<IActionResult> ASigner(string ids) =>
         File(await service.ZipASigner(ids.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(int.Parse).ToList()), "application/zip", "teif_a_signer.zip");
 
-    [HttpPost("tester-connexion"), Microsoft.AspNetCore.Authorization.Authorize(Roles = "Admin")]
+    [Module(Modules.Parametrage), Droit(ActionDroit.Modifier), HttpPost("tester-connexion")]
     public async Task<object> Tester() => new { message = await service.TesterConnexion() };
 
     /// <summary>XML : type = teif | signe | ttn.</summary>

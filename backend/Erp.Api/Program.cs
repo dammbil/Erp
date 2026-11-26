@@ -38,7 +38,9 @@ builder.Services.AddSingleton<Secrets>();
 builder.Services.AddHttpClient<TtnClient>(c => c.Timeout = TimeSpan.FromSeconds(60));
 builder.Services.AddHostedService<EfactureConsultationJob>();
 
-builder.Services.AddControllers(o => o.SuppressImplicitRequiredAttributeForNonNullableReferenceTypes = true)
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddScoped<Droits>();
+builder.Services.AddControllers(o => { o.SuppressImplicitRequiredAttributeForNonNullableReferenceTypes = true; o.Filters.Add<DroitsFilter>(); })
     .AddJsonOptions(o =>
 {
     o.JsonSerializerOptions.ReferenceHandler = ReferenceHandler.IgnoreCycles;
@@ -71,6 +73,7 @@ app.UseExceptionHandler(e => e.Run(async ctx =>
     (int code, string msg) = ex switch
     {
         ErreurMetier m => (400, m.Message),
+        ErreurDroit d => (403, d.Message),
         DbUpdateException { InnerException: Npgsql.PostgresException { SqlState: "23503" } } =>
             (409, "Opération impossible : cet élément est utilisé ailleurs. Désactivez-le plutôt."),
         DbUpdateException { InnerException: Npgsql.PostgresException { SqlState: "23505" } } =>

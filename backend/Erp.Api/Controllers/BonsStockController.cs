@@ -12,15 +12,36 @@ public record FacturationBons(List<int> Ids);
 /// <summary>Bons de transfert, livraison, retour client et correction de stock.</summary>
 [ApiController]
 [Route("api/bons-stock")]
-public class BonsStockController(ErpDbContext db, BonStockService service, AccesDepots acces) : ControllerBase
+[ModuleDynamique]
+public class BonsStockController(ErpDbContext db, BonStockService service, AccesDepots acces, Droits droits) : ControllerBase
 {
+    static string ModuleDe(TypeBonStock t) => t switch
+    {
+        TypeBonStock.Livraison or TypeBonStock.RetourClient => Modules.Livraisons,
+        TypeBonStock.LocationSortie or TypeBonStock.LocationRetour => Modules.Location,
+        _ => Modules.Stock,
+    };
+
+    async Task Exiger(int id, ActionDroit a)
+    {
+        var t = await db.BonsStock.Where(b => b.Id == id).Select(b => (TypeBonStock?)b.Type).FirstOrDefaultAsync();
+        await droits.Exiger(ModuleDe(t ?? TypeBonStock.Correction), a);
+    }
+
     [HttpGet]
     public async Task<object> Liste(TypeBonStock? type, StatutBonStock? statut, int? depotId, int? tierId, string? q, bool? nonFactures)
     {
         var autorises = await acces.Depots();
         var r = db.BonsStock.AsNoTracking().Where(b => autorises == null || autorises.Contains(b.DepotId)
             || (b.DepotCibleId != null && autorises.Contains(b.DepotCibleId.Value)));
-        if (type != null) r = r.Where(b => b.Type == type);
+        if (type != null) { await droits.Exiger(ModuleDe(type.Value), ActionDroit.Lire); r = r.Where(b => b.Type == type); }
+        else
+        {
+            var visibles = new List<TypeBonStock>();
+            foreach (var t in Enum.GetValues<TypeBonStock>()) if (await droits.Peut(ModuleDe(t), ActionDroit.Lire)) visibles.Add(t);
+            if (visibles.Count == 0) await droits.Exiger(Modules.Stock, ActionDroit.Lire);
+            r = r.Where(b => visibles.Contains(b.Type));
+        }
         if (statut != null) r = r.Where(b => b.Statut == statut);
         if (depotId != null) r = r.Where(b => b.DepotId == depotId || b.DepotCibleId == depotId);
         if (tierId != null) r = r.Where(b => b.TierId == tierId);
@@ -46,6 +67,7 @@ public class BonsStockController(ErpDbContext db, BonStockService service, Acces
     {
         var b = await service.Charger(id);
         if (b == null) return NotFound();
+        await droits.Exiger(ModuleDe(b.Type), ActionDroit.Lire);
         await acces.Verifier(b.DepotId);
         var zones = await db.Zones.AsNoTracking().Where(z => z.DepotId == b.DepotId || z.DepotId == b.DepotCibleId).ToDictionaryAsync(z => z.Id, z => z.Code);
         var mouvements = await db.Mouvements.AsNoTracking().Where(m => m.BonStockId == id).OrderBy(m => m.Id).Select(m => new
@@ -76,26 +98,26 @@ public class BonsStockController(ErpDbContext db, BonStockService service, Acces
     }
 
     [HttpPost]
-    public async Task<object> Creer(BonStockSaisie s) => new { (await service.Creer(s)).Id };
+    public async Task<object> Creer(BonStockSaisie s) { await droits.Exiger(ModuleDe(s.Type), ActionDroit.Creer); return new { (await service.Creer(s)).Id }; }
 
     [HttpPut("{id:int}")]
-    public async Task<object> Modifier(int id, BonStockSaisie s) => new { (await service.Modifier(id, s)).Id };
+    public async Task<object> Modifier(int id, BonStockSaisie s) { await Exiger(id, ActionDroit.Modifier); return new { (await service.Modifier(id, s)).Id }; }
 
     [HttpDelete("{id:int}")]
-    public async Task<IActionResult> Supprimer(int id) { await service.Supprimer(id); return NoContent(); }
+    public async Task<IActionResult> Supprimer(int id) { await Exiger(id, ActionDroit.Supprimer); await service.Supprimer(id); return NoContent(); }
 
     [HttpPost("{id:int}/valider")]
-    public async Task<object> Valider(int id) { var b = await service.Valider(id); return new { b.Id, b.Numero }; }
+    public async Task<object> Valider(int id) { await Exiger(id, ActionDroit.Modifier); var b = await service.Valider(id); return new { b.Id, b.Numero }; }
 
     [HttpPost("{id:int}/annuler")]
-    public async Task<object> Annuler(int id, AnnulationBon a) { var b = await service.Annuler(id, a.Motif); return new { b.Id, b.Statut }; }
+    public async Task<object> Annuler(int id, AnnulationBon a) { await Exiger(id, ActionDroit.Modifier); var b = await service.Annuler(id, a.Motif); return new { b.Id, b.Statut }; }
 
     [HttpPost("{id:int}/retour")]
-    public async Task<object> Retour(int id) => new { (await service.RetourDepuisLivraison(id)).Id };
+    public async Task<object> Retour(int id) { await droits.Exiger(Modules.Livraisons, ActionDroit.Creer); return new { (await service.RetourDepuisLivraison(id)).Id }; }
 
     [HttpPost("depuis-devis/{devisId:int}")]
-    public async Task<object> DepuisDevis(int devisId) => new { (await service.DepuisDevis(devisId)).Id };
+    public async Task<object> DepuisDevis(int devisId) { await droits.Exiger(Modules.Livraisons, ActionDroit.Creer); return new { (await service.DepuisDevis(devisId)).Id }; }
 
     [HttpPost("facturer")]
-    public async Task<object> Facturer(FacturationBons f) => new { (await service.Facturer(f.Ids, User.Identity?.Name)).Id };
+    public async Task<object> Facturer(FacturationBons f) { await droits.Exiger(Modules.Factures, ActionDroit.Creer); return new { (await service.Facturer(f.Ids, User.Identity?.Name)).Id }; }
 }

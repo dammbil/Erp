@@ -28,7 +28,7 @@ export function TiersList() {
   return (
     <>
       <PageHeader titre={TITRES[type] ?? "Tiers"}>
-        <Link className="btn primaire" to={`/tiers/nouveau${type && type !== "multi" ? `?type=${type}` : ""}`}>+ Nouveau</Link>
+        <Link className="btn primaire d-creer" to={`/tiers/nouveau${type && type !== "multi" ? `?type=${type}` : ""}`}>+ Nouveau</Link>
       </PageHeader>
       <div className="filtres">
         <input placeholder="Rechercher (nom, code, matricule fiscal, téléphone)…" value={q} onChange={(e) => setQ(e.target.value)} />
@@ -125,12 +125,12 @@ export function TierForm() {
   return (
     <>
       <PageHeader titre={t.id ? `${t.code} — ${t.raisonSociale}` : "Nouveau tiers"}>
-        {t.id > 0 && t.estProspect && !t.estClient && <button className="btn primaire" onClick={() => changerRoles({ client: true, fournisseur: t.estFournisseur, prospect: false })}>Convertir en client</button>}
-        {t.id > 0 && (t.estClient || t.estProspect) && <Link className="btn" to={`/documents/devis/nouveau?tierId=${t.id}`}>+ Devis</Link>}
-        {t.id > 0 && t.estClient && <Link className="btn" to={`/documents/factures/nouveau?tierId=${t.id}`}>+ Facture</Link>}
-        {t.id > 0 && t.estFournisseur && <Link className="btn" to={`/achats/factures?fournisseurId=${t.id}`}>Factures fournisseur</Link>}
-        {t.id > 0 && t.estFournisseur && <Link className="btn" to={`/achats/paiements/nouveau?fournisseurId=${t.id}`}>+ Paiement fournisseur</Link>}
-        {t.id > 0 && <button className="btn danger" onClick={supprimer}>Supprimer</button>}
+        {t.id > 0 && t.estProspect && !t.estClient && <button className="btn primaire d-modifier" onClick={() => changerRoles({ client: true, fournisseur: t.estFournisseur, prospect: false })}>Convertir en client</button>}
+        {t.id > 0 && (t.estClient || t.estProspect) && <Link className="btn dm-devis-creer" to={`/documents/devis/nouveau?tierId=${t.id}`}>+ Devis</Link>}
+        {t.id > 0 && t.estClient && <Link className="btn dm-factures-creer" to={`/documents/factures/nouveau?tierId=${t.id}`}>+ Facture</Link>}
+        {t.id > 0 && t.estFournisseur && <Link className="btn dm-factures-fournisseurs-lire" to={`/achats/factures?fournisseurId=${t.id}`}>Factures fournisseur</Link>}
+        {t.id > 0 && t.estFournisseur && <Link className="btn dm-paiements-fournisseurs-creer" to={`/achats/paiements/nouveau?fournisseurId=${t.id}`}>+ Paiement fournisseur</Link>}
+        {t.id > 0 && <button className="btn danger d-supprimer" onClick={supprimer}>Supprimer</button>}
         <button className="btn primaire" onClick={enregistrer}>Enregistrer</button>
       </PageHeader>
       <Erreur msg={err} />

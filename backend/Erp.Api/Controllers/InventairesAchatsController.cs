@@ -8,6 +8,7 @@ namespace Erp.Api.Controllers;
 
 [ApiController]
 [Route("api/inventaires")]
+[Module(Modules.Inventaires)]
 public class InventairesController(ErpDbContext db, InventaireService service, AccesDepots acces) : ControllerBase
 {
     [HttpGet]
@@ -69,6 +70,7 @@ public record StatutBcSaisie(StatutBonCommande Statut);
 
 [ApiController]
 [Route("api/achats")]
+[Module(Modules.Commandes)]
 public class AchatsController(ErpDbContext db, AchatService service, AccesDepots acces) : ControllerBase
 {
     [HttpGet("commandes")]
@@ -122,7 +124,7 @@ public class AchatsController(ErpDbContext db, AchatService service, AccesDepots
         return bcs.Select(b => new { b.Id }).ToList();
     }
 
-    [HttpGet("receptions")]
+    [Module(Modules.Receptions), HttpGet("receptions")]
     public async Task<object> Receptions(int? fournisseurId)
     {
         var autorises = await acces.Depots();
@@ -136,7 +138,7 @@ public class AchatsController(ErpDbContext db, AchatService service, AccesDepots
             }).ToListAsync();
     }
 
-    [HttpGet("receptions/{id:int}")]
+    [Module(Modules.Receptions), HttpGet("receptions/{id:int}")]
     public async Task<ActionResult<Reception>> Reception(int id)
     {
         var r = await db.Receptions.AsNoTracking().Include(x => x.Fournisseur).Include(x => x.Depot).Include(x => x.BonCommande)
@@ -146,6 +148,6 @@ public class AchatsController(ErpDbContext db, AchatService service, AccesDepots
         return r;
     }
 
-    [HttpPost("receptions")]
+    [Module(Modules.Receptions), HttpPost("receptions")]
     public async Task<object> Receptionner(ReceptionSaisie s) => new { (await service.Receptionner(s)).Id };
 }

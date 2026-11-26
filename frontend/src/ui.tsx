@@ -104,10 +104,10 @@ export function Options({ items, label = "libelle", vide = "—" }: { items?: an
   );
 }
 
-export function Modal({ titre, onClose, children }: { titre: string; onClose: () => void; children: ReactNode }) {
+export function Modal({ titre, onClose, children, large }: { titre: string; onClose: () => void; children: ReactNode; large?: boolean }) {
   return (
     <div className="modal-fond" onMouseDown={onClose}>
-      <div className="modal" onMouseDown={(e) => e.stopPropagation()}>
+      <div className={`modal ${large ? "modal-large" : ""}`} onMouseDown={(e) => e.stopPropagation()}>
         <div className="modal-titre">
           <h2>{titre}</h2>
           <button className="btn lien" onClick={onClose}>✕</button>
