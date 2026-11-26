@@ -90,3 +90,32 @@
 .c-sign div:last-child { width: 70mm; text-align: center; border-top: 1px dotted #888; padding-top: 1mm; min-height: 14mm; }
 .c-coupe { text-align: center; color: #999; margin: 3mm 0; font-size: 10px; }
 .ttn-ref.imprime { display: flex; align-items: center; gap: 4mm; margin-top: 4mm; border: 1px solid #bbb; padding: 2mm; width: fit-content; }
+
+/* ---------- Étiquettes articles ---------- */
+.etiquettes { background: #fff; color: #000; }
+.etq-page { box-sizing: border-box; page-break-after: always; break-after: page; overflow: hidden; }
+.etq-page:last-child { page-break-after: auto; break-after: auto; }
+.etq { box-sizing: border-box; padding: 1.5mm 2mm; overflow: hidden; display: flex; flex-direction: column; gap: .4mm; line-height: 1.15; font-family: Arial, sans-serif; }
+.etq.bordure { outline: 0.2mm dashed #999; outline-offset: -0.2mm; }
+.etq-soc { font-size: .8em; text-transform: uppercase; color: #333; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.etq-des { font-weight: 700; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.etq-info { display: flex; justify-content: space-between; gap: 2mm; font-size: .85em; color: #333; }
+.etq-prix { display: flex; align-items: baseline; justify-content: space-between; gap: 2mm; }
+.etq-prix small { font-size: .45em; font-weight: 400; }
+.etq-code { margin-top: auto; display: flex; justify-content: center; }
+.etq-code .code-barre { display: block; }
+@media screen { .etiquettes { padding: 50px 0 20px; background: #e9ecef; } .etq-page { background: #fff; margin: 0 auto 10px; box-shadow: 0 1px 6px rgba(0,0,0,.15); } }
+
+/* ---------- Reçu de caisse (imprimante thermique) ---------- */
+.recu { background: #fff; color: #000; font-family: "Courier New", ui-monospace, monospace; margin: 0 auto; padding: 3mm 2mm 6mm; line-height: 1.3; }
+.recu .c { text-align: center; }
+.recu .logo-recu { max-width: 70%; max-height: 22mm; display: block; margin: 0 auto 2mm; object-fit: contain; filter: grayscale(1); }
+.recu .soc { font-weight: 700; font-size: 1.2em; }
+.recu hr { border: none; border-top: 1px dashed #000; margin: 2mm 0; }
+.recu table { width: 100%; border-collapse: collapse; }
+.recu td { padding: 0.3mm 0; vertical-align: top; }
+.recu .n { text-align: end; white-space: nowrap; }
+.recu .total td { font-weight: 700; font-size: 1.35em; padding-top: 1mm; }
+.recu .pre { white-space: pre-wrap; }
+.recu .annule { border: 2px solid #000; text-align: center; font-weight: 700; padding: 1mm; margin: 2mm 0; }
+@media screen { .recu-fond { background: #e9ecef; min-height: 100vh; padding: 50px 0 20px; } .recu { box-shadow: 0 1px 6px rgba(0,0,0,.15); } }

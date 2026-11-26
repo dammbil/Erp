@@ -41,7 +41,7 @@ public static class Modules
         Inventaires = "inventaires", Devis = "devis", Factures = "factures", Livraisons = "livraisons", Reglements = "reglements",
         Efacture = "efacture", Commandes = "commandes-fournisseurs", Receptions = "receptions", FacturesFournisseurs = "factures-fournisseurs",
         PaiementsFournisseurs = "paiements-fournisseurs", Tej = "tej", Location = "location", Marges = "marges",
-        Parametrage = "parametrage", Utilisateurs = "utilisateurs", Reprise = "reprise", Caisse = "caisse";
+        Parametrage = "parametrage", Utilisateurs = "utilisateurs", Reprise = "reprise", Caisse = "caisse", Pos = "pos";
 
     public static readonly ModuleErp[] Tous =
     [
@@ -52,6 +52,7 @@ public static class Modules
         new(Factures, "Factures et avoirs", "Ventes", Tout),
         new(Livraisons, "Bons de livraison et retours clients", "Ventes", Tout),
         new(Reglements, "Règlements, traites et retenues subies", "Ventes", Tout),
+        new(Pos, "Point de vente (POS) : tickets, annulations, rapport journalier", "Ventes", Tout),
         new(Efacture, "Facture électronique (El Fatoora)", "Ventes", [ActionDroit.Lire, ActionDroit.Modifier]),
         new(Stock, "Stock : état, mouvements, transferts, corrections", "Stock", Tout),
         new(Inventaires, "Inventaires", "Stock", Tout),

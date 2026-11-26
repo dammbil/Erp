@@ -166,6 +166,7 @@ public class MouvementStock : Entity
     public int? ReceptionId { get; set; }
     public int? InventaireId { get; set; }
     public int? BonStockId { get; set; }
+    public int? TicketPosId { get; set; }
     public string? Utilisateur { get; set; }
 }
 

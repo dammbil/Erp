@@ -1,4 +1,5 @@
 import { locale } from "../i18n";
+import EtiquettesModal from "../components/EtiquettesModal";
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { api, qs } from "../api";
@@ -21,6 +22,9 @@ export function arbreFamilles(familles: any[] = []) {
 
 export default function ArticlesList() {
   const l = useListes();
+  const [choix, setChoix] = useState<Record<number, any>>({});
+  const [etiquettes, setEtiquettes] = useState(false);
+  const etiq = !!l?.parametres.etiquettesActive;
   const [f, setF] = useState<any>({ q: "", familleId: null, type: "", suivi: "", depotId: null, actif: true });
   const [page, setPage] = useState(1);
   useEffect(() => setPage(1), [f]);
@@ -31,8 +35,11 @@ export default function ArticlesList() {
       <PageHeader titre="Articles & prestations">
         <Link className="btn" to="/stock/familles">Familles</Link>
         <Link className="btn" to="/stock/attributs">Attributs de variantes</Link>
+        {etiq && <button className="btn" onClick={() => setEtiquettes(true)}>Étiquettes{Object.keys(choix).length ? ` (${Object.keys(choix).length})` : ""}</button>}
         <Link className="btn primaire d-creer" to="/articles/nouveau">+ Nouvel article</Link>
       </PageHeader>
+      {etiquettes && <EtiquettesModal initiales={Object.values(choix).map((a: any) => ({ id: a.id, code: a.code, designation: a.designation, quantite: 1 }))}
+        onClose={() => setEtiquettes(false)} />}
       <div className="filtres">
         <input placeholder="Code, désignation, code-barres, réf. fournisseur…" {...b.text("q")} />
         <select {...b.select("familleId")}><Options items={arbreFamilles(l?.familles)} label="libelleArbre" vide="Toutes familles" /></select>
@@ -43,10 +50,12 @@ export default function ArticlesList() {
       </div>
       <Erreur msg={error} />
       <table className="table">
-        <thead><tr><th>Code</th><th>Désignation</th><th>Famille</th><th>Suivi</th><th className="num">Coût</th><th className="num">Prix HT</th><th>TVA</th><th className="num">Stock</th></tr></thead>
+        <thead><tr>{etiq && <th style={{ width: 28 }}><input type="checkbox" title="Tout sélectionner" checked={!!data?.items.length && data.items.every((a: any) => choix[a.id])}
+          onChange={(e) => { const n = { ...choix }; data?.items.filter((a: any) => !a.estModele).forEach((a: any) => { if (e.target.checked) n[a.id] = a; else delete n[a.id]; }); setChoix(n); }} /></th>}<th>Code</th><th>Désignation</th><th>Famille</th><th>Suivi</th><th className="num">Coût</th><th className="num">Prix HT</th><th>TVA</th><th className="num">Stock</th></tr></thead>
         <tbody>
           {data?.items.map((a: any) => (
             <tr key={a.id} className={a.actif ? "" : "inactif"}>
+              {etiq && <td>{!a.estModele && <input type="checkbox" checked={!!choix[a.id]} onChange={(e) => { const n = { ...choix }; if (e.target.checked) n[a.id] = a; else delete n[a.id]; setChoix(n); }} />}</td>}
               <td><Link to={`/articles/${a.id}`}>{a.code}</Link></td>
               <td>{a.designation} {a.estModele && <Badge statut="Valide" libelle={`${a.nbVariantes} variante(s)`} />}{a.type === "Prestation" && <Badge statut="Brouillon" libelle="Prestation" />}</td>
               <td>{a.famille}</td>

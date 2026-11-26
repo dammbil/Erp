@@ -43,6 +43,10 @@ public class ErpDbContext(DbContextOptions<ErpDbContext> options) : DbContext(op
     public DbSet<ArticleVarianteValeur> ArticleVarianteValeurs => Set<ArticleVarianteValeur>();
     public DbSet<Depot> Depots => Set<Depot>();
     public DbSet<Caisse> Caisses => Set<Caisse>();
+    public DbSet<TicketPos> TicketsPos => Set<TicketPos>();
+    public DbSet<LigneTicket> LignesTicket => Set<LigneTicket>();
+    public DbSet<PaiementTicket> PaiementsTicket => Set<PaiementTicket>();
+    public DbSet<ModeleEtiquette> ModelesEtiquette => Set<ModeleEtiquette>();
     public DbSet<CaisseUtilisateur> CaissesUtilisateurs => Set<CaisseUtilisateur>();
     public DbSet<CompteBanque> ComptesBanque => Set<CompteBanque>();
     public DbSet<MouvementCaisse> MouvementsCaisse => Set<MouvementCaisse>();
@@ -119,6 +123,15 @@ public class ErpDbContext(DbContextOptions<ErpDbContext> options) : DbContext(op
             e.HasIndex(x => x.Code).IsUnique();
             e.HasMany(x => x.Valeurs).WithOne().HasForeignKey(x => x.AttributId);
         });
+        m.Entity<TicketPos>(e =>
+        {
+            e.HasIndex(x => x.Numero).IsUnique();
+            e.HasIndex(x => x.Date);
+            e.HasMany(x => x.Lignes).WithOne().HasForeignKey(x => x.TicketId);
+            e.HasMany(x => x.Paiements).WithOne().HasForeignKey(x => x.TicketId);
+        });
+        m.Entity<LigneTicket>().HasOne<Article>().WithMany().HasForeignKey(x => x.ArticleId);
+        m.Entity<MouvementCaisse>().HasIndex(x => x.TicketPosId);
         m.Entity<Caisse>(e =>
         {
             e.HasIndex(x => x.Code).IsUnique();
@@ -262,7 +275,7 @@ public class ErpDbContext(DbContextOptions<ErpDbContext> options) : DbContext(op
         {
             typeof(LigneDocument), typeof(Contact), typeof(CompteBancaire), typeof(PrixTier), typeof(AttributValeur),
             typeof(ArticleAttribut), typeof(ArticleVarianteValeur), typeof(UtilisateurDepot), typeof(ArticleDepot),
-            typeof(InventaireLigne), typeof(LigneBonCommande), typeof(LigneReception), typeof(LigneFactureAchat), typeof(LigneCertificat), typeof(LigneBonStock), typeof(LigneContratLocation), typeof(ProfilDroit), typeof(EcheanceAchat), typeof(LigneModeleCharge), typeof(CaisseUtilisateur)
+            typeof(InventaireLigne), typeof(LigneBonCommande), typeof(LigneReception), typeof(LigneFactureAchat), typeof(LigneCertificat), typeof(LigneBonStock), typeof(LigneContratLocation), typeof(ProfilDroit), typeof(EcheanceAchat), typeof(LigneModeleCharge), typeof(CaisseUtilisateur), typeof(LigneTicket), typeof(PaiementTicket)
         };
         foreach (var fk in m.Model.GetEntityTypes().SelectMany(e => e.GetForeignKeys()))
         {

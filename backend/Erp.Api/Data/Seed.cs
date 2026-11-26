@@ -43,6 +43,7 @@ public static class Seed
             new Sequence { Code = "PFR", Libelle = "Paiements fournisseurs", Prefixe = "PF" },
             new Sequence { Code = "CRS", Libelle = "Certificats de retenue à la source", Prefixe = "CR" },
             new Sequence { Code = "MVC", Libelle = "Pièces de caisse", Prefixe = "PC" },
+            new Sequence { Code = "TCK", Libelle = "Tickets de caisse (POS)", Prefixe = "TK" },
             new Sequence { Code = "TRS", Libelle = "Transferts caisse / banque", Prefixe = "TT" },
             Code("TIE", "Tiers (code unique client / fournisseur / prospect)", "T", "{P}{N:5}"),
             Code("CLI", "Clients", "C", "{P}{N:5}"),
@@ -78,6 +79,14 @@ public static class Seed
             new ModePaiement { Code = "VIR", Libelle = "Virement bancaire", NecessiteReference = true },
             new ModePaiement { Code = "TRA", Libelle = "Traite (lettre de change)", GenereTraite = true, NbEcheances = 1, IntervalleJours = 30 },
             new ModePaiement { Code = "CB", Libelle = "Carte bancaire" });
+        await Si(db.ModelesEtiquette,
+            new ModeleEtiquette { Nom = "Planche A4 — 3 × 7 (63,5 × 38,1 mm)", ParDefaut = true },
+            new ModeleEtiquette { Nom = "Planche A4 — 4 × 10 (48,5 × 25,4 mm)", LargeurMm = 48.5m, HauteurMm = 25.4m, Colonnes = 4, Lignes = 10,
+                MargeHautMm = 21.5m, MargeGaucheMm = 8, EcartHorizontalMm = 0, TaillePolice = 7, TaillePrix = 11 },
+            new ModeleEtiquette { Nom = "Rouleau 50 × 30 mm", Support = SupportEtiquette.Rouleau, LargeurMm = 50, HauteurMm = 30, Colonnes = 1, Lignes = 1,
+                MargeHautMm = 0, MargeGaucheMm = 0, EcartHorizontalMm = 0, TaillePolice = 8, TaillePrix = 13 },
+            new ModeleEtiquette { Nom = "Rouleau 40 × 25 mm (prix)", Support = SupportEtiquette.Rouleau, LargeurMm = 40, HauteurMm = 25, Colonnes = 1, Lignes = 1,
+                MargeHautMm = 0, MargeGaucheMm = 0, EcartHorizontalMm = 0, TaillePolice = 7, TaillePrix = 12, AfficherCode = false });
         // Base antérieure au module Caisse : le mode « ESP » devient le mode espèces
         if (!await db.ModesPaiement.AnyAsync(m => m.Especes))
             await db.ModesPaiement.Where(m => m.Code == "ESP").ExecuteUpdateAsync(x => x.SetProperty(m => m.Especes, true));
@@ -188,7 +197,7 @@ public static class Seed
                 {
                     Nom = "Commercial", Description = "Tiers, devis, factures, livraisons et encaissements",
                     Droits = [D(Modules.TableauDeBord, "L"), D(Modules.Tiers, "LCM"), D(Modules.Articles, "L"), D(Modules.Devis, "LCMS"), D(Modules.Factures, "LCM"),
-                        D(Modules.Livraisons, "LCM"), D(Modules.Reglements, "LC"), D(Modules.Stock, "L"), D(Modules.Location, "LCM"), D(Modules.Caisse, "LC")]
+                        D(Modules.Livraisons, "LCM"), D(Modules.Reglements, "LC"), D(Modules.Stock, "L"), D(Modules.Location, "LCM"), D(Modules.Caisse, "LC"), D(Modules.Pos, "LCM")]
                 },
                 new Profil
                 {

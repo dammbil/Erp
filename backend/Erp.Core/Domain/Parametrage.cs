@@ -109,6 +109,28 @@ public class Parametres : Entity
     public string? LocationConditions { get; set; }
     // Caisse (espèces) : caisses, transferts caisse ↔ banque, clôtures
     public bool CaisseActive { get; set; }
+    // Étiquettes articles
+    public bool EtiquettesActive { get; set; }
+    // Point de vente (POS) et reçu de caisse
+    public bool PosActive { get; set; }
+    /// <summary>Dépôt dont sort le stock vendu au POS (vide = dépôt par défaut).</summary>
+    public int? PosDepotId { get; set; }
+    /// <summary>Client des ventes au comptoir (vide = « Client comptant » sans fiche).</summary>
+    public int? PosClientId { get; set; }
+    public bool PosModifierPrix { get; set; }
+    public bool PosRemise { get; set; } = true;
+    /// <summary>Vue par familles en tuiles (sinon liste).</summary>
+    public bool PosTuiles { get; set; } = true;
+    public int TicketLargeurMm { get; set; } = 80;
+    public bool TicketLogo { get; set; } = true;
+    public string? TicketEntete { get; set; }
+    public string? TicketPied { get; set; } = "Merci de votre visite !";
+    public bool TicketDetailTva { get; set; } = true;
+    public bool TicketCodeBarre { get; set; } = true;
+    public bool TicketAfficherCaissier { get; set; } = true;
+    public bool TicketImpressionAuto { get; set; } = true;
+    public int TicketCopies { get; set; } = 1;
+    public int TicketTaillePolice { get; set; } = 12;
     // Certificats de retenue à la source - plateforme TEJ
     public bool TejActif { get; set; }
     /// <summary>Catégorie du déclarant dans le fichier TEJ (PM personne morale, PP personne physique).</summary>

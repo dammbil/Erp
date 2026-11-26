@@ -237,6 +237,13 @@ export function ReceptionsList() {
   );
 }
 
+/** Étiquettes des articles reçus : une par unité. */
+function EtiquettesReception({ id }: { id: number }) {
+  const l = useListes();
+  if (!l?.parametres.etiquettesActive) return null;
+  return <a className="btn" href={`/impression/etiquettes?reception=${id}`} target="_blank">Étiquettes</a>;
+}
+
 export function ReceptionView() {
   const { id } = useParams();
   const { data: r } = useLoad(`/achats/receptions/${id}`, [id]);
@@ -245,6 +252,7 @@ export function ReceptionView() {
     <>
       <PageHeader titre={`Réception ${r.numero}`}>
         <Link className="btn" to="/achats/receptions">← Liste</Link>
+        <EtiquettesReception id={r.id} />
         <button className="btn" onClick={() => window.print()}>Imprimer</button>
       </PageHeader>
       <div className="carte"><dl className="infos">
