@@ -14,7 +14,8 @@ var cfg = builder.Configuration;
 var cs = cfg.GetConnectionString("Erp")
          ?? $"Host={cfg["POSTGRES_HOST"] ?? "localhost"};Port={cfg["POSTGRES_PORT"] ?? "5432"};" +
             $"Database={cfg["POSTGRES_DB"] ?? "erp"};Username={cfg["POSTGRES_USER"] ?? "erp"};Password={cfg["POSTGRES_PASSWORD"] ?? "erp"}";
-builder.Services.AddDbContext<ErpDbContext>(o => o.UseNpgsql(cs));
+builder.Services.AddDbContext<ErpDbContext>(o => o.UseNpgsql(cs)
+    .ConfigureWarnings(w => w.Log(Microsoft.EntityFrameworkCore.Diagnostics.RelationalEventId.PendingModelChangesWarning)));
 
 builder.Services.AddScoped<SequenceService>();
 builder.Services.AddScoped<TierService>();
@@ -95,8 +96,7 @@ using (var scope = app.Services.CreateScope())
     {
         try
         {
-            if (db.Database.GetMigrations().Any()) await db.Database.MigrateAsync();
-            else await db.Database.EnsureCreatedAsync();
+            await MiseAJourBase.Executer(db, app.Logger);
             break;
         }
         catch (Exception ex) when (essai < 10)
