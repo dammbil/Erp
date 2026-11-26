@@ -138,6 +138,26 @@ public static class CalculAchat
         f.TotalTtc = f.TotalHt + f.TotalTva + f.MontantTimbre;
     }
 
+    /// <summary>Part réglée de chaque échéance : le montant réglé de la facture solde les échéances dans l'ordre des dates.</summary>
+    public static List<(EcheanceAchat Echeance, decimal Regle)> EtatEcheances(IEnumerable<EcheanceAchat> echeances, decimal montantRegle)
+    {
+        var reste = montantRegle;
+        return echeances.OrderBy(e => e.Date).ThenBy(e => e.Ordre).Select(e =>
+        {
+            var r = Math.Min(e.Montant, Math.Max(0, reste));
+            reste -= r;
+            return (e, r);
+        }).ToList();
+    }
+
+    /// <summary>Répartit un TTC en n échéances espacées de <paramref name="intervalle"/> jours (le reliquat d'arrondi sur la dernière).</summary>
+    public static List<(DateOnly Date, decimal Montant)> Repartir(decimal total, int n, DateOnly premiere, int intervalle)
+    {
+        n = Math.Max(1, n);
+        var part = Math.Floor(total / n * 1000) / 1000;
+        return Enumerable.Range(0, n).Select(i => (premiere.AddDays(i * intervalle), i == n - 1 ? total - part * (n - 1) : part)).ToList();
+    }
+
     public static List<LigneRecapTva> Recap(FactureAchat f) =>
         f.Lignes.GroupBy(l => l.TauxTvaValeur).OrderBy(g => g.Key).Select(g =>
         {

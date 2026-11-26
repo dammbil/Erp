@@ -61,7 +61,7 @@ export function TiersList() {
 
 const vide = (type: string | null) => ({
   id: 0, code: "", estClient: type !== "fournisseur" && type !== "prospect", estFournisseur: type === "fournisseur",
-  estProspect: type === "prospect", raisonSociale: "", typeIdentifiant: "MatriculeFiscal", pays: "TN", soumisTimbre: true,
+  estProspect: type === "prospect", raisonSociale: "", typeIdentifiant: "MatriculeFiscal", pays: "TN", soumisTimbre: true, timbreAchat: true,
   soumisRetenue: false, remisePct: 0, plafondEncours: 0, bloque: false, actif: true, contacts: [], comptes: [],
 });
 
@@ -129,6 +129,7 @@ export function TierForm() {
         {t.id > 0 && (t.estClient || t.estProspect) && <Link className="btn dm-devis-creer" to={`/documents/devis/nouveau?tierId=${t.id}`}>+ Devis</Link>}
         {t.id > 0 && t.estClient && <Link className="btn dm-factures-creer" to={`/documents/factures/nouveau?tierId=${t.id}`}>+ Facture</Link>}
         {t.id > 0 && t.estFournisseur && <Link className="btn dm-factures-fournisseurs-lire" to={`/achats/factures?fournisseurId=${t.id}`}>Factures fournisseur</Link>}
+        {t.id > 0 && t.estFournisseur && <Link className="btn dm-paiements-fournisseurs-lire" to={`/achats/releve?fournisseurId=${t.id}`}>Relevé fournisseur</Link>}
         {t.id > 0 && t.estFournisseur && <Link className="btn dm-paiements-fournisseurs-creer" to={`/achats/paiements/nouveau?fournisseurId=${t.id}`}>+ Paiement fournisseur</Link>}
         {t.id > 0 && <button className="btn danger d-supprimer" onClick={supprimer}>Supprimer</button>}
         <button className="btn primaire" onClick={enregistrer}>Enregistrer</button>
@@ -212,7 +213,8 @@ export function TierForm() {
           </Field>
           <div className="field checks">
             <span>Timbre fiscal</span>
-            <label><input {...b.check("soumisTimbre")} /> Soumis au timbre</label>
+            {(t.estClient || t.estProspect) && <label><input {...b.check("soumisTimbre")} /> Ses factures (ventes) portent le timbre</label>}
+            {t.estFournisseur && <label><input {...b.check("timbreAchat")} /> Ses factures (achats) comportent le timbre</label>}
           </div>
           {t.estClient && <div className="field checks"><span>Facture électronique</span><label><input {...b.check("factureElectronique")} /> Destinataire El Fatoora</label></div>}
           <div className="field checks">

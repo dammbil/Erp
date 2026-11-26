@@ -58,6 +58,11 @@ public class ErpDbContext(DbContextOptions<ErpDbContext> options) : DbContext(op
     public DbSet<LigneReception> LignesReception => Set<LigneReception>();
     public DbSet<FactureAchat> FacturesAchat => Set<FactureAchat>();
     public DbSet<LigneFactureAchat> LignesFactureAchat => Set<LigneFactureAchat>();
+    public DbSet<CategorieCharge> CategoriesCharge => Set<CategorieCharge>();
+    public DbSet<EcheanceAchat> EcheancesAchat => Set<EcheanceAchat>();
+    public DbSet<ModeleCharge> ModelesCharge => Set<ModeleCharge>();
+    public DbSet<LigneModeleCharge> LignesModeleCharge => Set<LigneModeleCharge>();
+    public DbSet<PieceJointe> PiecesJointes => Set<PieceJointe>();
     public DbSet<PaiementFournisseur> PaiementsFournisseur => Set<PaiementFournisseur>();
     public DbSet<ImputationAchat> ImputationsAchat => Set<ImputationAchat>();
     public DbSet<CertificatRetenue> CertificatsRetenue => Set<CertificatRetenue>();
@@ -134,6 +139,15 @@ public class ErpDbContext(DbContextOptions<ErpDbContext> options) : DbContext(op
             e.HasIndex(x => x.Numero).IsUnique();
             e.HasMany(x => x.Lignes).WithOne().HasForeignKey(x => x.BonCommandeId);
         });
+        m.Entity<CategorieCharge>().HasIndex(x => x.Code).IsUnique();
+        m.Entity<LigneFactureAchat>().HasOne(x => x.CategorieCharge).WithMany().HasForeignKey(x => x.CategorieChargeId).OnDelete(DeleteBehavior.Restrict);
+        m.Entity<FactureAchat>().HasMany(x => x.Echeances).WithOne().HasForeignKey(x => x.FactureAchatId);
+        m.Entity<ModeleCharge>(e =>
+        {
+            e.HasOne(x => x.Fournisseur).WithMany().HasForeignKey(x => x.FournisseurId);
+            e.HasMany(x => x.Lignes).WithOne().HasForeignKey(x => x.ModeleChargeId);
+        });
+        m.Entity<PieceJointe>().HasIndex(x => new { x.Entite, x.EntiteId });
         m.Entity<FactureAchat>(e =>
         {
             e.HasIndex(x => x.Numero).IsUnique();
@@ -221,7 +235,7 @@ public class ErpDbContext(DbContextOptions<ErpDbContext> options) : DbContext(op
         {
             typeof(LigneDocument), typeof(Contact), typeof(CompteBancaire), typeof(PrixTier), typeof(AttributValeur),
             typeof(ArticleAttribut), typeof(ArticleVarianteValeur), typeof(UtilisateurDepot), typeof(ArticleDepot),
-            typeof(InventaireLigne), typeof(LigneBonCommande), typeof(LigneReception), typeof(LigneFactureAchat), typeof(LigneCertificat), typeof(LigneBonStock), typeof(LigneContratLocation), typeof(ProfilDroit)
+            typeof(InventaireLigne), typeof(LigneBonCommande), typeof(LigneReception), typeof(LigneFactureAchat), typeof(LigneCertificat), typeof(LigneBonStock), typeof(LigneContratLocation), typeof(ProfilDroit), typeof(EcheanceAchat), typeof(LigneModeleCharge)
         };
         foreach (var fk in m.Model.GetEntityTypes().SelectMany(e => e.GetForeignKeys()))
         {

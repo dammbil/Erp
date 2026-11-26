@@ -270,5 +270,18 @@ Eq(true, netOk, "TEJ net servi = TTC − RS");
     Eq(new DateOnly(2026, 1, 1), f.Date, "Dolibarr : date (horodatage Unix)");
 }
 
+// ---------- Échéancier fournisseur
+{
+    var echA = new List<EcheanceAchat> { new() { Ordre = 1, Date = new DateOnly(2026, 1, 31), Montant = 400 }, new() { Ordre = 2, Date = new DateOnly(2026, 2, 28), Montant = 600 } };
+    var et = CalculAchat.EtatEcheances(echA, 550);
+    Eq(400m, et[0].Regle, "échéancier : 1re échéance soldée");
+    Eq(150m, et[1].Regle, "échéancier : 2e échéance partiellement réglée");
+    var rep = CalculAchat.Repartir(1000.001m, 3, new DateOnly(2026, 1, 1), 30);
+    Eq(1000.001m, rep.Sum(x => x.Montant), "échéancier : répartition sans perte d'arrondi");
+    Eq(new DateOnly(2026, 3, 2), rep[2].Date, "échéancier : dates espacées");
+    var mc = new ModeleCharge { Periodicite = PeriodiciteCharge.Trimestrielle };
+    Eq(new DateOnly(2026, 4, 15), mc.Suivante(new DateOnly(2026, 1, 15)), "charge récurrente trimestrielle");
+}
+
 Console.WriteLine(echecs == 0 ? "\nTous les contrôles passent." : $"\n{echecs} échec(s).");
 return echecs == 0 ? 0 : 1;

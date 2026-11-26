@@ -34,6 +34,10 @@ const TABLES: Record<string, Table> = {
       { k: "cumulable", l: "Cumulable", t: "bool" }, { k: "priorite", l: "Priorité", t: "num" }, { k: "actif", l: "Actif", t: "bool" }] },
   unites: { groupe: "Ventes", seq: "UNI", titre: "Unités", url: "/param/unites", champs: [
     { k: "code", l: "Code" }, { k: "libelle", l: "Libellé" }, { k: "codeTeif", l: "Code unité TEIF" }] },
+  "categories-charges": { groupe: "Achats", titre: "Catégories de charges", url: "/param/categories-charges",
+    aide: "Classent les lignes de factures fournisseurs sans article (loyer, électricité, télécom…) pour l'analyse des charges ; la TVA est proposée sur la ligne.", champs: [
+    { k: "code", l: "Code" }, { k: "libelle", l: "Libellé" }, { k: "tauxTvaId", l: "TVA par défaut", t: "select", ref: "tva", refLabel: "libelle" },
+    { k: "compteComptable", l: "Compte comptable" }, { k: "actif", l: "Actif", t: "bool" }] },
   "motifs-ajustement": { groupe: "Stock", seq: "MOT", titre: "Motifs d'ajustement", url: "/param/motifs-ajustement", champs: [
     { k: "code", l: "Code" }, { k: "libelle", l: "Libellé" }, { k: "actif", l: "Actif", t: "bool" }] },
   "formes-juridiques": { groupe: "Tiers", seq: "FJU", titre: "Formes juridiques", url: "/param/formes-juridiques", champs: [

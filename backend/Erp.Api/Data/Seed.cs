@@ -154,6 +154,22 @@ public static class Seed
             new MotifAjustement { Code = "ECHANT", Libelle = "Échantillon / usage interne" },
             new MotifAjustement { Code = "INIT", Libelle = "Stock initial" });
 
+        await Si(db.CategoriesCharge,
+            new CategorieCharge { Code = "LOYER", Libelle = "Loyer et charges locatives", CompteComptable = "6132" },
+            new CategorieCharge { Code = "ELEC", Libelle = "Électricité et gaz (STEG)", CompteComptable = "6061" },
+            new CategorieCharge { Code = "EAU", Libelle = "Eau (SONEDE)", CompteComptable = "6061" },
+            new CategorieCharge { Code = "TELECOM", Libelle = "Téléphone et internet", CompteComptable = "626" },
+            new CategorieCharge { Code = "CARBU", Libelle = "Carburant", CompteComptable = "6066" },
+            new CategorieCharge { Code = "ENTRET", Libelle = "Entretien et réparations", CompteComptable = "615" },
+            new CategorieCharge { Code = "HONOR", Libelle = "Honoraires", CompteComptable = "6226" },
+            new CategorieCharge { Code = "ASSUR", Libelle = "Assurances", CompteComptable = "616" },
+            new CategorieCharge { Code = "TRANSP", Libelle = "Transport et déplacements", CompteComptable = "624" },
+            new CategorieCharge { Code = "FOURN", Libelle = "Fournitures de bureau", CompteComptable = "6064" },
+            new CategorieCharge { Code = "PUB", Libelle = "Publicité et communication", CompteComptable = "623" },
+            new CategorieCharge { Code = "BANQUE", Libelle = "Frais bancaires", CompteComptable = "627" },
+            new CategorieCharge { Code = "LOGIC", Libelle = "Logiciels et abonnements", CompteComptable = "6135" },
+            new CategorieCharge { Code = "AUTRE", Libelle = "Autres charges", CompteComptable = "628" });
+
         if (!await db.Profils.AnyAsync())
         {
             // Profils types, modifiables dans Utilisateurs › Profils de droits

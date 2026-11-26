@@ -6,11 +6,13 @@ using Microsoft.EntityFrameworkCore;
 namespace Erp.Api.Services;
 
 public record LigneFactureAchatSaisie(int? ArticleId, int? LigneReceptionId, string Designation, decimal Quantite, decimal PrixUnitaireHt,
-    decimal RemisePct, int? TauxTvaId, decimal? TauxTvaValeur = null);
+    decimal RemisePct, int? TauxTvaId, decimal? TauxTvaValeur = null, int? CategorieChargeId = null);
+
+public record EcheanceSaisie(DateOnly Date, decimal Montant);
 
 public record FactureAchatSaisie(bool EstAvoir, int FournisseurId, string NumeroFournisseur, DateOnly Date, DateOnly? DateReception,
     DateOnly? DateEcheance, int? ModePaiementId, int? FactureOrigineId, decimal RemiseGlobalePct, bool AppliquerTimbre, bool AjusterCouts,
-    string? Notes, List<LigneFactureAchatSaisie> Lignes);
+    string? Notes, List<LigneFactureAchatSaisie> Lignes, decimal? MontantTimbre = null, List<EcheanceSaisie>? Echeances = null);
 
 public record ImputationAchatSaisie(int FactureId, decimal MontantBrut);
 public record PaiementSaisie(int FournisseurId, DateOnly Date, int ModePaiementId, decimal? MontantBrut, int? TauxRetenueId, bool SansRetenue,
@@ -21,11 +23,22 @@ public class FactureAchatService(ErpDbContext db, SequenceService sequences, Acc
 {
     static readonly StatutFactureAchat[] Ouvertes = { StatutFactureAchat.Validee, StatutFactureAchat.PayeePartiel };
 
-    public Task<FactureAchat?> Charger(int id) => db.FacturesAchat
-        .Include(f => f.Lignes.OrderBy(l => l.Ordre)).ThenInclude(l => l.Article)
-        .Include(f => f.Fournisseur).ThenInclude(t => t!.TauxRetenueAchat)
-        .Include(f => f.ModePaiement).Include(f => f.FactureOrigine)
-        .FirstOrDefaultAsync(f => f.Id == id);
+    public async Task<FactureAchat?> Charger(int id)
+    {
+        var f = await db.FacturesAchat
+            .Include(x => x.Lignes).ThenInclude(l => l.Article)
+            .Include(x => x.Lignes).ThenInclude(l => l.CategorieCharge)
+            .Include(x => x.Echeances)
+            .Include(x => x.Fournisseur).ThenInclude(t => t!.TauxRetenueAchat)
+            .Include(x => x.ModePaiement).Include(x => x.FactureOrigine)
+            .FirstOrDefaultAsync(x => x.Id == id);
+        if (f != null)
+        {
+            f.Lignes = f.Lignes.OrderBy(l => l.Ordre).ToList();
+            f.Echeances = f.Echeances.OrderBy(e => e.Ordre).ToList();
+        }
+        return f;
+    }
 
     async Task Appliquer(FactureAchat f, FactureAchatSaisie s)
     {
@@ -38,7 +51,8 @@ public class FactureAchatService(ErpDbContext db, SequenceService sequences, Acc
         f.DateEcheance = s.DateEcheance ?? (fr.ConditionPaiementId != null
             ? (await db.ConditionsPaiement.FindAsync(fr.ConditionPaiementId))!.Echeance(s.Date) : s.Date.AddDays(p.EcheanceDefautJours));
         f.FactureOrigineId = s.FactureOrigineId; f.RemiseGlobalePct = Math.Clamp(s.RemiseGlobalePct, 0, 100);
-        f.MontantTimbre = s.AppliquerTimbre && !s.EstAvoir ? p.TimbreMontant : 0;
+        // Timbre fiscal en option, comme sur les factures clients : montant du paramétrage, modifiable (0 = sans timbre)
+        f.MontantTimbre = s.AppliquerTimbre && (!s.EstAvoir || p.TimbreSurAvoir) ? Math.Max(0, s.MontantTimbre ?? p.TimbreMontant) : 0;
         f.AjusterCouts = s.AjusterCouts; f.Notes = s.Notes;
 
         var lrIds = s.Lignes.Where(l => l.LigneReceptionId != null).Select(l => l.LigneReceptionId!.Value).ToList();
@@ -65,10 +79,15 @@ public class FactureAchatService(ErpDbContext db, SequenceService sequences, Acc
             return new LigneFactureAchat
             {
                 Ordre = i + 1, ArticleId = l.ArticleId, LigneReceptionId = l.LigneReceptionId, Designation = l.Designation,
-                Quantite = l.Quantite, PrixUnitaireHt = l.PrixUnitaireHt, RemisePct = l.RemisePct, TauxTvaValeur = taux, CoutReception = cout
+                Quantite = l.Quantite, PrixUnitaireHt = l.PrixUnitaireHt, RemisePct = l.RemisePct, TauxTvaValeur = taux, CoutReception = cout,
+                CategorieChargeId = l.ArticleId == null ? l.CategorieChargeId : null
             };
         }).ToList();
         CalculAchat.Recalculer(f);
+        db.EcheancesAchat.RemoveRange(f.Echeances);
+        f.Echeances = (s.Echeances ?? []).Where(e => e.Montant != 0).OrderBy(e => e.Date)
+            .Select((e, i) => new EcheanceAchat { Ordre = i + 1, Date = e.Date, Montant = Montant.A3(e.Montant) }).ToList();
+        if (f.Echeances.Count > 0) f.DateEcheance = f.Echeances[0].Date;
     }
 
     public async Task<FactureAchat> Creer(FactureAchatSaisie s)
@@ -101,8 +120,9 @@ public class FactureAchatService(ErpDbContext db, SequenceService sequences, Acc
         var lignes = recs.OrderBy(r => r.Date).SelectMany(r => r.Lignes.Select(l => new LigneFactureAchatSaisie(l.ArticleId, l.Id,
             $"{l.Article!.Designation}{(l.NumeroLot != null ? $" — lot {l.NumeroLot}" : "")} (réc. {r.Numero})",
             l.Quantite, l.CoutUnitaire, 0, l.Article.TauxTvaId))).ToList();
+        var timbre = await db.Tiers.Where(t => t.Id == recs[0].FournisseurId).Select(t => t.TimbreAchat).FirstAsync();
         return await Creer(new FactureAchatSaisie(false, recs[0].FournisseurId, "", DateOnly.FromDateTime(DateTime.Today), null, null, null, null,
-            0, true, true, "Réceptions : " + string.Join(", ", recs.Select(r => r.Numero + (r.ReferenceBl != null ? $" (BL {r.ReferenceBl})" : ""))), lignes));
+            0, timbre, true, "Réceptions : " + string.Join(", ", recs.Select(r => r.Numero + (r.ReferenceBl != null ? $" (BL {r.ReferenceBl})" : ""))), lignes));
     }
 
     public async Task<FactureAchat> Valider(int id)
@@ -114,6 +134,13 @@ public class FactureAchatService(ErpDbContext db, SequenceService sequences, Acc
         if (await db.FacturesAchat.AnyAsync(x => x.Id != f.Id && x.FournisseurId == f.FournisseurId && x.NumeroFournisseur == f.NumeroFournisseur
                                                  && x.EstAvoir == f.EstAvoir && x.Statut != StatutFactureAchat.Annulee && x.Statut != StatutFactureAchat.Brouillon))
             throw new ErreurMetier($"La facture n° {f.NumeroFournisseur} de ce fournisseur est déjà enregistrée (doublon).");
+
+        // Échéancier : une échéance unique à défaut ; sinon le total des échéances doit égaler le TTC
+        if (f.Echeances.Count == 0)
+            f.Echeances.Add(new EcheanceAchat { Ordre = 1, Date = f.DateEcheance ?? f.Date, Montant = f.TotalTtc });
+        else if (Math.Abs(f.Echeances.Sum(e => e.Montant) - f.TotalTtc) > 0.0005m)
+            throw new ErreurMetier($"Le total des échéances ({f.Echeances.Sum(e => e.Montant):0.000}) doit égaler le TTC de la facture ({f.TotalTtc:0.000}).");
+        f.DateEcheance = f.Echeances.Min(e => e.Date);
 
         await using var tx = await db.Database.BeginTransactionAsync();
         var lrIds = f.Lignes.Where(l => l.LigneReceptionId != null).Select(l => l.LigneReceptionId!.Value).ToList();

@@ -58,7 +58,13 @@ public class FacturesAchatController(ErpDbContext db, FactureAchatService servic
             }).ToListAsync(),
             receptions = await db.Receptions.AsNoTracking().Where(r => r.FactureAchatId == id).Select(r => new { r.Id, r.Numero, r.Date, r.ReferenceBl }).ToListAsync(),
             retenuePrevue = f.EstAvoir ? 0 : CalculAchat.Retenue(f.Fournisseur?.TauxRetenueAchat, f, f.ResteAPayer).Retenue,
-            avoirs = await db.FacturesAchat.AsNoTracking().Where(a => a.FactureOrigineId == id).Select(a => new { a.Id, a.Numero, a.Statut, a.TotalTtc }).ToListAsync()
+            avoirs = await db.FacturesAchat.AsNoTracking().Where(a => a.FactureOrigineId == id).Select(a => new { a.Id, a.Numero, a.Statut, a.TotalTtc }).ToListAsync(),
+            echeances = CalculAchat.EtatEcheances(f.Echeances, f.EstComptable ? f.MontantRegle : 0).Select(x => new
+            {
+                x.Echeance.Date, x.Echeance.Montant, x.Regle, Reste = x.Echeance.Montant - x.Regle,
+                EnRetard = x.Regle < x.Echeance.Montant && x.Echeance.Date < DateOnly.FromDateTime(DateTime.Today) && f.EstComptable
+            }),
+            nbPiecesJointes = await db.PiecesJointes.CountAsync(p => p.Entite == "FactureAchat" && p.EntiteId == id)
         };
     }
 

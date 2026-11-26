@@ -15,6 +15,8 @@ const ROUTES: [string, string][] = [
   ["/achats/factures", "factures-fournisseurs"], ["/achats/avoirs", "factures-fournisseurs"], ["/achats/a-facturer", "factures-fournisseurs"],
   ["/achats/paiements", "paiements-fournisseurs"], ["/achats/certificats", "paiements-fournisseurs"], ["/achats/declaration-retenues", "paiements-fournisseurs"],
   ["/achats/dettes", "paiements-fournisseurs"], ["/achats/tej", "tej"],
+  ["/achats/charges", "factures-fournisseurs"], ["/achats/analyse-charges", "factures-fournisseurs"],
+  ["/achats/echeancier", "paiements-fournisseurs"], ["/achats/releve", "paiements-fournisseurs"],
   ["/locations", "location"], ["/marges", "marges"], ["/tiers", "tiers"],
   ["/parametrage", "parametrage"], ["/utilisateurs", "utilisateurs"], ["/profils", "utilisateurs"], ["/reprise", "reprise"],
 ];

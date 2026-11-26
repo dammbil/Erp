@@ -33,10 +33,12 @@ builder.Services.AddScoped<ArticleService>();
 builder.Services.AddScoped<InventaireService>();
 builder.Services.AddScoped<AchatService>();
 builder.Services.AddScoped<FactureAchatService>();
+builder.Services.AddScoped<ChargeService>();
 builder.Services.AddScoped<TejService>();
 builder.Services.AddSingleton<Secrets>();
 builder.Services.AddHttpClient<TtnClient>(c => c.Timeout = TimeSpan.FromSeconds(60));
 builder.Services.AddHostedService<EfactureConsultationJob>();
+builder.Services.AddHostedService<ChargesRecurrentesJob>();
 
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<Droits>();
