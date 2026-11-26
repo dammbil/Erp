@@ -652,7 +652,6 @@
   "Net": "الصافي",
   "Aucune facture à régler pour ce fournisseur.": "لا توجد فاتورة للدفع لهذا المزود.",
   "Totaux": "المجاميع",
-  "La retenue s'applique si le TTC de la facture atteint le seuil du taux ; elle est calculée sur la part réglée (base TTC, HT ou TVA selon le paramétrage).": "يُطبق الخصم إذا بلغ مجموع الفاتورة بكل الأداءات عتبة النسبة؛ ويُحتسب على الجزء المدفوع (الأساس بكل الأداءات أو دون أداء أو الأداء حسب الإعدادات).",
   "Certificats de retenue à la source émis": "شهادات الخصم من المورد الصادرة",
   "Déclaration mensuelle": "التصريح الشهري",
   "Bénéficiaire": "المستفيد",
@@ -830,7 +829,6 @@
   "Taux de TVA": "نسب الأداء على القيمة المضافة",
   "Taux %": "النسبة %",
   "Par défaut": "افتراضي",
-  "Le seuil s'apprécie sur le TTC de la facture (0 = toujours). La base indique sur quoi s'applique le taux. Le code TEJ (ex. RS1_000001) est celui de la nomenclature des opérations du cahier des charges TEJ : obligatoire pour l'export.": "تُقدّر العتبة على مجموع الفاتورة بكل الأداءات (0 = دائمًا). يحدد الأساس ما تُطبق عليه النسبة. رمز TEJ (مثل RS1_000001) هو رمز جدول العمليات في كراس شروط TEJ: إلزامي للتصدير.",
   "Seuil TTC": "العتبة بكل الأداءات",
   "Montant de TVA": "مبلغ الأداء على القيمة المضافة",
   "Code opération TEJ": "رمز العملية TEJ",
@@ -1798,5 +1796,8 @@
   "Stocks : quantité réelle par entrepôt, par lot (avec date limite) et par n° de série quand Dolibarr les fournit ; un bon de correction validé par dépôt ramène l'ERP aux quantités Dolibarr (écart en plus ou en moins), donc une nouvelle reprise ne double pas le stock.": "المخزون: الكمية الفعلية لكل مستودع ولكل دفعة (مع تاريخ الصلاحية) ولكل رقم تسلسلي عندما يوفرها Dolibarr؛ وإذن تصحيح مصادق عليه لكل مستودع يجعل كميات النظام مطابقة لـ Dolibarr (فارق بالزيادة أو النقصان)، فلا يتضاعف المخزون عند إعادة الاستيراد.",
   "Non repris : lots sans détail dans Dolibarr ou sans date limite obligatoire (signalés dans le journal), catégories, factures fournisseurs, commandes et propositions commerciales.": "غير مستورد: الدفعات بدون تفاصيل في Dolibarr أو بدون تاريخ صلاحية إلزامي (مذكورة في السجل)، التصنيفات، فواتير الموردين، الطلبيات والعروض التجارية.",
   "Dans Dolibarr : activez le module « API REST » (Accueil › Configuration › Modules), puis générez la clé API d'un utilisateur ayant le droit de lire les tiers, produits, entrepôts et stocks, factures et paiements (fiche utilisateur › onglet Clé API).": "في Dolibarr: فعّل وحدة «API REST» (الرئيسية › الإعداد › الوحدات)، ثم أنشئ مفتاح API لمستخدم له حق قراءة الأطراف والمنتجات والمستودعات والمخزون والفواتير والدفعات (بطاقة المستخدم › تبويب مفتاح API).",
-  "· entrepôts :": "· المستودعات:"
+  "· entrepôts :": "· المستودعات:",
+  "Le seuil s'apprécie sur le TTC de la facture ou sur le total du paiement quand plusieurs factures sont réglées ensemble (0 = toujours). La base indique sur quoi s'applique le taux. Le code TEJ (ex. RS1_000001) est celui de la nomenclature des opérations du cahier des charges TEJ : obligatoire pour l'export.": "يُقدَّر الحد على المبلغ بكامل الأداءات للفاتورة أو على مجموع الدفعة عند خلاص عدة فواتير معًا (0 = دائمًا). تحدد القاعدة ما تُطبَّق عليه النسبة. رمز TEJ (مثال RS1_000001) مأخوذ من قائمة العمليات في كراس شروط TEJ: إلزامي للتصدير.",
+  "La retenue s'applique si le TTC de la facture ou le total brut du paiement atteint le seuil du taux ; elle est calculée sur la part réglée (base TTC, HT ou TVA selon le paramétrage).": "يُطبَّق الخصم إذا بلغ مبلغ الفاتورة بكامل الأداءات أو المجموع الخام للدفعة حد النسبة؛ ويُحتسب على الجزء المدفوع (القاعدة بكامل الأداءات أو دون أداءات أو الأداء على القيمة المضافة حسب الإعداد).",
+  "Somme des retenues par facture (modifiables dans le tableau)": "مجموع الخصومات لكل فاتورة (قابلة للتعديل في الجدول)"
 }

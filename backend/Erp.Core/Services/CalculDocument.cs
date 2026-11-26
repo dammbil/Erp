@@ -58,13 +58,20 @@ public static class CalculDocument
                 return new LigneRecapTva(g.Key, baseHt, Montant.A3(baseHt * g.Key / 100));
             }).ToList();
 
-    /// <summary>Retenue à la source : appliquée si le TTC atteint le seuil du taux.</summary>
-    public static decimal CalculerRetenue(TauxRetenue t, decimal ht, decimal tva, decimal ttc)
+    /// <summary>
+    /// Retenue à la source : appliquée si le TTC de la facture ou le total TTC du paiement (<paramref name="totalPaiement"/>,
+    /// plusieurs factures réglées ensemble) atteint le seuil du taux.
+    /// </summary>
+    public static decimal CalculerRetenue(TauxRetenue t, decimal ht, decimal tva, decimal ttc, decimal? totalPaiement = null)
     {
-        if (t.Seuil > 0 && ttc < t.Seuil) return 0;
+        if (!SeuilAtteint(t, ttc, totalPaiement)) return 0;
         var b = t.Base switch { BaseRetenue.HT => ht, BaseRetenue.TVA => tva, _ => ttc };
         return Montant.A3(b * t.Taux / 100);
     }
+
+    /// <summary>Seuil du taux atteint par la facture ou par le total du paiement.</summary>
+    public static bool SeuilAtteint(TauxRetenue t, decimal ttcFacture, decimal? totalPaiement) =>
+        t.Seuil <= 0 || ttcFacture >= t.Seuil || (totalPaiement ?? 0) >= t.Seuil;
 
     /// <summary>Met à jour le statut de paiement d'une facture/avoir à partir du montant réglé.</summary>
     public static void MajStatutPaiement(Document doc)

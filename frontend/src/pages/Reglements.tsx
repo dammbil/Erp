@@ -61,7 +61,7 @@ export function ReglementForm() {
     setR((x: any) => ({ ...x, tierId: tr.id, modePaiementId: tr.modePaiementId ?? x.modePaiementId, tauxRetenueId: tr.soumisRetenue ? tr.tauxRetenueId : null }));
     const fid = Number(sp.get("factureId"));
     const cible = fs.find((f: any) => f.id === fid);
-    if (cible) await selectionner(cible, true, tr.soumisRetenue ? tr.tauxRetenueId : null);
+    if (cible) await recalculer([cible], tr.soumisRetenue ? tr.tauxRetenueId : null);
     else setImp({});
   }
 
@@ -71,19 +71,29 @@ export function ReglementForm() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  async function selectionner(f: any, coche: boolean, tauxId = r.tauxRetenueId) {
-    const n = { ...imp };
-    if (!coche) delete n[f.id];
-    else {
+  /**
+   * Recalcule la retenue de toutes les factures cochées : le seuil du taux (ex. 1 000 DT) s'apprécie sur la facture
+   * ou sur le total du paiement, donc cocher / décocher une facture peut changer la retenue des autres.
+   */
+  async function recalculer(choix: any[], tauxId: number | null) {
+    const total = r3(choix.reduce((s, f) => s + f.resteAPayer, 0));
+    const n: Record<number, { montant: number; retenue: number }> = {};
+    for (const f of choix) {
       let ret = 0;
-      if (tauxId) ret = (await api.get(`/reglements/retenue${qs({ factureId: f.id, tauxRetenueId: tauxId })}`)).montant;
+      if (tauxId) ret = (await api.get(`/reglements/retenue${qs({ factureId: f.id, tauxRetenueId: tauxId, totalPaiement: total })}`)).montant;
       ret = Math.min(ret, f.resteAPayer);
       n[f.id] = { montant: r3(f.resteAPayer - ret), retenue: ret };
     }
     setImp(n);
-    const m = r3(Object.values(n).reduce((s, x) => s + x.montant, 0));
-    const ret = r3(Object.values(n).reduce((s, x) => s + x.retenue, 0));
-    setR((x: any) => ({ ...x, montant: m, montantRetenue: ret }));
+    setR((x: any) => ({ ...x, tauxRetenueId: tauxId, montant: r3(Object.values(n).reduce((s, x) => s + x.montant, 0)),
+      montantRetenue: r3(Object.values(n).reduce((s, x) => s + x.retenue, 0)) }));
+  }
+
+  async function selectionner(f: any, coche: boolean, tauxId = r.tauxRetenueId) {
+    const ids = new Set(Object.keys(imp).map(Number));
+    if (coche) ids.add(f.id); else ids.delete(f.id);
+    const liste = factures.some((x) => x.id === f.id) ? factures : [...factures, f];
+    await recalculer(liste.filter((x) => ids.has(x.id)), tauxId);
   }
 
   const mode = l?.modesPaiement.find((m: any) => m.id === r.modePaiementId);
@@ -111,9 +121,14 @@ export function ReglementForm() {
         <Field label="Date d'échéance (chèque / traite)"><input {...b.date("dateEcheance")} /></Field>
         <Field label="Montant encaissé"><input {...b.num("montant")} /></Field>
         <Field label="Taux de retenue à la source">
-          <select {...b.select("tauxRetenueId")}><Options items={l?.retenues} vide="Aucune" /></select>
+          <select value={r.tauxRetenueId ?? ""} onChange={(e) => {
+            const t = e.target.value ? Number(e.target.value) : null;
+            const choix = factures.filter((f) => imp[f.id]);
+            if (choix.length) recalculer(choix, t); else setR({ ...r, tauxRetenueId: t });
+          }}><Options items={l?.retenues} vide="Aucune" /></select>
         </Field>
-        <Field label="Montant retenu"><input {...b.num("montantRetenue")} /></Field>
+        <Field label="Montant retenu" aide={Object.keys(imp).length ? "Somme des retenues par facture (modifiables dans le tableau)" : undefined}>
+          <input {...b.num("montantRetenue")} readOnly={Object.keys(imp).length > 0} /></Field>
         <Field label="N° certificat de retenue"><input {...b.text("numeroCertificat")} /></Field>
         <Field label="Notes" large><input {...b.text("notes")} /></Field>
       </div>

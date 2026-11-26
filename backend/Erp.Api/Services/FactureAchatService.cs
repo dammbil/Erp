@@ -252,7 +252,7 @@ public class FactureAchatService(ErpDbContext db, SequenceService sequences, Acc
             var f = factures.FirstOrDefault(x => x.Id == i.FactureId) ?? throw new ErreurMetier("Facture non réglable (autre fournisseur, soldée ou non validée).");
             var brut = Montant.A3(i.MontantBrut);
             if (brut > f.ResteAPayer + 0.0005m) throw new ErreurMetier($"Montant supérieur au reste dû de {f.NumeroFournisseur} ({f.ResteAPayer:0.000}).");
-            var (b, r) = CalculAchat.Retenue(taux, f, brut);
+            var (b, r) = CalculAchat.Retenue(taux, f, brut, imput.Sum(x => x.MontantBrut));
             p.Imputations.Add(new ImputationAchat
             {
                 FactureId = f.Id, MontantBrut = brut, MontantRetenue = r, BaseRetenue = b, TauxRetenueId = r > 0 ? taux!.Id : null,

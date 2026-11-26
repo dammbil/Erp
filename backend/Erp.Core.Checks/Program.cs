@@ -169,6 +169,9 @@ Eq(49.075m, CalculAchat.Retenue(rtva, fa, fa.TotalTtc).Retenue, "retenue 25 % de
 var petite = new FactureAchat { Lignes = { new LigneFactureAchat { Quantite = 1, PrixUnitaireHt = 500, TauxTvaValeur = 19 } } };
 CalculAchat.Recalculer(petite);
 Eq(0m, CalculAchat.Retenue(rs15, petite, petite.TotalTtc).Retenue, "pas de retenue sous le seuil");
+Eq(Montant.A3(petite.TotalTtc * 1.5m / 100), CalculAchat.Retenue(rs15, petite, petite.TotalTtc, 2014.6m).Retenue, "retenue : seuil atteint par le total du paiement");
+Eq(9.003m, CalculDocument.CalculerRetenue(rs15, 504.37m, 95.83m, 600.2m, 2014.6m), "retenue client : 1,5 % d'une facture de 600,200 réglée avec d'autres (total ≥ 1 000)");
+Eq(0m, CalculDocument.CalculerRetenue(rs15, 504.37m, 95.83m, 600.2m, 600.2m), "retenue client : facture seule sous le seuil");
 Eq(11.000m, CalculAchat.AjusterCmup(10, 50, 50, 1), "écart de prix sur stock intact");
 Eq(10.200m, CalculAchat.AjusterCmup(10, 50, 10, 1), "écart réparti sur le stock");
 Eq(10.000m, CalculAchat.AjusterCmup(10, 0, 10, 1), "stock consommé : pas d'ajustement");

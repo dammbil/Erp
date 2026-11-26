@@ -127,12 +127,12 @@ public class FacturesAchatController(ErpDbContext db, FactureAchatService servic
 
     /// <summary>Simulation de la retenue pour une facture et un montant brut.</summary>
     [Module(Modules.PaiementsFournisseurs), HttpGet("retenue")]
-    public async Task<ActionResult<object>> Retenue(int factureId, decimal brut, int? tauxRetenueId)
+    public async Task<ActionResult<object>> Retenue(int factureId, decimal brut, int? tauxRetenueId, decimal? totalPaiement)
     {
         var f = await db.FacturesAchat.AsNoTracking().Include(x => x.Fournisseur).FirstOrDefaultAsync(x => x.Id == factureId);
         if (f == null) return NotFound();
         var t = await db.TauxRetenue.AsNoTracking().FirstOrDefaultAsync(x => x.Id == (tauxRetenueId ?? f.Fournisseur!.TauxRetenueAchatId ?? 0));
-        var (b, r) = CalculAchat.Retenue(t, f, brut);
+        var (b, r) = CalculAchat.Retenue(t, f, brut, totalPaiement);
         return new { baseRetenue = b, retenue = r, net = brut - r, taux = t?.Taux, libelle = t?.Libelle };
     }
 
