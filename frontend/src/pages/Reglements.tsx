@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { api, qs } from "../api";
 import TierPicker from "../components/TierPicker";
+import { ChoixCaisse } from "./Caisse";
 import { date, money, r3, today } from "../format";
 import { Erreur, Field, Options, PageHeader, Pagination, action, bind, useListes, useLoad } from "../ui";
 
@@ -117,6 +118,7 @@ export function ReglementForm() {
         <Field label="Date"><input {...b.date("date")} /></Field>
         <Field label="Mode de paiement *"><select {...b.select("modePaiementId")}><Options items={l?.modesPaiement} vide="Choisir…" /></select></Field>
         <Field label={mode?.code === "CHQ" ? "N° de chèque" : "Référence"}><input {...b.text("reference")} /></Field>
+        <ChoixCaisse modeId={r.modePaiementId} value={r.caisseId ?? null} onChange={(id) => setR((x: any) => ({ ...x, caisseId: id }))} />
         <Field label="Banque"><select {...b.select("banqueId")}><Options items={l?.banques} label="nom" /></select></Field>
         <Field label="Date d'échéance (chèque / traite)"><input {...b.date("dateEcheance")} /></Field>
         <Field label="Montant encaissé"><input {...b.num("montant")} /></Field>

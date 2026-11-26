@@ -1,4 +1,5 @@
 import PiecesJointes from "../components/PiecesJointes";
+import { ChoixCaisse } from "./Caisse";
 import { locale } from "../i18n";
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
@@ -442,6 +443,7 @@ export function PaiementForm() {
         <Field label="Date"><input {...b.date("date")} /></Field>
         <Field label="Mode de paiement *"><select {...b.select("modePaiementId")}><Options items={l?.modesPaiement} vide="Choisir…" /></select></Field>
         <Field label="Référence (n° chèque, virement…)"><input {...b.text("reference")} /></Field>
+        <ChoixCaisse modeId={p.modePaiementId} value={p.caisseId ?? null} onChange={(id) => setP((x: any) => ({ ...x, caisseId: id }))} />
         <Field label="Banque"><select {...b.select("banqueId")}><Options items={l?.banques} label="nom" /></select></Field>
         <Field label="Échéance (chèque / effet)"><input {...b.date("dateEcheance")} /></Field>
         <Field label="Retenue à la source">

@@ -41,7 +41,7 @@ public static class Modules
         Inventaires = "inventaires", Devis = "devis", Factures = "factures", Livraisons = "livraisons", Reglements = "reglements",
         Efacture = "efacture", Commandes = "commandes-fournisseurs", Receptions = "receptions", FacturesFournisseurs = "factures-fournisseurs",
         PaiementsFournisseurs = "paiements-fournisseurs", Tej = "tej", Location = "location", Marges = "marges",
-        Parametrage = "parametrage", Utilisateurs = "utilisateurs", Reprise = "reprise";
+        Parametrage = "parametrage", Utilisateurs = "utilisateurs", Reprise = "reprise", Caisse = "caisse";
 
     public static readonly ModuleErp[] Tous =
     [
@@ -62,6 +62,7 @@ public static class Modules
         new(PaiementsFournisseurs, "Paiements fournisseurs, certificats de retenue, dettes", "Achats", Tout),
         new(Tej, "Plateforme TEJ", "Achats", [ActionDroit.Lire, ActionDroit.Creer, ActionDroit.Modifier]),
         new(Location, "Location : contrats, bons, facturation", "Location", Tout),
+        new(Caisse, "Caisse : mouvements, transferts caisse / banque, clôtures", "Trésorerie", Tout),
         new(Marges, "Analyse des marges", "Analyse", LectureSeule),
         new(Parametrage, "Paramétrage", "Administration", [ActionDroit.Lire, ActionDroit.Creer, ActionDroit.Modifier, ActionDroit.Supprimer]),
         new(Utilisateurs, "Utilisateurs et profils de droits", "Administration", Tout),

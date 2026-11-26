@@ -16,10 +16,10 @@ public record FactureAchatSaisie(bool EstAvoir, int FournisseurId, string Numero
 
 public record ImputationAchatSaisie(int FactureId, decimal MontantBrut);
 public record PaiementSaisie(int FournisseurId, DateOnly Date, int ModePaiementId, decimal? MontantBrut, int? TauxRetenueId, bool SansRetenue,
-    string? Reference, int? BanqueId, DateOnly? DateEcheance, string? Notes, List<ImputationAchatSaisie>? Imputations);
+    string? Reference, int? BanqueId, DateOnly? DateEcheance, string? Notes, List<ImputationAchatSaisie>? Imputations, int? CaisseId = null);
 
 /// <summary>Factures et avoirs fournisseurs, paiements, retenues à la source opérées et certificats.</summary>
-public class FactureAchatService(ErpDbContext db, SequenceService sequences, AccesDepots acces)
+public class FactureAchatService(ErpDbContext db, SequenceService sequences, AccesDepots acces, CaisseService caisses)
 {
     static readonly StatutFactureAchat[] Ouvertes = { StatutFactureAchat.Validee, StatutFactureAchat.PayeePartiel };
 
@@ -224,6 +224,7 @@ public class FactureAchatService(ErpDbContext db, SequenceService sequences, Acc
         var mode = await db.ModesPaiement.FindAsync(s.ModePaiementId) ?? throw new ErreurMetier("Mode de paiement introuvable.");
         if (mode.NecessiteReference && string.IsNullOrWhiteSpace(s.Reference)) throw new ErreurMetier($"Référence obligatoire pour « {mode.Libelle} ».");
         var taux = s.SansRetenue ? null : await db.TauxRetenue.FindAsync(s.TauxRetenueId ?? fr.TauxRetenueAchatId ?? 0);
+        var caisse = await caisses.PourPaiement(mode, s.CaisseId);
         var factures = await db.FacturesAchat.Where(f => f.FournisseurId == fr.Id && !f.EstAvoir && Ouvertes.Contains(f.Statut))
             .OrderBy(f => f.DateEcheance).ThenBy(f => f.Date).ToListAsync();
 
@@ -267,6 +268,7 @@ public class FactureAchatService(ErpDbContext db, SequenceService sequences, Acc
         p.MontantNet = p.MontantBrut - p.MontantRetenue;
         db.PaiementsFournisseur.Add(p);
         await db.SaveChangesAsync();
+        if (caisse != null && p.MontantNet > 0) await caisses.DecaisserPaiement(caisse, p, fr.RaisonSociale);
 
         if (p.MontantRetenue > 0)
         {
@@ -314,6 +316,7 @@ public class FactureAchatService(ErpDbContext db, SequenceService sequences, Acc
         }
         // Le certificat n'est jamais supprimé (numérotation continue) : il est annulé.
         if (p.CertificatId != null && await db.CertificatsRetenue.FindAsync(p.CertificatId) is { } c) c.Annule = true;
+        await caisses.AnnulerPaiement(null, p.Id, p.Numero);
         db.PaiementsFournisseur.Remove(p);
         await db.SaveChangesAsync();
     }

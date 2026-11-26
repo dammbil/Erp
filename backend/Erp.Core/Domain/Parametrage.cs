@@ -107,6 +107,8 @@ public class Parametres : Entity
     /// <summary>Durée minimale facturée par ligne et par période, dans l'unité du tarif (0 = aucune).</summary>
     public decimal LocationMinimumFacture { get; set; }
     public string? LocationConditions { get; set; }
+    // Caisse (espèces) : caisses, transferts caisse ↔ banque, clôtures
+    public bool CaisseActive { get; set; }
     // Certificats de retenue à la source - plateforme TEJ
     public bool TejActif { get; set; }
     /// <summary>Catégorie du déclarant dans le fichier TEJ (PM personne morale, PP personne physique).</summary>
@@ -204,6 +206,8 @@ public class ModePaiement : Entity
     public int NbEcheances { get; set; } = 1;
     public int IntervalleJours { get; set; } = 30;
     public bool NecessiteReference { get; set; }
+    /// <summary>Paiement en espèces : mouvemente une caisse quand le module Caisse est actif.</summary>
+    public bool Especes { get; set; }
     /// <summary>Code moyen de paiement TEIF (ex. I-114…), à vérifier dans le guide TTN.</summary>
     public string? CodeTeif { get; set; }
     public bool Actif { get; set; } = true;

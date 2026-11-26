@@ -95,7 +95,7 @@ public class SequenceService(ErpDbContext db)
     {
         [typeof(Famille)] = "FAM", [typeof(MotifAjustement)] = "MOT", [typeof(Unite)] = "UNI", [typeof(ModePaiement)] = "MPA",
         [typeof(ConditionPaiement)] = "CPA", [typeof(TauxTva)] = "TVA", [typeof(TauxRetenue)] = "RAS", [typeof(FormeJuridique)] = "FJU",
-        [typeof(RegimeFiscal)] = "RFI",
+        [typeof(RegimeFiscal)] = "RFI", [typeof(Caisse)] = "CAI",
     };
 
     public async Task<ModeCodification> Mode(string sequence) =>

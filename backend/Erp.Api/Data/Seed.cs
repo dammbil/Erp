@@ -42,6 +42,8 @@ public static class Seed
             new Sequence { Code = "AFR", Libelle = "Avoirs fournisseurs (n° interne)", Prefixe = "AF" },
             new Sequence { Code = "PFR", Libelle = "Paiements fournisseurs", Prefixe = "PF" },
             new Sequence { Code = "CRS", Libelle = "Certificats de retenue à la source", Prefixe = "CR" },
+            new Sequence { Code = "MVC", Libelle = "Pièces de caisse", Prefixe = "PC" },
+            new Sequence { Code = "TRS", Libelle = "Transferts caisse / banque", Prefixe = "TT" },
             Code("TIE", "Tiers (code unique client / fournisseur / prospect)", "T", "{P}{N:5}"),
             Code("CLI", "Clients", "C", "{P}{N:5}"),
             Code("PRO", "Prospects", "P", "{P}{N:5}"),
@@ -51,6 +53,7 @@ public static class Seed
             Code("FAM", "Familles d'articles", "F", "{P}{N:3}"),
             Code("ATT", "Attributs de variantes", "AT", "{P}{N:2}"),
             Code("DEP", "Dépôts", "D", "{P}{N:2}"),
+            Code("CAI", "Caisses", "CA", "{P}{N:2}"),
             Code("ZON", "Zones de dépôt", "Z", "{P}{N:2}", parGroupe: true),
             Code("MOT", "Motifs de correction de stock", "M", "{P}{N:2}"),
             Code("UNI", "Unités", "U", "{P}{N:2}", ModeCodification.Manuelle),
@@ -70,11 +73,14 @@ public static class Seed
             new TauxTva { Code = "EXO", Libelle = "Exonéré / suspendu (0 %)", Taux = 0 });
 
         await Si(db.ModesPaiement,
-            new ModePaiement { Code = "ESP", Libelle = "Espèces" },
+            new ModePaiement { Code = "ESP", Libelle = "Espèces", Especes = true },
             new ModePaiement { Code = "CHQ", Libelle = "Chèque", NecessiteReference = true },
             new ModePaiement { Code = "VIR", Libelle = "Virement bancaire", NecessiteReference = true },
             new ModePaiement { Code = "TRA", Libelle = "Traite (lettre de change)", GenereTraite = true, NbEcheances = 1, IntervalleJours = 30 },
             new ModePaiement { Code = "CB", Libelle = "Carte bancaire" });
+        // Base antérieure au module Caisse : le mode « ESP » devient le mode espèces
+        if (!await db.ModesPaiement.AnyAsync(m => m.Especes))
+            await db.ModesPaiement.Where(m => m.Code == "ESP").ExecuteUpdateAsync(x => x.SetProperty(m => m.Especes, true));
 
         // Exemples à vérifier selon la loi de finances en vigueur : tous les taux et seuils sont modifiables.
         await Si(db.TauxRetenue,
@@ -182,7 +188,7 @@ public static class Seed
                 {
                     Nom = "Commercial", Description = "Tiers, devis, factures, livraisons et encaissements",
                     Droits = [D(Modules.TableauDeBord, "L"), D(Modules.Tiers, "LCM"), D(Modules.Articles, "L"), D(Modules.Devis, "LCMS"), D(Modules.Factures, "LCM"),
-                        D(Modules.Livraisons, "LCM"), D(Modules.Reglements, "LC"), D(Modules.Stock, "L"), D(Modules.Location, "LCM")]
+                        D(Modules.Livraisons, "LCM"), D(Modules.Reglements, "LC"), D(Modules.Stock, "L"), D(Modules.Location, "LCM"), D(Modules.Caisse, "LC")]
                 },
                 new Profil
                 {
@@ -195,7 +201,7 @@ public static class Seed
                     Nom = "Comptable", Description = "Consultation de tout, règlements, achats, retenues et facture électronique",
                     Droits = F([.. Modules.Tous.Where(m => m.Code is not (Modules.Utilisateurs or Modules.Reprise)).Select(m => D(m.Code, "L")),
                         D(Modules.Reglements, "LCMS"), D(Modules.FacturesFournisseurs, "LCMS"), D(Modules.PaiementsFournisseurs, "LCMS"),
-                        D(Modules.Tej, "LCM"), D(Modules.Efacture, "LM")])
+                        D(Modules.Tej, "LCM"), D(Modules.Efacture, "LM"), D(Modules.Caisse, "LCMS")])
                 },
                 new Profil
                 {
