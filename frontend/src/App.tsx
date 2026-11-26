@@ -12,6 +12,7 @@ import { BonStockForm, BonStockView, BonsStockList } from "./pages/BonsStock";
 import PrintBonStock from "./print/PrintBonStock";
 import Numerotation from "./pages/Numerotation";
 import Reprise from "./pages/Reprise";
+import { Caisses, CloturesCaisse, JournalCaisse, ParamCaisses, TransfertsTresorerie } from "./pages/Caisse";
 import { AnalyseCharges, ChargeForm, ChargesRecurrentes, EcheancierFournisseurs, ReleveFournisseur } from "./pages/Charges";
 import ChoixLangue from "./components/ChoixLangue";
 import { moduleDeRoute, styleDroits, type Droits, type DroitsModule } from "./droits";
@@ -63,6 +64,7 @@ const ICONES: Record<string, string> = {
   admin: "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-2.9-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.7 1.7 0 0 0 3 14.1H3a2 2 0 1 1 0-4h.1A1.7 1.7 0 0 0 4.6 9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.7 1.7 0 0 0 10 4.6V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 2.9 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0 1.2 2.9H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z",
   replier: "M15 6l-6 6 6 6",
   sortie: "M9 21H5V3h4M16 17l5-5-5-5M21 12H9",
+  caisse: "M3 9h18v11H3zM5 9V6h14v3M7 13h4M15 16h2M7 16h4",
 };
 function Icone({ nom }: { nom: string }) {
   return <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={ICONES[nom]} /></svg>;
@@ -72,6 +74,8 @@ const MENU: ModuleMenu[] = [
   { id: "accueil", titre: "Tableau de bord", icone: "accueil", sections: [{ liens: [["/", "Tableau de bord"]] }] },
   { id: "ventes", titre: "Ventes", icone: "ventes", sections: [{ liens: [["/documents/devis", "Devis"], ["/documents/factures", "Factures"], ["/documents/avoirs", "Avoirs"]] }] },
   { id: "encaissements", titre: "Encaissements", icone: "encaissements", sections: [{ liens: [["/reglements", "Règlements"], ["/traites", "Traites"], ["/reglements/retenues", "Retenues à la source"]] }] },
+  { id: "caisse", titre: "Caisse", icone: "caisse", sections: [{ liens: [["/caisse", "Caisses et soldes"], ["/caisse/journal", "Journal de caisse"],
+    ["/caisse/transferts", "Transferts caisse / banque"], ["/caisse/clotures", "Clôtures de caisse"]] }] },
   { id: "efacture", titre: "Facture électronique", icone: "efacture", sections: [{ liens: [["/efactures", "El Fatoora (TTN)"]] }] },
   { id: "stock", titre: "Articles & stock", icone: "stock", sections: [
     { titre: "Articles", liens: [["/articles", "Articles & prestations"], ["/stock/etat", "État du stock"]] },
@@ -89,6 +93,7 @@ const MENU: ModuleMenu[] = [
   { id: "referentiel", titre: "Référentiel", icone: "referentiel", sections: [{ liens: [["/tiers", "Tous les tiers"], ["/tiers?type=client", "Clients"], ["/tiers?type=fournisseur", "Fournisseurs"], ["/tiers?type=prospect", "Prospects"]] }] },
   { id: "admin", titre: "Administration", icone: "admin", sections: [
     { titre: "Paramétrage", liens: [["/parametrage", "Vue d'ensemble"], ["/parametrage/societe", "Société"], ["/parametrage/generaux", "Paramètres généraux"], ["/parametrage/numerotation", "Numérotation et codification"]] },
+    { titre: "Trésorerie", liens: [["/parametrage/caisses", "Caisses"], ["/parametrage/comptes-banque", "Comptes bancaires"]] },
     { titre: "Utilisateurs", liens: [["/utilisateurs", "Utilisateurs et profils"]] },
     { titre: "Migration", liens: [["/parametrage/migration", "Reprise Dolibarr"]] }] },
 ];
@@ -113,6 +118,7 @@ function Layout({ children }: { children: React.ReactNode }) {
   const nav = useNavigate();
   const masque = (to: string) => (to === "/efactures" && listes && !listes.parametres.efactureActive)
     || (to === "/achats/tej" && listes && !listes.parametres.tejActif)
+    || (to.startsWith("/caisse") && listes && !listes.parametres.caisseActive)
     || ((to.startsWith("/locations") || to.startsWith("/stock/bons/location-")) && listes && !listes.parametres.locationActive);
   const loc = useLocation();
   const peut = usePeut();
@@ -286,6 +292,11 @@ export default function App() {
                 <Route path="/parametrage/generaux" element={<ParamGeneraux />} />
                 <Route path="/parametrage/numerotation" element={<Numerotation />} />
                 <Route path="/parametrage/migration" element={<Reprise />} />
+                <Route path="/parametrage/caisses" element={<ParamCaisses />} />
+                <Route path="/caisse" element={<Caisses />} />
+                <Route path="/caisse/journal" element={<JournalCaisse />} />
+                <Route path="/caisse/transferts" element={<TransfertsTresorerie />} />
+                <Route path="/caisse/clotures" element={<CloturesCaisse />} />
                 <Route path="/reprise" element={<Navigate to="/parametrage/migration" replace />} />
                 <Route path="/parametrage/:table" element={<ParamTable />} />
                 <Route path="*" element={<Navigate to="/" />} />

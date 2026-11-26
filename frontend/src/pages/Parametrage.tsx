@@ -21,7 +21,11 @@ const TABLES: Record<string, Table> = {
   "modes-paiement": { groupe: "Paiement", seq: "MPA", titre: "Modes de paiement", url: "/param/modes-paiement", champs: [
     { k: "code", l: "Code" }, { k: "libelle", l: "Libellé" }, { k: "genereTraite", l: "Génère des traites", t: "bool" },
     { k: "nbEcheances", l: "Nb échéances", t: "num" }, { k: "intervalleJours", l: "Intervalle (j)", t: "num" },
-    { k: "necessiteReference", l: "Référence obligatoire", t: "bool" }, { k: "codeTeif", l: "Code TEIF" }, { k: "actif", l: "Actif", t: "bool" }] },
+    { k: "necessiteReference", l: "Référence obligatoire", t: "bool" }, { k: "especes", l: "Espèces (caisse)", t: "bool" }, { k: "codeTeif", l: "Code TEIF" }, { k: "actif", l: "Actif", t: "bool" }] },
+  "comptes-banque": { groupe: "Paiement", titre: "Comptes bancaires de la société", url: "/param/comptes-banque",
+    aide: "Comptes de la société utilisés pour les versements d'espèces et les retraits alimentant une caisse.", champs: [
+    { k: "code", l: "Code" }, { k: "libelle", l: "Libellé" }, { k: "banqueId", l: "Banque", t: "select", ref: "banques", refLabel: "nom" },
+    { k: "agence", l: "Agence" }, { k: "rib", l: "RIB" }, { k: "iban", l: "IBAN" }, { k: "actif", l: "Actif", t: "bool" }] },
   "conditions-paiement": { groupe: "Paiement", seq: "CPA", titre: "Conditions de paiement", url: "/param/conditions-paiement", champs: [
     { k: "code", l: "Code" }, { k: "libelle", l: "Libellé" }, { k: "jours", l: "Jours", t: "num" }, { k: "finDeMois", l: "Fin de mois", t: "bool" }, { k: "actif", l: "Actif", t: "bool" }] },
   banques: { groupe: "Paiement", titre: "Banques", url: "/param/banques", aide: "Le code correspond aux 2 premiers chiffres du RIB.", champs: [
@@ -56,6 +60,12 @@ export function ParamIndex() {
           <Link to="/parametrage/generaux">Paramètres généraux (timbre, remises, stock, traites, facture électronique)</Link>
           <Link to="/utilisateurs">Utilisateurs et dépôts affectés</Link>
           <Link to="/parametrage/numerotation">Numérotation et codification (pièces, codes articles, tiers, dépôts…)</Link>
+        </div>
+        <div className="carte">
+          <h2>Trésorerie</h2>
+          <Link to="/parametrage/caisses">Caisses (titulaire, utilisateurs partagés, solde d'ouverture)</Link>
+          <Link to="/parametrage/comptes-banque">Comptes bancaires de la société</Link>
+          <Link to="/parametrage/modes-paiement">Modes de paiement (espèces, chèque, virement…)</Link>
         </div>
         <div className="carte">
           <h2>Articles & stock</h2>
@@ -241,6 +251,11 @@ export function ParamGeneraux() {
           <label><input {...b.check("efactureActive")} /> <b>Activer la facture électronique</b> (désactivé : aucun écran ni traitement El Fatoora)</label>
         </div>
         {o.efactureActive && <EfactureReglages b={b} o={o} set={set} />}
+        <h3 className="large">Caisse</h3>
+        <div className="field large checks"><span>Module</span>
+          <label><input {...b.check("caisseActive")} /> <b>Activer la caisse</b> : caisses par utilisateur, espèces des règlements, transferts caisse ↔ banque, clôtures</label>
+        </div>
+        {o.caisseActive && <p className="aide large">Créez les caisses et leurs utilisateurs dans <Link to="/parametrage/caisses">Paramétrage › Caisses</Link>, les comptes de la société dans <Link to="/parametrage/comptes-banque">Comptes bancaires</Link> ; le mode « Espèces » est marqué dans Modes de paiement.</p>}
         <h3 className="large">Location de matériel</h3>
         <div className="field large checks"><span>Module</span>
           <label><input {...b.check("locationActive")} /> <b>Activer la location</b> : contrats, bons de sortie / retour, facturation par période</label>

@@ -81,6 +81,7 @@ public abstract class CrudController<T>(ErpDbContext db) : ControllerBase where 
 [Route("api/param/conditions-paiement")] public class ConditionsPaiementController(ErpDbContext db) : CrudController<ConditionPaiement>(db);
 [Route("api/param/unites")] public class UnitesController(ErpDbContext db) : CrudController<Unite>(db);
 [Route("api/param/familles"), Module(Modules.Articles)] public class FamillesController(ErpDbContext db) : CrudController<Famille>(db);
+[Route("api/param/comptes-banque")] public class ComptesBanqueController(ErpDbContext db) : CrudController<CompteBanque>(db);
 [Route("api/param/categories-charges")] public class CategoriesChargeController(ErpDbContext db) : CrudController<CategorieCharge>(db);
 [Route("api/param/sequences")]
 public class SequencesController(ErpDbContext db, SequenceService sequences) : CrudController<Sequence>(db)

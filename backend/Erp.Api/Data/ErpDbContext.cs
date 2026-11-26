@@ -42,6 +42,12 @@ public class ErpDbContext(DbContextOptions<ErpDbContext> options) : DbContext(op
     public DbSet<ArticleAttribut> ArticleAttributs => Set<ArticleAttribut>();
     public DbSet<ArticleVarianteValeur> ArticleVarianteValeurs => Set<ArticleVarianteValeur>();
     public DbSet<Depot> Depots => Set<Depot>();
+    public DbSet<Caisse> Caisses => Set<Caisse>();
+    public DbSet<CaisseUtilisateur> CaissesUtilisateurs => Set<CaisseUtilisateur>();
+    public DbSet<CompteBanque> ComptesBanque => Set<CompteBanque>();
+    public DbSet<MouvementCaisse> MouvementsCaisse => Set<MouvementCaisse>();
+    public DbSet<TransfertTresorerie> TransfertsTresorerie => Set<TransfertTresorerie>();
+    public DbSet<ClotureCaisse> CloturesCaisse => Set<ClotureCaisse>();
     public DbSet<Zone> Zones => Set<Zone>();
     public DbSet<UtilisateurDepot> UtilisateurDepots => Set<UtilisateurDepot>();
     public DbSet<ArticleDepot> ArticleDepots => Set<ArticleDepot>();
@@ -113,6 +119,27 @@ public class ErpDbContext(DbContextOptions<ErpDbContext> options) : DbContext(op
             e.HasIndex(x => x.Code).IsUnique();
             e.HasMany(x => x.Valeurs).WithOne().HasForeignKey(x => x.AttributId);
         });
+        m.Entity<Caisse>(e =>
+        {
+            e.HasIndex(x => x.Code).IsUnique();
+            e.HasMany(x => x.Utilisateurs).WithOne().HasForeignKey(x => x.CaisseId);
+            e.HasOne(x => x.Responsable).WithMany().HasForeignKey(x => x.ResponsableId);
+        });
+        m.Entity<CaisseUtilisateur>().HasIndex(x => new { x.CaisseId, x.UtilisateurId }).IsUnique();
+        m.Entity<CaisseUtilisateur>().HasOne<Utilisateur>().WithMany().HasForeignKey(x => x.UtilisateurId);
+        m.Entity<CompteBanque>().HasIndex(x => x.Code).IsUnique();
+        m.Entity<MouvementCaisse>(e =>
+        {
+            e.HasIndex(x => x.Numero).IsUnique();
+            e.HasIndex(x => new { x.CaisseId, x.Date });
+            e.HasIndex(x => x.ReglementId);
+            e.HasIndex(x => x.PaiementFournisseurId);
+            e.HasIndex(x => x.TransfertId);
+            e.HasOne<CategorieCharge>().WithMany().HasForeignKey(x => x.CategorieChargeId);
+            e.HasOne<TransfertTresorerie>().WithMany().HasForeignKey(x => x.TransfertId);
+            e.HasOne<ClotureCaisse>().WithMany().HasForeignKey(x => x.ClotureId);
+        });
+        m.Entity<TransfertTresorerie>().HasIndex(x => x.Numero).IsUnique();
         m.Entity<Depot>(e =>
         {
             e.HasIndex(x => x.Code).IsUnique();
@@ -235,7 +262,7 @@ public class ErpDbContext(DbContextOptions<ErpDbContext> options) : DbContext(op
         {
             typeof(LigneDocument), typeof(Contact), typeof(CompteBancaire), typeof(PrixTier), typeof(AttributValeur),
             typeof(ArticleAttribut), typeof(ArticleVarianteValeur), typeof(UtilisateurDepot), typeof(ArticleDepot),
-            typeof(InventaireLigne), typeof(LigneBonCommande), typeof(LigneReception), typeof(LigneFactureAchat), typeof(LigneCertificat), typeof(LigneBonStock), typeof(LigneContratLocation), typeof(ProfilDroit), typeof(EcheanceAchat), typeof(LigneModeleCharge)
+            typeof(InventaireLigne), typeof(LigneBonCommande), typeof(LigneReception), typeof(LigneFactureAchat), typeof(LigneCertificat), typeof(LigneBonStock), typeof(LigneContratLocation), typeof(ProfilDroit), typeof(EcheanceAchat), typeof(LigneModeleCharge), typeof(CaisseUtilisateur)
         };
         foreach (var fk in m.Model.GetEntityTypes().SelectMany(e => e.GetForeignKeys()))
         {

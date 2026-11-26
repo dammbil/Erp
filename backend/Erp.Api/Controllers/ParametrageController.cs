@@ -12,7 +12,7 @@ public record CertificatSaisie(string FichierBase64, string? MotDePasse);
 [ApiController]
 [Route("api/param")]
 [Module(Modules.Parametrage)]
-public class ParametrageController(ErpDbContext db, Erp.Api.Services.AccesDepots acces, Erp.Api.Services.Secrets secrets) : ControllerBase
+public class ParametrageController(ErpDbContext db, Erp.Api.Services.AccesDepots acces, Erp.Api.Services.Secrets secrets, Erp.Api.Services.CaisseService caisses) : ControllerBase
 {
     [LectureLibre, HttpGet("societe")]
     public Task<Societe> Societe() => db.Societes.AsNoTracking().FirstAsync();
@@ -119,5 +119,9 @@ public class ParametrageController(ErpDbContext db, Erp.Api.Services.AccesDepots
         categoriesCharge = await db.CategoriesCharge.AsNoTracking().Where(x => x.Actif).OrderBy(x => x.Libelle).ToListAsync(),
         attributs = await db.Attributs.AsNoTracking().Include(a => a.Valeurs).Where(a => a.Actif).OrderBy(a => a.Ordre).ToListAsync(),
         parametres = await Generaux(),
+        caisses = await (await caisses.Filtrer(db.Caisses.AsNoTracking())).Where(c => c.Actif).OrderBy(c => c.Code)
+            .Select(c => new { c.Id, c.Code, c.Libelle }).ToListAsync(),
+        caisseDefaut = await caisses.ParDefaut(),
+        comptesBanque = await db.ComptesBanque.AsNoTracking().Where(c => c.Actif).OrderBy(c => c.Code).Select(c => new { c.Id, c.Code, c.Libelle }).ToListAsync(),
     };
 }

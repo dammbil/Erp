@@ -9,9 +9,9 @@ public record ImputationSaisie(int FactureId, decimal Montant, decimal MontantRe
 
 public record ReglementSaisie(int TierId, DateOnly Date, int ModePaiementId, decimal Montant, int? TauxRetenueId,
     decimal MontantRetenue, string? NumeroCertificat, string? Reference, int? BanqueId, DateOnly? DateEcheance,
-    string? Notes, List<ImputationSaisie>? Imputations);
+    string? Notes, List<ImputationSaisie>? Imputations, int? CaisseId = null);
 
-public class ReglementService(ErpDbContext db, SequenceService sequences)
+public class ReglementService(ErpDbContext db, SequenceService sequences, CaisseService caisses)
 {
     static readonly StatutDocument[] Ouverts = { StatutDocument.Valide, StatutDocument.PayePartiel };
 
@@ -22,6 +22,7 @@ public class ReglementService(ErpDbContext db, SequenceService sequences)
         var mode = await db.ModesPaiement.FindAsync(s.ModePaiementId) ?? throw new ErreurMetier("Mode de paiement introuvable.");
         if (mode.NecessiteReference && string.IsNullOrWhiteSpace(s.Reference))
             throw new ErreurMetier($"La référence est obligatoire pour le mode « {mode.Libelle} ».");
+        var caisse = s.Montant > 0 ? await caisses.PourPaiement(mode, s.CaisseId) : null;
 
         var factures = await db.Documents
             .Where(d => d.TierId == s.TierId && d.Type == TypeDocument.Facture && Ouverts.Contains(d.Statut))
@@ -66,6 +67,8 @@ public class ReglementService(ErpDbContext db, SequenceService sequences)
         }
         db.Reglements.Add(reg);
         await db.SaveChangesAsync();
+        if (caisse != null)
+            await caisses.EncaisserReglement(caisse, reg, await db.Tiers.AsNoTracking().Where(t => t.Id == s.TierId).Select(t => t.RaisonSociale).FirstOrDefaultAsync() ?? "");
         await tx.CommitAsync();
         return reg;
     }
@@ -74,6 +77,7 @@ public class ReglementService(ErpDbContext db, SequenceService sequences)
     {
         var reg = await db.Reglements.Include(r => r.Imputations).FirstOrDefaultAsync(r => r.Id == id)
                   ?? throw new ErreurMetier("Règlement introuvable.");
+        await using var tx = await db.Database.BeginTransactionAsync();
         foreach (var i in reg.Imputations)
         {
             var f = await db.Documents.FindAsync(i.FactureId);
@@ -86,8 +90,10 @@ public class ReglementService(ErpDbContext db, SequenceService sequences)
             t.ReglementId = null;
             t.Statut = StatutTraite.RemiseEncaissement;
         }
+        await caisses.AnnulerPaiement(reg.Id, null, reg.Numero);
         db.Reglements.Remove(reg);
         await db.SaveChangesAsync();
+        await tx.CommitAsync();
     }
 
     /// <summary>Changement de statut d'une traite ; « Payée » crée le règlement correspondant.</summary>
