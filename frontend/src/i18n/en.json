@@ -2037,5 +2037,9 @@
   "Le point de vente est désactivé (Administration › Modules).": "The point of sale is disabled (Administration › Modules).",
   "L'impression d'étiquettes est désactivée (Administration › Modules).": "Label printing is disabled (Administration › Modules).",
   "Point de vente (POS) : tickets, annulations, rapport journalier": "Point of sale (POS): receipts, cancellations, daily report",
-  "Journée du {0}": "Day of {0}"
+  "Journée du {0}": "Day of {0}",
+  "Tout cocher": "Select all",
+  "Tout décocher": "Clear all",
+  "Filtrer…": "Filter…",
+  "Aucun dépôt.": "No warehouse."
 }

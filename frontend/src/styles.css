@@ -82,7 +82,7 @@ h3 { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: v
 .field small, .aide { color: var(--doux); font-size: 12px; }
 .field.checks { gap: 6px; }
 .field.checks label { display: flex; gap: 6px; align-items: center; }
-.field.large.checks { flex-direction: row; align-items: center; gap: 18px; }
+.field.large.checks { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 8px 18px; }
 input, select, textarea { font: inherit; border: 1px solid #d0d5dd; border-radius: 6px; padding: 7px 9px; background: #fff; color: inherit; width: 100%; }
 input[type=checkbox], input[type=radio] { width: auto; accent-color: var(--primaire); }
 input:focus, select:focus, textarea:focus { outline: 2px solid var(--primaire-clair); border-color: var(--primaire); }
@@ -328,3 +328,13 @@ html[lang="ar"] body { font-family: "Segoe UI", "Noto Naskh Arabic", "Noto Sans 
 .apercu-recu .l { display: flex; justify-content: space-between; gap: 4mm; }
 .apercu-recu .total { font-weight: 700; font-size: 1.3em; }
 .faux-logo { border: 1px dashed #999; width: 40%; margin: 0 auto 2mm; padding: 2mm; font-size: .8em; color: #777; }
+
+/* Choix de dépôts (utilisateurs) */
+.choix-depots-tete { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.choix-depots-tete > span { color: var(--doux); font-weight: 500; flex: 1; }
+.choix-depots-tete input { max-width: 200px; padding: 4px 8px; }
+.choix-depots-liste { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 2px 12px; max-height: 240px; overflow-y: auto;
+  border: 1px solid var(--bord); border-radius: 6px; padding: 8px; }
+.choix-depots-liste label { display: flex; gap: 6px; align-items: flex-start; padding: 4px; border-radius: 4px; cursor: pointer; min-width: 0; }
+.choix-depots-liste label:hover { background: var(--primaire-clair); }
+.choix-depots-liste label span { overflow-wrap: anywhere; line-height: 1.3; }
