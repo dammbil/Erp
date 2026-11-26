@@ -18,7 +18,7 @@ const ROUTES: [string, string][] = [
   ["/achats/charges", "factures-fournisseurs"], ["/achats/analyse-charges", "factures-fournisseurs"],
   ["/achats/echeancier", "paiements-fournisseurs"], ["/achats/releve", "paiements-fournisseurs"],
   ["/locations", "location"], ["/marges", "marges"], ["/tiers", "tiers"],
-  ["/parametrage", "parametrage"], ["/utilisateurs", "utilisateurs"], ["/profils", "utilisateurs"], ["/reprise", "reprise"],
+  ["/parametrage", "parametrage"], ["/utilisateurs", "utilisateurs"], ["/profils", "utilisateurs"], ["/reprise", "reprise"], ["/parametrage/migration", "reprise"],
 ];
 
 export function moduleDeRoute(chemin: string): string | null {

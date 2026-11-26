@@ -24,7 +24,8 @@ public class AccesDepots(ErpDbContext db, IHttpContextAccessor http)
         if (_tous != null) return;
         var id = int.TryParse(User?.FindFirstValue(ClaimTypes.NameIdentifier), out var v) ? v : 0;
         var u = await db.Utilisateurs.AsNoTracking().Include(x => x.Depots).FirstOrDefaultAsync(x => x.Id == id);
-        _tous = u == null ? false : u.Role == RoleUtilisateur.Admin || u.TousDepots;
+        // Hors requête HTTP (tâche de fond : reprise, récurrences) : traitement système, tous dépôts
+        _tous = http.HttpContext == null || (u != null && (u.Role == RoleUtilisateur.Admin || u.TousDepots));
         _depots = u?.Depots.Select(d => d.DepotId).ToList() ?? new();
         // Dépôts techniques (matériel loué chez les clients) : accessibles à tous pour les sorties / retours de location
         _virtuels = await db.Depots.AsNoTracking().Where(d => d.Virtuel).Select(d => d.Id).ToListAsync();

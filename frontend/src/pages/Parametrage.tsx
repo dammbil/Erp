@@ -64,6 +64,10 @@ export function ParamIndex() {
           <Link to="/stock/depots">Dépôts et zones</Link>
           <Link to="/parametrage/motifs-ajustement">Motifs d'ajustement</Link>
         </div>
+        <div className="carte">
+          <h2>Migration</h2>
+          <Link to="/parametrage/migration">Reprise Dolibarr (tiers, articles, dépôts, stocks, factures, paiements)</Link>
+        </div>
         {groupes.map((g) => (
           <div className="carte" key={g}>
             <h2>{g}</h2>

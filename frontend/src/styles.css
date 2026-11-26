@@ -25,16 +25,32 @@ h2 { font-size: 15px; margin: 0 0 12px; display: flex; align-items: center; gap:
 h3 { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--doux); margin: 12px 0 0; }
 
 .app { display: flex; min-height: 100vh; }
-.sidebar { width: 230px; background: #0b2e28; color: #cfe3de; display: flex; flex-direction: column; position: sticky; top: 0; height: 100vh; }
-.logo { font-weight: 800; font-size: 20px; padding: 18px 18px 10px; color: #fff; letter-spacing: .02em; }
+.sidebar { width: 220px; background: #0f3a33; color: #cfe3de; display: flex; flex-direction: column; position: sticky; top: 0; height: 100vh; }
+.logo { font-weight: 700; font-size: 16px; padding: 18px 18px 10px; color: #fff; letter-spacing: .02em; }
 .logo span { display: block; font-weight: 400; font-size: 12px; color: #8fb8ae; letter-spacing: .08em; text-transform: uppercase; }
 .logo.grand { color: var(--primaire); text-align: center; font-size: 28px; padding: 0 0 16px; }
 .sidebar nav { flex: 1; overflow-y: auto; padding: 4px 10px; }
 .groupe { margin-bottom: 10px; }
 .groupe-titre { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: #6f988e; padding: 8px 8px 4px; }
 .sidebar nav a { display: block; color: #cfe3de; padding: 7px 10px; border-radius: 6px; }
-.sidebar nav a:hover { background: #134139; text-decoration: none; }
-.sidebar nav a.active { background: #1a5a4d; color: #fff; }
+.sidebar nav a:hover { background: #17493f; text-decoration: none; }
+.sidebar nav a.active { background: #1f6656; color: #fff; }
+
+/* Rail des modules actifs */
+.rail { width: 84px; flex: none; background: #082420; color: #9fc2b9; display: flex; flex-direction: column; align-items: stretch; position: sticky; top: 0; height: 100vh; z-index: 2; }
+.rail-logo { font-weight: 800; color: #fff; text-align: center; padding: 18px 0 12px; letter-spacing: .04em; }
+.rail nav { flex: 1; overflow-y: auto; padding: 4px 6px; display: flex; flex-direction: column; gap: 2px; scrollbar-width: none; }
+.rail-btn { display: flex; flex-direction: column; align-items: center; gap: 4px; background: none; border: none; color: inherit; cursor: pointer;
+  padding: 9px 4px; border-radius: 8px; font: inherit; font-size: 10.5px; line-height: 1.2; text-align: center; position: relative; }
+.rail-btn:hover { background: #12392f; color: #fff; }
+.rail-btn.active { background: #1f6656; color: #fff; }
+.rail-btn.courant::before { content: ""; position: absolute; inset-inline-start: -6px; top: 10px; bottom: 10px; width: 3px; border-radius: 3px; background: #5fd3b3; }
+.rail-replier { margin: 6px; }
+.rail-fleche { display: inline-flex; transition: transform .2s; }
+.menu-replie .rail-fleche { transform: rotate(180deg); }
+[dir="rtl"] .rail-fleche { transform: rotate(180deg); }
+[dir="rtl"] .menu-replie .rail-fleche { transform: none; }
+@media (max-width: 900px) { .sidebar { position: fixed; inset-inline-start: 84px; z-index: 3; box-shadow: 0 0 24px rgba(0,0,0,.25); } }
 .user { padding: 12px 18px; border-top: 1px solid #134139; font-size: 13px; }
 .user .btn.lien { color: #8fb8ae; padding: 0; }
 .contenu { flex: 1; padding: 22px 28px 60px; min-width: 0; }
@@ -153,7 +169,7 @@ pre.message { background: #f8f9fb; padding: 10px; border-radius: 6px; white-spac
 .login .carte { width: 360px; padding: 28px; display: flex; flex-direction: column; gap: 14px; }
 
 @media print {
-  .sidebar, .page-header .actions, .filtres, .no-print { display: none !important; }
+  .rail, .sidebar, .page-header .actions, .filtres, .no-print { display: none !important; }
   .contenu { padding: 0; }
 }
 
