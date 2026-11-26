@@ -63,15 +63,8 @@ Chaîne de connexion : `ConnectionStrings:Erp` dans `backend/Erp.Api/appsettings
 
 ### Migrations EF Core
 
-Au premier lancement, sans migration, le schéma est créé directement (`EnsureCreated`). Avant toute donnée de production,
-passez aux migrations pour faire évoluer le schéma sans perte :
-
-```bash
-dotnet tool install --global dotnet-ef
-cd backend && dotnet ef migrations add Initial --project Erp.Api
-```
-
-Dès qu'une migration existe, l'application l'applique automatiquement au démarrage.
+Les migrations se génèrent sans SDK .NET ni base, dans un conteneur : `./scripts/migration.sh NomDuChangement`
+(fichiers dans `backend/Erp.Api/Data/Migrations`, à committer). L'application les applique au démarrage.
 
 ## Architecture
 
@@ -126,11 +119,31 @@ référence de certificat unique), contrôlé par `teif/TEJ.xsd`, puis suit le r
 Chaque taux de retenue doit porter son **code d'opération TEJ** (nomenclature du cahier des charges).
 La structure suit les éléments publiés du cahier des charges : **validez-la avec le XSD officiel** avant le premier dépôt.
 
-## Mise à jour d'une base existante
+## Mise à jour d'une base existante (sans perte de données)
 
-Le schéma est créé au premier démarrage (`EnsureCreated`), qui **n'ajoute pas** les nouvelles tables d'une base déjà créée.
-Tant qu'il n'y a pas de données réelles, repartez d'une base vide : `docker compose down -v && docker compose up -d --build`.
-Avant la production, générez une migration initiale (voir « Migrations EF Core ») pour les évolutions suivantes.
+Au démarrage, `Data/MiseAJourBase.cs` choisit automatiquement :
+
+| État de la base | Action |
+|---|---|
+| vide | création par les migrations |
+| créée avant les migrations (`EnsureCreated`) | **rattrapage** : ajout des tables, colonnes, index et clés étrangères manquants, puis migrations marquées comme appliquées (ligne de base) |
+| suivie par les migrations | application des migrations en attente |
+
+Passage d'une base existante aux migrations (une seule fois) :
+
+```bash
+docker compose exec db pg_dump -U erp erp > sauvegarde-$(date +%F).sql   # sauvegarde
+git pull
+./scripts/migration.sh Initial            # génère la migration initiale
+git add backend/Erp.Api/Data/Migrations && git commit -m "Migration initiale" && git push
+docker compose up -d --build              # surtout PAS « down -v » : le volume garde les données
+docker compose logs app | grep -i -E "rattrapage|migration"
+```
+
+Ensuite, à chaque changement du modèle : `./scripts/migration.sh NomDuChangement`, commit, `docker compose up -d --build`.
+Le rattrapage ne fait qu'**ajouter** ; un renommage, un changement de type ou une suppression se fait dans une migration
+(relisez le fichier généré : EF peut traduire un renommage par suppression + ajout).
+Restauration : `docker compose exec -T db psql -U erp erp < sauvegarde-AAAA-MM-JJ.sql`.
 
 ## Prochains modules envisagés
 
