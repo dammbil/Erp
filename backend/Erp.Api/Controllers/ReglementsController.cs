@@ -51,14 +51,14 @@ public class ReglementsController(ErpDbContext db, ReglementService service) : C
 
     /// <summary>Retenue à la source suggérée pour une facture (selon le taux du client).</summary>
     [HttpGet("retenue")]
-    public async Task<ActionResult<object>> Retenue(int factureId, int? tauxRetenueId)
+    public async Task<ActionResult<object>> Retenue(int factureId, int? tauxRetenueId, decimal? totalPaiement)
     {
         var f = await db.Documents.AsNoTracking().FirstOrDefaultAsync(d => d.Id == factureId);
         if (f == null) return NotFound();
         var tId = tauxRetenueId ?? f.TauxRetenueId;
         if (tId == null) return new { montant = 0m, taux = (TauxRetenue?)null };
         var t = await db.TauxRetenue.FindAsync(tId);
-        return new { montant = t == null ? 0 : CalculDocument.CalculerRetenue(t, f.TotalHt, f.TotalTva, f.TotalTtc), taux = t };
+        return new { montant = t == null ? 0 : CalculDocument.CalculerRetenue(t, f.TotalHt, f.TotalTva, f.TotalTtc, totalPaiement), taux = t };
     }
 
     /// <summary>État des retenues à la source subies (rapprochement des certificats).</summary>

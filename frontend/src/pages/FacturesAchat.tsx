@@ -382,9 +382,16 @@ export function PaiementForm() {
   const [err, setErr] = useState<string | null>(null);
   const b = bind(p, setP);
 
-  async function retenue(fid: number, brut: number, tauxId: number | null, sans: boolean) {
+  async function retenue(fid: number, brut: number, tauxId: number | null, sans: boolean, totalPaiement: number) {
     if (sans || brut <= 0) return 0;
-    return (await api.get(`/achats/retenue${qs({ factureId: fid, brut, tauxRetenueId: tauxId })}`)).retenue as number;
+    return (await api.get(`/achats/retenue${qs({ factureId: fid, brut, tauxRetenueId: tauxId, totalPaiement })}`)).retenue as number;
+  }
+  /** Retenue de chaque facture : le seuil s'apprécie sur la facture ou sur le total brut du paiement. */
+  async function calculer(lignes: Record<string, { brut: number }>, tauxId: number | null, sans: boolean) {
+    const total = Object.values(lignes).reduce((s, x) => s + x.brut, 0);
+    const n: any = {};
+    for (const [fid, x] of Object.entries(lignes)) n[fid] = { brut: x.brut, retenue: await retenue(Number(fid), x.brut, tauxId, sans, total) };
+    setImp(n);
   }
   async function choisir(t: any) {
     const tr = (await api.get(`/tiers/${t.id}`)).tier;
@@ -395,22 +402,20 @@ export function PaiementForm() {
     setP((x: any) => ({ ...x, fournisseurId: tr.id, modePaiementId: tr.modePaiementId ?? x.modePaiementId, tauxRetenueId: tr.tauxRetenueAchatId }));
     const n: any = {};
     const cible = Number(sp.get("factureId"));
-    for (const f of fs.filter((x: any) => x.id === cible)) n[f.id] = { brut: f.reste, retenue: await retenue(f.id, f.reste, tr.tauxRetenueAchatId, false) };
-    setImp(n);
+    for (const f of fs.filter((x: any) => x.id === cible)) n[f.id] = { brut: f.reste };
+    await calculer(n, tr.tauxRetenueAchatId, false);
   }
   useEffect(() => { const id = sp.get("fournisseurId"); if (id) choisir({ id: Number(id) }); /* eslint-disable-next-line */ }, []);
 
   async function maj(f: any, brut: number | null) {
-    const n = { ...imp };
-    if (brut == null) delete n[f.id]; else n[f.id] = { brut, retenue: await retenue(f.id, brut, p.tauxRetenueId, p.sansRetenue) };
-    setImp(n);
+    const n: any = { ...imp };
+    if (brut == null) delete n[f.id]; else n[f.id] = { brut };
+    await calculer(n, p.tauxRetenueId, p.sansRetenue);
   }
   async function recalculer(patch: any) {
     const np = { ...p, ...patch };
     setP(np);
-    const n: any = {};
-    for (const [fid, x] of Object.entries(imp)) n[fid] = { ...x, retenue: await retenue(Number(fid), x.brut, np.tauxRetenueId, np.sansRetenue) };
-    setImp(n);
+    await calculer(imp, np.tauxRetenueId, np.sansRetenue);
   }
   const brut = Object.values(imp).reduce((s, x) => s + x.brut, 0);
   const ret = Object.values(imp).reduce((s, x) => s + x.retenue, 0);
@@ -464,7 +469,7 @@ export function PaiementForm() {
             </tbody>
             <tfoot><tr><td colSpan={6}>Totaux</td><td className="num">{money(brut)}</td><td className="num">{money(ret)}</td><td className="num"><b>{money(brut - ret)}</b></td></tr></tfoot>
           </table>
-          <p className="aide">La retenue s'applique si le TTC de la facture atteint le seuil du taux ; elle est calculée sur la part réglée (base TTC, HT ou TVA selon le paramétrage).</p>
+          <p className="aide">La retenue s'applique si le TTC de la facture ou le total brut du paiement atteint le seuil du taux ; elle est calculée sur la part réglée (base TTC, HT ou TVA selon le paramétrage).</p>
         </div>
       )}
     </>

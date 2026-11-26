@@ -652,7 +652,6 @@
   "Net": "Net",
   "Aucune facture à régler pour ce fournisseur.": "No invoice to pay for this supplier.",
   "Totaux": "Totals",
-  "La retenue s'applique si le TTC de la facture atteint le seuil du taux ; elle est calculée sur la part réglée (base TTC, HT ou TVA selon le paramétrage).": "Withholding applies if the invoice total incl. tax reaches the rate's threshold; it is calculated on the part paid (base incl. tax, excl. tax or VAT depending on the settings).",
   "Certificats de retenue à la source émis": "Withholding tax certificates issued",
   "Déclaration mensuelle": "Monthly declaration",
   "Bénéficiaire": "Beneficiary",
@@ -830,7 +829,6 @@
   "Taux de TVA": "VAT rates",
   "Taux %": "Rate %",
   "Par défaut": "Default",
-  "Le seuil s'apprécie sur le TTC de la facture (0 = toujours). La base indique sur quoi s'applique le taux. Le code TEJ (ex. RS1_000001) est celui de la nomenclature des opérations du cahier des charges TEJ : obligatoire pour l'export.": "The threshold applies to the invoice total incl. tax (0 = always). The base indicates what the rate applies to. The TEJ code (e.g. RS1_000001) is the one from the operation nomenclature of the TEJ specifications: required for export.",
   "Seuil TTC": "Threshold incl. tax",
   "Montant de TVA": "VAT amount",
   "Code opération TEJ": "TEJ operation code",
@@ -1798,5 +1796,8 @@
   "Stocks : quantité réelle par entrepôt, par lot (avec date limite) et par n° de série quand Dolibarr les fournit ; un bon de correction validé par dépôt ramène l'ERP aux quantités Dolibarr (écart en plus ou en moins), donc une nouvelle reprise ne double pas le stock.": "Stock: actual quantity per warehouse, per lot (with expiry date) and per serial number when Dolibarr provides them; one validated correction slip per warehouse brings the ERP to the Dolibarr quantities (positive or negative difference), so a new import does not double the stock.",
   "Non repris : lots sans détail dans Dolibarr ou sans date limite obligatoire (signalés dans le journal), catégories, factures fournisseurs, commandes et propositions commerciales.": "Not imported: lots without detail in Dolibarr or without a required expiry date (reported in the log), categories, supplier invoices, orders and commercial proposals.",
   "Dans Dolibarr : activez le module « API REST » (Accueil › Configuration › Modules), puis générez la clé API d'un utilisateur ayant le droit de lire les tiers, produits, entrepôts et stocks, factures et paiements (fiche utilisateur › onglet Clé API).": "In Dolibarr: enable the “REST API” module (Home › Setup › Modules), then generate the API key of a user allowed to read third parties, products, warehouses and stock, invoices and payments (user card › API key tab).",
-  "· entrepôts :": "· warehouses:"
+  "· entrepôts :": "· warehouses:",
+  "Le seuil s'apprécie sur le TTC de la facture ou sur le total du paiement quand plusieurs factures sont réglées ensemble (0 = toujours). La base indique sur quoi s'applique le taux. Le code TEJ (ex. RS1_000001) est celui de la nomenclature des opérations du cahier des charges TEJ : obligatoire pour l'export.": "The threshold applies to the invoice incl. VAT or to the payment total when several invoices are paid together (0 = always). The base says what the rate applies to. The TEJ code (e.g. RS1_000001) is from the TEJ specification's list of operations: required for the export.",
+  "La retenue s'applique si le TTC de la facture ou le total brut du paiement atteint le seuil du taux ; elle est calculée sur la part réglée (base TTC, HT ou TVA selon le paramétrage).": "Withholding applies if the invoice total incl. VAT or the gross payment total reaches the rate's threshold; it is calculated on the part paid (incl. VAT, excl. VAT or VAT base, as configured).",
+  "Somme des retenues par facture (modifiables dans le tableau)": "Sum of the withholding per invoice (editable in the table)"
 }

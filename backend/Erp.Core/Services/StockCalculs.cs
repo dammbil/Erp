@@ -167,12 +167,13 @@ public static class CalculAchat
 
     /// <summary>
     /// Retenue à opérer sur la part brute <paramref name="brut"/> payée d'une facture.
-    /// Le seuil s'apprécie sur le TTC total de la facture ; la base est proratisée (TTC, HT ou TVA).
+    /// Le seuil s'apprécie sur le TTC total de la facture ou sur le total brut du paiement (<paramref name="totalPaiement"/>) ;
+    /// la base est proratisée (TTC, HT ou TVA).
     /// </summary>
-    public static (decimal Base, decimal Retenue) Retenue(TauxRetenue? t, FactureAchat f, decimal brut)
+    public static (decimal Base, decimal Retenue) Retenue(TauxRetenue? t, FactureAchat f, decimal brut, decimal? totalPaiement = null)
     {
         if (t == null || brut <= 0 || f.EstAvoir || f.TotalTtc <= 0) return (0, 0);
-        if (t.Seuil > 0 && f.TotalTtc < t.Seuil) return (0, 0);
+        if (!CalculDocument.SeuilAtteint(t, f.TotalTtc, totalPaiement)) return (0, 0);
         var ratio = brut / f.TotalTtc;
         var b = t.Base switch
         {

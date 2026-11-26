@@ -12,7 +12,7 @@ const TABLES: Record<string, Table> = {
   tva: { groupe: "Fiscalité", seq: "TVA", titre: "Taux de TVA", url: "/param/tva", champs: [
     { k: "code", l: "Code" }, { k: "libelle", l: "Libellé" }, { k: "taux", l: "Taux %", t: "num" }, { k: "parDefaut", l: "Par défaut", t: "bool" }, { k: "actif", l: "Actif", t: "bool" }] },
   retenues: { groupe: "Fiscalité", seq: "RAS", titre: "Retenues à la source", url: "/param/retenues",
-    aide: "Le seuil s'apprécie sur le TTC de la facture (0 = toujours). La base indique sur quoi s'applique le taux. Le code TEJ (ex. RS1_000001) est celui de la nomenclature des opérations du cahier des charges TEJ : obligatoire pour l'export.",
+    aide: "Le seuil s'apprécie sur le TTC de la facture ou sur le total du paiement quand plusieurs factures sont réglées ensemble (0 = toujours). La base indique sur quoi s'applique le taux. Le code TEJ (ex. RS1_000001) est celui de la nomenclature des opérations du cahier des charges TEJ : obligatoire pour l'export.",
     champs: [{ k: "code", l: "Code" }, { k: "libelle", l: "Libellé" }, { k: "taux", l: "Taux %", t: "num" }, { k: "seuil", l: "Seuil TTC", t: "num" },
       { k: "base", l: "Base", t: "select", opts: [["TTC", "TTC"], ["HT", "HT"], ["TVA", "Montant de TVA"]] }, { k: "codeTej", l: "Code opération TEJ" }, { k: "actif", l: "Actif", t: "bool" }] },
   "regimes-fiscaux": { groupe: "Fiscalité", seq: "RFI", titre: "Régimes fiscaux", url: "/param/regimes-fiscaux", champs: [
