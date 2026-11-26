@@ -268,6 +268,19 @@ Eq(true, netOk, "TEJ net servi = TTC − RS");
     Eq("Perceuse\nRetour perceuse", f.Lignes[0].Designation, "Dolibarr : description HTML convertie");
     Eq(7, f.Lignes[0].ArticleId ?? 0, "Dolibarr : article rattaché");
     Eq(new DateOnly(2026, 1, 1), f.Date, "Dolibarr : date (horodatage Unix)");
+    var wj = System.Text.Json.JsonDocument.Parse("""{"id":"3","ref":"Entrepôt principal","lieu":"Zone ind.","address":"Rue 2","zip":"2000","town":"Ariana","statut":"1"}""").RootElement;
+    var dep = DolibarrMapping.Depot(wj);
+    Eq("ENTREPOT-PRINCIPAL", dep.Code, "Dolibarr : code dépôt sans accent");
+    Eq("Zone ind. — Rue 2, 2000 Ariana", dep.Adresse, "Dolibarr : adresse du dépôt");
+    var sj = System.Text.Json.JsonDocument.Parse("""
+    {"stock_warehouse":{"3":{"real":"12","detail_batch":{"L01":{"batch":"L01","qty":"8","eatby":"2027-06-30"},"L02":{"batch":"L02","qty":"4"}}},"4":{"real":"0"}}}
+    """).RootElement;
+    var stk = DolibarrMapping.Stocks(sj);
+    Eq(2, stk.Count, "Dolibarr : stock par entrepôt");
+    Eq(12m, stk[0].Quantite, "Dolibarr : quantité réelle");
+    Eq(new DateOnly(2027, 6, 30), stk[0].Lots[0].Expiration, "Dolibarr : lot avec date limite");
+    var sj2 = System.Text.Json.JsonDocument.Parse("""{"stock_warehouses":{"7":{"real":5}}}""").RootElement;
+    Eq("7", DolibarrMapping.Stocks(sj2)[0].EntrepotId, "Dolibarr : stock via products/{id}/stock");
 }
 
 // ---------- Échéancier fournisseur

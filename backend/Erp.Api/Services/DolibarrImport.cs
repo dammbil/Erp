@@ -9,8 +9,11 @@ using Microsoft.EntityFrameworkCore;
 namespace Erp.Api.Services;
 
 /// <summary>Paramètres d'une reprise : l'adresse et la clé ne sont pas enregistrées.</summary>
-public record ReprisDolibarr(string Url, string Cle, bool Tiers, bool Articles, bool Factures, bool Paiements, bool StockInitial,
-    int? DepotId, DateOnly? FacturesDepuis, bool MettreAJour);
+/// <param name="Depots">Entrepôts Dolibarr → dépôts.</param>
+/// <param name="Stocks">Stocks par dépôt, lots et n° de série : ajustés aux quantités Dolibarr (relançable sans doublon).</param>
+/// <param name="DepotId">Dépôt de repli pour un stock sans entrepôt connu.</param>
+public record ReprisDolibarr(string Url, string Cle, bool Tiers, bool Articles, bool Factures, bool Paiements, bool Stocks,
+    int? DepotId, DateOnly? FacturesDepuis, bool MettreAJour, bool Depots = true);
 
 /// <summary>Avancement de la reprise en cours (une seule à la fois), consulté par l'écran.</summary>
 public class EtatReprise
@@ -43,6 +46,7 @@ public class RepriseDolibarr(IServiceScopeFactory scopes, EtatReprise etat, ILog
             tiers = await Echantillon("thirdparties"),
             produits = await Echantillon("products"),
             factures = await Echantillon("invoices"),
+            entrepots = await Echantillon("warehouses"),
         };
     }
 
@@ -157,10 +161,44 @@ public class RepriseDolibarr(IServiceScopeFactory scopes, EtatReprise etat, ILog
             db.ChangeTracker.Clear();
         }
 
+        // ------------------------------------------------ Entrepôts → dépôts
+        var entrepots = new Dictionary<string, int>();         // id entrepôt Dolibarr → id dépôt ERP
+        if (p.Depots || p.Stocks)
+        {
+            etat.Etape = p.Depots ? "Import des entrepôts" : "Lecture des entrepôts";
+            var depots = await db.Depots.ToListAsync();
+            try
+            {
+                await foreach (var e in api.Liste("warehouses", 200))
+                {
+                    var idDol = e.Str("id")!;
+                    var d = DolibarrMapping.Depot(e);
+                    var x = depots.FirstOrDefault(y => y.Code == d.Code)
+                            ?? depots.FirstOrDefault(y => string.Equals(y.Libelle, d.Libelle, StringComparison.OrdinalIgnoreCase));
+                    if (x != null)
+                    {
+                        entrepots[idDol] = x.Id;
+                        if (p.Depots && p.MettreAJour) { x.Libelle = d.Libelle; x.Adresse = d.Adresse ?? x.Adresse; etat.Compter("Dépôts mis à jour"); }
+                        else if (p.Depots) etat.Compter("Dépôts déjà présents");
+                        continue;
+                    }
+                    if (!p.Depots) { etat.Log($"Entrepôt « {d.Libelle} » absent de l'ERP : son stock va au dépôt de repli."); continue; }
+                    d.ParDefaut = !depots.Any(y => y.ParDefaut);
+                    db.Depots.Add(d);
+                    await db.SaveChangesAsync();
+                    depots.Add(d); entrepots[idDol] = d.Id;
+                    etat.Compter("Dépôts créés");
+                }
+                await db.SaveChangesAsync();
+            }
+            catch (ErreurMetier ex) { etat.Log($"Entrepôts non lus : {ex.Message}"); }
+            db.ChangeTracker.Clear();
+        }
+
         // ------------------------------------------------ Articles
         etat.Etape = "Lecture des produits et services";
         var produitsDol = new List<JsonElement>();
-        await foreach (var e in api.Liste("products", 500)) produitsDol.Add(e);
+        await foreach (var e in api.Liste(p.Stocks ? "products?includestockdata=1" : "products", 500)) produitsDol.Add(e);
         etat.Log($"{produitsDol.Count} produits / services dans Dolibarr.");
         var tauxTva = await db.TauxTva.ToListAsync();
         int? Tva(decimal taux)
@@ -174,7 +212,6 @@ public class RepriseDolibarr(IServiceScopeFactory scopes, EtatReprise etat, ILog
         }
         var articles = await db.Articles.AsNoTracking().Select(a => new { a.Id, a.Code }).ToDictionaryAsync(a => a.Code, a => a.Id);
         var produitsIds = new Dictionary<string, (int Id, string Code)>();
-        var stocks = new List<(int ArticleId, decimal Qte, decimal Cout, TypeSuivi Suivi, string Code)>();
         if (p.Articles) etat.Etape = "Import des articles";
         foreach (var e in produitsDol)
         {
@@ -199,33 +236,11 @@ public class RepriseDolibarr(IServiceScopeFactory scopes, EtatReprise etat, ILog
             await db.SaveChangesAsync();
             articles[a.Code] = a.Id; produitsIds[idDol] = (a.Id, a.Code);
             etat.Compter(a.Type == TypeArticle.Prestation ? "Prestations créées" : "Articles créés");
-            var q = e.Dec("stock_reel");
-            if (a.Stockable && q > 0) stocks.Add((a.Id, q, a.CoutMoyen, a.Suivi, a.Code));
         }
         await db.SaveChangesAsync();
         db.ChangeTracker.Clear();
 
-        // ------------------------------------------------ Stock initial (bon de correction « stock initial »)
-        if (p.Articles && p.StockInitial && stocks.Count > 0)
-        {
-            etat.Etape = "Stock initial";
-            var depot = p.DepotId ?? await db.Depots.Where(d => d.Actif && !d.Virtuel).OrderByDescending(d => d.ParDefaut).Select(d => d.Id).FirstAsync();
-            var bons = sp.GetRequiredService<BonStockService>();
-            foreach (var s in stocks.Where(s => s.Suivi != TypeSuivi.Aucun))
-            {
-                etat.Log($"Stock de {s.Code} ({s.Qte:0.###}) non repris : article suivi par lot / n° de série, à saisir par une correction de stock avec les lots ou séries.");
-                etat.Compter("Stocks à saisir à la main");
-            }
-            foreach (var paquet in stocks.Where(s => s.Suivi == TypeSuivi.Aucun).Chunk(200))
-            {
-                var bon = await bons.Creer(new BonStockSaisie(TypeBonStock.Correction, DateOnly.FromDateTime(DateTime.Today), depot, null, null, null, null, null,
-                    "Reprise Dolibarr", true, "DOLIBARR", "Stock initial repris de Dolibarr",
-                    paquet.Select(s => new LigneBonSaisie(s.ArticleId, null, "", null, s.Qte, 1, null, null, null, null, null, s.Cout, 0, 0, null, null)).ToList()));
-                await bons.Valider(bon.Id);
-                etat.Compter("Lignes de stock initial", paquet.Length);
-                db.ChangeTracker.Clear();
-            }
-        }
+        if (p.Stocks) await ReprendreStocks(db, sp, api, p, produitsDol, produitsIds, entrepots);
 
         // ------------------------------------------------ Factures et avoirs clients
         if (!p.Factures) return;
@@ -330,5 +345,122 @@ public class RepriseDolibarr(IServiceScopeFactory scopes, EtatReprise etat, ILog
             if (facturesIds.TryGetValue(src, out var origine))
                 await db.Documents.Where(d => d.Id == docId).ExecuteUpdateAsync(x => x.SetProperty(d => d.DocumentOrigineId, (int?)origine));
         etat.Log("Pensez à régler la numérotation des factures (Paramétrage › Numérotation) pour poursuivre la suite de Dolibarr sans doublon.");
+    }
+
+    /// <summary>
+    /// Stocks par dépôt : un bon de correction par dépôt amène le stock de l'ERP aux quantités Dolibarr (écart en plus ou en moins),
+    /// par lot pour les articles suivis par lot, et par n° de série. Une seconde reprise ne crée donc pas de doublon.
+    /// </summary>
+    async Task ReprendreStocks(ErpDbContext db, IServiceProvider sp, DolibarrClient api, ReprisDolibarr p, List<JsonElement> produitsDol,
+        Dictionary<string, (int Id, string Code)> produitsIds, Dictionary<string, int> entrepots)
+    {
+        etat.Etape = "Stocks par dépôt";
+        var repli = p.DepotId ?? await db.Depots.Where(d => d.Actif && !d.Virtuel).OrderByDescending(d => d.ParDefaut).Select(d => (int?)d.Id).FirstOrDefaultAsync();
+        var ids = produitsIds.Values.Select(v => v.Id).Distinct().ToList();
+        var arts = await db.Articles.AsNoTracking().Where(a => ids.Contains(a.Id)).ToDictionaryAsync(a => a.Id);
+        var actuel = (await db.Stocks.AsNoTracking().Where(s => ids.Contains(s.ArticleId))
+                .GroupBy(s => new { s.ArticleId, s.DepotId, s.LotId }).Select(g => new { g.Key.ArticleId, g.Key.DepotId, g.Key.LotId, Q = g.Sum(s => s.Quantite) })
+                .ToListAsync());
+        var lotsErp = (await db.Lots.AsNoTracking().Where(l => ids.Contains(l.ArticleId)).Select(l => new { l.Id, l.ArticleId, l.Numero }).ToListAsync())
+            .ToDictionary(l => l.Id);
+        var seriesErp = (await db.NumerosSerie.AsNoTracking().Where(s => ids.Contains(s.ArticleId) && s.Statut == StatutSerie.EnStock)
+            .Select(s => new { s.ArticleId, s.Numero, s.DepotId }).ToListAsync());
+        var lignes = new Dictionary<int, List<LigneBonSaisie>>();
+        void Ajouter(int depot, LigneBonSaisie l) { if (!lignes.TryGetValue(depot, out var x)) lignes[depot] = x = new(); x.Add(l); }
+
+        foreach (var e in produitsDol)
+        {
+            if (!produitsIds.TryGetValue(e.Str("id")!, out var pa) || !arts.TryGetValue(pa.Id, out var a) || !a.Stockable) continue;
+            var st = DolibarrMapping.Stocks(e);
+            if (st.Count == 0 && e.Dec("stock_reel") != 0)
+            {
+                try { if (await api.Get($"products/{e.Str("id")}/stock") is { } js) st = DolibarrMapping.Stocks(js); }
+                catch (ErreurMetier ex) { etat.Log($"Stock de {a.Code} non lu : {ex.Message}"); }
+                if (st.Count == 0) st = [new DolibarrMapping.StockEntrepot("", e.Dec("stock_reel"), [])];
+            }
+            // Dépôts connus de l'ERP pour cet article : un dépôt absent de Dolibarr est ramené à zéro
+            var parDepot = st.GroupBy(s => entrepots.TryGetValue(s.EntrepotId, out var d) ? d : repli)
+                .Where(g => { if (g.Key == null) etat.Log($"Stock de {a.Code} ignoré : aucun dépôt de repli."); return g.Key != null; })
+                .ToDictionary(g => g.Key!.Value, g => (Q: g.Sum(s => s.Quantite), Lots: g.SelectMany(s => s.Lots).ToList()));
+            foreach (var d in actuel.Where(x => x.ArticleId == a.Id && x.Q != 0).Select(x => x.DepotId).Distinct())
+                parDepot.TryAdd(d, (0, []));
+
+            foreach (var (depot, cible) in parDepot)
+            {
+                LigneBonSaisie L(decimal ecart, int? lotId = null, string? lot = null, DateOnly? exp = null, string? series = null) =>
+                    new(a.Id, null, a.Designation, null, Math.Abs(ecart), ecart > 0 ? 1 : -1, null, lotId, lot, exp, series, a.CoutMoyen, 0, 0, null, "Reprise Dolibarr");
+                switch (a.Suivi)
+                {
+                    case TypeSuivi.Aucun:
+                    {
+                        var ecart = cible.Q - actuel.Where(x => x.ArticleId == a.Id && x.DepotId == depot).Sum(x => x.Q);
+                        if (ecart != 0) Ajouter(depot, L(ecart));
+                        break;
+                    }
+                    case TypeSuivi.Lot:
+                    {
+                        if (cible.Lots.Count == 0 && cible.Q != 0)
+                        {
+                            etat.Log($"{a.Code} : Dolibarr ne donne pas le détail des lots ({cible.Q:0.###}) : à saisir par une correction de stock.");
+                            etat.Compter("Stocks à saisir à la main");
+                            break;
+                        }
+                        var faits = new HashSet<int>();
+                        foreach (var lot in cible.Lots.GroupBy(l => l.Numero))
+                        {
+                            var lotId = lotsErp.Values.FirstOrDefault(x => x.ArticleId == a.Id && x.Numero == lot.Key)?.Id;
+                            var exp = lot.Select(l => l.Expiration).FirstOrDefault(x => x != null);
+                            var ecart = lot.Sum(l => l.Quantite) - (lotId == null ? 0 : actuel.Where(x => x.ArticleId == a.Id && x.DepotId == depot && x.LotId == lotId).Sum(x => x.Q));
+                            if (lotId != null) faits.Add(lotId.Value);
+                            if (ecart == 0) continue;
+                            if (lotId == null && a.GereExpiration && exp == null)
+                            {
+                                etat.Log($"{a.Code} lot {lot.Key} : date d'expiration absente dans Dolibarr : à saisir à la main.");
+                                etat.Compter("Stocks à saisir à la main");
+                                continue;
+                            }
+                            Ajouter(depot, ecart > 0 ? L(ecart, lotId, lotId == null ? lot.Key : null, exp) : L(ecart, lotId));
+                        }
+                        foreach (var x in actuel.Where(x => x.ArticleId == a.Id && x.DepotId == depot && x.LotId != null && x.Q > 0 && !faits.Contains(x.LotId.Value)))
+                            Ajouter(depot, L(-x.Q, x.LotId));
+                        break;
+                    }
+                    case TypeSuivi.Serie:
+                    {
+                        var dol = cible.Lots.Where(l => l.Quantite > 0).Select(l => l.Numero).ToHashSet();
+                        if (dol.Count == 0 && cible.Q > 0)
+                        {
+                            etat.Log($"{a.Code} : Dolibarr ne donne pas les n° de série ({cible.Q:0.###}) : à saisir par une correction de stock.");
+                            etat.Compter("Stocks à saisir à la main");
+                            break;
+                        }
+                        var ici = seriesErp.Where(s => s.ArticleId == a.Id && s.DepotId == depot).Select(s => s.Numero).ToHashSet();
+                        var ailleurs = seriesErp.Where(s => s.ArticleId == a.Id && s.DepotId != depot).Select(s => s.Numero).ToHashSet();
+                        var entrees = dol.Where(n => !ici.Contains(n) && !ailleurs.Contains(n)).ToList();
+                        foreach (var n in dol.Where(ailleurs.Contains)) etat.Log($"{a.Code} n° {n} : en stock dans un autre dépôt de l'ERP : faites un transfert.");
+                        var sorties = ici.Where(n => !dol.Contains(n)).ToList();
+                        if (entrees.Count > 0) Ajouter(depot, L(entrees.Count, series: string.Join(",", entrees)));
+                        if (sorties.Count > 0) Ajouter(depot, L(-sorties.Count, series: string.Join(",", sorties)));
+                        break;
+                    }
+                }
+            }
+        }
+
+        var bons = sp.GetRequiredService<BonStockService>();
+        foreach (var (depot, ls) in lignes)
+            foreach (var paquet in ls.Chunk(200))
+            {
+                try
+                {
+                    var bon = await bons.Creer(new BonStockSaisie(TypeBonStock.Correction, DateOnly.FromDateTime(DateTime.Today), depot, null, null, null, null, null,
+                        "Reprise Dolibarr", true, "DOLIBARR", "Stock repris de Dolibarr (écart avec l'ERP)", paquet.ToList()));
+                    try { await bons.Valider(bon.Id); etat.Compter("Lignes de stock ajustées", paquet.Length); }
+                    catch (ErreurMetier ex) { etat.Log($"Bon de correction {bon.Id} laissé en brouillon : {ex.Message}"); etat.Compter("Bons de stock à vérifier"); }
+                }
+                catch (ErreurMetier ex) { etat.Log($"Stock du dépôt #{depot} non repris : {ex.Message}"); }
+                db.ChangeTracker.Clear();
+            }
+        if (lignes.Count == 0) etat.Log("Stocks : déjà identiques à Dolibarr.");
     }
 }

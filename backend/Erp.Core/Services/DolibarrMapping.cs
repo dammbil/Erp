@@ -140,6 +140,81 @@ public static class DolibarrMapping
         return a;
     }
 
+    /// <summary>
+    /// Entrepôt Dolibarr → dépôt. Le « Réf. » Dolibarr (nom court, ex. « Entrepôt principal ») devient le libellé ;
+    /// le code est tiré de la réf. (majuscules, lettres et chiffres, 20 caractères au plus).
+    /// </summary>
+    public static Depot Depot(JsonElement e)
+    {
+        var reference = e.Str("ref") ?? e.Str("label") ?? e.Str("libelle") ?? $"Entrepôt {e.Str("id")}";
+        var adresse = string.Join(", ", new[] { e.Str("address"), string.Join(" ", new[] { e.Str("zip"), e.Str("town") }.Where(x => x != null)) }
+            .Where(x => !string.IsNullOrWhiteSpace(x)));
+        var lieu = e.Str("lieu");
+        return new Depot
+        {
+            Code = CodeDepuis(reference, $"DOL{e.Str("id")}"),
+            Libelle = reference,
+            Adresse = string.IsNullOrWhiteSpace(adresse) ? lieu : lieu != null && lieu != reference ? $"{lieu} — {adresse}" : adresse,
+            Actif = (e.Str("statut") ?? e.Str("status")) != "0",
+        };
+    }
+
+    /// <summary>Code court : sans accents, majuscules, lettres / chiffres / tiret, 20 caractères.</summary>
+    public static string CodeDepuis(string texte, string sinon)
+    {
+        var norm = texte.Normalize(System.Text.NormalizationForm.FormD);
+        var sb = new System.Text.StringBuilder();
+        foreach (var ch in norm)
+        {
+            if (CharUnicodeInfo.GetUnicodeCategory(ch) == UnicodeCategory.NonSpacingMark) continue;
+            if (char.IsAsciiLetterOrDigit(ch)) sb.Append(char.ToUpperInvariant(ch));
+            else if ((ch is ' ' or '-' or '_' or '.') && sb.Length > 0 && sb[^1] != '-') sb.Append('-');
+        }
+        var code = sb.ToString().Trim('-');
+        if (code.Length > 20) code = code[..20].TrimEnd('-');
+        return code.Length == 0 ? sinon : code;
+    }
+
+    public record LotDolibarr(string Numero, decimal Quantite, DateOnly? Expiration, DateOnly? Fabrication);
+    public record StockEntrepot(string EntrepotId, decimal Quantite, List<LotDolibarr> Lots);
+
+    /// <summary>
+    /// Stock d'un produit par entrepôt : « stock_warehouse » d'un produit lu avec includestockdata=1, ou « stock_warehouses »
+    /// de GET products/{id}/stock. Lots / n° de série dans « detail_batch » quand Dolibarr les fournit.
+    /// </summary>
+    public static List<StockEntrepot> Stocks(JsonElement e)
+    {
+        var res = new List<StockEntrepot>();
+        foreach (var nom in new[] { "stock_warehouse", "stock_warehouses" })
+        {
+            if (e.ValueKind != JsonValueKind.Object || !e.TryGetProperty(nom, out var sw)) continue;
+            foreach (var (cle, v) in Elements(sw))
+            {
+                var id = v.Str("fk_entrepot") ?? v.Str("warehouse_id") ?? cle;
+                if (id == null) continue;
+                var lots = new List<LotDolibarr>();
+                if (v.ValueKind == JsonValueKind.Object && v.TryGetProperty("detail_batch", out var db))
+                    foreach (var (cleLot, b) in Elements(db))
+                    {
+                        var num = b.Str("batch") ?? cleLot;
+                        var q = b.Dec("qty");
+                        if (num != null && q != 0) lots.Add(new LotDolibarr(num.Trim(), q, b.Date("eatby") ?? b.Date("eatby_date"), b.Date("sellby") ?? b.Date("sellby_date")));
+                    }
+                res.Add(new StockEntrepot(id, v.Dec("real"), lots));
+            }
+            if (res.Count > 0) break;
+        }
+        return res;
+    }
+
+    /// <summary>Objet (clé → valeur) ou tableau d'objets.</summary>
+    static IEnumerable<(string? Cle, JsonElement Valeur)> Elements(JsonElement e) => e.ValueKind switch
+    {
+        JsonValueKind.Object => e.EnumerateObject().Select(p => ((string?)p.Name, p.Value)),
+        JsonValueKind.Array => e.EnumerateArray().Select(v => ((string?)null, v)),
+        _ => []
+    };
+
     /// <summary>Type de facture Dolibarr : 0 standard, 1 remplacement, 2 avoir, 3 acompte, 4 situation.</summary>
     public static TypeDocument TypeFacture(JsonElement e) => e.Int("type") == 2 ? TypeDocument.Avoir : TypeDocument.Facture;
 
