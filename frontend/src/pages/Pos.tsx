@@ -33,19 +33,26 @@ export default function PointDeVente() {
   const [lignes, setLignes] = useState<Ligne[]>([]);
   const [client, setClient] = useState<any>(null);
   const [caisseId, setCaisseId] = useState<number | null>(null);
+  const [depotId, setDepotId] = useState<number | null>(null);
   const [payer, setPayer] = useState(false);
   const [fini, setFini] = useState<any>(null);
   const recherche = useRef<HTMLInputElement>(null);
   const cle = useRef(1);
 
   useEffect(() => {
-    api.get("/pos/contexte").then((c) => { setCtx(c); setCaisseId(c.caisseDefaut ?? c.caisses?.[0]?.id ?? null); }).catch((e) => setErr(e.message));
+    api.get("/pos/contexte").then((c) => {
+      setCtx(c); setCaisseId(c.caisseDefaut ?? c.caisses?.[0]?.id ?? null);
+      // Dernier dépôt choisi sur ce poste, s'il est toujours affecté à l'utilisateur
+      let memo: number | null = null;
+      try { memo = Number(localStorage.getItem("erp.pos.depot")) || null; } catch { /* stockage indisponible */ }
+      setDepotId(c.depots.some((d: any) => d.id === memo) ? memo : c.depotId);
+    }).catch((e) => setErr(e.message));
   }, []);
   useEffect(() => {
-    if (!ctx) return;
-    const h = setTimeout(() => api.get(`/pos/articles${qs({ q, familleId: famille, taille: 60 })}`).then(setArticles).catch((e) => setErr(e.message)), q ? 200 : 0);
+    if (!ctx || !depotId) return;
+    const h = setTimeout(() => api.get(`/pos/articles${qs({ q, familleId: famille, depotId, taille: 60 })}`).then(setArticles).catch((e) => setErr(e.message)), q ? 200 : 0);
     return () => clearTimeout(h);
-  }, [q, famille, ctx]);
+  }, [q, famille, ctx, depotId]);
   useEffect(() => {
     const touche = (e: KeyboardEvent) => {
       if (e.key === "F2") { e.preventDefault(); recherche.current?.focus(); }
@@ -74,7 +81,7 @@ export default function PointDeVente() {
   async function scanner() {
     const v = q.trim();
     if (!v) return;
-    const r: any[] = await api.get(`/pos/articles${qs({ code: v })}`);
+    const r: any[] = await api.get(`/pos/articles${qs({ code: v, depotId })}`);
     if (r.length === 1) { ajouter(r[0]); setQ(""); }
     else if (articles.length === 1) { ajouter(articles[0]); setQ(""); }
     else if (r.length === 0 && articles.length === 0) setErr(`Aucun article pour « ${v} ».`);
@@ -90,7 +97,15 @@ export default function PointDeVente() {
       <header className="pos-entete">
         <button className="btn" onClick={() => nav("/")}>← ERP</button>
         <b>Point de vente</b>
-        <span className="aide">{ctx.depot}</span>
+        {ctx.depots.length > 1 ? (
+          <select title="Dépôt de vente" value={depotId ?? ""} style={{ width: "auto" }} onChange={(e) => {
+            const d = Number(e.target.value);
+            setDepotId(d);
+            try { localStorage.setItem("erp.pos.depot", String(d)); } catch { /* stockage indisponible */ }
+          }}>
+            {ctx.depots.map((d: any) => <option key={d.id} value={d.id}>{d.code} — {d.libelle}</option>)}
+          </select>
+        ) : <span className="aide">{ctx.depots[0]?.libelle}</span>}
         {ctx.caisseActive && (
           <select value={caisseId ?? ""} onChange={(e) => setCaisseId(e.target.value ? Number(e.target.value) : null)} style={{ width: "auto" }}>
             <Options items={ctx.caisses} vide="Caisse…" />
@@ -165,7 +180,7 @@ export default function PointDeVente() {
       </div>
       {payer && <Paiement ctx={ctx} total={total} onClose={() => setPayer(false)} onValider={async (paiements) => {
         const r = await action(() => api.post("/pos/tickets", {
-          tierId: client?.id ?? null, caisseId, notes: null,
+          tierId: client?.id ?? null, caisseId, depotId, notes: null,
           lignes: lignes.map((l) => ({ articleId: l.articleId, quantite: l.quantite, prixUnitaireTtc: l.prixUnitaireTtc, remisePct: l.remisePct, numerosSerie: l.numerosSerie ?? null })),
           paiements,
         }), setErr);
@@ -173,7 +188,7 @@ export default function PointDeVente() {
         if (r) {
           setFini(r); setLignes([]); setClient(null); setQ("");
           if (ctx.ticketImpressionAuto) imprimerTicket(r.id);
-          api.get(`/pos/articles${qs({ familleId: famille, taille: 60 })}`).then(setArticles);
+          api.get(`/pos/articles${qs({ familleId: famille, depotId, taille: 60 })}`).then(setArticles);
         }
       }} />}
       {fini && (

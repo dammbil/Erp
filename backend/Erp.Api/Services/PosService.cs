@@ -7,7 +7,7 @@ namespace Erp.Api.Services;
 
 public record LigneTicketSaisie(int ArticleId, decimal Quantite, decimal? PrixUnitaireTtc, decimal RemisePct, string? NumerosSerie);
 public record PaiementTicketSaisie(int ModePaiementId, decimal Montant, string? Reference);
-public record TicketSaisie(int? TierId, int? CaisseId, string? Notes, List<LigneTicketSaisie> Lignes, List<PaiementTicketSaisie> Paiements);
+public record TicketSaisie(int? TierId, int? CaisseId, string? Notes, List<LigneTicketSaisie> Lignes, List<PaiementTicketSaisie> Paiements, int? DepotId = null);
 
 /// <summary>
 /// Point de vente : validation d'un ticket en une transaction (numéro, sortie de stock du dépôt du POS, espèces en caisse),
@@ -22,8 +22,23 @@ public class PosService(ErpDbContext db, SequenceService sequences, StockService
         return p;
     }
 
-    public async Task<int> Depot(Parametres p) =>
-        p.PosDepotId ?? await db.Depots.Where(d => d.Actif && !d.Virtuel).OrderByDescending(d => d.ParDefaut).ThenBy(d => d.Id).Select(d => d.Id).FirstAsync();
+    /// <summary>Dépôts où l'utilisateur peut vendre : ses dépôts affectés (tous pour un administrateur ou « tous les dépôts »).</summary>
+    public async Task<List<Depot>> DepotsVente() =>
+        await (await acces.FiltrerDepots(db.Depots.AsNoTracking())).Where(d => d.Actif && !d.Virtuel)
+            .OrderByDescending(d => d.ParDefaut).ThenBy(d => d.Code).ToListAsync();
+
+    /// <summary>
+    /// Dépôt de la vente : celui choisi par le caissier parmi ses dépôts affectés ; à défaut le dépôt du paramétrage POS
+    /// s'il lui est affecté, sinon son premier dépôt.
+    /// </summary>
+    public async Task<int> Depot(Parametres p, int? choisi = null)
+    {
+        var depots = await DepotsVente();
+        if (depots.Count == 0) throw new ErreurMetier("Aucun dépôt ne vous est affecté : demandez à l'administrateur (Utilisateurs › dépôts affectés).");
+        if (choisi != null)
+            return depots.Any(d => d.Id == choisi) ? choisi.Value : throw new ErreurDroit("Ce dépôt ne vous est pas affecté.");
+        return depots.FirstOrDefault(d => d.Id == p.PosDepotId)?.Id ?? depots[0].Id;
+    }
 
     public async Task<TicketPos> Valider(TicketSaisie s)
     {
@@ -31,7 +46,7 @@ public class PosService(ErpDbContext db, SequenceService sequences, StockService
         var lignes = s.Lignes.Where(l => l.Quantite != 0).ToList();
         if (lignes.Count == 0) throw new ErreurMetier("Le ticket est vide.");
         if (lignes.Any(l => l.Quantite < 0)) throw new ErreurMetier("Quantité négative : annulez le ticket d'origine pour un retour.");
-        var depot = await Depot(p);
+        var depot = await Depot(p, s.DepotId);
         var ids = lignes.Select(l => l.ArticleId).Distinct().ToList();
         var articles = await db.Articles.AsNoTracking().Include(a => a.TauxTva).Where(a => ids.Contains(a.Id)).ToDictionaryAsync(a => a.Id);
 
