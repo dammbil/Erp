@@ -18,6 +18,8 @@ import PrintBordereau from "./print/PrintBordereau";
 import PointDeVente, { RapportPos, SessionsPos, TicketsPos } from "./pages/Pos";
 import PrintEtiquettes from "./print/PrintEtiquettes";
 import PrintTicket, { PrintRapportPos } from "./print/PrintTicket";
+import { ComptesBancaires, ReleveBanque } from "./pages/Banque";
+import { COULEUR_MENU_DEFAUT, useApparence } from "./apparence";
 import { Caisses, CloturesCaisse, JournalCaisse, ParamCaisses, TransfertsTresorerie } from "./pages/Caisse";
 import { AnalyseCharges, ChargeForm, ChargesRecurrentes, EcheancierFournisseurs, ReleveFournisseur } from "./pages/Charges";
 import ChoixLangue from "./components/ChoixLangue";
@@ -33,7 +35,7 @@ import Traites from "./pages/Traites";
 import Efactures from "./pages/Efactures";
 import Tej from "./pages/Tej";
 import { invaliderListes, useListes } from "./ui";
-import { ParamGeneraux, ParamIndex, ParamModules, ParamSociete, ParamTable } from "./pages/Parametrage";
+import { ParamGeneraux, ParamIndex, ParamModules, ParamApparence, ParamSociete, ParamTable } from "./pages/Parametrage";
 import PrintDocument from "./print/PrintDocument";
 import PrintTraites from "./print/PrintTraites";
 import PrintCertificat from "./print/PrintCertificat";
@@ -78,10 +80,11 @@ const MENU: ModuleMenu[] = [
     { titre: "Encaissements clients", liens: [["/reglements", "Règlements"], ["/traites", "Traites"], ["/bordereaux/cheques", "Bordereaux de chèques"], ["/bordereaux/traites", "Bordereaux de traites"]] },
     { titre: "Décaissements fournisseurs", liens: [["/achats/paiements", "Paiements fournisseurs"], ["/achats/echeancier", "Échéancier fournisseurs"], ["/achats/releve", "Relevé fournisseur"], ["/achats/dettes", "Dettes fournisseurs"]] },
     { titre: "Caisse", liens: [["/caisse", "Caisses et soldes"], ["/caisse/sessions-pos", "Sessions POS à réceptionner"], ["/caisse/journal", "Journal de caisse"], ["/caisse/transferts", "Transferts caisse / banque"], ["/caisse/clotures", "Clôtures de caisse"]] },
+    { titre: "Banque", liens: [["/banque", "Comptes bancaires et soldes"], ["/banque/releve", "Relevé bancaire"]] },
     { titre: "Retenues à la source", liens: [["/reglements/retenues", "Retenues subies (clients)"], ["/achats/certificats", "Certificats de retenue"], ["/achats/tej", "Dépôts TEJ"], ["/achats/declaration-retenues", "Déclaration des retenues"]] }] },
   { id: "analyse", titre: "Analyse", icone: "analyse", sections: [{ liens: [["/marges", "Marges"]] }] },
   { id: "admin", titre: "Administration", icone: "admin", sections: [
-    { titre: "Paramétrage", liens: [["/parametrage", "Vue d'ensemble"], ["/parametrage/modules", "Modules"], ["/parametrage/societe", "Société"], ["/parametrage/generaux", "Paramètres généraux"], ["/parametrage/numerotation", "Numérotation et codification"]] },
+    { titre: "Paramétrage", liens: [["/parametrage", "Vue d'ensemble"], ["/parametrage/modules", "Modules"], ["/parametrage/societe", "Société"], ["/parametrage/apparence", "Apparence et page de connexion"], ["/parametrage/generaux", "Paramètres généraux"], ["/parametrage/numerotation", "Numérotation et codification"]] },
     { titre: "Trésorerie", liens: [["/parametrage/caisses", "Caisses"], ["/parametrage/comptes-banque", "Comptes bancaires"]] },
     { titre: "Utilisateurs", liens: [["/utilisateurs", "Utilisateurs et profils"]] },
     { titre: "Migration", liens: [["/parametrage/migration", "Reprise Dolibarr"]] }] },
@@ -105,6 +108,8 @@ function lireReplie() { try { return localStorage.getItem("erp.menu.replie") ===
 function Layout({ children }: { children: React.ReactNode }) {
   const { user, setUser } = useAuth();
   const listes = useListes();
+  const apparence = useApparence();
+  const couleur = apparence.couleurMenu && apparence.couleurMenu.toLowerCase() !== COULEUR_MENU_DEFAUT ? apparence.couleurMenu : null;
   const nav = useNavigate();
   const masque = (to: string) => (to === "/efactures" && listes && !listes.parametres.efactureActive)
     || (to === "/achats/tej" && listes && !listes.parametres.tejActif)
@@ -145,8 +150,10 @@ function Layout({ children }: { children: React.ReactNode }) {
 
   return (
     <div className={`app${replie ? " menu-replie" : ""}`}>
-      <aside className="rail">
-        <div className="rail-logo" title="ERP">ERP</div>
+      <aside className="rail" style={couleur ? { background: couleur } : undefined}>
+        <div className="rail-logo" title={apparence.nomApplication}>
+          {apparence.iconeDansMenu && apparence.iconeBase64 ? <img src={apparence.iconeBase64} alt={apparence.nomApplication} /> : apparence.nomApplication}
+        </div>
         <nav>
           {modules.map((m) => (
             <button key={m.id} className={`rail-btn${m.id === ouvert?.id ? " active" : ""}${m.id === deRoute ? " courant" : ""}`} title={m.titre} onClick={() => ouvrirModule(m)}>
@@ -164,8 +171,8 @@ function Layout({ children }: { children: React.ReactNode }) {
         </button>
       </aside>
       {!replie && ouvert && (
-        <aside className="sidebar">
-          <div className="logo">{ouvert.titre}<span>ERP Facturation</span></div>
+        <aside className="sidebar" style={couleur ? { background: `color-mix(in srgb, ${couleur} 82%, #ffffff)` } : undefined}>
+          <div className="logo">{ouvert.titre}<span>{[apparence.nomApplication, apparence.sousTitre].filter(Boolean).join(" ")}</span></div>
           <nav>
             {ouvert.sections.map((s, i) => (
               <div key={s.titre ?? i} className="groupe">
@@ -202,6 +209,7 @@ export default function App() {
   const setUser = (u: Utilisateur | null) => { invaliderListes(); setUserBrut(u); };
   const [pret, setPret] = useState(false);
   const loc = useLocation();
+  useApparence();   // titre de l'onglet et icône dès le chargement
 
   useEffect(() => {
     api.get<Utilisateur>("/auth/moi").then(setUser).catch(() => setUser(null)).finally(() => setPret(true));
@@ -290,6 +298,7 @@ export default function App() {
                 <Route path="/efactures" element={<Efactures />} />
                 <Route path="/parametrage" element={<ParamIndex />} />
                 <Route path="/parametrage/societe" element={<ParamSociete />} />
+                <Route path="/parametrage/apparence" element={<ParamApparence />} />
                 <Route path="/parametrage/generaux" element={<ParamGeneraux />} />
                 <Route path="/parametrage/numerotation" element={<Numerotation />} />
                 <Route path="/parametrage/migration" element={<Reprise />} />
@@ -304,6 +313,8 @@ export default function App() {
                 <Route path="/pos/sessions" element={<SessionsPos />} />
                 <Route path="/caisse/sessions-pos" element={<Navigate to="/pos/sessions?vue=a-recevoir" replace />} />
                 <Route path="/caisse" element={<Caisses />} />
+                <Route path="/banque" element={<ComptesBancaires />} />
+                <Route path="/banque/releve" element={<ReleveBanque />} />
                 <Route path="/caisse/journal" element={<JournalCaisse />} />
                 <Route path="/caisse/transferts" element={<TransfertsTresorerie />} />
                 <Route path="/caisse/clotures" element={<CloturesCaisse />} />

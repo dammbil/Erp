@@ -109,6 +109,7 @@ public class CaissesController(ErpDbContext db, CaisseService service) : Control
         c.Id, c.Code, c.Libelle, c.Rib, Banque = c.Banque == null ? null : c.Banque.Nom,
         Verse = db.TransfertsTresorerie.Where(t => t.CompteBanqueId == c.Id && !t.Annule && t.Type == TypeTransfert.CaisseVersBanque).Sum(t => (decimal?)t.Montant) ?? 0,
         Retire = db.TransfertsTresorerie.Where(t => t.CompteBanqueId == c.Id && !t.Annule && t.Type == TypeTransfert.BanqueVersCaisse).Sum(t => (decimal?)t.Montant) ?? 0,
+        Solde = c.SoldeOuverture + (db.MouvementsBanque.Where(m => m.CompteBanqueId == c.Id).Sum(m => (decimal?)m.Montant) ?? 0),
     }).ToListAsync();
 
     // ------------------------------------------------------------------ Clôtures

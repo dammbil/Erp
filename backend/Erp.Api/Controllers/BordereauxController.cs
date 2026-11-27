@@ -19,7 +19,7 @@ public record CreditSaisie(DateOnly? Date);
 [ApiController]
 [Route("api/bordereaux")]
 [ModuleDynamique]
-public class BordereauxController(ErpDbContext db, Droits droits, SequenceService sequences, ReglementService reglements, AccesDepots acces) : ControllerBase
+public class BordereauxController(ErpDbContext db, Droits droits, SequenceService sequences, ReglementService reglements, AccesDepots acces, BanqueService banque) : ControllerBase
 {
     static string ModuleDe(TypeBordereau t) => t == TypeBordereau.Cheques ? Modules.BordereauxCheques : Modules.BordereauxTraites;
 
@@ -177,6 +177,9 @@ public class BordereauxController(ErpDbContext db, Droits droits, SequenceServic
             }
         b.Statut = StatutBordereau.Credite;
         b.DateCredit = s.Date ?? DateOnly.FromDateTime(DateTime.Today);
+        // Encaissement sur le compte bancaire de remise
+        banque.Ecrire(b.CompteBanqueId, b.DateCredit.Value, b.Type == TypeBordereau.Cheques ? TypeMouvementBanque.RemiseCheques : TypeMouvementBanque.RemiseTraites,
+            b.Total, b.Numero, BanqueService.LibelleBordereau(b), bordereauId: b.Id);
         await db.SaveChangesAsync();
         return new { b.Id, b.Statut, payees };
     }

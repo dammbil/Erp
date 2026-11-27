@@ -6,6 +6,7 @@ namespace Erp.Api.Data;
 public class ErpDbContext(DbContextOptions<ErpDbContext> options) : DbContext(options)
 {
     public DbSet<Societe> Societes => Set<Societe>();
+    public DbSet<Apparence> Apparences => Set<Apparence>();
     public DbSet<Parametres> Parametres => Set<Parametres>();
     public DbSet<Sequence> Sequences => Set<Sequence>();
     public DbSet<TauxTva> TauxTva => Set<TauxTva>();
@@ -57,6 +58,7 @@ public class ErpDbContext(DbContextOptions<ErpDbContext> options) : DbContext(op
     public DbSet<CaisseUtilisateur> CaissesUtilisateurs => Set<CaisseUtilisateur>();
     public DbSet<CompteBanque> ComptesBanque => Set<CompteBanque>();
     public DbSet<MouvementCaisse> MouvementsCaisse => Set<MouvementCaisse>();
+    public DbSet<MouvementBanque> MouvementsBanque => Set<MouvementBanque>();
     public DbSet<TransfertTresorerie> TransfertsTresorerie => Set<TransfertTresorerie>();
     public DbSet<ClotureCaisse> CloturesCaisse => Set<ClotureCaisse>();
     public DbSet<Zone> Zones => Set<Zone>();
@@ -166,6 +168,12 @@ public class ErpDbContext(DbContextOptions<ErpDbContext> options) : DbContext(op
         });
         m.Entity<LigneTicket>().HasOne<Article>().WithMany().HasForeignKey(x => x.ArticleId);
         m.Entity<MouvementCaisse>().HasIndex(x => x.TicketPosId);
+        m.Entity<MouvementBanque>(e =>
+        {
+            e.HasIndex(x => new { x.CompteBanqueId, x.Date });
+            e.HasIndex(x => x.TransfertId);
+            e.HasIndex(x => x.BordereauId);
+        });
         m.Entity<Caisse>(e =>
         {
             e.HasIndex(x => x.Code).IsUnique();

@@ -19,7 +19,7 @@ public record ClotureSaisie(int CaisseId, DateOnly Date, decimal MontantCompte, 
 /// liés aux règlements, transferts caisse ↔ banque ↔ caisse, clôtures avec comptage.
 /// Un mouvement arrêté par une clôture n'est plus supprimé : il est contre-passé.
 /// </summary>
-public class CaisseService(ErpDbContext db, SequenceService sequences, IHttpContextAccessor http)
+public class CaisseService(ErpDbContext db, SequenceService sequences, IHttpContextAccessor http, BanqueService banques)
 {
     ClaimsPrincipal? User => http.HttpContext?.User;
     string? Login => User?.Identity?.Name;
@@ -211,6 +211,11 @@ public class CaisseService(ErpDbContext db, SequenceService sequences, IHttpCont
             TypeTransfert.BanqueVersCaisse => $"Retrait {t.Numero} ← {banque!.Libelle}",
             _ => $"Transfert {t.Numero} {src!.Libelle} → {cible!.Libelle}"
         };
+        // Écriture sur le compte bancaire : versement (crédit) ou retrait pour alimenter la caisse (débit)
+        if (banque != null && s.Type == TypeTransfert.CaisseVersBanque)
+            banques.Ecrire(banque.Id, s.Date, TypeMouvementBanque.Versement, montant, t.Numero, $"Versement d'espèces — caisse {src!.Libelle}", s.Reference, transfertId: t.Id);
+        else if (banque != null)
+            banques.Ecrire(banque.Id, s.Date, TypeMouvementBanque.Retrait, -montant, t.Numero, $"Alimentation de la caisse {cible!.Libelle}", s.Reference, transfertId: t.Id);
         if (src != null) await Ajouter(src, s.Date, TypeMouvementCaisse.TransfertSortant, -montant, libelle, s.Reference, lien: x => x.TransfertId = t.Id);
         if (cible != null) await Ajouter(cible, s.Date, TypeMouvementCaisse.TransfertEntrant, montant, libelle, s.Reference, lien: x => x.TransfertId = t.Id);
         await tx.CommitAsync();
@@ -230,6 +235,7 @@ public class CaisseService(ErpDbContext db, SequenceService sequences, IHttpCont
         // Le retour d'argent dans la caisse d'origine d'abord, pour le contrôle de solde de la caisse de destination
         foreach (var m in (await db.MouvementsCaisse.Where(m => m.TransfertId == id).ToListAsync()).OrderBy(m => m.Montant))
             await Retirer(m, $"annulation du transfert {t.Numero}");
+        await banques.Annuler(db.MouvementsBanque.Where(m => m.TransfertId == id), $"transfert {t.Numero} annulé");
         t.Annule = true;
         await db.SaveChangesAsync();
         await tx.CommitAsync();

@@ -39,8 +39,51 @@ public class CompteBanque : Entity
     public string? Agence { get; set; }
     public string? Rib { get; set; }
     public string? Iban { get; set; }
+    /// <summary>Solde du compte à la date d'ouverture (report du relevé bancaire).</summary>
     public decimal SoldeOuverture { get; set; }
+    public DateOnly DateOuverture { get; set; } = DateOnly.FromDateTime(DateTime.Today);
+    /// <summary>Découvert autorisé (0 = aucun) : signalé quand le solde passe en dessous.</summary>
+    public decimal Decouvert { get; set; }
     public bool Actif { get; set; } = true;
+    public string? Notes { get; set; }
+}
+
+public enum TypeMouvementBanque
+{
+    /// <summary>Versement d'espèces depuis une caisse.</summary>
+    Versement,
+    /// <summary>Retrait pour alimenter une caisse.</summary>
+    Retrait,
+    /// <summary>Remise de chèques créditée (bordereau).</summary>
+    RemiseCheques,
+    /// <summary>Remise de traites créditée (bordereau).</summary>
+    RemiseTraites,
+    /// <summary>Crédit divers saisi (virement reçu, intérêts…).</summary>
+    Credit,
+    /// <summary>Débit divers saisi (frais bancaires, prélèvement, agios…).</summary>
+    Debit,
+}
+
+/// <summary>
+/// Écriture sur un compte bancaire de la société. Montant signé : positif = crédit (entrée), négatif = débit (sortie).
+/// Les écritures automatiques (versements, retraits, remises créditées) sont liées à leur origine et contre-passées à son annulation.
+/// </summary>
+public class MouvementBanque : Entity
+{
+    public string Numero { get; set; } = "";
+    public int CompteBanqueId { get; set; }
+    public CompteBanque? CompteBanque { get; set; }
+    public DateOnly Date { get; set; } = DateOnly.FromDateTime(DateTime.Today);
+    public TypeMouvementBanque Type { get; set; }
+    public decimal Montant { get; set; }
+    public string Libelle { get; set; } = "";
+    public string? Reference { get; set; }
+    public int? TransfertId { get; set; }
+    public int? BordereauId { get; set; }
+    /// <summary>Pointée sur le relevé de la banque (rapprochement).</summary>
+    public bool Pointe { get; set; }
+    public string? Utilisateur { get; set; }
+    public DateTime CreeLe { get; set; } = DateTime.UtcNow;
 }
 
 public enum TypeMouvementCaisse

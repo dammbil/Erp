@@ -45,7 +45,7 @@ public static class Modules
         Efacture = "efacture", Commandes = "commandes-fournisseurs", Receptions = "receptions", FacturesFournisseurs = "factures-fournisseurs",
         PaiementsFournisseurs = "paiements-fournisseurs", Tej = "tej", Location = "location", Marges = "marges",
         Parametrage = "parametrage", Utilisateurs = "utilisateurs", Reprise = "reprise", Caisse = "caisse", Pos = "pos",
-        Etiquettes = "etiquettes", DemandesTransfert = "demandes-transfert", BordereauxCheques = "bordereaux-cheques", BordereauxTraites = "bordereaux-traites";
+        Etiquettes = "etiquettes", DemandesTransfert = "demandes-transfert", BordereauxCheques = "bordereaux-cheques", BordereauxTraites = "bordereaux-traites", Banque = "banque";
 
     /// <summary>Dans l'ordre et selon les groupes du menu principal.</summary>
     public static readonly ModuleErp[] Tous =
@@ -70,6 +70,7 @@ public static class Modules
         new(Reglements, "Règlements, traites et retenues subies", "Encaissement & décaissement", Tout),
         new(BordereauxCheques, "Bordereaux de remise de chèques", "Encaissement & décaissement", Tout, nameof(Parametres.BordereauChequesActive)),
         new(BordereauxTraites, "Bordereaux de remise de traites", "Encaissement & décaissement", Tout, nameof(Parametres.BordereauTraitesActive)),
+        new(Banque, "Comptes bancaires : soldes, relevé, écritures diverses (modification = pointage)", "Encaissement & décaissement", Tout),
         new(PaiementsFournisseurs, "Paiements fournisseurs, certificats de retenue, dettes", "Encaissement & décaissement", Tout),
         new(Caisse, "Caisse : mouvements, transferts caisse / banque, clôtures", "Encaissement & décaissement", Tout, nameof(Parametres.CaisseActive)),
         new(Tej, "Plateforme TEJ", "Encaissement & décaissement", [ActionDroit.Lire, ActionDroit.Creer, ActionDroit.Modifier], nameof(Parametres.TejActif)),

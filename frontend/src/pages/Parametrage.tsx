@@ -2,10 +2,12 @@ import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { api } from "../api";
 import { Badge, Erreur, Field, Info, Modal, Options, PageHeader, action, bind, invaliderListes, useListes, useLoad } from "../ui";
-import { date } from "../format";
+import { date, today } from "../format";
 import CodeAuto from "../components/CodeAuto";
 import Icone from "../components/Icone";
 import TierPicker from "../components/TierPicker";
+import { PageConnexion } from "./Login";
+import { Apparence, COULEUR_MENU_DEFAUT, rafraichirApparence, titreOnglet } from "../apparence";
 
 type Champ = { k: string; l: string; t?: "text" | "num" | "bool" | "date" | "select"; opts?: [string, string][]; ref?: string; refLabel?: string };
 type Table = { titre: string; url: string; champs: Champ[]; aide?: string; groupe: string; seq?: string };
@@ -25,9 +27,11 @@ const TABLES: Record<string, Table> = {
     { k: "nbEcheances", l: "Nb échéances", t: "num" }, { k: "intervalleJours", l: "Intervalle (j)", t: "num" },
     { k: "necessiteReference", l: "Référence obligatoire", t: "bool" }, { k: "especes", l: "Espèces (caisse)", t: "bool" }, { k: "cheque", l: "Chèque (bordereau)", t: "bool" }, { k: "codeTeif", l: "Code TEIF" }, { k: "actif", l: "Actif", t: "bool" }] },
   "comptes-banque": { groupe: "Paiement", titre: "Comptes bancaires de la société", url: "/param/comptes-banque",
-    aide: "Comptes de la société utilisés pour les versements d'espèces et les retraits alimentant une caisse.", champs: [
+    aide: "Comptes de la société : versements d'espèces, retraits alimentant une caisse, remises de chèques et de traites. Le solde initial est le solde du compte à la date d'ouverture (report du relevé de la banque) ; les écritures se consultent dans Encaissement & décaissement › Comptes bancaires.", champs: [
     { k: "code", l: "Code" }, { k: "libelle", l: "Libellé" }, { k: "banqueId", l: "Banque", t: "select", ref: "banques", refLabel: "nom" },
-    { k: "agence", l: "Agence" }, { k: "rib", l: "RIB" }, { k: "iban", l: "IBAN" }, { k: "actif", l: "Actif", t: "bool" }] },
+    { k: "agence", l: "Agence" }, { k: "rib", l: "RIB" }, { k: "iban", l: "IBAN" },
+    { k: "soldeOuverture", l: "Solde initial", t: "num" }, { k: "dateOuverture", l: "Date du solde initial", t: "date" },
+    { k: "decouvert", l: "Découvert autorisé", t: "num" }, { k: "actif", l: "Actif", t: "bool" }] },
   "conditions-paiement": { groupe: "Paiement", seq: "CPA", titre: "Conditions de paiement", url: "/param/conditions-paiement", champs: [
     { k: "code", l: "Code" }, { k: "libelle", l: "Libellé" }, { k: "jours", l: "Jours", t: "num" }, { k: "finDeMois", l: "Fin de mois", t: "bool" }, { k: "actif", l: "Actif", t: "bool" }] },
   banques: { groupe: "Paiement", titre: "Banques", url: "/param/banques", aide: "Le code correspond aux 2 premiers chiffres du RIB.", champs: [
@@ -59,6 +63,7 @@ export function ParamIndex() {
         <div className="carte">
           <h2>Général</h2>
           <Link to="/parametrage/societe">Société (en-tête, MF, RIB, logo)</Link>
+          <Link to="/parametrage/apparence">Apparence : nom et icône de l'application, menu, page de connexion</Link>
           <Link to="/parametrage/modules">Modules : activation et réglages (facture électronique, caisse, location, TEJ)</Link>
           <Link to="/parametrage/generaux">Paramètres généraux (timbre, remises, stock, traites)</Link>
           <Link to="/utilisateurs">Utilisateurs et dépôts affectés</Link>
@@ -67,7 +72,7 @@ export function ParamIndex() {
         <div className="carte">
           <h2>Trésorerie</h2>
           <Link to="/parametrage/caisses">Caisses (titulaire, utilisateurs partagés, solde d'ouverture)</Link>
-          <Link to="/parametrage/comptes-banque">Comptes bancaires de la société</Link>
+          <Link to="/parametrage/comptes-banque">Comptes bancaires de la société (solde initial, découvert)</Link>
           <Link to="/parametrage/modes-paiement">Modes de paiement (espèces, chèque, virement…)</Link>
         </div>
         <div className="carte">
@@ -113,7 +118,7 @@ export function ParamTable() {
   async function del() {
     if (await action(() => api.del(`${cfg.url}/${edit.id}`).then(() => true), setErr, "Supprimer cet élément ?")) { setEdit(null); invaliderListes(); reload(); }
   }
-  const defauts = Object.fromEntries(cfg.champs.map((c) => [c.k, c.t === "bool" ? c.k === "actif" : c.t === "num" ? 0 : c.opts ? c.opts[0][0] : c.t === "select" || c.t === "date" ? null : ""]));
+  const defauts = Object.fromEntries(cfg.champs.map((c) => [c.k, c.t === "bool" ? c.k === "actif" : c.t === "num" ? 0 : c.opts ? c.opts[0][0] : c.k === "dateOuverture" ? today() : c.t === "select" || c.t === "date" ? null : ""]));
   return (
     <>
       <PageHeader titre={cfg.titre}>
@@ -655,5 +660,115 @@ function EfactureReglages({ b, o, set }: { b: ReturnType<typeof bind>; o: any; s
         <Field label="Taille du QR code (mm)"><input {...b.num("efactureQrTailleMm")} /></Field>
       </div>
     </div>
+  );
+}
+
+/** Lit un fichier image en data URL (taille maximale en Ko). */
+function lireImage(f: File | undefined, maxKo: number, ok: (url: string) => void, err: (m: string) => void) {
+  if (!f) return;
+  if (f.size > maxKo * 1024) { err(`Image trop lourde : ${maxKo >= 1024 ? `${maxKo / 1024} Mo` : `${maxKo} Ko`} au plus.`); return; }
+  const r = new FileReader();
+  r.onload = () => ok(r.result as string);
+  r.readAsDataURL(f);
+}
+
+/** Nom et icône de l'application (onglet du navigateur, menu) et page de connexion. */
+export function ParamApparence() {
+  const [o, setO] = useState<any>(null);
+  const [soc, setSoc] = useState<any>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [ok, setOk] = useState(false);
+  useEffect(() => {
+    api.get("/param/apparence").then(setO).catch((e) => setErr(e.message));
+    api.get("/param/societe").then(setSoc).catch(() => setSoc({}));
+  }, []);
+  if (!o) return <Erreur msg={err} />;
+  const b = bind(o, (n: any) => { setO(n); setOk(false); });
+  const set = (n: any) => { setO({ ...o, ...n }); setOk(false); };
+  const s = soc ?? {};
+  // Aperçu : mêmes règles que le serveur (seules les coordonnées cochées sont publiées)
+  const apercu: Apparence = {
+    ...o,
+    societe: {
+      logo: o.connexionLogo ? s.logoBase64 : null, raisonSociale: o.connexionRaisonSociale ? s.raisonSociale : null,
+      adresse: o.connexionAdresse ? [s.adresse, s.codePostal, s.ville].filter(Boolean).join(" ") : null,
+      telephone: o.connexionTelephone ? s.telephone : null, email: o.connexionEmail ? s.email : null, siteWeb: o.connexionSiteWeb ? s.siteWeb : null,
+      matriculeFiscal: o.connexionMatriculeFiscal ? s.matriculeFiscal : null, registreCommerce: o.connexionRegistreCommerce ? s.registreCommerce : null,
+    },
+  };
+  const coord: [string, string, string | undefined][] = [
+    ["connexionLogo", "Logo", s.logoBase64 ? "✓" : undefined], ["connexionRaisonSociale", "Raison sociale", s.raisonSociale],
+    ["connexionAdresse", "Adresse", [s.adresse, s.codePostal, s.ville].filter(Boolean).join(" ")], ["connexionTelephone", "Téléphone", s.telephone],
+    ["connexionEmail", "E-mail", s.email], ["connexionSiteWeb", "Site web", s.siteWeb],
+    ["connexionMatriculeFiscal", "Matricule fiscal", s.matriculeFiscal], ["connexionRegistreCommerce", "Registre de commerce", s.registreCommerce],
+  ];
+  async function enregistrer() {
+    const r = await action(() => api.put("/param/apparence", o), setErr);
+    if (r) { setO(r); setOk(true); await rafraichirApparence(); }
+  }
+  return (
+    <>
+      <PageHeader titre="Apparence et page de connexion">
+        <Link className="btn" to="/parametrage">← Paramétrage</Link>
+        <button className="btn primaire" onClick={enregistrer}>Enregistrer</button>
+      </PageHeader>
+      <Erreur msg={err} />
+      {ok && <Info>Enregistré : le nom, l'icône et la page de connexion sont à jour.</Info>}
+      <div className="apparence-grille">
+        <div>
+          <div className="carte form-grille">
+            <h3 className="large">Application (onglet du navigateur et menu)</h3>
+            <Field label="Nom de l'application *" aide="En haut du menu et dans l'onglet"><input {...b.text("nomApplication")} maxLength={40} /></Field>
+            <Field label="Sous-titre" aide="Sous le nom du module dans le menu"><input {...b.text("sousTitre")} maxLength={60} /></Field>
+            <Field label="Titre de l'onglet" aide={`Vide = « ${titreOnglet({ ...apercu, titreOnglet: null })} »`} large><input {...b.text("titreOnglet")} maxLength={80} /></Field>
+            <Field label="Icône (PNG, SVG, ICO — carrée, ≤ 300 Ko)" large>
+              <div className="actions">
+                <input type="file" accept="image/png,image/svg+xml,image/x-icon,image/jpeg,image/webp" onChange={(e) => lireImage(e.target.files?.[0], 300, (u) => set({ iconeBase64: u }), setErr)} />
+                {o.iconeBase64 && <><img src={o.iconeBase64} alt="" style={{ width: 32, height: 32, objectFit: "contain" }} />
+                  <button className="btn lien" onClick={() => set({ iconeBase64: null, iconeDansMenu: false })}>Retirer</button></>}
+              </div>
+            </Field>
+            <div className="field checks"><span>Menu</span><label><input {...b.check("iconeDansMenu")} disabled={!o.iconeBase64} /> Afficher l'icône à la place du nom en haut du menu</label></div>
+            <Field label="Couleur du menu">
+              <div className="actions"><input type="color" value={o.couleurMenu || COULEUR_MENU_DEFAUT} onChange={(e) => set({ couleurMenu: e.target.value })} />
+                <button className="btn lien" onClick={() => set({ couleurMenu: COULEUR_MENU_DEFAUT })}>Couleur d'origine</button></div>
+            </Field>
+
+            <h3 className="large">Page de connexion</h3>
+            <Field label="Titre" aide="Vide = nom de l'application"><input {...b.text("connexionTitre")} maxLength={60} /></Field>
+            <Field label="Position de la carte"><select {...b.select("connexionPosition")}>
+              <option value="Centre">Au centre</option><option value="Gauche">À gauche</option><option value="Droite">À droite</option></select></Field>
+            <Field label="Message d'accueil" large><textarea {...b.text("connexionMessage")} rows={2} placeholder="Bienvenue — connectez-vous avec votre identifiant." /></Field>
+            <div className="field large checks"><span>Coordonnées de la société à afficher (<Link to="/parametrage/societe">modifier la fiche société</Link>)</span>
+              <div className="coches-colonnes">
+                {coord.map(([k, l, v]) => (
+                  <label key={k} title={v ? "" : "Non renseigné dans la fiche société"}><input {...b.check(k)} /> {l}{!v && <small className="aide"> (vide)</small>}</label>
+                ))}
+              </div>
+            </div>
+            <Field label="Fond : couleur 1"><input type="color" value={o.connexionCouleur1 || "#0b2e28"} onChange={(e) => set({ connexionCouleur1: e.target.value })} /></Field>
+            <Field label="Fond : couleur 2 (dégradé)"><input type="color" value={o.connexionCouleur2 || "#1a5a4d"} onChange={(e) => set({ connexionCouleur2: e.target.value })} /></Field>
+            <Field label="Image de fond (JPG/PNG, ≤ 3 Mo) — remplace le dégradé" large>
+              <div className="actions">
+                <input type="file" accept="image/*" onChange={(e) => lireImage(e.target.files?.[0], 3072, (u) => set({ connexionImageBase64: u }), setErr)} />
+                {o.connexionImageBase64 && <button className="btn lien" onClick={() => set({ connexionImageBase64: null })}>Retirer l'image</button>}
+              </div>
+            </Field>
+          </div>
+        </div>
+        <div>
+          <div className="aide" style={{ marginBottom: 6 }}>Aperçu de la page de connexion</div>
+          <div className="apercu-connexion">
+            <PageConnexion a={apercu} apercu>
+              <div className="login-form">
+                <label className="field"><span>Identifiant</span><input disabled /></label>
+                <label className="field"><span>Mot de passe</span><input type="password" disabled /></label>
+                <button className="btn primaire plein" disabled>Se connecter</button>
+              </div>
+            </PageConnexion>
+          </div>
+        </div>
+      </div>
+    </>
   );
 }

@@ -20,6 +20,31 @@ public class AuthController(ErpDbContext db) : ControllerBase
 {
     static readonly PasswordHasher<Utilisateur> Hasher = new();
 
+    /// <summary>
+    /// Apparence publique (avant connexion) : nom et icône de l'application, page de connexion et coordonnées de la société
+    /// choisies pour y figurer (les autres ne sont pas transmises).
+    /// </summary>
+    [AllowAnonymous, HttpGet("apparence")]
+    public async Task<object> Apparence()
+    {
+        var a = await db.Apparences.AsNoTracking().FirstOrDefaultAsync() ?? new Apparence();
+        var s = await db.Societes.AsNoTracking().FirstOrDefaultAsync() ?? new Societe();
+        string? Si(bool montrer, string? v) => montrer && !string.IsNullOrWhiteSpace(v) ? v : null;
+        var adresse = string.Join(" ", new[] { s.Adresse, s.CodePostal, s.Ville }.Where(x => !string.IsNullOrWhiteSpace(x)));
+        return new
+        {
+            a.NomApplication, a.SousTitre, a.TitreOnglet, a.IconeBase64, a.IconeDansMenu, a.CouleurMenu,
+            a.ConnexionTitre, a.ConnexionMessage, a.ConnexionCouleur1, a.ConnexionCouleur2, a.ConnexionImageBase64, a.ConnexionPosition,
+            Societe = new
+            {
+                Logo = Si(a.ConnexionLogo, s.LogoBase64), RaisonSociale = Si(a.ConnexionRaisonSociale, s.RaisonSociale),
+                Adresse = Si(a.ConnexionAdresse, adresse), Telephone = Si(a.ConnexionTelephone, s.Telephone), Email = Si(a.ConnexionEmail, s.Email),
+                SiteWeb = Si(a.ConnexionSiteWeb, s.SiteWeb), MatriculeFiscal = Si(a.ConnexionMatriculeFiscal, s.MatriculeFiscal),
+                RegistreCommerce = Si(a.ConnexionRegistreCommerce, s.RegistreCommerce),
+            }
+        };
+    }
+
     [AllowAnonymous, HttpPost("login")]
     public async Task<IActionResult> Login(Connexion c)
     {

@@ -37,6 +37,40 @@ public class Societe : Entity
     public string Devise { get; set; } = "TND";
 }
 
+/// <summary>Nom de l'application, icône, menu et page de connexion (ligne unique Id = 1).</summary>
+public class Apparence : Entity
+{
+    /// <summary>Nom affiché en haut du menu (et dans l'onglet du navigateur).</summary>
+    public string NomApplication { get; set; } = "ERP";
+    /// <summary>Sous-titre du menu et de la page de connexion.</summary>
+    public string? SousTitre { get; set; } = "Facturation";
+    /// <summary>Titre de l'onglet du navigateur (vide = nom — sous-titre).</summary>
+    public string? TitreOnglet { get; set; }
+    /// <summary>Icône de l'onglet (favicon) et du menu, en data URL.</summary>
+    public string? IconeBase64 { get; set; }
+    /// <summary>Afficher l'icône à la place du nom en haut du menu.</summary>
+    public bool IconeDansMenu { get; set; }
+    public string CouleurMenu { get; set; } = "#082420";
+
+    // Page de connexion
+    public string? ConnexionTitre { get; set; }
+    public string? ConnexionMessage { get; set; }
+    public bool ConnexionLogo { get; set; } = true;
+    public bool ConnexionRaisonSociale { get; set; } = true;
+    public bool ConnexionAdresse { get; set; } = true;
+    public bool ConnexionTelephone { get; set; } = true;
+    public bool ConnexionEmail { get; set; } = true;
+    public bool ConnexionSiteWeb { get; set; } = true;
+    public bool ConnexionMatriculeFiscal { get; set; }
+    public bool ConnexionRegistreCommerce { get; set; }
+    /// <summary>Fond : dégradé entre deux couleurs, ou image (data URL) qui le remplace.</summary>
+    public string ConnexionCouleur1 { get; set; } = "#0b2e28";
+    public string ConnexionCouleur2 { get; set; } = "#1a5a4d";
+    public string? ConnexionImageBase64 { get; set; }
+    /// <summary>Position de la carte de connexion : Centre, Gauche, Droite.</summary>
+    public string ConnexionPosition { get; set; } = "Centre";
+}
+
 /// <summary>Paramètres généraux (ligne unique Id = 1).</summary>
 public class Parametres : Entity
 {
