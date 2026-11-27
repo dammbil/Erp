@@ -71,6 +71,29 @@ public class Apparence : Entity
     public string ConnexionPosition { get; set; } = "Centre";
 }
 
+/// <summary>
+/// Modèle d'impression des lettres de change (ligne unique Id = 1). « Lcn » : valeurs placées au millimètre sur la formule
+/// bancaire pré-imprimée (gabarit réglable) ; « Libre » : traite complète avec son cadre, sur papier blanc.
+/// </summary>
+public class ModeleTraite : Entity
+{
+    public string Modele { get; set; } = "Lcn";
+    public decimal LargeurMm { get; set; } = 175;
+    public decimal HauteurMm { get; set; } = 117;
+    /// <summary>« Formule » : page au format de la traite ; « A4 » : traite en haut d'une feuille A4.</summary>
+    public string Page { get; set; } = "Formule";
+    /// <summary>Positions des champs (JSON, en mm) ; vide = gabarit standard de la LCN tunisienne.</summary>
+    public string? Gabarit { get; set; }
+    /// <summary>Scan de la formule vierge : fond de calage à l'écran (imprimé seulement pour un essai sur papier blanc).</summary>
+    public string? FondBase64 { get; set; }
+    public bool ImprimerFond { get; set; }
+    /// <summary>Croix dans la case « Oui » (protestable) ou « Non ».</summary>
+    public bool Protestable { get; set; }
+    public string? ValeurEn { get; set; } = "marchandises";
+    /// <summary>Montant encadré d'astérisques (***1 250,000***) contre les surcharges.</summary>
+    public bool MontantEtoiles { get; set; } = true;
+}
+
 /// <summary>Paramètres généraux (ligne unique Id = 1).</summary>
 public class Parametres : Entity
 {

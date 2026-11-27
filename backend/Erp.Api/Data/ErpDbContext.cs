@@ -7,6 +7,7 @@ public class ErpDbContext(DbContextOptions<ErpDbContext> options) : DbContext(op
 {
     public DbSet<Societe> Societes => Set<Societe>();
     public DbSet<Apparence> Apparences => Set<Apparence>();
+    public DbSet<ModeleTraite> ModelesTraite => Set<ModeleTraite>();
     public DbSet<Parametres> Parametres => Set<Parametres>();
     public DbSet<Sequence> Sequences => Set<Sequence>();
     public DbSet<TauxTva> TauxTva => Set<TauxTva>();

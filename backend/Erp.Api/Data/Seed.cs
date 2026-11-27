@@ -17,6 +17,7 @@ public static class Seed
         await Si(db.Societes, new Societe { Id = 1 });
         await Si(db.Parametres, new Parametres { Id = 1 });
         await Si(db.Apparences, new Apparence { Id = 1 });
+        await Si(db.ModelesTraite, new ModeleTraite { Id = 1, Modele = await db.Parametres.AnyAsync(p => !p.TraiteImprimerCadre) ? "Lcn" : "Libre" });
         // Base mise à jour par rattrapage avant la prise en compte des valeurs par défaut : réglages du reçu à zéro
         if (await db.Parametres.FirstOrDefaultAsync() is { TicketLargeurMm: 0 } prm)
         {
