@@ -2402,5 +2402,20 @@
   "Le module Caisse est désactivé : la différence d'un ticket de session clôturée ne peut pas être réglée.": "The Cash module is disabled: the difference of a closed-session receipt cannot be settled.",
   " — dans votre session.": " — in your session.",
   " — session clôturée : réglé par une caisse ouverte.": " — session closed: settled by an open cash register.",
-  " Le ticket garde son numéro.": " The receipt keeps its number."
+  " Le ticket garde son numéro.": " The receipt keeps its number.",
+  "Encaissement par traites": "Payment by bills of exchange",
+  "Échéancier des traites": "Bills schedule",
+  "Recalculer l'échéancier": "Recalculate schedule",
+  "+ Ajouter une traite": "+ Add a bill",
+  "Lieu de création des traites": "Place of issue of the bills",
+  "Montant couvert par traites": "Amount covered by bills",
+  "(sans facture)": "(no invoice)",
+  "Aucune traite : cochez la facture à couvrir ou recalculez.": "No bill: tick the invoice to cover or recalculate.",
+  "Ouvrir : modifier ou supprimer": "Open: edit or delete",
+  "Ouvrir : modifier, supprimer, imprimer": "Open: edit, delete, print",
+  "Banque du tiré": "Drawee's bank",
+  "Adresse du tiré": "Drawee's address",
+  "Règlement {0}": "Payment {0}",
+  "Choisissez le nombre de traites et leurs échéances ; chaque date et chaque montant reste modifiable. La facture reste due jusqu'au paiement des traites (remise en banque sur bordereau puis crédit, ou statut « Payée »)": "Choose the number of bills and their due dates; each date and amount remains editable. The invoice stays due until the bills are paid (bank remittance slip then credit, or “Paid” status)",
+  "Date d'échéance (chèque)": "Due date (cheque)"
 }

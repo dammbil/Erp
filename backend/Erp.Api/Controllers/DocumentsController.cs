@@ -76,6 +76,7 @@ public class DocumentsController(ErpDbContext db, DocumentService service, Efact
             montantEnLettres = MontantEnLettres.Convertir(d.TotalTtc),
             imputations = await db.Imputations.AsNoTracking().Where(i => i.FactureId == id || i.AvoirId == id)
                 .Select(i => new { i.Id, i.Date, i.Montant, i.MontantRetenue, i.ReglementId, i.AvoirId, i.FactureId,
+                    Reglement = db.Reglements.Where(r => r.Id == i.ReglementId).Select(r => r.Numero + " · " + r.ModePaiement!.Libelle).FirstOrDefault(),
                     Facture = i.Facture!.Numero, Avoir = i.Avoir!.Numero }).ToListAsync(),
             traites = await db.Traites.AsNoTracking().Where(t => t.DocumentId == id).OrderBy(t => t.DateEcheance).ToListAsync(),
             efacture = await db.FacturesElectroniques.AsNoTracking().Where(e => e.DocumentId == id)

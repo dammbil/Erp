@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { EditeurEcheancier, LigneEcheance, calculerEcheancier } from "./Traites";
 import { api, qs } from "../api";
 import TierPicker from "../components/TierPicker";
 import { ChoixCaisse } from "./Caisse";
-import { date, money, r3, today } from "../format";
+import { addDays, date, money, r3, today } from "../format";
 import { Erreur, Field, Options, PageHeader, Pagination, action, bind, useListes, useLoad } from "../ui";
 
 export function ReglementsList() {
@@ -25,11 +26,11 @@ export function ReglementsList() {
         <tbody>
           {data?.items.map((r: any) => (
             <tr key={r.id}>
-              <td>{r.numero}</td><td>{date(r.date)}</td><td><Link to={`/tiers/${r.tierId}`}>{r.tier}</Link></td><td>{r.mode}</td>
+              <td><Link to={`/reglements/${r.id}`} title="Ouvrir : modifier ou supprimer">{r.numero}</Link></td><td>{date(r.date)}</td><td><Link to={`/tiers/${r.tierId}`}>{r.tier}</Link></td><td>{r.mode}</td>
               <td>{r.reference}{r.dateEcheance ? ` (éch. ${date(r.dateEcheance)})` : ""}</td>
               <td className="num">{money(r.montant)}</td><td className="num">{r.montantRetenue ? money(r.montantRetenue) : ""}</td>
-              <td>{r.factures.join(", ")}</td>
-              <td><button className="btn lien" title="Supprimer" onClick={async () => {
+              <td>{r.factures.map((n: string, i: number) => <span key={i}>{i > 0 && ", "}<Link to={`/documents/voir/${r.factureIds[i]}`}>{n}</Link></span>)}</td>
+              <td><button className="btn lien d-supprimer" title="Supprimer" onClick={async () => {
                 if (await action(() => api.del(`/reglements/${r.id}`).then(() => true), setErr, "Supprimer ce règlement ? Les factures redeviendront dues.")) reload();
               }}>✕</button></td>
             </tr>
@@ -43,6 +44,13 @@ export function ReglementsList() {
 
 export function ReglementForm() {
   const [sp] = useSearchParams();
+  const { id } = useParams();
+  const edition = id && id !== "nouveau" ? Number(id) : null;
+  const [existant, setExistant] = useState<any>(null);
+  const [traites, setTraites] = useState<LigneEcheance[]>([]);
+  const [ech, setEch] = useState({ nb: 1, premiere: today(), intervalle: 30 });
+  const [lieu, setLieu] = useState<string>("");
+  const retour = sp.get("retour") || (sp.get("factureId") ? `/documents/voir/${sp.get("factureId")}` : "/reglements");
   const nav = useNavigate();
   const l = useListes();
   const [tier, setTier] = useState<any>(null);
@@ -53,12 +61,25 @@ export function ReglementForm() {
   const [err, setErr] = useState<string | null>(null);
   const b = bind(r, setR);
 
-  async function choisirTier(t: any) {
+  async function choisirTier(t: any, reg?: any) {
     const tr = (await api.get(`/tiers/${t.id}`)).tier;
     setTier(tr);
-    const fs = (await api.get(`/documents${qs({ type: "Facture", tierId: tr.id, nonSoldees: true, taille: 200 })}`)).items
-      .sort((a: any, b: any) => (a.dateEcheance ?? "").localeCompare(b.dateEcheance ?? ""));
+    let fs = (await api.get(`/documents${qs({ type: "Facture", tierId: tr.id, nonSoldees: true, taille: 200 })}`)).items;
+    if (reg) {
+      // Modification : les factures déjà réglées par ce règlement redeviennent réglables de leur part
+      for (const i of reg.imputations) {
+        const part = i.montant + i.montantRetenue;
+        const f = fs.find((x: any) => x.id === i.factureId);
+        if (f) f.resteAPayer = r3(f.resteAPayer + part);
+        else fs.push({ id: i.factureId, numero: i.facture, date: i.date, dateEcheance: i.dateEcheance, totalTtc: i.totalTtc, resteAPayer: r3(i.totalTtc - i.montantRegle + part) });
+      }
+    }
+    fs = fs.sort((a: any, b: any) => (a.dateEcheance ?? "").localeCompare(b.dateEcheance ?? ""));
     setFactures(fs);
+    if (reg) {
+      setImp(Object.fromEntries(reg.imputations.map((i: any) => [i.factureId, { montant: i.montant, retenue: i.montantRetenue }])));
+      return;
+    }
     setR((x: any) => ({ ...x, tierId: tr.id, modePaiementId: tr.modePaiementId ?? x.modePaiementId, tauxRetenueId: tr.soumisRetenue ? tr.tauxRetenueId : null }));
     const fid = Number(sp.get("factureId"));
     const cible = fs.find((f: any) => f.id === fid);
@@ -67,10 +88,20 @@ export function ReglementForm() {
   }
 
   useEffect(() => {
+    if (edition) {
+      api.get<any>(`/reglements/${edition}`).then((reg) => {
+        setExistant(reg);
+        setR({ tierId: reg.tierId, date: reg.date, modePaiementId: reg.modePaiementId, montant: reg.montant, tauxRetenueId: reg.tauxRetenueId,
+          montantRetenue: reg.montantRetenue, numeroCertificat: reg.numeroCertificat ?? "", reference: reg.reference ?? "", banqueId: reg.banqueId,
+          dateEcheance: reg.dateEcheance, notes: reg.notes ?? "", caisseId: reg.caisseId });
+        choisirTier({ id: reg.tierId }, reg);
+      }).catch((e) => setErr(e.message));
+      return;
+    }
     const tid = sp.get("tierId");
     if (tid) choisirTier({ id: Number(tid) });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [edition]);
 
   /**
    * Recalcule la retenue de toutes les factures cochées : le seuil du taux (ex. 1 000 DT) s'apprécie sur la facture
@@ -99,29 +130,65 @@ export function ReglementForm() {
 
   const mode = l?.modesPaiement.find((m: any) => m.id === r.modePaiementId);
   const totalImpute = Object.values(imp).reduce((s, x) => s + x.montant + x.retenue, 0);
+  // Mode « traite » (nouveau règlement) : l'encaissement se fait par un échéancier de traites
+  const parTraites = !edition && !!mode?.genereTraite;
+  const choisies = factures.filter((f) => imp[f.id]);
+  const parts = choisies.length ? choisies.map((f) => ({ factureId: f.id, montant: imp[f.id].montant })) : [{ factureId: null, montant: r.montant }];
+  const partsCle = JSON.stringify(parts);
+  useEffect(() => {
+    if (!parTraites) return;
+    const premiere = choisies[0]?.dateEcheance && choisies[0].dateEcheance > today() ? choisies[0].dateEcheance : addDays(today(), mode?.intervalleJours || 30);
+    const p = { nb: mode?.nbEcheances || 1, premiere, intervalle: mode?.intervalleJours || 30 };
+    setEch(p);
+    setLieu((x) => x || l?.parametres.traiteLieuCreation || "");
+    setTraites(calculerEcheancier(parts, p.nb, p.premiere, p.intervalle));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [parTraites, partsCle]);
+  const verrou = existant?.verrou as string | null;
 
   async function enregistrer() {
     const imputations = Object.entries(imp).map(([fid, x]) => ({ factureId: Number(fid), montant: x.montant, montantRetenue: x.retenue }));
-    const res = await action(() => api.post("/reglements", { ...r, imputations }), setErr);
-    if (res) nav(sp.get("factureId") ? `/documents/voir/${sp.get("factureId")}` : "/reglements");
+    if (parTraites) {
+      const res = await action(() => api.post<any>("/reglements/traites", {
+        retenue: r.montantRetenue > 0 ? { ...r, montant: 0, imputations: imputations.map((i) => ({ ...i, montant: 0 })) } : null,
+        emission: { tierId: r.tierId, lieuCreation: lieu, notes: r.notes || null,
+          echeances: traites.map((t) => ({ factureId: t.factureId, dateEcheance: t.dateEcheance, montant: t.montant })) },
+      }), setErr);
+      if (res) {
+        if (confirm(`${res.traites.length} traite(s) créée(s)${res.reglement ? ` et retenue enregistrée (${res.reglement.numero})` : ""}. Imprimer les traites ?`))
+          window.open(`/impression/traites?ids=${res.traites.map((t: any) => t.id).join(",")}`, "_blank");
+        nav(retour);
+      }
+      return;
+    }
+    const res = await action(() => edition ? api.put(`/reglements/${edition}`, { ...r, imputations }) : api.post("/reglements", { ...r, imputations }), setErr);
+    if (res) nav(retour);
+  }
+  async function supprimer() {
+    if (await action(() => api.del(`/reglements/${edition}`).then(() => true), setErr,
+      `Supprimer le règlement ${existant.numero} ? Les factures redeviennent dues et l'encaissement est retiré de la caisse.`)) nav(retour);
   }
 
   return (
     <>
-      <PageHeader titre="Nouveau règlement">
-        <button className="btn" onClick={() => nav(-1)}>Annuler</button>
-        <button className="btn primaire" onClick={enregistrer}>Enregistrer</button>
+      <PageHeader titre={edition ? `Règlement ${existant?.numero ?? ""}` : parTraites ? "Encaissement par traites" : "Nouveau règlement"}>
+        <button className="btn" onClick={() => nav(retour)}>{edition ? "Fermer" : "Annuler"}</button>
+        {edition && existant && !verrou && <button className="btn danger d-supprimer" onClick={supprimer}>Supprimer</button>}
+        {!verrou && <button className={`btn primaire ${edition ? "d-modifier" : ""}`} onClick={enregistrer}>{parTraites ? `Créer les ${traites.length} traite(s)` : "Enregistrer"}</button>}
       </PageHeader>
       <Erreur msg={err} />
+      {verrou && <div className="alerte info">{verrou} : ce règlement ne se modifie pas ici{existant?.traite ? " (repassez la traite dans un autre statut ou supprimez le règlement depuis la liste)" : " (annulez d'abord le bordereau)"}.</div>}
       <div className="carte form-grille">
-        <Field label="Client *" large><TierPicker value={r.tierId} label={tier ? `${tier.code} — ${tier.raisonSociale}` : ""} onChange={choisirTier} /></Field>
+        <Field label="Client *" large><TierPicker value={r.tierId} label={tier ? `${tier.code} — ${tier.raisonSociale}` : ""} onChange={(t: any) => choisirTier(t)} /></Field>
         <Field label="Date"><input {...b.date("date")} /></Field>
         <Field label="Mode de paiement *"><select {...b.select("modePaiementId")}><Options items={l?.modesPaiement} vide="Choisir…" /></select></Field>
-        <Field label={mode?.code === "CHQ" ? "N° de chèque" : "Référence"}><input {...b.text("reference")} /></Field>
-        <ChoixCaisse modeId={r.modePaiementId} value={r.caisseId ?? null} onChange={(id) => setR((x: any) => ({ ...x, caisseId: id }))} />
-        <Field label="Banque"><select {...b.select("banqueId")}><Options items={l?.banques} label="nom" /></select></Field>
-        <Field label="Date d'échéance (chèque / traite)"><input {...b.date("dateEcheance")} /></Field>
-        <Field label="Montant encaissé"><input {...b.num("montant")} /></Field>
+        {parTraites ? <Field label="Lieu de création des traites"><input value={lieu} onChange={(e) => setLieu(e.target.value)} /></Field> : <>
+          <Field label={mode?.code === "CHQ" ? "N° de chèque" : "Référence"}><input {...b.text("reference")} /></Field>
+          <ChoixCaisse modeId={r.modePaiementId} value={r.caisseId ?? null} onChange={(id) => setR((x: any) => ({ ...x, caisseId: id }))} />
+          <Field label="Banque"><select {...b.select("banqueId")}><Options items={l?.banques} label="nom" /></select></Field>
+          <Field label="Date d'échéance (chèque)"><input {...b.date("dateEcheance")} /></Field>
+        </>}
+        <Field label={parTraites ? "Montant couvert par traites" : "Montant encaissé"}><input {...b.num("montant")} /></Field>
         <Field label="Taux de retenue à la source">
           <select value={r.tauxRetenueId ?? ""} onChange={(e) => {
             const t = e.target.value ? Number(e.target.value) : null;
@@ -163,6 +230,15 @@ export function ReglementForm() {
           </table>
         </div>
       )}
+      {parTraites && tier && (
+        <div className="carte">
+          <h2>Échéancier des traites</h2>
+          <p className="aide">Choisissez le nombre de traites et leurs échéances ; chaque date et chaque montant reste modifiable. La facture reste due jusqu'au paiement
+            des traites (remise en banque sur bordereau puis crédit, ou statut « Payée »){r.montantRetenue > 0 ? " ; la retenue à la source est enregistrée dès maintenant" : ""}.</p>
+          <EditeurEcheancier parts={parts} factures={choisies.map((f) => ({ id: f.id, numero: f.numero }))} lignes={traites} onChange={setTraites}
+            params={ech} onParams={setEch} />
+        </div>
+      )}
     </>
   );
 }
@@ -190,4 +266,10 @@ export function EtatRetenues() {
       </table>
     </>
   );
+}
+
+/** Une instance de formulaire par règlement (nouveau ou n° ouvert). */
+export function ReglementPage() {
+  const { id } = useParams();
+  return <ReglementForm key={id ?? "nouveau"} />;
 }

@@ -32,22 +32,49 @@ public class ReglementsController(ErpDbContext db, ReglementService service) : C
             {
                 x.Id, x.Numero, x.Date, x.TierId, Tier = x.Tier!.RaisonSociale, Mode = x.ModePaiement!.Libelle,
                 x.Montant, x.MontantRetenue, x.NumeroCertificat, x.Reference, x.DateEcheance,
+                FactureIds = x.Imputations.Select(i => i.FactureId).ToList(),
                 Factures = x.Imputations.Select(i => i.Facture!.Numero).ToList()
             }).ToListAsync();
         return new { total, items };
     }
 
     [HttpGet("{id:int}")]
-    public async Task<ActionResult<Reglement>> Lire(int id) =>
-        await db.Reglements.AsNoTracking().Include(r => r.Imputations).ThenInclude(i => i.Facture)
+    public async Task<ActionResult<object>> Lire(int id)
+    {
+        var r = await db.Reglements.AsNoTracking().Include(r => r.Imputations).ThenInclude(i => i.Facture)
             .Include(r => r.Tier).Include(r => r.ModePaiement).Include(r => r.TauxRetenue).Include(r => r.Banque)
-            .FirstOrDefaultAsync(r => r.Id == id) is { } r ? r : NotFound();
+            .FirstOrDefaultAsync(r => r.Id == id);
+        if (r == null) return NotFound();
+        var bordereau = await db.LignesBordereau.AsNoTracking().Where(l => l.ReglementId == id)
+            .Join(db.Bordereaux.Where(x => x.Statut != StatutBordereau.Annule), l => l.BordereauId, x => x.Id, (l, x) => x.Numero).FirstOrDefaultAsync();
+        var traite = await db.Traites.AsNoTracking().Where(t => t.ReglementId == id).Select(t => t.Numero).FirstOrDefaultAsync();
+        var caisse = await db.MouvementsCaisse.AsNoTracking().Where(m => m.ReglementId == id).Select(m => (int?)m.CaisseId).FirstOrDefaultAsync();
+        return new
+        {
+            r.Id, r.Numero, r.TierId, r.Date, r.ModePaiementId, r.Montant, r.MontantRetenue, r.TauxRetenueId, r.NumeroCertificat, r.Reference, r.BanqueId,
+            r.DateEcheance, r.Notes, CaisseId = caisse, Tier = new { r.Tier!.Id, r.Tier.Code, r.Tier.RaisonSociale }, Mode = r.ModePaiement?.Libelle,
+            Imputations = r.Imputations.Select(i => new { i.FactureId, i.Montant, i.MontantRetenue, Facture = i.Facture!.Numero, i.Facture.Date, i.Facture.DateEcheance,
+                i.Facture.TotalTtc, i.Facture.MontantRegle }),
+            Bordereau = bordereau, Traite = traite, Verrou = bordereau != null ? $"Remis en banque sur le bordereau {bordereau}" : traite != null ? $"Paiement de la traite {traite}" : null
+        };
+    }
 
     [HttpPost]
     public async Task<Reglement> Creer(ReglementSaisie s) => await service.Creer(s);
 
+    [HttpPut("{id:int}")]
+    public async Task<object> Modifier(int id, ReglementSaisie s) { var r = await service.Modifier(id, s); return new { r.Id, r.Numero }; }
+
     [HttpDelete("{id:int}")]
     public async Task<IActionResult> Supprimer(int id) { await service.Supprimer(id); return NoContent(); }
+
+    /// <summary>Encaissement par traites : échéancier (et retenue à la source éventuelle) en une opération.</summary>
+    [HttpPost("traites")]
+    public async Task<object> ParTraites(EncaissementTraites s)
+    {
+        var (reg, traites) = await service.EncaisserParTraites(s.Retenue, s.Emission);
+        return new { Reglement = reg == null ? null : new { reg.Id, reg.Numero }, Traites = traites.Select(t => new { t.Id, t.Numero }) };
+    }
 
     /// <summary>Retenue à la source suggérée pour une facture (selon le taux du client).</summary>
     [HttpGet("retenue")]
@@ -102,23 +129,14 @@ public class TraitesController(ErpDbContext db, ReglementService service) : Cont
         await db.Traites.AsNoTracking().Include(t => t.Banque).Include(t => t.Document).FirstOrDefaultAsync(t => t.Id == id) is { } t ? t : NotFound();
 
     [HttpPut("{id:int}")]
-    public async Task<ActionResult<Traite>> Modifier(int id, Traite saisie)
-    {
-        var t = await db.Traites.FindAsync(id);
-        if (t == null) return NotFound();
-        if (t.Statut is StatutTraite.Payee or StatutTraite.RemiseEncaissement)
-            return BadRequest(new { message = "Traite remise ou payée : modification impossible." });
-        t.DateEcheance = saisie.DateEcheance;
-        t.LieuCreation = saisie.LieuCreation;
-        t.BanqueId = saisie.BanqueId;
-        t.Agence = saisie.Agence;
-        t.RibTire = saisie.RibTire;
-        t.NomTire = saisie.NomTire;
-        t.AdresseTire = saisie.AdresseTire;
-        t.Notes = saisie.Notes;
-        await db.SaveChangesAsync();
-        return t;
-    }
+    public async Task<IActionResult> Modifier(int id, TraiteSaisie s) { await service.ModifierTraite(id, s); return NoContent(); }
+
+    [HttpDelete("{id:int}")]
+    public async Task<IActionResult> Supprimer(int id) { await service.SupprimerTraite(id); return NoContent(); }
+
+    /// <summary>Émission d'un échéancier de traites (dates et montants libres).</summary>
+    [HttpPost("emettre")]
+    public async Task<object> Emettre(EmissionTraites e) => (await service.EmettreTraites(e)).Select(t => new { t.Id, t.Numero }).ToList();
 
     [HttpPost("{id:int}/statut")]
     public async Task<Traite> Statut(int id, StatutTraiteSaisie s) => await service.ChangerStatutTraite(id, s.Statut);
