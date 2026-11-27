@@ -93,7 +93,7 @@ public static class Seed
             new ModePaiement { Code = "CHQ", Libelle = "Chèque", NecessiteReference = true, Cheque = true },
             new ModePaiement { Code = "VIR", Libelle = "Virement bancaire", NecessiteReference = true },
             new ModePaiement { Code = "TRA", Libelle = "Traite (lettre de change)", GenereTraite = true, NbEcheances = 1, IntervalleJours = 30 },
-            new ModePaiement { Code = "CB", Libelle = "Carte bancaire" });
+            new ModePaiement { Code = "CB", Libelle = "Carte bancaire", Carte = true });
         await Si(db.ModelesEtiquette,
             new ModeleEtiquette { Nom = "Planche A4 — 3 × 7 (63,5 × 38,1 mm)", ParDefaut = true },
             new ModeleEtiquette { Nom = "Planche A4 — 4 × 10 (48,5 × 25,4 mm)", LargeurMm = 48.5m, HauteurMm = 25.4m, Colonnes = 4, Lignes = 10,
@@ -103,6 +103,8 @@ public static class Seed
             new ModeleEtiquette { Nom = "Rouleau 40 × 25 mm (prix)", Support = SupportEtiquette.Rouleau, LargeurMm = 40, HauteurMm = 25, Colonnes = 1, Lignes = 1,
                 MargeHautMm = 0, MargeGaucheMm = 0, EcartHorizontalMm = 0, TaillePolice = 7, TaillePrix = 12, AfficherCode = false });
         // Base antérieure au module Caisse : le mode « ESP » devient le mode espèces
+        if (!await db.ModesPaiement.AnyAsync(m => m.Carte))
+            await db.ModesPaiement.Where(m => m.Code == "CB").ExecuteUpdateAsync(x => x.SetProperty(m => m.Carte, true));
         if (!await db.ModesPaiement.AnyAsync(m => m.Cheque))
             await db.ModesPaiement.Where(m => m.Code == "CHQ").ExecuteUpdateAsync(x => x.SetProperty(m => m.Cheque, true));
         if (!await db.ModesPaiement.AnyAsync(m => m.Especes))

@@ -235,6 +235,8 @@ public class ModePaiement : Entity
     public bool Especes { get; set; }
     /// <summary>Paiement par chèque : le règlement peut être remis en banque par bordereau.</summary>
     public bool Cheque { get; set; }
+    /// <summary>Paiement par carte bancaire : n° d'autorisation demandé au point de vente.</summary>
+    public bool Carte { get; set; }
     /// <summary>Code moyen de paiement TEIF (ex. I-114…), à vérifier dans le guide TTN.</summary>
     public string? CodeTeif { get; set; }
     public bool Actif { get; set; } = true;

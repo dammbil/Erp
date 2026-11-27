@@ -30,7 +30,8 @@ public class PosController(ErpDbContext db, PosService service, CaisseService ca
             p.PosModifierPrix, p.PosRemise, p.PosTuiles, p.RemiseMaxLigne, p.TicketImpressionAuto,
             Session = await SessionVue(await service.SessionOuverte()),
             Modes = await db.ModesPaiement.AsNoTracking().Where(m => m.Actif && !m.GenereTraite).OrderByDescending(m => m.Especes).ThenBy(m => m.Id)
-                .Select(m => new { m.Id, m.Code, m.Libelle, m.Especes, m.NecessiteReference }).ToListAsync(),
+                .Select(m => new { m.Id, m.Code, m.Libelle, m.Especes, m.Cheque, m.Carte, m.NecessiteReference }).ToListAsync(),
+            Banques = await db.Banques.AsNoTracking().OrderBy(b => b.Nom).Select(b => new { b.Id, b.Nom }).ToListAsync(),
             Familles = await db.Familles.AsNoTracking().Where(f => f.Actif && db.Articles.Any(a => a.FamilleId == f.Id && a.Actif && !a.EstModele))
                 .OrderBy(f => f.Libelle).Select(f => new { f.Id, f.Libelle }).ToListAsync(),
         };
@@ -85,6 +86,7 @@ public class PosController(ErpDbContext db, PosService service, CaisseService ca
     public async Task<ActionResult<object>> Ticket(int id)
     {
         var t = await db.TicketsPos.AsNoTracking().Include(x => x.Lignes).Include(x => x.Paiements).ThenInclude(x => x.ModePaiement)
+            .Include(x => x.Paiements).ThenInclude(x => x.Banque)
             .Include(x => x.Caisse).Include(x => x.Tier).FirstOrDefaultAsync(x => x.Id == id);
         if (t == null) return NotFound();
         var caissier = await db.Utilisateurs.AsNoTracking().Where(u => u.Login == t.Utilisateur).Select(u => u.NomComplet).FirstOrDefaultAsync();
@@ -96,7 +98,8 @@ public class PosController(ErpDbContext db, PosService service, CaisseService ca
             Session = await db.SessionsPos.Where(x => x.Id == t.SessionPosId).Select(x => x.Numero).FirstOrDefaultAsync(),
             Lignes = t.Lignes.OrderBy(l => l.Ordre).Select(l => new { l.ArticleId, l.Code, l.Designation, l.Quantite, l.PrixUnitaireTtc, l.RemisePct, l.TauxTva, l.MontantRemise,
                 l.MontantRemiseGlobale, l.MontantTtc, l.NumerosSerie }),
-            Paiements = t.Paiements.Select(x => new { Mode = x.ModePaiement!.Libelle, x.Montant, x.Reference, Especes = x.ModePaiement.Especes }),
+            Paiements = t.Paiements.Select(x => new { Mode = x.ModePaiement!.Libelle, x.Montant, x.Reference, Especes = x.ModePaiement.Especes,
+                x.ModePaiement.Cheque, x.ModePaiement.Carte, Banque = x.Banque == null ? null : x.Banque.Nom, x.Tireur }),
             Tva = PosCalculs.RecapTva(t.Lignes).Select(x => new { x.Taux, x.Ht, x.Tva, x.Ttc }),
         };
     }
@@ -111,8 +114,19 @@ public class PosController(ErpDbContext db, PosService service, CaisseService ca
     {
         s.Id, s.Numero, s.Ouverture, s.FondInitial, s.Statut,
         NbTickets = await db.TicketsPos.CountAsync(t => t.SessionPosId == s.Id && t.Statut == StatutTicket.Valide),
-        Total = await db.TicketsPos.Where(t => t.SessionPosId == s.Id && t.Statut == StatutTicket.Valide).SumAsync(t => (decimal?)t.TotalTtc) ?? 0
+        Total = await db.TicketsPos.Where(t => t.SessionPosId == s.Id && t.Statut == StatutTicket.Valide).SumAsync(t => (decimal?)t.TotalTtc) ?? 0,
+        Modes = (await service.Attendus(s)).Select(a => new { Mode = a.Mode.Libelle, a.Mode.Especes, a.Mode.Cheque, a.Mode.Carte, Montant = a.Theorique, a.Nombre })
     };
+
+    /// <summary>Chèques et talons (cartes, tickets…) de la session, transmis avec elle à la caisse destinataire.</summary>
+    [LectureLibre, HttpGet("sessions/{id:int}/pieces")]
+    public async Task<object> Pieces(int id) => await service.PiecesSession(id).AsNoTracking().OrderBy(x => x.ModePaiementId).ThenBy(x => x.Id)
+        .Select(x => new
+        {
+            x.Id, x.ModePaiementId, Mode = x.ModePaiement!.Libelle, x.ModePaiement.Cheque, x.ModePaiement.Carte, x.Montant, x.Reference,
+            Banque = x.Banque == null ? null : x.Banque.Nom, x.Tireur, x.DateEcheance, x.Recu,
+            Ticket = db.TicketsPos.Where(t => t.Id == x.TicketId).Select(t => t.Numero).FirstOrDefault()
+        }).ToListAsync();
 
     [HttpGet("session")]
     public async Task<object?> SessionCourante() { await service.VerifierActif(); return await SessionVue(await service.SessionOuverte()); }

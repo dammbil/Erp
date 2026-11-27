@@ -153,6 +153,8 @@ public class LigneBordereau : Entity
     public int Ordre { get; set; }
     public int? ReglementId { get; set; }
     public int? TraiteId { get; set; }
+    /// <summary>Chèque encaissé au point de vente (paiement de ticket).</summary>
+    public int? PaiementTicketId { get; set; }
     /// <summary>N° du chèque ou de la traite.</summary>
     public string Numero { get; set; } = "";
     public string Tireur { get; set; } = "";

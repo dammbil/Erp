@@ -2224,5 +2224,22 @@
   "Ouvrez votre session de caisse avant de vendre.": "افتح جلسة الصندوق قبل البيع.",
   "La session de caisse de ce ticket est clôturée : il ne se modifie ni ne s'annule plus.": "جلسة هذه التذكرة مقفلة: لم تعد قابلة للتعديل أو الإلغاء.",
   "Modifier un ticket demande le privilège « modification » du point de vente.": "تعديل تذكرة يتطلب صلاحية «تعديل» نقطة البيع.",
-  "Point de vente (POS) : vendre (création), modifier un ticket (modification), annuler un ticket (suppression)": "نقطة البيع: البيع (إنشاء)، تعديل تذكرة (تعديل)، إلغاء تذكرة (حذف)"
+  "Point de vente (POS) : vendre (création), modifier un ticket (modification), annuler un ticket (suppression)": "نقطة البيع: البيع (إنشاء)، تعديل تذكرة (تعديل)، إلغاء تذكرة (حذف)",
+  "Banque *": "البنك *",
+  "N° (chèque / autorisation)": "الرقم (صك / ترخيص)",
+  "N° d'autorisation *": "رقم الترخيص *",
+  "N° de chèque *": "رقم الصك *",
+  "Par mode (compté)": "حسب الطريقة (المعدود)",
+  "Référence / n° du ticket ou bon": "المرجع / رقم القسيمة",
+  "Ticket": "التذكرة",
+  "Tireur (si différent du client)": "الساحب (إن كان غير الحريف)",
+  "Échéance (chèque différé)": "تاريخ الاستحقاق (صك مؤجل)",
+  "Chèques et talons à transmettre ({0})": "الصكوك والقسائم للتسليم ({0})",
+  "Total {0} ({1})": "مجموع {0} ({1})",
+  "Chèque : banque et n° obligatoires": "صك: البنك والرقم إجباريان",
+  "Carte : n° d'autorisation obligatoire": "بطاقة: رقم الترخيص إجباري",
+  "{0} : référence obligatoire": "{0}: المرجع إجباري",
+  "Carte bancaire : indiquez le n° d'autorisation.": "بطاقة بنكية: أدخل رقم الترخيص.",
+  "Chèque : indiquez la banque et le n° du chèque.": "صك: أدخل البنك ورقم الصك.",
+  "Nombre": "العدد"
 }

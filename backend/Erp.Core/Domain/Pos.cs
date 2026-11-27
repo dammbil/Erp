@@ -69,7 +69,15 @@ public class PaiementTicket : Entity
     public int ModePaiementId { get; set; }
     public ModePaiement? ModePaiement { get; set; }
     public decimal Montant { get; set; }
+    /// <summary>N° de chèque, n° d'autorisation de la carte, n° du ticket restaurant / bon cadeau.</summary>
     public string? Reference { get; set; }
+    /// <summary>Chèque : banque tirée, tireur, échéance.</summary>
+    public int? BanqueId { get; set; }
+    public Banque? Banque { get; set; }
+    public string? Tireur { get; set; }
+    public DateOnly? DateEcheance { get; set; }
+    /// <summary>Pointé à la réception de la session (chèque ou talon reçu) ; null = pas encore réceptionné.</summary>
+    public bool? Recu { get; set; }
 }
 
 public enum StatutSessionPos { Ouverte, Cloturee, EnTransfert, Receptionnee }

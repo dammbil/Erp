@@ -65,13 +65,16 @@ export function BordereauForm() {
   const nav = useNavigate();
   const [echeance, setEcheance] = useState("");
   const { data, error } = useLoad<any[]>(`/bordereaux/disponibles${qs({ type: t.type, echeanceAu: echeance || null })}`, [slug, echeance]);
-  const [choix, setChoix] = useState<number[]>([]);
+  const [choix, setChoix] = useState<string[]>([]);
+  const cle = (x: any) => `${x.source ?? "reglement"}-${x.id}`;
   const [b, setB] = useState<any>({ date: today(), compteBanqueId: null, notes: "" });
   const [err, setErr] = useState<string | null>(null);
   useEffect(() => { if (!b.compteBanqueId && l?.comptesBanque?.length) setB((x: any) => ({ ...x, compteBanqueId: l.comptesBanque[0].id })); }, [l]);
-  const total = (data ?? []).filter((x) => choix.includes(x.id)).reduce((s, x) => s + x.montant, 0);
+  const total = (data ?? []).filter((x) => choix.includes(cle(x))).reduce((s, x) => s + x.montant, 0);
   async function valider() {
-    const r = await action(() => api.post("/bordereaux", { type: t.type, ...b, ids: choix }), setErr);
+    const ids = choix.filter((c) => !c.startsWith("pos-")).map((c) => Number(c.split("-")[1]));
+    const paiementTicketIds = choix.filter((c) => c.startsWith("pos-")).map((c) => Number(c.split("-")[1]));
+    const r = await action(() => api.post("/bordereaux", { type: t.type, ...b, ids, paiementTicketIds }), setErr);
     if (r) { window.open(`/impression/bordereau/${r.id}`, "_blank"); nav(`/bordereaux/${slug}`); }
   }
   return (
@@ -90,15 +93,15 @@ export function BordereauForm() {
       </div>
       <table className="table">
         <thead><tr>
-          <th style={{ width: 28 }}><input type="checkbox" checked={!!data?.length && data.every((x) => choix.includes(x.id))}
-            onChange={(e) => setChoix(e.target.checked ? (data ?? []).map((x) => x.id) : [])} /></th>
+          <th style={{ width: 28 }}><input type="checkbox" checked={!!data?.length && data.every((x) => choix.includes(cle(x)))}
+            onChange={(e) => setChoix(e.target.checked ? (data ?? []).map(cle) : [])} /></th>
           <th>{t.element}</th><th>Tireur</th><th>Banque</th><th>Reçu le</th><th>Échéance</th><th className="num">Montant</th>
         </tr></thead>
         <tbody>
           {data?.map((x) => (
-            <tr key={x.id} className="clic" onClick={() => setChoix(choix.includes(x.id) ? choix.filter((i) => i !== x.id) : [...choix, x.id])}>
-              <td><input type="checkbox" readOnly checked={choix.includes(x.id)} /></td>
-              <td>{x.numero}{x.piece !== x.numero && <small className="aide"> · {x.piece}</small>}</td><td>{x.tireur}</td><td>{x.banque}</td>
+            <tr key={cle(x)} className="clic" onClick={() => setChoix(choix.includes(cle(x)) ? choix.filter((i) => i !== cle(x)) : [...choix, cle(x)])}>
+              <td><input type="checkbox" readOnly checked={choix.includes(cle(x))} /></td>
+              <td>{x.numero}{x.piece !== x.numero && <small className="aide"> · {x.piece}</small>}{x.source === "pos" && <small className="badge b-gris"> POS</small>}</td><td>{x.tireur}</td><td>{x.banque}</td>
               <td>{date(x.date)}</td><td>{date(x.dateEcheance)}</td><td className="num">{money(x.montant)}</td>
             </tr>
           ))}

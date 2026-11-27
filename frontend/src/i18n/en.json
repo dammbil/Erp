@@ -2224,5 +2224,22 @@
   "Ouvrez votre session de caisse avant de vendre.": "Open your cash session before selling.",
   "La session de caisse de ce ticket est clôturée : il ne se modifie ni ne s'annule plus.": "This receipt's cash session is closed: it can no longer be edited or cancelled.",
   "Modifier un ticket demande le privilège « modification » du point de vente.": "Editing a receipt requires the point of sale “edit” privilege.",
-  "Point de vente (POS) : vendre (création), modifier un ticket (modification), annuler un ticket (suppression)": "Point of sale (POS): sell (create), edit a receipt (edit), cancel a receipt (delete)"
+  "Point de vente (POS) : vendre (création), modifier un ticket (modification), annuler un ticket (suppression)": "Point of sale (POS): sell (create), edit a receipt (edit), cancel a receipt (delete)",
+  "Banque *": "Bank *",
+  "N° (chèque / autorisation)": "No. (cheque / authorization)",
+  "N° d'autorisation *": "Authorization no. *",
+  "N° de chèque *": "Cheque no. *",
+  "Par mode (compté)": "By method (counted)",
+  "Référence / n° du ticket ou bon": "Reference / voucher no.",
+  "Ticket": "Receipt",
+  "Tireur (si différent du client)": "Drawer (if not the customer)",
+  "Échéance (chèque différé)": "Due date (post-dated cheque)",
+  "Chèques et talons à transmettre ({0})": "Cheques and slips to hand over ({0})",
+  "Total {0} ({1})": "Total {0} ({1})",
+  "Chèque : banque et n° obligatoires": "Cheque: bank and number required",
+  "Carte : n° d'autorisation obligatoire": "Card: authorization no. required",
+  "{0} : référence obligatoire": "{0}: reference required",
+  "Carte bancaire : indiquez le n° d'autorisation.": "Bank card: enter the authorization number.",
+  "Chèque : indiquez la banque et le n° du chèque.": "Cheque: enter the bank and cheque number.",
+  "Nombre": "Count"
 }

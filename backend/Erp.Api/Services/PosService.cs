@@ -6,14 +6,15 @@ using Microsoft.EntityFrameworkCore;
 namespace Erp.Api.Services;
 
 public record LigneTicketSaisie(int ArticleId, decimal Quantite, decimal? PrixUnitaireTtc, decimal RemisePct, string? NumerosSerie);
-public record PaiementTicketSaisie(int ModePaiementId, decimal Montant, string? Reference);
+public record PaiementTicketSaisie(int ModePaiementId, decimal Montant, string? Reference, int? BanqueId = null, string? Tireur = null, DateOnly? DateEcheance = null);
 public record TicketSaisie(int? TierId, int? CaisseId, string? Notes, List<LigneTicketSaisie> Lignes, List<PaiementTicketSaisie> Paiements, int? DepotId = null,
     decimal RemiseGlobalePct = 0, int? RemplaceTicketId = null);
 public record OuvertureSession(decimal FondInitial, int? CaisseFondId);
 public record MontantMode(int ModePaiementId, decimal Montant);
 public record ClotureSession(List<MontantMode> Comptes, string? Notes);
 public record RemiseSession(int CaisseId);
-public record ReceptionSession(bool Accepter, List<MontantMode>? Recus, string? Motif, string? Notes);
+/// <param name="PaiementsRecus">Chèques et talons (cartes, tickets…) effectivement reçus ; null = tous.</param>
+public record ReceptionSession(bool Accepter, List<MontantMode>? Recus, string? Motif, string? Notes, List<int>? PaiementsRecus = null);
 
 /// <summary>
 /// Point de vente : validation d'un ticket en une transaction (numéro, sortie de stock du dépôt du POS, espèces en caisse),
@@ -108,6 +109,14 @@ public class PosService(ErpDbContext db, SequenceService sequences, StockService
         var pays = s.Paiements.Where(x => x.Montant > 0).ToList();
         if (pays.Count == 0 && t.TotalTtc > 0) throw new ErreurMetier("Indiquez le paiement.");
         if (pays.Any(x => !modes.ContainsKey(x.ModePaiementId))) throw new ErreurMetier("Mode de paiement inconnu.");
+        foreach (var x in pays)
+        {
+            var m = modes[x.ModePaiementId];
+            if (m.Cheque && (string.IsNullOrWhiteSpace(x.Reference) || x.BanqueId == null))
+                throw new ErreurMetier("Chèque : indiquez la banque et le n° du chèque.");
+            if (m.Carte && string.IsNullOrWhiteSpace(x.Reference)) throw new ErreurMetier("Carte bancaire : indiquez le n° d'autorisation.");
+            if (m.NecessiteReference && string.IsNullOrWhiteSpace(x.Reference)) throw new ErreurMetier($"{m.Libelle} : la référence est obligatoire.");
+        }
         var especes = pays.Where(x => modes[x.ModePaiementId].Especes).Sum(x => x.Montant);
         var autres = pays.Where(x => !modes[x.ModePaiementId].Especes).Sum(x => x.Montant);
         if (PosCalculs.ControlerPaiement(t.TotalTtc, especes, autres, out var rendu) is { } err) throw new ErreurMetier(err);
@@ -118,7 +127,11 @@ public class PosService(ErpDbContext db, SequenceService sequences, StockService
         {
             var m = Montant.A3(x.Montant);
             if (modes[x.ModePaiementId].Especes && resteRendu > 0) { var d = Math.Min(m, resteRendu); m -= d; resteRendu -= d; }
-            if (m > 0) t.Paiements.Add(new PaiementTicket { ModePaiementId = x.ModePaiementId, Montant = m, Reference = x.Reference });
+            if (m > 0) t.Paiements.Add(new PaiementTicket
+            {
+                ModePaiementId = x.ModePaiementId, Montant = m, Reference = x.Reference?.Trim(), BanqueId = modes[x.ModePaiementId].Cheque ? x.BanqueId : null,
+                Tireur = string.IsNullOrWhiteSpace(x.Tireur) ? null : x.Tireur.Trim(), DateEcheance = x.DateEcheance
+            });
         }
         // Les espèces restent dans la session du caissier : elles entrent en caisse à la réception de la session
 
@@ -171,6 +184,10 @@ public class PosService(ErpDbContext db, SequenceService sequences, StockService
         await tx.CommitAsync();
         return session;
     }
+
+    /// <summary>Paiements autres qu'en espèces de la session (chèques, talons de carte, tickets…) : ils sont transmis avec elle.</summary>
+    public IQueryable<PaiementTicket> PiecesSession(int sessionId) => db.PaiementsTicket
+        .Where(x => !x.ModePaiement!.Especes && db.TicketsPos.Any(t => t.Id == x.TicketId && t.SessionPosId == sessionId && t.Statut == StatutTicket.Valide));
 
     /// <summary>Montants attendus par mode : paiements des tickets valides de la session, plus le fond en espèces.</summary>
     public async Task<List<(ModePaiement Mode, decimal Theorique, int Nombre)>> Attendus(SessionPos session)
@@ -253,6 +270,9 @@ public class PosService(ErpDbContext db, SequenceService sequences, StockService
         await using var tx = await db.Database.BeginTransactionAsync();
         foreach (var m in session.Modes)
             m.Recu = Montant.A3(s.Recus?.FirstOrDefault(r => r.ModePaiementId == m.ModePaiementId)?.Montant ?? m.Compte);
+        // Pointage des chèques et talons transmis avec la session
+        var pieces = await PiecesSession(session.Id).ToListAsync();
+        foreach (var x in pieces) x.Recu = s.PaiementsRecus == null || s.PaiementsRecus.Contains(x.Id);
         session.Statut = StatutSessionPos.Receptionnee;
         session.ReceptionneePar = acces.Login;
         session.ReceptionneeLe = DateTime.UtcNow;
