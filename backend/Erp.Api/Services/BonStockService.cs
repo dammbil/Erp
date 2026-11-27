@@ -10,7 +10,8 @@ public record LigneBonSaisie(int? ArticleId, string? CodeArticle, string Designa
     decimal PrixUnitaireHt, decimal RemisePct, int? TauxTvaId, string? Motif, bool NonRecuperable = false, int? LigneContratId = null);
 
 public record BonStockSaisie(TypeBonStock Type, DateOnly Date, int DepotId, int? ZoneId, int? DepotCibleId, int? ZoneCibleId, int? TierId,
-    string? AdresseLivraison, string? Motif, bool StockInitial, string? Reference, string? Notes, List<LigneBonSaisie> Lignes, int? ContratLocationId = null);
+    string? AdresseLivraison, string? Motif, bool StockInitial, string? Reference, string? Notes, List<LigneBonSaisie> Lignes, int? ContratLocationId = null,
+    int? DemandeTransfertId = null);
 
 /// <summary>
 /// Bons de transfert, de livraison, de retour client et de correction : le stock n'est mouvementé qu'à la validation.
@@ -83,6 +84,13 @@ public class BonStockService(ErpDbContext db, StockService stock, SequenceServic
             case TypeBonStock.Transfert:
                 if (s.DepotCibleId == null) throw new ErreurMetier("Choisissez le dépôt de destination.");
                 if (s.DepotCibleId == s.DepotId && s.ZoneCibleId == s.ZoneId) throw new ErreurMetier("Source et destination identiques.");
+                var demandeId = s.DemandeTransfertId ?? b.DemandeTransfertId;
+                if (demandeId != null && await db.DemandesTransfert.AnyAsync(d => d.Id == demandeId && d.DepotSourceId == s.DepotId
+                        && d.DepotDemandeurId == s.DepotCibleId && d.Statut == StatutDemandeTransfert.Acceptee))
+                {
+                    acces.AutoriserTemporairement(s.DepotCibleId.Value);
+                    b.DemandeTransfertId = demandeId;
+                }
                 await acces.Verifier(s.DepotCibleId);
                 b.DepotCibleId = s.DepotCibleId; b.ZoneCibleId = s.ZoneCibleId;
                 break;
@@ -154,6 +162,7 @@ public class BonStockService(ErpDbContext db, StockService stock, SequenceServic
         var b = await Charger(id) ?? throw new ErreurMetier("Bon introuvable.");
         await acces.Verifier(b.DepotId);
         if (b.Statut != StatutBonStock.Brouillon) throw new ErreurMetier("Ce bon est déjà validé.");
+        if (b.DemandeTransfertId != null && b.DepotCibleId != null) acces.AutoriserTemporairement(b.DepotCibleId.Value);
         if (b.Lignes.Count == 0) throw new ErreurMetier("Le bon ne contient aucune ligne.");
         if (b.Type == TypeBonStock.Correction && string.IsNullOrWhiteSpace(b.Motif) && b.Lignes.Any(l => string.IsNullOrWhiteSpace(l.Motif)))
             throw new ErreurMetier("Le motif de la correction est obligatoire.");
@@ -234,6 +243,8 @@ public class BonStockService(ErpDbContext db, StockService stock, SequenceServic
         b.Statut = StatutBonStock.Valide;
         b.ValidePar = acces.Login;
         b.ValideLe = DateTime.UtcNow;
+        if (b.DemandeTransfertId != null && await db.DemandesTransfert.FindAsync(b.DemandeTransfertId) is { Statut: StatutDemandeTransfert.Acceptee } dem)
+            dem.Statut = StatutDemandeTransfert.Transferee;
         await db.SaveChangesAsync();
         await tx.CommitAsync();
         return b;

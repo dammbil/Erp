@@ -36,7 +36,12 @@ public class AccesDepots(ErpDbContext db, IHttpContextAccessor http)
     /// <summary>Identifiants des dépôts autorisés (null = tous).</summary>
     public async Task<List<int>?> Depots() { await Charger(); return _tous!.Value ? null : _depots; }
 
-    public async Task<bool> Autorise(int depotId) { await Charger(); return _tous!.Value || _depots!.Contains(depotId) || _virtuels!.Contains(depotId); }
+    readonly HashSet<int> _temporaires = new();
+
+    /// <summary>Accès ponctuel à un dépôt pour cette requête (destination d'un transfert accordé sur demande).</summary>
+    public void AutoriserTemporairement(int depotId) => _temporaires.Add(depotId);
+
+    public async Task<bool> Autorise(int depotId) { await Charger(); return _tous!.Value || _depots!.Contains(depotId) || _virtuels!.Contains(depotId) || _temporaires.Contains(depotId); }
 
     public async Task Verifier(int? depotId)
     {

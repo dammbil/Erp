@@ -10,7 +10,7 @@ const ROUTES: [string, string][] = [
   ["/stock/bons/voir", ""], ["/stock/bons/modifier", ""],
   ["/stock/bons/livraisons", "livraisons"], ["/stock/bons/retours", "livraisons"], ["/stock/bons/location-", "location"],
   ["/stock/bons/transferts", "stock"], ["/stock/bons/corrections", "stock"], ["/stock", "stock"],
-  ["/stock/inventaires", "inventaires"], ["/stock/depots", "depots"],
+  ["/stock/inventaires", "inventaires"], ["/stock/demandes", "demandes-transfert"], ["/stock/depots", "depots"],
   ["/achats/commandes", "commandes-fournisseurs"], ["/achats/proposition", "commandes-fournisseurs"], ["/achats/receptions", "receptions"],
   ["/achats/factures", "factures-fournisseurs"], ["/achats/avoirs", "factures-fournisseurs"], ["/achats/a-facturer", "factures-fournisseurs"],
   ["/achats/paiements", "paiements-fournisseurs"], ["/achats/certificats", "paiements-fournisseurs"], ["/achats/declaration-retenues", "paiements-fournisseurs"],

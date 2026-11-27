@@ -95,7 +95,7 @@ public class FacturesAchatController(ErpDbContext db, FactureAchatService servic
     /// <summary>Réceptions non encore facturées (à rapprocher des factures fournisseurs).</summary>
     [HttpGet("receptions-a-facturer")]
     public async Task<object> ReceptionsAFacturer(int? fournisseurId) =>
-        await db.Receptions.AsNoTracking().Where(r => r.FactureAchatId == null && (fournisseurId == null || r.FournisseurId == fournisseurId))
+        await db.Receptions.AsNoTracking().Where(r => r.FactureAchatId == null && !r.Annulee && (fournisseurId == null || r.FournisseurId == fournisseurId))
             .OrderBy(r => r.Date).Select(r => new
             {
                 r.Id, r.Numero, r.Date, r.ReferenceBl, r.FournisseurId, Fournisseur = r.Fournisseur!.RaisonSociale, r.TotalHt,

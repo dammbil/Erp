@@ -43,6 +43,9 @@ public class ErpDbContext(DbContextOptions<ErpDbContext> options) : DbContext(op
     public DbSet<ArticleVarianteValeur> ArticleVarianteValeurs => Set<ArticleVarianteValeur>();
     public DbSet<Depot> Depots => Set<Depot>();
     public DbSet<Caisse> Caisses => Set<Caisse>();
+    public DbSet<DemandeTransfert> DemandesTransfert => Set<DemandeTransfert>();
+    public DbSet<LigneDemandeTransfert> LignesDemandeTransfert => Set<LigneDemandeTransfert>();
+    public DbSet<ArticleFournisseur> ArticleFournisseurs => Set<ArticleFournisseur>();
     public DbSet<BordereauRemise> Bordereaux => Set<BordereauRemise>();
     public DbSet<LigneBordereau> LignesBordereau => Set<LigneBordereau>();
     public DbSet<TicketPos> TicketsPos => Set<TicketPos>();
@@ -124,6 +127,18 @@ public class ErpDbContext(DbContextOptions<ErpDbContext> options) : DbContext(op
         {
             e.HasIndex(x => x.Code).IsUnique();
             e.HasMany(x => x.Valeurs).WithOne().HasForeignKey(x => x.AttributId);
+        });
+        m.Entity<DemandeTransfert>(e =>
+        {
+            e.HasIndex(x => x.Numero).IsUnique();
+            e.HasOne(x => x.DepotDemandeur).WithMany().HasForeignKey(x => x.DepotDemandeurId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.DepotSource).WithMany().HasForeignKey(x => x.DepotSourceId).OnDelete(DeleteBehavior.Restrict);
+            e.HasMany(x => x.Lignes).WithOne().HasForeignKey(x => x.DemandeId);
+        });
+        m.Entity<ArticleFournisseur>(e =>
+        {
+            e.HasIndex(x => new { x.ArticleId, x.FournisseurId }).IsUnique();
+            e.HasOne<Article>().WithMany().HasForeignKey(x => x.ArticleId).OnDelete(DeleteBehavior.Cascade);
         });
         m.Entity<BordereauRemise>(e =>
         {
@@ -284,7 +299,7 @@ public class ErpDbContext(DbContextOptions<ErpDbContext> options) : DbContext(op
         {
             typeof(LigneDocument), typeof(Contact), typeof(CompteBancaire), typeof(PrixTier), typeof(AttributValeur),
             typeof(ArticleAttribut), typeof(ArticleVarianteValeur), typeof(UtilisateurDepot), typeof(ArticleDepot),
-            typeof(InventaireLigne), typeof(LigneBonCommande), typeof(LigneReception), typeof(LigneFactureAchat), typeof(LigneCertificat), typeof(LigneBonStock), typeof(LigneContratLocation), typeof(ProfilDroit), typeof(EcheanceAchat), typeof(LigneModeleCharge), typeof(CaisseUtilisateur), typeof(LigneTicket), typeof(PaiementTicket), typeof(LigneBordereau)
+            typeof(InventaireLigne), typeof(LigneBonCommande), typeof(LigneReception), typeof(LigneFactureAchat), typeof(LigneCertificat), typeof(LigneBonStock), typeof(LigneContratLocation), typeof(ProfilDroit), typeof(EcheanceAchat), typeof(LigneModeleCharge), typeof(CaisseUtilisateur), typeof(LigneTicket), typeof(PaiementTicket), typeof(LigneBordereau), typeof(LigneDemandeTransfert)
         };
         foreach (var fk in m.Model.GetEntityTypes().SelectMany(e => e.GetForeignKeys()))
         {

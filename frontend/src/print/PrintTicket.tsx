@@ -43,7 +43,8 @@ export default function PrintTicket() {
     });
   }, [id]);
   const pret = !!(t && soc && p);
-  const largeur = p?.ticketLargeurMm ?? 80;
+  const largeur = p?.ticketLargeurMm || 80;
+  const police = p?.ticketTaillePolice || 12;
   const { ref, style } = useFormatRouleau(largeur, pret);
   useEffect(() => {
     if (pret && sp.get("auto") === "1") setTimeout(() => window.print(), 300);
@@ -51,7 +52,7 @@ export default function PrintTicket() {
   if (!pret) return <div className="print-chargement">Chargement…</div>;
   const copies = Math.max(1, Math.min(5, p.ticketCopies || 1));
   const recu = (k: number) => (
-    <div key={k} className="recu" style={{ width: `${largeur}mm`, fontSize: `${p.ticketTaillePolice}px`, pageBreakAfter: k < copies - 1 ? "always" : undefined }}>
+    <div key={k} className="recu" style={{ width: `${largeur}mm`, fontSize: `${police}px`, pageBreakAfter: k < copies - 1 ? "always" : undefined }}>
       <Entete soc={soc} p={p} />
       <hr />
       <div>Ticket : <b>{t.numero}</b></div>
@@ -113,14 +114,14 @@ export function PrintRapportPos() {
       api.get("/param/societe"), api.get("/param/listes")]).then(([a, b, c]) => { setR(a); setSoc(b); setP(c.parametres); });
   }, [sp]);
   const pret = !!(r && soc && p);
-  const largeur = p?.ticketLargeurMm ?? 80;
+  const largeur = p?.ticketLargeurMm || 80;
   const { ref, style } = useFormatRouleau(largeur, pret);
   if (!pret) return <div className="print-chargement">Chargement…</div>;
   return (
     <div className="recu-fond">
       <style>{style}</style>
       <div className="no-print barre-print"><button onClick={() => window.print()}>Imprimer</button></div>
-      <div ref={ref} className="recu" style={{ width: `${largeur}mm`, fontSize: `${p.ticketTaillePolice}px` }}>
+      <div ref={ref} className="recu" style={{ width: `${largeur}mm`, fontSize: `${p.ticketTaillePolice || 12}px` }}>
         <Entete soc={soc} p={{ ...p, ticketEntete: null }} />
         <hr />
         <div className="c"><b>RAPPORT JOURNALIER (Z)</b></div>

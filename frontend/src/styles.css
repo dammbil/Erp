@@ -338,3 +338,6 @@ html[lang="ar"] body { font-family: "Segoe UI", "Noto Naskh Arabic", "Noto Sans 
 .choix-depots-liste label { display: flex; gap: 6px; align-items: flex-start; padding: 4px; border-radius: 4px; cursor: pointer; min-width: 0; }
 .choix-depots-liste label:hover { background: var(--primaire-clair); }
 .choix-depots-liste label span { overflow-wrap: anywhere; line-height: 1.3; }
+
+.table.compacte td, .table.compacte th { padding: 5px 8px; }
+.table.compacte select { padding: 4px 6px; }

@@ -26,7 +26,7 @@ export default function TierPicker({ value, label, onChange, type = "client" }: 
     }, 200);
   }
 
-  function choisir(x: any) { onChange(x); setQ(`${x.code} — ${x.raisonSociale}`); setOuvert(false); }
+  function choisir(x: any) { onChange(x); setQ(label === "" ? "" : `${x.code} — ${x.raisonSociale}`); setOuvert(false); }
   function clavier(e: React.KeyboardEvent) {
     if (!ouvert || items.length === 0) return;
     if (e.key === "ArrowDown") { e.preventDefault(); setActif((i) => Math.min(i + 1, items.length - 1)); }

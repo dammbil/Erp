@@ -269,10 +269,11 @@ export function ArticleForm() {
 
       {onglet === "appro" && (
         <div className="carte form-grille">
-          <Field label="Fournisseur principal" large>
-            <TierPicker value={a.fournisseurPrincipalId} type="fournisseur" label={fournisseur}
-              onChange={(t) => { setA({ ...a, fournisseurPrincipalId: t.id }); setFournisseur(`${t.code} — ${t.raisonSociale}`); }} />
-          </Field>
+          {a.id > 0 ? <div className="large"><FournisseursArticle articleId={a.id} onSaved={charger} /></div> : (
+            <Field label="Fournisseur principal" large aide="Après création, vous pourrez ajouter d'autres fournisseurs">
+              <TierPicker value={a.fournisseurPrincipalId} type="fournisseur" label={fournisseur}
+                onChange={(t) => { setA({ ...a, fournisseurPrincipalId: t.id }); setFournisseur(`${t.code} — ${t.raisonSociale}`); }} />
+            </Field>)}
           <Field label="Délai d'approvisionnement (jours)"><input {...b.num("delaiApproJours")} /></Field>
           <Field label="Quantité minimale de commande"><input {...b.num("quantiteMinCommande")} /></Field>
           <Field label="Multiple de commande (colisage)"><input {...b.num("multipleCommande")} /></Field>
@@ -285,6 +286,56 @@ export function ArticleForm() {
       {onglet === "lots" && <LotsArticle articleId={a.id} modePrix={a.modePrix} tauxMarge={a.tauxMarge} />}
       {onglet === "series" && <SeriesArticle articleId={a.id} />}
       {onglet === "mouvements" && <MouvementsArticle articleId={a.id} />}
+    </>
+  );
+}
+
+/** Fournisseurs de l'article : référence, prix, délai, minimum ; un favori (fournisseur principal). */
+function FournisseursArticle({ articleId, onSaved }: { articleId: number; onSaved: () => void }) {
+  const { data } = useLoad<any[]>(`/articles/${articleId}/fournisseurs`, [articleId]);
+  const [liste, setListe] = useState<any[] | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [ok, setOk] = useState(false);
+  useEffect(() => { if (data) setListe(data); }, [data]);
+  if (!liste) return null;
+  const maj = (i: number, p: any) => { setOk(false); setListe(liste.map((x, j) => (j === i ? { ...x, ...p } : p.favori ? { ...x, favori: false } : x))); };
+  return (
+    <>
+      <h3>Fournisseurs</h3>
+      <Erreur msg={err} />
+      <table className="table edit">
+        <thead><tr><th>Favori</th><th>Fournisseur</th><th>Réf. fournisseur</th><th style={{ width: 110 }}>Prix achat HT</th><th style={{ width: 80 }}>Rem. %</th>
+          <th style={{ width: 80 }}>Délai (j)</th><th style={{ width: 90 }}>Qté min.</th><th>Dernier prix pratiqué</th><th></th></tr></thead>
+        <tbody>
+          {liste.map((x, i) => (
+            <tr key={x.fournisseurId}>
+              <td className="centre"><input type="radio" name="favori" checked={!!x.favori} onChange={() => maj(i, { favori: true })} title="Fournisseur favori (principal)" /></td>
+              <td>{x.fournisseur}</td>
+              <td><input value={x.reference ?? ""} onChange={(e) => maj(i, { reference: e.target.value })} /></td>
+              <td><input type="number" step="any" value={x.prixAchatHt} onChange={(e) => maj(i, { prixAchatHt: Number(e.target.value) })} /></td>
+              <td><input type="number" step="any" value={x.remisePct} onChange={(e) => maj(i, { remisePct: Number(e.target.value) })} /></td>
+              <td><input type="number" value={x.delaiJours} onChange={(e) => maj(i, { delaiJours: Number(e.target.value) })} /></td>
+              <td><input type="number" step="any" value={x.quantiteMinimum} onChange={(e) => maj(i, { quantiteMinimum: Number(e.target.value) })} /></td>
+              <td>{x.dernier && x.dernier.source !== "article" && x.dernier.source !== "fiche fournisseur"
+                ? <>{money(x.dernier.prixUnitaireHt)}{x.dernier.remisePct ? ` −${x.dernier.remisePct} %` : ""} <small className="aide">{x.dernier.source} du {date(x.dernier.date)}</small></> : <span className="aide">—</span>}</td>
+              <td><button className="btn lien" onClick={() => { setOk(false); setListe(liste.filter((_, j) => j !== i)); }}>✕</button></td>
+            </tr>
+          ))}
+          <tr className="ajout"><td colSpan={9}><TierPicker type="fournisseur" value={null} label="" onChange={(t) => {
+            if (!t || liste.some((x) => x.fournisseurId === t.id)) return;
+            setOk(false);
+            setListe([...liste, { fournisseurId: t.id, fournisseur: `${t.code} — ${t.raisonSociale}`, reference: "", prixAchatHt: 0, remisePct: 0, delaiJours: 0, quantiteMinimum: 0, favori: liste.length === 0 }]);
+          }} /></td></tr>
+        </tbody>
+      </table>
+      <p className="aide">Le favori est le fournisseur principal (propositions de réapprovisionnement). Dans un bon de commande, le prix proposé est le dernier prix pratiqué par le fournisseur choisi (facture, réception ou commande), sinon le prix de cette fiche.</p>
+      <div className="actions">
+        <button className="btn" onClick={async () => {
+          const r = await action(() => api.put(`/articles/${articleId}/fournisseurs`, liste.map(({ fournisseur, dernier, ...x }) => x)).then(() => true), setErr);
+          if (r) { setOk(true); onSaved(); }
+        }}>Enregistrer les fournisseurs</button>
+        {ok && <span className="aide">Enregistré.</span>}
+      </div>
     </>
   );
 }

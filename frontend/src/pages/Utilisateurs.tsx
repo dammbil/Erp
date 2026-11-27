@@ -27,6 +27,8 @@ function ListeUtilisateurs() {
   const { data: depots } = useLoad<any[]>("/depots");
   const { data: profils } = useLoad<any[]>("/profils");
   const { data, reload } = useLoad<any[]>("/utilisateurs");
+  const caisseActive = !!l?.parametres.caisseActive;
+  const { data: caisses } = useLoad<any[]>(caisseActive ? "/utilisateurs/caisses" : null, [caisseActive]);
   const [edit, setEdit] = useState<any>(null);
   const [err, setErr] = useState<string | null>(null);
   const b = edit ? bind(edit, setEdit) : null;
@@ -35,7 +37,7 @@ function ListeUtilisateurs() {
   return (
     <>
       <div className="actions" style={{ justifyContent: "flex-end" }}>
-        <button className="btn primaire d-creer" onClick={() => { setErr(null); setEdit({ id: 0, login: "", nomComplet: "", role: "Utilisateur", actif: true, tousDepots: false, depotIds: [], motDePasse: "", profilId: profils?.[0]?.id ?? null }); }}>+ Utilisateur</button>
+        <button className="btn primaire d-creer" onClick={() => { setErr(null); setEdit({ id: 0, login: "", nomComplet: "", role: "Utilisateur", actif: true, tousDepots: false, depotIds: [], motDePasse: "", profilId: profils?.[0]?.id ?? null, caisses: [] }); }}>+ Utilisateur</button>
       </div>
       <Info>Les droits de chaque utilisateur viennent de son profil (lecture, création, modification, suppression par module) ; les administrateurs ont tous les droits. Un utilisateur ne voit en outre que les dépôts qui lui sont affectés et les articles présents dans ces dépôts.</Info>
       <table className="table">
@@ -51,7 +53,7 @@ function ListeUtilisateurs() {
         </tbody>
       </table>
       {edit && b && (
-        <Modal titre={edit.id ? edit.login : "Nouvel utilisateur"} onClose={() => setEdit(null)}>
+        <Modal titre={edit.id ? edit.login : "Nouvel utilisateur"} onClose={() => setEdit(null)} large>
           <Erreur msg={err} />
           <div className="form-grille">
             <Field label="Identifiant"><input {...b.text("login")} /></Field>
@@ -66,6 +68,8 @@ function ListeUtilisateurs() {
             {!edit.tousDepots && edit.role !== "Admin" && (
               <ChoixDepots depots={listeDepots} valeur={edit.depotIds} onChange={(depotIds) => setEdit({ ...edit, depotIds })} />
             )}
+            {caisseActive && caisses && <ChoixCaisses caisses={caisses} userId={edit.id} valeur={edit.caisses ?? []} onChange={(c) => setEdit({ ...edit, caisses: c })} />}
+            <ResumeAcces edit={edit} profils={profils ?? []} depots={listeDepots} caisses={caisses ?? []} />
           </div>
           <div className="modal-actions">
             <button className="btn" onClick={() => setEdit(null)}>Annuler</button>
@@ -205,6 +209,67 @@ function ChoixDepots({ depots, valeur, onChange }: { depots: any[]; valeur: numb
         ))}
         {visibles.length === 0 && <span className="aide">Aucun dépôt.</span>}
       </div>
+    </div>
+  );
+}
+
+/** Caisses de l'utilisateur : titulaire (sa caisse par défaut, une seule personne par caisse) ou partagée. */
+function ChoixCaisses({ caisses, userId, valeur, onChange }: { caisses: any[]; userId: number; valeur: any[]; onChange: (c: any[]) => void }) {
+  const etat = (id: number) => { const x = valeur.find((v) => v.caisseId === id); return x ? (x.titulaire ? "titulaire" : "partagee") : "aucune"; };
+  const changer = (id: number, e: string) => onChange([...valeur.filter((v) => v.caisseId !== id), ...(e === "aucune" ? [] : [{ caisseId: id, titulaire: e === "titulaire" }])]);
+  return (
+    <div className="field large">
+      <span>Caisses</span>
+      <table className="table compacte">
+        <thead><tr><th>Caisse</th><th>Titulaire actuel</th><th>Accès de cet utilisateur</th></tr></thead>
+        <tbody>
+          {caisses.map((c) => (
+            <tr key={c.id}>
+              <td><b>{c.code}</b> {c.libelle}</td>
+              <td>{c.responsableId && c.responsableId !== userId ? c.responsable : c.responsableId === userId ? "lui-même" : "—"}</td>
+              <td><select value={etat(c.id)} onChange={(e) => changer(c.id, e.target.value)}>
+                <option value="aucune">Aucun accès</option>
+                <option value="partagee">Caisse partagée</option>
+                <option value="titulaire">Titulaire (caisse par défaut)</option>
+              </select>
+              {etat(c.id) === "titulaire" && c.responsableId && c.responsableId !== userId && <small className="aide"> remplace {c.responsable}</small>}</td>
+            </tr>
+          ))}
+          {caisses.length === 0 && <tr><td colSpan={3} className="vide">Aucune caisse : créez-les dans Administration › Caisses.</td></tr>}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/** Ce que l'utilisateur pourra faire dans les modules activables (POS, caisse…), d'après son profil et ses affectations. */
+function ResumeAcces({ edit, profils, depots, caisses }: { edit: any; profils: any[]; depots: any[]; caisses: any[] }) {
+  const l = useListes();
+  if (!l) return null;
+  const p = l.parametres;
+  const admin = edit.role === "Admin";
+  const profil = profils.find((x) => x.id === edit.profilId);
+  const droit = (m: string) => admin || !!profil?.droits.find((d: any) => d.module === m && d.lire);
+  const ecrit = (m: string) => admin || !!profil?.droits.find((d: any) => d.module === m && d.creer);
+  const depotsVente = admin || edit.tousDepots ? "tous les dépôts" : depots.filter((d) => edit.depotIds.includes(d.id)).map((d) => d.libelle).join(", ") || "aucun dépôt";
+  const sesCaisses = (edit.caisses ?? []).map((x: any) => `${caisses.find((c) => c.id === x.caisseId)?.libelle ?? "#" + x.caisseId}${x.titulaire ? " (titulaire)" : ""}`);
+  const lignes: [string, boolean, string][] = [];
+  if (p.posActive) lignes.push(["Point de vente", droit("pos") && ecrit("pos"),
+    droit("pos") && ecrit("pos") ? `vend depuis : ${depotsVente}` + (p.caisseActive ? ` · espèces dans : ${sesCaisses.join(", ") || "aucune caisse (à affecter)"}` : "")
+      : droit("pos") ? "consultation seulement (pas de droit « création » sur le POS)" : "pas de droit « Point de vente » dans le profil"]);
+  if (p.caisseActive) lignes.push(["Caisse", droit("caisse") && sesCaisses.length > 0 || admin,
+    admin ? "toutes les caisses" : !droit("caisse") ? "pas de droit « Caisse » dans le profil" : sesCaisses.length ? sesCaisses.join(", ") : "droit présent mais aucune caisse affectée"]);
+  if (p.etiquettesActive) lignes.push(["Étiquettes", droit("etiquettes"), droit("etiquettes") ? "peut imprimer" : "pas de droit « Étiquettes » dans le profil"]);
+  if (p.bordereauChequesActive) lignes.push(["Bordereaux de chèques", droit("bordereaux-cheques"), droit("bordereaux-cheques") ? "accès" : "pas de droit dans le profil"]);
+  if (p.bordereauTraitesActive) lignes.push(["Bordereaux de traites", droit("bordereaux-traites"), droit("bordereaux-traites") ? "accès" : "pas de droit dans le profil"]);
+  lignes.push(["Demandes de transfert", droit("demandes-transfert"), droit("demandes-transfert") ? "peut demander vers ses dépôts" + (admin || profil?.droits.find((d: any) => d.module === "demandes-transfert" && d.modifier) ? " et accepter / refuser pour ses dépôts" : "") : "pas de droit dans le profil"]);
+  return (
+    <div className="field large">
+      <span>Accès aux modules activables</span>
+      <table className="table compacte"><tbody>
+        {lignes.map(([m, ok, t]) => <tr key={m}><td style={{ width: 190 }}>{ok ? "✔" : "✖"} <b>{m}</b></td><td className={ok ? "" : "aide"}>{t}</td></tr>)}
+      </tbody></table>
+      <small className="aide">Les droits se règlent dans l'onglet « Profils de droits ».</small>
     </div>
   );
 }

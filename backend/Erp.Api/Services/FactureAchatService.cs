@@ -116,6 +116,7 @@ public class FactureAchatService(ErpDbContext db, SequenceService sequences, Acc
         if (recs.Count == 0) throw new ErreurMetier("Aucune réception sélectionnée.");
         if (recs.Select(r => r.FournisseurId).Distinct().Count() > 1) throw new ErreurMetier("Les réceptions doivent concerner le même fournisseur.");
         if (recs.Any(r => r.FactureAchatId != null)) throw new ErreurMetier("Une des réceptions est déjà facturée.");
+        if (recs.Any(r => r.Annulee)) throw new ErreurMetier("Une des réceptions est annulée.");
         foreach (var r in recs) await acces.Verifier(r.DepotId);
         var lignes = recs.OrderBy(r => r.Date).SelectMany(r => r.Lignes.Select(l => new LigneFactureAchatSaisie(l.ArticleId, l.Id,
             $"{l.Article!.Designation}{(l.NumeroLot != null ? $" — lot {l.NumeroLot}" : "")} (réc. {r.Numero})",
