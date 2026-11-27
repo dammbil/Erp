@@ -59,6 +59,10 @@ export default function PrintTicket() {
       <div>{new Date(t.dateHeure).toLocaleString(locale)}</div>
       {p.ticketAfficherCaissier && <div>Caissier : {t.caissier}{t.caisse ? ` · ${t.caisse}` : ""}</div>}
       <div>Client : {t.clientNom}{t.clientMf ? ` (MF ${t.clientMf})` : ""}</div>
+      {t.nbModifications > 0 && t.modifications?.length > 0 && (() => {
+        const m = t.modifications[t.modifications.length - 1];
+        return <div>Ticket modifié le {new Date(m.date).toLocaleString()} (initial {money(m.ancienTotal)}, {m.difference >= 0 ? "complément" : "rendu"} {money(Math.abs(m.difference))})</div>;
+      })()}
       {t.statut === "Annule" && <div className="annule">TICKET ANNULÉ{t.motifAnnulation ? ` — ${t.motifAnnulation}` : ""}</div>}
       <hr />
       <table>

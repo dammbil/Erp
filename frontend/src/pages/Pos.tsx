@@ -40,6 +40,7 @@ export default function PointDeVente() {
   const [depotId, setDepotId] = useState<number | null>(null);
   const [payer, setPayer] = useState(false);
   const [fini, setFini] = useState<any>(null);
+  const [reglerModif, setReglerModif] = useState(false);
   const recherche = useRef<HTMLInputElement>(null);
   const cle = useRef(1);
 
@@ -60,11 +61,11 @@ export default function PointDeVente() {
   useEffect(() => {
     const touche = (e: KeyboardEvent) => {
       if (e.key === "F2") { e.preventDefault(); recherche.current?.focus(); }
-      if (e.key === "F9" && lignes.length && !payer) { e.preventDefault(); setPayer(true); }
+      if (e.key === "F9" && lignes.length && !payer && !sp.get("modifier")) { e.preventDefault(); setPayer(true); }
     };
     window.addEventListener("keydown", touche);
     return () => window.removeEventListener("keydown", touche);
-  }, [lignes.length, payer]);
+  }, [lignes.length, payer, sp]);
 
   function ajouter(a: any) {
     setErr(null);
@@ -111,6 +112,26 @@ export default function PointDeVente() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sp, ctx]);
   const finModification = () => { setModifie(null); setSp({}); };
+  // Différence de la modification : + complément à encaisser, − à rendre
+  const difference = modifie ? r3(total - modifie.totalTtc) : 0;
+  function validerModification() {
+    if (modifie.sessionCourante && difference > 0.0005) setPayer(true);
+    else setReglerModif(true);
+  }
+  async function envoyerModification(paiements: any[] | null, caisseId: number | null, motif: string | null) {
+    const r = await action(() => api.post<any>(`/pos/tickets/${modifie.id}/modifier`, {
+      tierId: client?.id ?? null, notes: null, remiseGlobalePct: remiseGlobale, paiements, caisseId, motif,
+      lignes: lignes.map((l) => ({ articleId: l.articleId, quantite: l.quantite, prixUnitaireTtc: l.prixUnitaireTtc, remisePct: l.remisePct, numerosSerie: l.numerosSerie ?? null })),
+    }), setErr);
+    setPayer(false); setReglerModif(false);
+    if (!r) return;
+    const paye = (paiements ?? []).reduce((s, p) => s + p.montant, 0);
+    setFini({ id: r.id, numero: r.numero, totalTtc: r.totalTtc, montantRendu: r.difference < 0 ? -r.difference : r3(Math.max(0, paye - r.difference)), modif: r });
+    setLignes([]); setClient(null); setQ(""); setRemiseGlobale(0); setSelection([]);
+    finModification();
+    api.get("/pos/session").then((s) => setCtx((c: any) => ({ ...c, session: s }))).catch(() => undefined);
+    if (ctx.ticketImpressionAuto) imprimerTicket(r.id);
+  }
 
   function remiseSelection() {
     const v = window.prompt(`Remise (%) sur les ${selection.length} ligne(s) sélectionnée(s) — maximum ${ctx.remiseMaxLigne} % :`);
@@ -154,7 +175,9 @@ export default function PointDeVente() {
         <Link className="btn" to="/pos/tickets">Tickets</Link>
         <Link className="btn" to="/pos/sessions">Sessions</Link>
       </header>
-      {modifie && <div className="pos-bandeau">Modification du ticket <b>{modifie.numero}</b> : à la validation, il est annulé et remplacé par ce nouveau ticket.
+      {modifie && <div className="pos-bandeau">Modification du ticket <b>{modifie.numero}</b> (total initial {money(modifie.totalTtc)}) :
+        {difference > 0.0005 ? <> complément à encaisser <b>{money(difference)}</b></> : difference < -0.0005 ? <> à rendre au client <b>{money(-difference)}</b></> : " sans différence"}
+        {modifie.sessionCourante ? " — dans votre session." : " — session clôturée : réglé par une caisse ouverte."} Le ticket garde son numéro.
         <button className="btn petit" onClick={() => { finModification(); setLignes([]); setRemiseGlobale(0); setClient(null); }}>Abandonner</button></div>}
       <div className="pos-corps">
         <section className="pos-catalogue">
@@ -221,12 +244,18 @@ export default function PointDeVente() {
             <div><span>{qte(nbArticles)} article(s)</span><b>{money(total)}</b></div>
             <div className="actions">
               <button className="btn" disabled={!lignes.length} onClick={() => { if (confirm("Vider le ticket ?")) { setLignes([]); setRemiseGlobale(0); setSelection([]); } }}>Vider</button>
-              <button className="btn primaire pos-payer" disabled={!lignes.length} onClick={() => setPayer(true)}>Payer (F9)</button>
+              {modifie
+                ? <button className="btn primaire pos-payer" disabled={!lignes.length} onClick={validerModification}>Valider la modification</button>
+                : <button className="btn primaire pos-payer" disabled={!lignes.length} onClick={() => setPayer(true)}>Payer (F9)</button>}
             </div>
           </div>
         </aside>
       </div>
-      {payer && <Paiement ctx={ctx} total={total} onClose={() => setPayer(false)} onValider={async (paiements) => {
+      {payer && modifie && <Paiement ctx={ctx} total={difference} titre={`Complément du ticket ${modifie.numero}`} libelle="Valider la modification"
+        onClose={() => setPayer(false)} onValider={(paiements) => envoyerModification(paiements, null, null)} />}
+      {reglerModif && modifie && <ReglementModification ctx={ctx} ticket={modifie} difference={difference} onClose={() => setReglerModif(false)}
+        onValider={(caisseId, motif) => envoyerModification(null, caisseId, motif)} />}
+      {payer && !modifie && <Paiement ctx={ctx} total={total} onClose={() => setPayer(false)} onValider={async (paiements) => {
         const r = await action(() => api.post("/pos/tickets", {
           tierId: client?.id ?? null, caisseId: null, depotId, notes: null, remiseGlobalePct: remiseGlobale, remplaceTicketId: modifie?.id ?? null,
           lignes: lignes.map((l) => ({ articleId: l.articleId, quantite: l.quantite, prixUnitaireTtc: l.prixUnitaireTtc, remisePct: l.remisePct, numerosSerie: l.numerosSerie ?? null })),
@@ -241,13 +270,14 @@ export default function PointDeVente() {
           api.get(`/pos/articles${qs({ familleId: famille, depotId, taille: 60 })}`).then(setArticles);
         }
       }} />}
-      {!ctx.session && <OuvertureSession ctx={ctx} onOuverte={(s) => setCtx({ ...ctx, session: s })} />}
+      {!ctx.session && !sp.get("modifier") && <OuvertureSession ctx={ctx} onOuverte={(s) => setCtx({ ...ctx, session: s })} />}
       {cloture && ctx.session && <ClotureSessionModal session={ctx.session} onClose={() => setCloture(false)} onCloturee={() => { setCloture(false); setCtx({ ...ctx, session: null }); }} />}
       {fini && (
         <Modal titre={`Ticket ${fini.numero}`} onClose={() => { setFini(null); recherche.current?.focus(); }}>
           <div className="pos-fini">
             <div>Total <b>{money(fini.totalTtc)}</b></div>
-            {fini.montantRendu > 0 && <div className="rendu">Rendu <b>{money(fini.montantRendu)}</b></div>}
+            {fini.modif && <div>Ticket modifié : {fini.modif.reglement}</div>}
+            {fini.montantRendu > 0 && <div className="rendu">{fini.modif && !modifieSession(fini) ? "Remboursé" : "Rendu"} <b>{money(fini.montantRendu)}</b></div>}
           </div>
           <div className="actions">
             <button className="btn" onClick={() => imprimerTicket(fini.id)}>Imprimer le reçu</button>
@@ -378,7 +408,45 @@ function PiecesSession({ sessionId, pointage, onPointage }: { sessionId: number;
 }
 
 /** Paiement : un ou plusieurs modes, monnaie rendue sur les espèces. */
-function Paiement({ ctx, total, onClose, onValider }: { ctx: any; total: number; onClose: () => void; onValider: (p: any[]) => Promise<void> }) {
+const modifieSession = (f: any) => !/caisse/i.test(f.modif?.reglement ?? "");
+
+/** Règlement d'une modification sans paiement à saisir : rendu dans la session, ou caisse ouverte si la session est clôturée. */
+function ReglementModification({ ctx, ticket, difference, onClose, onValider }: {
+  ctx: any; ticket: any; difference: number; onClose: () => void; onValider: (caisseId: number | null, motif: string | null) => Promise<void>;
+}) {
+  const [caisseId, setCaisseId] = useState<number | null>(ctx.caisseDefaut ?? null);
+  const [motif, setMotif] = useState("");
+  const [envoi, setEnvoi] = useState(false);
+  const horsSession = !ticket.sessionCourante;
+  const sansCaisse = horsSession && Math.abs(difference) > 0.0005 && !ctx.caisseActive;
+  return (
+    <Modal titre={`Modification du ticket ${ticket.numero}`} onClose={onClose}>
+      <div className="kpis petit">
+        <div className="kpi"><span>Total initial</span><b>{money(ticket.totalTtc)}</b></div>
+        <div className="kpi"><span>Nouveau total</span><b>{money(ticket.totalTtc + difference)}</b></div>
+        <div className="kpi"><span>{difference > 0 ? "Complément à encaisser" : difference < 0 ? "À rendre au client" : "Différence"}</span><b>{money(Math.abs(difference))}</b></div>
+      </div>
+      {!horsSession && <p>{difference < -0.0005 ? <>Rendez <b>{money(-difference)}</b> en espèces : ils sortent de votre session de caisse.</> : "Aucune somme à régler."}</p>}
+      {horsSession && <>
+        <p className="aide">La session de caisse de ce ticket ({ticket.session ?? "—"}) est clôturée : la différence est réglée en espèces par une caisse ouverte, pas par le point de vente.</p>
+        {sansCaisse ? <Erreur msg="Le module Caisse est désactivé : la différence d'un ticket de session clôturée ne peut pas être réglée." /> : Math.abs(difference) > 0.0005 && (
+          <Field label={difference > 0 ? "Caisse qui encaisse le complément *" : "Caisse qui rembourse *"}>
+            <select value={caisseId ?? ""} onChange={(e) => setCaisseId(e.target.value ? Number(e.target.value) : null)}><Options items={ctx.caisses ?? []} vide="Choisir…" /></select>
+          </Field>)}
+      </>}
+      <Field label="Motif de la modification"><input value={motif} onChange={(e) => setMotif(e.target.value)} placeholder="Article échangé, erreur de saisie…" /></Field>
+      <div className="actions" style={{ marginTop: 14 }}>
+        <span style={{ flex: 1 }} />
+        <button className="btn" onClick={onClose}>Retour</button>
+        <button className="btn primaire" disabled={envoi || sansCaisse || (horsSession && Math.abs(difference) > 0.0005 && !caisseId)} onClick={async () => {
+          setEnvoi(true); await onValider(horsSession ? caisseId : null, motif || null); setEnvoi(false);
+        }}>Valider la modification</button>
+      </div>
+    </Modal>
+  );
+}
+
+function Paiement({ ctx, total, onClose, onValider, titre, libelle }: { ctx: any; total: number; onClose: () => void; onValider: (p: any[]) => Promise<void>; titre?: string; libelle?: string }) {
   const especes = ctx.modes.find((m: any) => m.especes);
   const [montants, setMontants] = useState<Record<number, number>>(() => (especes ? { [especes.id]: total } : ctx.modes[0] ? { [ctx.modes[0].id]: total } : {}));
   const [refs, setRefs] = useState<Record<number, string>>({});
@@ -403,7 +471,7 @@ function Paiement({ ctx, total, onClose, onValider }: { ctx: any; total: number;
     setMontants({ ...montants, [id]: r3(Math.max(0, total - autres)) });
   };
   return (
-    <Modal titre="Paiement" onClose={onClose}>
+    <Modal titre={titre ?? "Paiement"} onClose={onClose}>
       <div className="pos-a-payer">À payer <b>{money(total)}</b></div>
       <div className="pos-modes">
         {ctx.modes.map((m: any) => (
@@ -443,7 +511,7 @@ function Paiement({ ctx, total, onClose, onValider }: { ctx: any; total: number;
             return { modePaiementId: id, montant: v, reference: refs[id] || null, banqueId: banques[id] ?? null, tireur: tireurs[id] || null, dateEcheance: echeances[id] || null };
           }));
           setEnvoi(false);
-        }}>Valider le ticket</button>
+        }}>{libelle ?? "Valider le ticket"}</button>
       </div>
     </Modal>
   );
@@ -477,7 +545,9 @@ export function TicketsPos() {
               <td>{[...new Set(t.paiements)].join(", ")}</td><td className="num">{money(t.totalTtc)}</td>
               <td className="actions">
                 <a className="btn petit" href={`/impression/ticket/${t.id}`} target="_blank">Reçu</a>
-                {t.statut === "Valide" && t.session?.statut === "Ouverte" && <Link className="btn petit d-modifier" to={`/pos?modifier=${t.id}`}>Modifier</Link>}
+                {t.statut === "Valide" && <Link className="btn petit d-modifier" to={`/pos?modifier=${t.id}`}
+                  title={t.session?.statut === "Ouverte" ? "Différence réglée dans la session" : "Session clôturée : différence réglée par une caisse"}>Modifier</Link>}
+                {t.nbModifications > 0 && <Badge statut="Info" libelle={`Modifié ×${t.nbModifications}`} />}
                 {t.statut === "Annule" ? <Badge statut="Annule" libelle={t.remplaceParId ? "Modifié" : "Annulé"} /> : (!t.session || t.session.statut === "Ouverte") && <button className="btn lien d-supprimer" onClick={async () => {
                   const motif = window.prompt(`Annuler le ticket ${t.numero} ? Le stock est remis en dépôt et l'encaissement retiré de la caisse. Motif :`);
                   if (motif === null) return;

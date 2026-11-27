@@ -60,6 +60,7 @@ public class ErpDbContext(DbContextOptions<ErpDbContext> options) : DbContext(op
     public DbSet<CompteBanque> ComptesBanque => Set<CompteBanque>();
     public DbSet<MouvementCaisse> MouvementsCaisse => Set<MouvementCaisse>();
     public DbSet<MouvementBanque> MouvementsBanque => Set<MouvementBanque>();
+    public DbSet<ModificationTicket> ModificationsTicket => Set<ModificationTicket>();
     public DbSet<TransfertTresorerie> TransfertsTresorerie => Set<TransfertTresorerie>();
     public DbSet<ClotureCaisse> CloturesCaisse => Set<ClotureCaisse>();
     public DbSet<Zone> Zones => Set<Zone>();
@@ -169,6 +170,7 @@ public class ErpDbContext(DbContextOptions<ErpDbContext> options) : DbContext(op
         });
         m.Entity<LigneTicket>().HasOne<Article>().WithMany().HasForeignKey(x => x.ArticleId);
         m.Entity<MouvementCaisse>().HasIndex(x => x.TicketPosId);
+        m.Entity<ModificationTicket>().HasIndex(x => x.TicketId);
         m.Entity<MouvementBanque>(e =>
         {
             e.HasIndex(x => new { x.CompteBanqueId, x.Date });
