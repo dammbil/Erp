@@ -110,6 +110,15 @@ public class CaisseService(ErpDbContext db, SequenceService sequences, IHttpCont
             x => { x.ReglementId = m.ReglementId; x.PaiementFournisseurId = m.PaiementFournisseurId; x.TransfertId = m.TransfertId; x.TicketPosId = m.TicketPosId; }, controlerSolde: m.Montant > 0);
     }
 
+    /// <summary>Différence d'un ticket POS modifié après la clôture de sa session : complément encaissé (+) ou remboursement (−).</summary>
+    public async Task<MouvementCaisse> DifferenceTicket(int caisseId, decimal montant, string libelle, string reference, int ticketId)
+    {
+        await VerifierActive();
+        var c = await Acceder(caisseId);
+        return await Ajouter(c, DateOnly.FromDateTime(DateTime.Today), montant > 0 ? TypeMouvementCaisse.Encaissement : TypeMouvementCaisse.Sortie, montant,
+            libelle, reference, lien: x => x.TicketPosId = ticketId);
+    }
+
     // ------------------------------------------------------------------ Mouvements divers
     public async Task<MouvementCaisse> Saisir(MouvementCaisseSaisie s)
     {

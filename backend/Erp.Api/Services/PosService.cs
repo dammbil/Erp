@@ -14,6 +14,9 @@ public record MontantMode(int ModePaiementId, decimal Montant);
 public record ClotureSession(List<MontantMode> Comptes, string? Notes);
 public record RemiseSession(int CaisseId);
 /// <param name="PaiementsRecus">Chèques et talons (cartes, tickets…) effectivement reçus ; null = tous.</param>
+/// <summary>Modification sur place d'un ticket : nouvelles lignes ; complément payé (session ouverte) ou caisse de règlement (session clôturée).</summary>
+public record ModificationTicketSaisie(List<LigneTicketSaisie> Lignes, decimal RemiseGlobalePct, int? TierId, string? Notes,
+    List<PaiementTicketSaisie>? Paiements, int? CaisseId, string? Motif);
 public record ReceptionSession(bool Accepter, List<MontantMode>? Recus, string? Motif, string? Notes, List<int>? PaiementsRecus = null);
 
 /// <summary>
@@ -61,15 +64,8 @@ public class PosService(ErpDbContext db, SequenceService sequences, StockService
             ancien = await db.TicketsPos.AsNoTracking().FirstOrDefaultAsync(x => x.Id == s.RemplaceTicketId) ?? throw new ErreurMetier("Ticket à modifier introuvable.");
             await ControlerCorrection(ancien);
         }
-        if (s.RemiseGlobalePct < 0 || s.RemiseGlobalePct > 100) throw new ErreurMetier("Remise globale invalide.");
-        if (s.RemiseGlobalePct > 0 && !p.PosRemise) throw new ErreurMetier("Les remises ne sont pas autorisées au point de vente.");
-        if (s.RemiseGlobalePct > p.RemiseMaxLigne) throw new ErreurMetier($"Remise globale supérieure au maximum autorisé ({p.RemiseMaxLigne:0.##} %).");
-        var lignes = s.Lignes.Where(l => l.Quantite != 0).ToList();
-        if (lignes.Count == 0) throw new ErreurMetier("Le ticket est vide.");
-        if (lignes.Any(l => l.Quantite < 0)) throw new ErreurMetier("Quantité négative : annulez le ticket d'origine pour un retour.");
         var depot = await Depot(p, s.DepotId);
-        var ids = lignes.Select(l => l.ArticleId).Distinct().ToList();
-        var articles = await db.Articles.AsNoTracking().Include(a => a.TauxTva).Where(a => ids.Contains(a.Id)).ToDictionaryAsync(a => a.Id);
+        var (lignesT, articles) = await ConstruireLignes(p, s.Lignes, s.RemiseGlobalePct);
 
         // Client : fiche choisie, client comptant du paramétrage, ou « Client comptant »
         var tierId = s.TierId ?? p.PosClientId;
@@ -79,60 +75,15 @@ public class PosService(ErpDbContext db, SequenceService sequences, StockService
         {
             DepotId = depot, TierId = client?.Id, ClientNom = client?.RaisonSociale ?? "Client comptant", Notes = s.Notes,
             Utilisateur = acces.Login, DateHeure = DateTime.UtcNow, Date = DateOnly.FromDateTime(DateTime.Now),
-            SessionPosId = session.Id, RemiseGlobalePct = s.RemiseGlobalePct, RemplaceId = ancien?.Id
+            SessionPosId = session.Id, RemiseGlobalePct = s.RemiseGlobalePct, RemplaceId = ancien?.Id, Lignes = lignesT
         };
-        var ordre = 0;
-        foreach (var l in lignes)
-        {
-            if (!articles.TryGetValue(l.ArticleId, out var a) || !a.Actif || a.EstModele) throw new ErreurMetier("Article introuvable ou inactif.");
-            var taux = a.TauxTva?.Taux ?? 0;
-            var catalogue = PosCalculs.PrixTtc(a, taux);
-            var pu = l.PrixUnitaireTtc ?? catalogue;
-            if (Math.Abs(pu - catalogue) > 0.0005m && !p.PosModifierPrix)
-                throw new ErreurMetier($"{a.Code} : le prix de vente ne se modifie pas au point de vente ({catalogue:0.000}).");
-            if (pu < 0) throw new ErreurMetier("Prix négatif.");
-            if (l.RemisePct < 0 || l.RemisePct > 100) throw new ErreurMetier("Remise invalide.");
-            if (l.RemisePct > 0 && !p.PosRemise) throw new ErreurMetier("Les remises ne sont pas autorisées au point de vente.");
-            if (l.RemisePct > p.RemiseMaxLigne) throw new ErreurMetier($"{a.Code} : remise supérieure au maximum autorisé ({p.RemiseMaxLigne:0.##} %).");
-            if (a.Suivi == TypeSuivi.Serie && StockCalculs.DecouperSeries(l.NumerosSerie).Count() != l.Quantite)
-                throw new ErreurMetier($"{a.Code} : saisissez {l.Quantite:0.###} n° de série.");
-            t.Lignes.Add(new LigneTicket
-            {
-                Ordre = ++ordre, ArticleId = a.Id, Code = a.Code, Designation = a.Designation, Quantite = l.Quantite, PrixUnitaireTtc = Montant.A3(pu),
-                RemisePct = l.RemisePct, TauxTva = taux, NumerosSerie = string.IsNullOrWhiteSpace(l.NumerosSerie) ? null : string.Join(",", StockCalculs.DecouperSeries(l.NumerosSerie))
-            });
-        }
         PosCalculs.Totaliser(t);
 
         // Paiements
-        var modes = await db.ModesPaiement.AsNoTracking().ToDictionaryAsync(m => m.Id);
-        var pays = s.Paiements.Where(x => x.Montant > 0).ToList();
-        if (pays.Count == 0 && t.TotalTtc > 0) throw new ErreurMetier("Indiquez le paiement.");
-        if (pays.Any(x => !modes.ContainsKey(x.ModePaiementId))) throw new ErreurMetier("Mode de paiement inconnu.");
-        foreach (var x in pays)
-        {
-            var m = modes[x.ModePaiementId];
-            if (m.Cheque && (string.IsNullOrWhiteSpace(x.Reference) || x.BanqueId == null))
-                throw new ErreurMetier("Chèque : indiquez la banque et le n° du chèque.");
-            if (m.Carte && string.IsNullOrWhiteSpace(x.Reference)) throw new ErreurMetier("Carte bancaire : indiquez le n° d'autorisation.");
-            if (m.NecessiteReference && string.IsNullOrWhiteSpace(x.Reference)) throw new ErreurMetier($"{m.Libelle} : la référence est obligatoire.");
-        }
-        var especes = pays.Where(x => modes[x.ModePaiementId].Especes).Sum(x => x.Montant);
-        var autres = pays.Where(x => !modes[x.ModePaiementId].Especes).Sum(x => x.Montant);
-        if (PosCalculs.ControlerPaiement(t.TotalTtc, especes, autres, out var rendu) is { } err) throw new ErreurMetier(err);
-        t.MontantRecu = Montant.A3(especes + autres);
+        var (paiements, recu, rendu) = await ConstruirePaiements(t.TotalTtc, s.Paiements);
+        t.MontantRecu = recu;
         t.MontantRendu = rendu;
-        var resteRendu = rendu;
-        foreach (var x in pays)
-        {
-            var m = Montant.A3(x.Montant);
-            if (modes[x.ModePaiementId].Especes && resteRendu > 0) { var d = Math.Min(m, resteRendu); m -= d; resteRendu -= d; }
-            if (m > 0) t.Paiements.Add(new PaiementTicket
-            {
-                ModePaiementId = x.ModePaiementId, Montant = m, Reference = x.Reference?.Trim(), BanqueId = modes[x.ModePaiementId].Cheque ? x.BanqueId : null,
-                Tireur = string.IsNullOrWhiteSpace(x.Tireur) ? null : x.Tireur.Trim(), DateEcheance = x.DateEcheance
-            });
-        }
+        t.Paiements = paiements;
         // Les espèces restent dans la session du caissier : elles entrent en caisse à la réception de la session
 
         await using var tx = await db.Database.BeginTransactionAsync();
@@ -151,6 +102,225 @@ public class PosService(ErpDbContext db, SequenceService sequences, StockService
         await db.SaveChangesAsync();
         await tx.CommitAsync();
         return t;
+    }
+
+    /// <summary>Lignes d'un ticket contrôlées (article actif, prix, remises, n° de série) depuis la saisie.</summary>
+    async Task<(List<LigneTicket> Lignes, Dictionary<int, Article> Articles)> ConstruireLignes(Parametres p, List<LigneTicketSaisie> saisie, decimal remiseGlobalePct)
+    {
+        if (remiseGlobalePct < 0 || remiseGlobalePct > 100) throw new ErreurMetier("Remise globale invalide.");
+        if (remiseGlobalePct > 0 && !p.PosRemise) throw new ErreurMetier("Les remises ne sont pas autorisées au point de vente.");
+        if (remiseGlobalePct > p.RemiseMaxLigne) throw new ErreurMetier($"Remise globale supérieure au maximum autorisé ({p.RemiseMaxLigne:0.##} %).");
+        var lignes = saisie.Where(l => l.Quantite != 0).ToList();
+        if (lignes.Count == 0) throw new ErreurMetier("Le ticket est vide.");
+        if (lignes.Any(l => l.Quantite < 0)) throw new ErreurMetier("Quantité négative : retirez l'article du ticket.");
+        var ids = lignes.Select(l => l.ArticleId).Distinct().ToList();
+        var articles = await db.Articles.AsNoTracking().Include(a => a.TauxTva).Where(a => ids.Contains(a.Id)).ToDictionaryAsync(a => a.Id);
+        var res = new List<LigneTicket>();
+        var ordre = 0;
+        foreach (var l in lignes)
+        {
+            if (!articles.TryGetValue(l.ArticleId, out var a) || !a.Actif || a.EstModele) throw new ErreurMetier("Article introuvable ou inactif.");
+            var taux = a.TauxTva?.Taux ?? 0;
+            var catalogue = PosCalculs.PrixTtc(a, taux);
+            var pu = l.PrixUnitaireTtc ?? catalogue;
+            if (Math.Abs(pu - catalogue) > 0.0005m && !p.PosModifierPrix)
+                throw new ErreurMetier($"{a.Code} : le prix de vente ne se modifie pas au point de vente ({catalogue:0.000}).");
+            if (pu < 0) throw new ErreurMetier("Prix négatif.");
+            if (l.RemisePct < 0 || l.RemisePct > 100) throw new ErreurMetier("Remise invalide.");
+            if (l.RemisePct > 0 && !p.PosRemise) throw new ErreurMetier("Les remises ne sont pas autorisées au point de vente.");
+            if (l.RemisePct > p.RemiseMaxLigne) throw new ErreurMetier($"{a.Code} : remise supérieure au maximum autorisé ({p.RemiseMaxLigne:0.##} %).");
+            if (a.Suivi == TypeSuivi.Serie && StockCalculs.DecouperSeries(l.NumerosSerie).Count() != l.Quantite)
+                throw new ErreurMetier($"{a.Code} : saisissez {l.Quantite:0.###} n° de série.");
+            res.Add(new LigneTicket
+            {
+                Ordre = ++ordre, ArticleId = a.Id, Code = a.Code, Designation = a.Designation, Quantite = l.Quantite, PrixUnitaireTtc = Montant.A3(pu),
+                RemisePct = l.RemisePct, TauxTva = taux, NumerosSerie = string.IsNullOrWhiteSpace(l.NumerosSerie) ? null : string.Join(",", StockCalculs.DecouperSeries(l.NumerosSerie))
+            });
+        }
+        return (res, articles);
+    }
+
+    /// <summary>Paiements contrôlés (chèque : banque et n° ; carte : autorisation) ; le rendu est déduit des espèces.</summary>
+    async Task<(List<PaiementTicket> Paiements, decimal Recu, decimal Rendu)> ConstruirePaiements(decimal aPayer, List<PaiementTicketSaisie> saisie)
+    {
+        var modes = await db.ModesPaiement.AsNoTracking().ToDictionaryAsync(m => m.Id);
+        var pays = saisie.Where(x => x.Montant > 0).ToList();
+        if (pays.Count == 0 && aPayer > 0) throw new ErreurMetier("Indiquez le paiement.");
+        if (pays.Any(x => !modes.ContainsKey(x.ModePaiementId))) throw new ErreurMetier("Mode de paiement inconnu.");
+        foreach (var x in pays)
+        {
+            var m = modes[x.ModePaiementId];
+            if (m.Cheque && (string.IsNullOrWhiteSpace(x.Reference) || x.BanqueId == null))
+                throw new ErreurMetier("Chèque : indiquez la banque et le n° du chèque.");
+            if (m.Carte && string.IsNullOrWhiteSpace(x.Reference)) throw new ErreurMetier("Carte bancaire : indiquez le n° d'autorisation.");
+            if (m.NecessiteReference && string.IsNullOrWhiteSpace(x.Reference)) throw new ErreurMetier($"{m.Libelle} : la référence est obligatoire.");
+        }
+        var especes = pays.Where(x => modes[x.ModePaiementId].Especes).Sum(x => x.Montant);
+        var autres = pays.Where(x => !modes[x.ModePaiementId].Especes).Sum(x => x.Montant);
+        if (PosCalculs.ControlerPaiement(aPayer, especes, autres, out var rendu) is { } err) throw new ErreurMetier(err);
+        var res = new List<PaiementTicket>();
+        var resteRendu = rendu;
+        foreach (var x in pays)
+        {
+            var m = Montant.A3(x.Montant);
+            if (modes[x.ModePaiementId].Especes && resteRendu > 0) { var d = Math.Min(m, resteRendu); m -= d; resteRendu -= d; }
+            if (m > 0) res.Add(new PaiementTicket
+            {
+                ModePaiementId = x.ModePaiementId, Montant = m, Reference = x.Reference?.Trim(), BanqueId = modes[x.ModePaiementId].Cheque ? x.BanqueId : null,
+                Tireur = string.IsNullOrWhiteSpace(x.Tireur) ? null : x.Tireur.Trim(), DateEcheance = x.DateEcheance
+            });
+        }
+        return (res, Montant.A3(especes + autres), rendu);
+    }
+
+    /// <summary>La session du ticket est la session ouverte du caissier connecté.</summary>
+    public async Task<bool> SessionCourante(int? sessionId) =>
+        sessionId != null && await db.SessionsPos.AnyAsync(x => x.Id == sessionId && x.Statut == StatutSessionPos.Ouverte && x.UtilisateurId == UtilisateurId);
+
+    record SortieNette(int ArticleId, int DepotId, int? ZoneId, int? LotId, string? Serie, decimal Quantite, decimal Cout);
+
+    /// <summary>
+    /// Ce qui est encore sorti du stock pour un ticket, par article, dépôt, zone, lot et n° de série :
+    /// ventes moins retours (modifications successives comprises).
+    /// </summary>
+    async Task<List<SortieNette>> SortiesNettes(int ticketId)
+    {
+        var mvts = await db.Mouvements.AsNoTracking().Include(m => m.NumeroSerie).Where(m => m.TicketPosId == ticketId).OrderBy(m => m.Id).ToListAsync();
+        return mvts.GroupBy(m => (m.ArticleId, m.DepotId, m.ZoneId, m.LotId, m.NumeroSerieId))
+            .Select(g => new SortieNette(g.Key.ArticleId, g.Key.DepotId, g.Key.ZoneId, g.Key.LotId, g.First().NumeroSerie?.Numero, -g.Sum(m => m.Quantite),
+                g.Where(m => m.Quantite < 0).Select(m => m.CoutUnitaire).LastOrDefault()))
+            .Where(x => x.Quantite > 0.0000001m).ToList();
+    }
+
+    static string Contenu(IEnumerable<LigneTicket> lignes) => string.Join("\n", lignes.OrderBy(l => l.Ordre).Select(l =>
+        $"{l.Quantite:0.###} × {l.Code} {l.Designation}{(l.RemisePct > 0 ? $" (−{l.RemisePct:0.##} %)" : "")}{(l.NumerosSerie != null ? $" [{l.NumerosSerie}]" : "")} = {l.MontantTtc:0.000}"));
+
+    /// <summary>
+    /// Modification d'un ticket sans l'annuler (privilège « modification ») : les lignes sont remplacées, le stock ajusté
+    /// (retours et sorties complémentaires seulement) et la différence réglée :
+    /// • session POS du ticket encore ouverte (celle du caissier) : complément payé dans la session, ou rendu en espèces de la session ;
+    /// • session clôturée : complément encaissé ou remboursement par une caisse ouverte choisie (module Caisse), pas par le POS.
+    /// </summary>
+    public async Task<(TicketPos Ticket, ModificationTicket Modif)> Modifier(int id, ModificationTicketSaisie s)
+    {
+        var p = await VerifierActif();
+        if (!await droits.Peut(Modules.Pos, ActionDroit.Modifier)) throw new ErreurDroit("Modifier un ticket demande le privilège « modification » du point de vente.");
+        var t = await db.TicketsPos.Include(x => x.Lignes).Include(x => x.Paiements).FirstOrDefaultAsync(x => x.Id == id) ?? throw new ErreurMetier("Ticket introuvable.");
+        if (t.Statut == StatutTicket.Annule) throw new ErreurMetier("Ticket annulé : il ne se modifie plus.");
+        var sessionTicket = t.SessionPosId == null ? null : await db.SessionsPos.AsNoTracking().FirstOrDefaultAsync(x => x.Id == t.SessionPosId);
+        var dansSession = sessionTicket?.Statut == StatutSessionPos.Ouverte;
+        if (dansSession && sessionTicket!.UtilisateurId != UtilisateurId)
+            throw new ErreurMetier($"Ce ticket appartient à la session {sessionTicket.Numero}, encore ouverte par un autre caissier : il se modifie depuis cette session.");
+
+        var (lignes, articles) = await ConstruireLignes(p, s.Lignes, s.RemiseGlobalePct);
+        var ancienContenu = Contenu(t.Lignes);
+        var ancienTotal = t.TotalTtc;
+        var essai = new TicketPos { RemiseGlobalePct = s.RemiseGlobalePct, Lignes = lignes };
+        PosCalculs.Totaliser(essai);
+        var difference = Montant.A3(essai.TotalTtc - ancienTotal);
+
+        // Règlement de la différence, contrôlé avant toute écriture
+        List<PaiementTicket> complements = new();
+        decimal recu = 0, rendu = 0;
+        string reglement;
+        ModePaiement? especes = null;
+        if (dansSession)
+        {
+            if (difference > 0)
+            {
+                (complements, recu, rendu) = await ConstruirePaiements(difference, s.Paiements ?? new());
+                reglement = $"Complément de {difference:0.000} encaissé dans la session {sessionTicket!.Numero}";
+            }
+            else
+            {
+                especes = await db.ModesPaiement.AsNoTracking().FirstOrDefaultAsync(m => m.Especes && m.Actif)
+                          ?? throw new ErreurMetier("Aucun mode de paiement « espèces » actif pour rendre la différence.");
+                reglement = difference < 0 ? $"{-difference:0.000} rendu en espèces (session {sessionTicket!.Numero})" : "Sans différence";
+            }
+        }
+        else
+        {
+            if (difference != 0 && s.CaisseId == null)
+                throw new ErreurMetier("La session de ce ticket est clôturée : choisissez la caisse qui " + (difference > 0 ? "encaisse le complément." : "rembourse la différence."));
+            reglement = difference == 0 ? "Sans différence" : difference > 0 ? $"Complément de {difference:0.000} encaissé en espèces" : $"{-difference:0.000} remboursé en espèces";
+        }
+
+        await using var tx = await db.Database.BeginTransactionAsync();
+        // Stock : on ne retourne que ce qui sort du ticket et on ne sort que ce qui s'y ajoute
+        var nettes = await SortiesNettes(t.Id);
+        var mod = $"MOD {t.Numero}";
+        var ctxRetour = new Contexte(TypeMouvement.RetourClient, mod, $"Modification du ticket {t.Numero}", TicketPosId: t.Id);
+        var ctxVente = new Contexte(TypeMouvement.Vente, t.Numero, $"Modification du ticket {t.Numero} (POS)", TicketPosId: t.Id);
+        foreach (var artId in nettes.Select(n => n.ArticleId).Union(lignes.Select(l => l.ArticleId)).Distinct().ToList())
+        {
+            var a = articles.GetValueOrDefault(artId) ?? await db.Articles.AsNoTracking().FirstAsync(x => x.Id == artId);
+            var avant = nettes.Where(n => n.ArticleId == artId).ToList();
+            var apres = lignes.Where(l => l.ArticleId == artId).ToList();
+            if (a.Suivi == TypeSuivi.Serie)
+            {
+                var seriesApres = apres.SelectMany(l => StockCalculs.DecouperSeries(l.NumerosSerie)).ToHashSet();
+                foreach (var n in avant.Where(n => n.Serie != null && !seriesApres.Contains(n.Serie)))
+                    await stock.Entrer(new EntreeStock(artId, n.DepotId, n.ZoneId, n.Quantite, n.Cout, n.LotId, Series: new[] { n.Serie! }), ctxRetour);
+                var ajout = seriesApres.Where(x => !avant.Any(n => n.Serie == x)).ToList();
+                if (ajout.Count > 0) await stock.Sortir(new SortieStock(artId, t.DepotId, ajout.Count, Series: ajout), ctxVente);
+                continue;
+            }
+            if (!a.Stockable && avant.Count == 0) continue;
+            var delta = apres.Sum(l => l.Quantite) - avant.Sum(n => n.Quantite);
+            if (delta > 0 && a.Stockable) await stock.Sortir(new SortieStock(artId, t.DepotId, delta), ctxVente);
+            for (var i = avant.Count - 1; i >= 0 && delta < 0; i--)
+            {
+                var q = Math.Min(avant[i].Quantite, -delta);
+                await stock.Entrer(new EntreeStock(artId, avant[i].DepotId, avant[i].ZoneId, q, avant[i].Cout, avant[i].LotId), ctxRetour);
+                delta += q;
+            }
+        }
+        // Coût de revient des nouvelles lignes : coût moyen de ce qui reste sorti
+        var restant = await SortiesNettes(t.Id);
+        foreach (var l in lignes)
+        {
+            var r = restant.Where(n => n.ArticleId == l.ArticleId).ToList();
+            var q = r.Sum(n => n.Quantite);
+            l.CoutUnitaire = q > 0 ? Montant.A3(r.Sum(n => n.Quantite * n.Cout) / q) : 0;
+        }
+
+        // Nouveau contenu du ticket
+        db.LignesTicket.RemoveRange(t.Lignes);
+        t.Lignes = lignes;
+        t.RemiseGlobalePct = s.RemiseGlobalePct;
+        if (s.TierId != null)
+        {
+            var client = await db.Tiers.AsNoTracking().FirstOrDefaultAsync(x => x.Id == s.TierId) ?? throw new ErreurMetier("Client introuvable.");
+            t.TierId = client.Id; t.ClientNom = client.RaisonSociale;
+        }
+        if (s.Notes != null) t.Notes = s.Notes;
+        PosCalculs.Totaliser(t);
+        t.NbModifications++;
+        t.ModifieLe = DateTime.UtcNow;
+
+        var modif = new ModificationTicket
+        {
+            TicketId = t.Id, Utilisateur = acces.Login, AncienTotal = ancienTotal, NouveauTotal = t.TotalTtc, Difference = difference,
+            AncienContenu = ancienContenu, NouveauContenu = Contenu(t.Lignes), Motif = string.IsNullOrWhiteSpace(s.Motif) ? null : s.Motif.Trim(),
+        };
+        if (dansSession)
+        {
+            modif.SessionPosId = sessionTicket!.Id;
+            if (difference > 0) { t.Paiements.AddRange(complements); t.MontantRecu += recu; t.MontantRendu += rendu; }
+            else if (difference < 0) t.Paiements.Add(new PaiementTicket { ModePaiementId = especes!.Id, Montant = difference, Reference = $"Rendu — modification {t.NbModifications}" });
+        }
+        else if (difference != 0)
+        {
+            var mvt = await caisses.DifferenceTicket(s.CaisseId!.Value, difference,
+                difference > 0 ? $"Complément du ticket {t.Numero} (modifié)" : $"Remboursement du ticket {t.Numero} (modifié)", mod, t.Id);
+            modif.CaisseId = mvt.CaisseId;
+            reglement += $" — caisse {await db.Caisses.Where(c => c.Id == mvt.CaisseId).Select(c => c.Libelle).FirstAsync()} ({mvt.Numero})";
+        }
+        modif.Reglement = reglement;
+        db.ModificationsTicket.Add(modif);
+        await db.SaveChangesAsync();
+        await tx.CommitAsync();
+        return (t, modif);
     }
 
     /// <summary>Un ticket ne se corrige que s'il est valide et que sa session est encore ouverte.</summary>
@@ -290,12 +460,11 @@ public class PosService(ErpDbContext db, SequenceService sequences, StockService
         await VerifierActif();
         var t = await db.TicketsPos.FirstOrDefaultAsync(x => x.Id == id) ?? throw new ErreurMetier("Ticket introuvable.");
         await ControlerCorrection(t);
-        var mvts = await db.Mouvements.AsNoTracking().Include(m => m.NumeroSerie).Where(m => m.TicketPosId == id).OrderByDescending(m => m.Id).ToListAsync();
+        var nettes = await SortiesNettes(id);
         var tx = transaction ? await db.Database.BeginTransactionAsync() : null;
         var lib = $"Annulation du ticket {t.Numero}" + (string.IsNullOrWhiteSpace(motif) ? "" : $" : {motif}");
-        foreach (var m in mvts.Where(m => m.Quantite < 0))
-            await stock.Entrer(new EntreeStock(m.ArticleId, m.DepotId, m.ZoneId, -m.Quantite, m.CoutUnitaire, m.LotId,
-                    Series: m.NumeroSerie != null ? new[] { m.NumeroSerie.Numero } : null),
+        foreach (var m in nettes)
+            await stock.Entrer(new EntreeStock(m.ArticleId, m.DepotId, m.ZoneId, m.Quantite, m.Cout, m.LotId, Series: m.Serie != null ? new[] { m.Serie } : null),
                 new Contexte(TypeMouvement.RetourClient, $"ANN {t.Numero}", lib, TicketPosId: t.Id));
         await caisses.AnnulerPaiement(null, null, t.Numero, t.Id);
         t.Statut = StatutTicket.Annule;

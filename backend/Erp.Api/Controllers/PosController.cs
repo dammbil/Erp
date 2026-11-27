@@ -76,7 +76,7 @@ public class PosController(ErpDbContext db, PosService service, CaisseService ca
         return await r.OrderByDescending(t => t.Id).Take(500).Select(t => new
         {
             t.Id, t.Numero, t.Date, t.DateHeure, t.ClientNom, t.TotalTtc, t.Statut, t.Utilisateur, Caisse = t.Caisse == null ? null : t.Caisse.Libelle,
-            t.RemplaceParId, t.RemplaceId, Session = db.SessionsPos.Where(x => x.Id == t.SessionPosId).Select(x => new { x.Numero, x.Statut }).FirstOrDefault(),
+            t.RemplaceParId, t.RemplaceId, t.NbModifications, Session = db.SessionsPos.Where(x => x.Id == t.SessionPosId).Select(x => new { x.Numero, x.Statut }).FirstOrDefault(),
             Articles = t.Lignes.Count, Paiements = t.Paiements.Select(x => x.ModePaiement!.Libelle).ToList()
         }).ToListAsync();
     }
@@ -94,14 +94,26 @@ public class PosController(ErpDbContext db, PosService service, CaisseService ca
         {
             t.Id, t.Numero, t.Date, t.DateHeure, t.ClientNom, ClientMf = t.Tier?.MatriculeFiscal, t.Statut, t.TotalHt, t.TotalTva, t.TotalRemise, t.TotalTtc,
             t.MontantRecu, t.MontantRendu, t.Notes, t.MotifAnnulation, Caisse = t.Caisse?.Libelle, Caissier = caissier ?? t.Utilisateur,
-            t.RemiseGlobalePct, t.TierId, t.RemplaceId, t.RemplaceParId, t.SessionPosId,
+            t.RemiseGlobalePct, t.TierId, t.RemplaceId, t.RemplaceParId, t.SessionPosId, t.NbModifications, t.ModifieLe,
             Session = await db.SessionsPos.Where(x => x.Id == t.SessionPosId).Select(x => x.Numero).FirstOrDefaultAsync(),
+            SessionStatut = await db.SessionsPos.Where(x => x.Id == t.SessionPosId).Select(x => (StatutSessionPos?)x.Statut).FirstOrDefaultAsync(),
+            SessionCourante = await service.SessionCourante(t.SessionPosId),
+            Modifications = await db.ModificationsTicket.AsNoTracking().Where(m => m.TicketId == t.Id).OrderBy(m => m.Id)
+                .Select(m => new { m.Date, m.Utilisateur, m.AncienTotal, m.NouveauTotal, m.Difference, m.Reglement, m.Motif, m.AncienContenu }).ToListAsync(),
             Lignes = t.Lignes.OrderBy(l => l.Ordre).Select(l => new { l.ArticleId, l.Code, l.Designation, l.Quantite, l.PrixUnitaireTtc, l.RemisePct, l.TauxTva, l.MontantRemise,
                 l.MontantRemiseGlobale, l.MontantTtc, l.NumerosSerie }),
             Paiements = t.Paiements.Select(x => new { Mode = x.ModePaiement!.Libelle, x.Montant, x.Reference, Especes = x.ModePaiement.Especes,
                 x.ModePaiement.Cheque, x.ModePaiement.Carte, Banque = x.Banque == null ? null : x.Banque.Nom, x.Tireur }),
             Tva = PosCalculs.RecapTva(t.Lignes).Select(x => new { x.Taux, x.Ht, x.Tva, x.Ttc }),
         };
+    }
+
+    /// <summary>Modification sur place (privilège « modification ») : la différence est réglée dans la session ouverte, sinon par une caisse.</summary>
+    [Droit(ActionDroit.Modifier), HttpPost("tickets/{id:int}/modifier")]
+    public async Task<object> Modifier(int id, ModificationTicketSaisie s)
+    {
+        var (t, m) = await service.Modifier(id, s);
+        return new { t.Id, t.Numero, t.TotalTtc, m.AncienTotal, m.Difference, m.Reglement, Rendu = m.Difference < 0 ? -m.Difference : 0m };
     }
 
     public record AnnulationSaisie(string? Motif);

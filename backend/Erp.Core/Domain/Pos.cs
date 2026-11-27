@@ -34,11 +34,37 @@ public class TicketPos : Entity
     public int? SessionPosId { get; set; }
     /// <summary>Remise globale du ticket (%), répartie sur les lignes après leurs remises propres.</summary>
     public decimal RemiseGlobalePct { get; set; }
-    /// <summary>Ticket corrigé : celui qui le remplace (la modification annule et ressaisit).</summary>
+    /// <summary>Modifications sur place (lignes changées, différence rendue ou encaissée).</summary>
+    public int NbModifications { get; set; }
+    public DateTime? ModifieLe { get; set; }
+    /// <summary>Ancien mode de correction (annulation + nouveau ticket) : ticket de remplacement.</summary>
     public int? RemplaceParId { get; set; }
     public int? RemplaceId { get; set; }
     public List<LigneTicket> Lignes { get; set; } = new();
     public List<PaiementTicket> Paiements { get; set; } = new();
+}
+
+/// <summary>
+/// Modification d'un ticket sans l'annuler : contenu avant, nouveau total et règlement de la différence —
+/// dans la session POS encore ouverte du ticket, sinon (session clôturée) par une caisse ouverte.
+/// </summary>
+public class ModificationTicket : Entity
+{
+    public int TicketId { get; set; }
+    public DateTime Date { get; set; } = DateTime.UtcNow;
+    public string? Utilisateur { get; set; }
+    public decimal AncienTotal { get; set; }
+    public decimal NouveauTotal { get; set; }
+    /// <summary>Nouveau − ancien : positive = complément encaissé, négative = rendu au client.</summary>
+    public decimal Difference { get; set; }
+    /// <summary>Lignes avant la modification (« 2 × CODE Désignation = 12,500 », une par ligne).</summary>
+    public string AncienContenu { get; set; } = "";
+    public string NouveauContenu { get; set; } = "";
+    /// <summary>Où la différence a été réglée (session POS ou caisse) et comment.</summary>
+    public string Reglement { get; set; } = "";
+    public int? SessionPosId { get; set; }
+    public int? CaisseId { get; set; }
+    public string? Motif { get; set; }
 }
 
 public class LigneTicket : Entity
