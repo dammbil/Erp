@@ -149,6 +149,7 @@ public class ErpDbContext(DbContextOptions<ErpDbContext> options) : DbContext(op
         });
         m.Entity<LigneBordereau>().HasIndex(x => x.ReglementId);
         m.Entity<LigneBordereau>().HasIndex(x => x.TraiteId);
+        m.Entity<LigneBordereau>().HasIndex(x => x.PaiementTicketId);
         m.Entity<SessionPos>(e =>
         {
             e.HasIndex(x => x.Numero).IsUnique();

@@ -76,7 +76,7 @@ export default function PrintTicket() {
         <tbody>
           {t.totalRemise > 0 && <tr><td>Remises</td><td className="n">−{money(t.totalRemise)}</td></tr>}
           <tr className="total"><td>TOTAL TTC</td><td className="n">{money(t.totalTtc)}</td></tr>
-          {t.paiements.map((x: any, i: number) => <tr key={i}><td>{x.mode}{x.reference ? ` (${x.reference})` : ""}</td><td className="n">{money(x.montant + (x.especes ? t.montantRendu : 0))}</td></tr>)}
+          {t.paiements.map((x: any, i: number) => <tr key={i}><td>{x.mode}{x.cheque ? ` ${x.banque ?? ""} n° ${x.reference ?? ""}` : x.carte ? ` aut. ${x.reference ?? ""}` : x.reference ? ` (${x.reference})` : ""}</td><td className="n">{money(x.montant + (x.especes ? t.montantRendu : 0))}</td></tr>)}
           {t.montantRendu > 0 && <tr><td>Rendu</td><td className="n">{money(t.montantRendu)}</td></tr>}
         </tbody>
       </table>

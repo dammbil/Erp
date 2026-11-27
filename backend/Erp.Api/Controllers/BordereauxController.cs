@@ -7,7 +7,8 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Erp.Api.Controllers;
 
-public record BordereauSaisie(TypeBordereau Type, DateOnly Date, int CompteBanqueId, List<int> Ids, string? Notes);
+/// <param name="PaiementTicketIds">Chèques encaissés au point de vente (sessions réceptionnées).</param>
+public record BordereauSaisie(TypeBordereau Type, DateOnly Date, int CompteBanqueId, List<int> Ids, string? Notes, List<int>? PaiementTicketIds = null);
 public record CreditSaisie(DateOnly? Date);
 
 /// <summary>
@@ -52,12 +53,25 @@ public class BordereauxController(ErpDbContext db, Droits droits, SequenceServic
         await Verifier(type, ActionDroit.Lire);
         var remis = Remis(type);
         if (type == TypeBordereau.Cheques)
-            return await db.Reglements.AsNoTracking()
+        {
+            var regs = await db.Reglements.AsNoTracking()
                 .Where(r => r.ModePaiement!.Cheque && r.Montant > 0 && !remis.Contains(r.Id) && (echeanceAu == null || (r.DateEcheance ?? r.Date) <= echeanceAu))
                 .OrderBy(r => r.DateEcheance ?? r.Date).ThenBy(r => r.Id)
-                .Select(r => new { r.Id, Numero = r.Reference ?? r.Numero, Piece = r.Numero, Tireur = r.Tier!.RaisonSociale, Banque = r.Banque == null ? null : r.Banque.Nom,
+                .Select(r => new { Source = "reglement", r.Id, Numero = r.Reference ?? r.Numero, Piece = r.Numero, Tireur = r.Tier!.RaisonSociale, Banque = r.Banque == null ? null : r.Banque.Nom,
                     r.Date, DateEcheance = r.DateEcheance ?? r.Date, r.Montant })
                 .ToListAsync();
+            // Chèques du point de vente : sessions réceptionnées, chèque pointé reçu
+            var posRemis = db.LignesBordereau.Where(l => l.PaiementTicketId != null && db.Bordereaux.Any(b => b.Id == l.BordereauId && b.Statut != StatutBordereau.Annule))
+                .Select(l => l.PaiementTicketId!.Value);
+            var pos = await db.PaiementsTicket.AsNoTracking()
+                .Where(x => x.ModePaiement!.Cheque && x.Recu == true && !posRemis.Contains(x.Id))
+                .Select(x => new { x, Ticket = db.TicketsPos.Where(t => t.Id == x.TicketId).Select(t => new { t.Numero, t.Date, t.ClientNom }).First() })
+                .Where(y => echeanceAu == null || (y.x.DateEcheance ?? y.Ticket.Date) <= echeanceAu)
+                .Select(y => new { Source = "pos", y.x.Id, Numero = y.x.Reference ?? "", Piece = y.Ticket.Numero, Tireur = y.x.Tireur ?? y.Ticket.ClientNom,
+                    Banque = y.x.Banque == null ? null : y.x.Banque.Nom, y.Ticket.Date, DateEcheance = y.x.DateEcheance ?? y.Ticket.Date, y.x.Montant })
+                .ToListAsync();
+            return regs.Concat(pos).OrderBy(x => x.DateEcheance);
+        }
         return await db.Traites.AsNoTracking()
             .Where(t => (t.Statut == StatutTraite.Emise || t.Statut == StatutTraite.Acceptee) && !remis.Contains(t.Id) && (echeanceAu == null || t.DateEcheance <= echeanceAu))
             .OrderBy(t => t.DateEcheance).ThenBy(t => t.Id)
@@ -84,7 +98,8 @@ public class BordereauxController(ErpDbContext db, Droits droits, SequenceServic
     {
         await Verifier(s.Type, ActionDroit.Creer);
         var ids = s.Ids.Distinct().ToList();
-        if (ids.Count == 0) throw new ErreurMetier(s.Type == TypeBordereau.Cheques ? "Sélectionnez les chèques à remettre." : "Sélectionnez les traites à remettre.");
+        var posIds = (s.PaiementTicketIds ?? new()).Distinct().ToList();
+        if (ids.Count == 0 && posIds.Count == 0) throw new ErreurMetier(s.Type == TypeBordereau.Cheques ? "Sélectionnez les chèques à remettre." : "Sélectionnez les traites à remettre.");
         if (!await db.ComptesBanque.AnyAsync(c => c.Id == s.CompteBanqueId && c.Actif))
             throw new ErreurMetier("Compte bancaire de la société obligatoire (Paramétrage › Comptes bancaires).");
         var remis = await Remis(s.Type).Where(x => ids.Contains(x)).ToListAsync();
@@ -102,6 +117,22 @@ public class BordereauxController(ErpDbContext db, Droits droits, SequenceServic
                     Ordre = ++ordre, ReglementId = r.Id, Numero = r.Reference ?? r.Numero, Tireur = r.Tier?.RaisonSociale ?? "",
                     Banque = r.Banque?.Nom, DateEcheance = r.DateEcheance ?? r.Date, Montant = r.Montant
                 });
+            if (posIds.Count > 0)
+            {
+                var dejaPos = await db.LignesBordereau.AnyAsync(l => l.PaiementTicketId != null && posIds.Contains(l.PaiementTicketId.Value)
+                                                                    && db.Bordereaux.Any(x => x.Id == l.BordereauId && x.Statut != StatutBordereau.Annule));
+                if (dejaPos) throw new ErreurMetier("Certains chèques figurent déjà sur un bordereau.");
+                var pays = await db.PaiementsTicket.Include(x => x.ModePaiement).Include(x => x.Banque).Where(x => posIds.Contains(x.Id)).ToListAsync();
+                if (pays.Count != posIds.Count || pays.Any(x => !x.ModePaiement!.Cheque || x.Recu != true))
+                    throw new ErreurMetier("Seuls les chèques du point de vente réceptionnés avec leur session se remettent.");
+                var tickets = await db.TicketsPos.AsNoTracking().Where(t => pays.Select(x => x.TicketId).Contains(t.Id)).ToDictionaryAsync(t => t.Id);
+                foreach (var x in pays)
+                    b.Lignes.Add(new LigneBordereau
+                    {
+                        Ordre = ++ordre, PaiementTicketId = x.Id, Numero = x.Reference ?? "", Tireur = x.Tireur ?? tickets[x.TicketId].ClientNom,
+                        Banque = x.Banque?.Nom, DateEcheance = x.DateEcheance ?? tickets[x.TicketId].Date, Montant = x.Montant
+                    });
+            }
         }
         else
         {

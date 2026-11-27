@@ -146,6 +146,7 @@ export default function PointDeVente() {
         ) : <span className="aide">{ctx.depots[0]?.libelle}</span>}
         {ctx.session && <span className="pos-session" title={`Ouverte le ${new Date(ctx.session.ouverture).toLocaleString(locale)} · fond ${money(ctx.session.fondInitial)}`}>
           Session {ctx.session.numero} · {ctx.session.nbTickets} ticket(s) · {money(ctx.session.total)}
+          {ctx.session.modes?.filter((m: any) => m.montant).map((m: any) => <small key={m.mode} className="pos-chip">{m.mode} {money(m.montant)}{!m.especes && m.nombre ? ` (${m.nombre})` : ""}</small>)}
           <button className="btn petit" onClick={() => setCloture(true)}>Clôturer</button>
         </span>}
         <span style={{ flex: 1 }} />
@@ -317,6 +318,7 @@ export function ClotureSessionModal({ session, onClose, onCloturee }: { session:
           </tbody>
           <tfoot><tr><td colSpan={4}>Écart total</td><td className={`num ${Math.abs(totalEcart) > 0.0005 ? "rouge" : ""}`}>{money(r3(totalEcart))}</td></tr></tfoot>
         </table>
+        <PiecesSession sessionId={session.id} />
         <Field label="Notes" large><input value={notes} onChange={(e) => setNotes(e.target.value)} /></Field>
         <div className="actions" style={{ marginTop: 12 }}>
           <span style={{ flex: 1 }} />
@@ -347,11 +349,45 @@ export function ClotureSessionModal({ session, onClose, onCloturee }: { session:
   );
 }
 
+/** Chèques et talons de paiement (cartes, tickets…) de la session : à joindre à la remise, pointés à la réception. */
+function PiecesSession({ sessionId, pointage, onPointage }: { sessionId: number; pointage?: Record<number, boolean>; onPointage?: (p: Record<number, boolean>) => void }) {
+  const { data } = useLoad<any[]>(`/pos/sessions/${sessionId}/pieces`, [sessionId]);
+  if (!data?.length) return null;
+  const parMode = [...new Set(data.map((x) => x.mode))];
+  return (
+    <div style={{ marginTop: 10 }}>
+      <h3>Chèques et talons à transmettre ({data.length})</h3>
+      <table className="table compacte">
+        <thead><tr>{pointage && <th>Reçu</th>}<th>Mode</th><th>Ticket</th><th>N° (chèque / autorisation)</th><th>Banque</th><th>Tireur</th><th>Échéance</th><th className="num">Montant</th></tr></thead>
+        <tbody>
+          {data.map((x) => (
+            <tr key={x.id} className={pointage && !pointage[x.id] ? "inactif" : ""}>
+              {pointage && <td><input type="checkbox" checked={!!pointage[x.id]} onChange={(e) => onPointage?.({ ...pointage, [x.id]: e.target.checked })} /></td>}
+              <td>{x.mode}</td><td>{x.ticket}</td><td>{x.reference}</td><td>{x.banque}</td><td>{x.tireur}</td><td>{x.dateEcheance ? date(x.dateEcheance) : ""}</td>
+              <td className="num">{money(x.montant)}</td>
+            </tr>
+          ))}
+        </tbody>
+        <tfoot>{parMode.map((m) => {
+          const l = data.filter((x) => x.mode === m);
+          return <tr key={m}><td colSpan={pointage ? 7 : 6}>Total {m} ({l.length})</td><td className="num">{money(l.reduce((s, x) => s + x.montant, 0))}</td></tr>;
+        })}</tfoot>
+      </table>
+    </div>
+  );
+}
+
 /** Paiement : un ou plusieurs modes, monnaie rendue sur les espèces. */
 function Paiement({ ctx, total, onClose, onValider }: { ctx: any; total: number; onClose: () => void; onValider: (p: any[]) => Promise<void> }) {
   const especes = ctx.modes.find((m: any) => m.especes);
   const [montants, setMontants] = useState<Record<number, number>>(() => (especes ? { [especes.id]: total } : ctx.modes[0] ? { [ctx.modes[0].id]: total } : {}));
   const [refs, setRefs] = useState<Record<number, string>>({});
+  const [banques, setBanques] = useState<Record<number, number | null>>({});
+  const [tireurs, setTireurs] = useState<Record<number, string>>({});
+  const [echeances, setEcheances] = useState<Record<number, string>>({});
+  // Chèque : banque + n° ; carte : n° d'autorisation ; mode à référence : référence
+  const manque = ctx.modes.find((m: any) => (montants[m.id] ?? 0) > 0 && (
+    (m.cheque && (!refs[m.id] || !banques[m.id])) || ((m.carte || m.necessiteReference) && !refs[m.id])));
   const [envoi, setEnvoi] = useState(false);
   const paye = r3(Object.values(montants).reduce((s, v) => s + (v || 0), 0));
   const esp = especes ? montants[especes.id] || 0 : 0;
@@ -375,7 +411,16 @@ function Paiement({ ctx, total, onClose, onValider }: { ctx: any; total: number;
             <button className="btn" onClick={() => choisir(m.id)}>{m.libelle}</button>
             <input type="number" step="any" min={0} value={montants[m.id] ?? ""} placeholder="0"
               onChange={(e) => setMontants({ ...montants, [m.id]: Number(e.target.value) })} autoFocus={m.especes} onFocus={(e) => e.target.select()} />
-            {m.necessiteReference && !!montants[m.id] && <input placeholder="Référence" value={refs[m.id] ?? ""} onChange={(e) => setRefs({ ...refs, [m.id]: e.target.value })} />}
+            {!!montants[m.id] && m.cheque && <div className="pos-detail">
+              <select value={banques[m.id] ?? ""} onChange={(e) => setBanques({ ...banques, [m.id]: Number(e.target.value) || null })}>
+                <Options items={ctx.banques} label="nom" vide="Banque *" /></select>
+              <input placeholder="N° de chèque *" value={refs[m.id] ?? ""} onChange={(e) => setRefs({ ...refs, [m.id]: e.target.value })} />
+              <input placeholder="Tireur (si différent du client)" value={tireurs[m.id] ?? ""} onChange={(e) => setTireurs({ ...tireurs, [m.id]: e.target.value })} />
+              <input type="date" title="Échéance (chèque différé)" value={echeances[m.id] ?? ""} onChange={(e) => setEcheances({ ...echeances, [m.id]: e.target.value })} />
+            </div>}
+            {!!montants[m.id] && m.carte && <input placeholder="N° d'autorisation *" value={refs[m.id] ?? ""} onChange={(e) => setRefs({ ...refs, [m.id]: e.target.value })} />}
+            {!!montants[m.id] && !m.cheque && !m.carte && !m.especes && <input placeholder={m.necessiteReference ? "Référence *" : "Référence / n° du ticket ou bon"}
+              value={refs[m.id] ?? ""} onChange={(e) => setRefs({ ...refs, [m.id]: e.target.value })} />}
           </div>
         ))}
       </div>
@@ -390,9 +435,13 @@ function Paiement({ ctx, total, onClose, onValider }: { ctx: any; total: number;
       <div className="actions">
         <span style={{ flex: 1 }} />
         <button className="btn" onClick={onClose}>Retour</button>
-        <button className="btn primaire" disabled={!!erreur || envoi} onClick={async () => {
+        {manque && <span className="rouge">{manque.cheque ? "Chèque : banque et n° obligatoires" : manque.carte ? "Carte : n° d'autorisation obligatoire" : `${manque.libelle} : référence obligatoire`}</span>}
+        <button className="btn primaire" disabled={!!erreur || !!manque || envoi} onClick={async () => {
           setEnvoi(true);
-          await onValider(Object.entries(montants).filter(([, v]) => v > 0).map(([k, v]) => ({ modePaiementId: Number(k), montant: v, reference: refs[Number(k)] || null })));
+          await onValider(Object.entries(montants).filter(([, v]) => v > 0).map(([k, v]) => {
+            const id = Number(k);
+            return { modePaiementId: id, montant: v, reference: refs[id] || null, banqueId: banques[id] ?? null, tireur: tireurs[id] || null, dateEcheance: echeances[id] || null };
+          }));
           setEnvoi(false);
         }}>Valider le ticket</button>
       </div>
@@ -513,7 +562,7 @@ export function SessionsPos() {
       </div>
       <Erreur msg={error ?? err} />
       <table className="table">
-        <thead><tr><th>Session</th><th>Caissier</th><th>Ouverture</th><th>Clôture</th><th className="num">Tickets</th><th className="num">Ventes</th><th>Statut</th><th>Caisse</th><th></th></tr></thead>
+        <thead><tr><th>Session</th><th>Caissier</th><th>Ouverture</th><th>Clôture</th><th className="num">Tickets</th><th className="num">Ventes</th><th>Par mode (compté)</th><th>Statut</th><th>Caisse</th><th></th></tr></thead>
         <tbody>
           {data?.map((s) => {
             const compte = s.modes.reduce((x: number, m: any) => x + m.compte, 0), theo = s.modes.reduce((x: number, m: any) => x + m.theorique, 0);
@@ -521,6 +570,7 @@ export function SessionsPos() {
               <tr key={s.id}>
                 <td>{s.numero}</td><td>{s.utilisateur}</td><td>{new Date(s.ouverture).toLocaleString(locale)}</td>
                 <td>{s.fermeture ? new Date(s.fermeture).toLocaleString(locale) : ""}</td><td className="num">{s.nbTickets}</td><td className="num">{money(s.totalVentes)}</td>
+                <td>{s.modes.filter((m: any) => m.compte || m.theorique).map((m: any) => <div key={m.mode}><small>{m.mode} : <b>{money(m.compte)}</b>{m.nombre && !m.especes ? ` (${m.nombre})` : ""}{m.recu != null && Math.abs(m.recu - m.compte) > 0.0005 ? <span className="rouge"> reçu {money(m.recu)}</span> : null}</small></div>)}</td>
                 <td><Badge statut={STATUTS_SESSION[s.statut]?.[1]} libelle={STATUTS_SESSION[s.statut]?.[0]} />
                   {s.statut !== "Ouverte" && Math.abs(compte - theo) > 0.0005 && <small className="rouge"> écart {money(r3(compte - theo))}</small>}
                   {s.motifRefus && <small className="rouge"> · refusée : {s.motifRefus}</small>}</td>
@@ -541,7 +591,7 @@ export function SessionsPos() {
               </tr>
             );
           })}
-          {data?.length === 0 && <tr><td colSpan={9} className="vide">Aucune session.</td></tr>}
+          {data?.length === 0 && <tr><td colSpan={10} className="vide">Aucune session.</td></tr>}
         </tbody>
       </table>
       {cloture && <ClotureSessionModal session={cloture} onClose={() => { setCloture(null); reload(); }} onCloturee={() => { setCloture(null); reload(); }} />}
@@ -553,6 +603,19 @@ export function SessionsPos() {
 /** Réception d'une session remise : montants reçus par mode (conformité), acceptation ou refus motivé. */
 function ReceptionSessionModal({ session, onClose }: { session: any; onClose: (ok: boolean) => void }) {
   const [recus, setRecus] = useState<Record<number, number>>(() => Object.fromEntries(session.modes.map((m: any) => [m.modePaiementId, m.compte])));
+  const { data: pieces } = useLoad<any[]>(`/pos/sessions/${session.id}/pieces`, [session.id]);
+  const [pointage, setPointage] = useState<Record<number, boolean> | null>(null);
+  useEffect(() => { if (pieces && !pointage) setPointage(Object.fromEntries(pieces.map((x) => [x.id, true]))); }, [pieces, pointage]);
+  // Modes à pièces (chèques, cartes…) : le reçu suit le pointage des pièces
+  function pointer(p: Record<number, boolean>) {
+    setPointage(p);
+    const n = { ...recus };
+    for (const m of session.modes) {
+      const l = (pieces ?? []).filter((x) => x.modePaiementId === m.modePaiementId);
+      if (l.length) n[m.modePaiementId] = r3(l.filter((x) => p[x.id]).reduce((s, x) => s + x.montant, 0));
+    }
+    setRecus(n);
+  }
   const [notes, setNotes] = useState("");
   const [err, setErr] = useState<string | null>(null);
   const ecart = session.modes.reduce((s: number, m: any) => s + ((recus[m.modePaiementId] ?? 0) - m.compte), 0);
@@ -576,6 +639,7 @@ function ReceptionSessionModal({ session, onClose }: { session: any; onClose: (o
         </tbody>
         <tfoot><tr><td colSpan={4}>Écart total</td><td className={`num ${Math.abs(ecart) > 0.0005 ? "rouge" : ""}`}>{money(r3(ecart))}</td></tr></tfoot>
       </table>
+      {pointage && <PiecesSession sessionId={session.id} pointage={pointage} onPointage={pointer} />}
       <Field label="Notes" large><input value={notes} onChange={(e) => setNotes(e.target.value)} /></Field>
       <div className="actions" style={{ marginTop: 12 }}>
         <button className="btn danger" onClick={async () => {
@@ -587,7 +651,8 @@ function ReceptionSessionModal({ session, onClose }: { session: any; onClose: (o
         <button className="btn" onClick={() => onClose(false)}>Annuler</button>
         <button className="btn primaire" onClick={async () => {
           if (await action(() => api.post(`/pos/sessions/${session.id}/receptionner`, {
-            accepter: true, notes, recus: Object.entries(recus).map(([k, v]) => ({ modePaiementId: Number(k), montant: v })) }), setErr,
+            accepter: true, notes, recus: Object.entries(recus).map(([k, v]) => ({ modePaiementId: Number(k), montant: v })),
+            paiementsRecus: pointage ? Object.entries(pointage).filter(([, v]) => v).map(([k]) => Number(k)) : null }), setErr,
             Math.abs(ecart) > 0.0005 ? `Réceptionner avec un écart de ${money(r3(ecart))} par rapport au déclaré ?` : "Réceptionner la session ? Les espèces entrent dans votre caisse.")) onClose(true);
         }}>Réceptionner</button>
       </div>

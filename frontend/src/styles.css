@@ -349,3 +349,6 @@ html[lang="ar"] body { font-family: "Segoe UI", "Noto Naskh Arabic", "Noto Sans 
 .pos-ligne.choisie { background: var(--primaire-clair); margin: 0 -10px; padding-inline: 10px; }
 .pos-ligne .haut input[type=checkbox] { margin-inline-end: 6px; }
 .pos-ligne .haut .des { flex: 1; }
+
+.pos-chip { background: rgba(255,255,255,.12); border-radius: 10px; padding: 1px 8px; white-space: nowrap; }
+.pos-detail { grid-column: 2; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
