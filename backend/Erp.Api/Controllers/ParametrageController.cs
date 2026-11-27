@@ -54,6 +54,27 @@ public class ParametrageController(ErpDbContext db, Erp.Api.Services.AccesDepots
         return ex;
     }
 
+    [LectureLibre, HttpGet("traite")]
+    public async Task<ModeleTraite> ModeleTraite() => await db.ModelesTraite.AsNoTracking().FirstOrDefaultAsync() ?? new ModeleTraite { Id = 1 };
+
+    [HttpPut("traite")]
+    public async Task<ActionResult<ModeleTraite>> MajModeleTraite(ModeleTraite m)
+    {
+        if (m.Modele is not ("Lcn" or "Libre")) m.Modele = "Lcn";
+        if (m.Page is not ("Formule" or "A4")) m.Page = "Formule";
+        if (m.LargeurMm is < 80 or > 297 || m.HauteurMm is < 50 or > 210) return BadRequest(new { message = "Dimensions de la traite invalides (largeur 80 à 297 mm, hauteur 50 à 210 mm)." });
+        if ((m.FondBase64?.Length ?? 0) > 4_000_000) return BadRequest(new { message = "Scan trop lourd (3 Mo au plus)." });
+        if (!string.IsNullOrWhiteSpace(m.Gabarit))
+            try { System.Text.Json.JsonDocument.Parse(m.Gabarit).Dispose(); }
+            catch { return BadRequest(new { message = "Gabarit invalide." }); }
+        var ex = await db.ModelesTraite.FirstOrDefaultAsync();
+        if (ex == null) { m.Id = 1; db.ModelesTraite.Add(m); await db.SaveChangesAsync(); return m; }
+        m.Id = ex.Id;
+        db.Entry(ex).CurrentValues.SetValues(m);
+        await db.SaveChangesAsync();
+        return ex;
+    }
+
     const string Masque = "********";
 
     [LectureLibre, HttpGet("generaux")]

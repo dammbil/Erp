@@ -7,6 +7,8 @@ import CodeAuto from "../components/CodeAuto";
 import Icone from "../components/Icone";
 import TierPicker from "../components/TierPicker";
 import { PageConnexion } from "./Login";
+import { ChampTraite, GABARIT_LCN, TRAITE_EXEMPLE, gabarit, serialiser } from "../print/traiteGabarit";
+import { TraiteLcn } from "../print/PrintTraites";
 import { Apparence, COULEUR_MENU_DEFAUT, rafraichirApparence, titreOnglet } from "../apparence";
 
 type Champ = { k: string; l: string; t?: "text" | "num" | "bool" | "date" | "select"; opts?: [string, string][]; ref?: string; refLabel?: string };
@@ -65,7 +67,7 @@ export function ParamIndex() {
           <Link to="/parametrage/societe">Société (en-tête, MF, RIB, logo)</Link>
           <Link to="/parametrage/apparence">Apparence : nom et icône de l'application, menu, page de connexion</Link>
           <Link to="/parametrage/modules">Modules : activation et réglages (facture électronique, caisse, location, TEJ)</Link>
-          <Link to="/parametrage/generaux">Paramètres généraux (timbre, remises, stock, traites)</Link>
+          <Link to="/parametrage/generaux">Paramètres généraux (timbre, remises, factures, stock)</Link>
           <Link to="/utilisateurs">Utilisateurs et dépôts affectés</Link>
           <Link to="/parametrage/numerotation">Numérotation et codification (pièces, codes articles, tiers, dépôts…)</Link>
         </div>
@@ -74,6 +76,7 @@ export function ParamIndex() {
           <Link to="/parametrage/caisses">Caisses (titulaire, utilisateurs partagés, solde d'ouverture)</Link>
           <Link to="/parametrage/comptes-banque">Comptes bancaires de la société (solde initial, découvert)</Link>
           <Link to="/parametrage/modes-paiement">Modes de paiement (espèces, chèque, virement…)</Link>
+          <Link to="/parametrage/traites">Traites : modèle de lettre de change et calage de l'impression</Link>
         </div>
         <div className="carte">
           <h2>Articles & stock</h2>
@@ -248,10 +251,7 @@ export function ParamGeneraux() {
         <div className="field checks"><span>Lots</span><label><input {...b.check("sortieFefo")} /> Sortie FEFO (expiration la plus proche) — sinon FIFO</label></div>
         <Field label="Alerte péremption (jours)"><input {...b.num("alerteExpirationJours")} /></Field>
         <h3 className="large">Impression des traites</h3>
-        <Field label="Lieu de création"><input {...b.text("traiteLieuCreation")} /></Field>
-        <div className="field checks"><span>Papier</span><label><input {...b.check("traiteImprimerCadre")} /> Imprimer le cadre (papier blanc)</label></div>
-        <Field label="Décalage horizontal (mm)" aide="Calage sur traites pré-imprimées"><input {...b.num("traiteDecalageXmm")} /></Field>
-        <Field label="Décalage vertical (mm)"><input {...b.num("traiteDecalageYmm")} /></Field>
+        <p className="aide large">Modèle de lettre de change, lieu de création et calage sur la formule de la banque : <Link to="/parametrage/traites">Paramétrage › Traites</Link>.</p>
         <h3 className="large">Modules</h3>
         <p className="aide large">La facture électronique, la caisse, la location et la plateforme TEJ s'activent et se règlent dans <Link to="/parametrage/modules">Administration › Modules</Link>.</p>
       </>
@@ -769,6 +769,122 @@ export function ParamApparence() {
           </div>
         </div>
       </div>
+    </>
+  );
+}
+
+/** Traites : modèle (LCN pré-imprimée ou cadre complet), réglages et calage des champs au millimètre. */
+export function ParamTraites() {
+  const [m, setM] = useState<any>(null);
+  const [p, setP] = useState<any>(null);
+  const [soc, setSoc] = useState<any>({});
+  const [champs, setChamps] = useState<ChampTraite[]>(GABARIT_LCN);
+  const [sel, setSel] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [ok, setOk] = useState(false);
+  const [zoom, setZoom] = useState(1.3);
+  useEffect(() => {
+    api.get("/param/traite").then((x: any) => { setM(x); setChamps(gabarit(x.gabarit)); }).catch((e) => setErr(e.message));
+    api.get("/param/generaux").then(setP).catch((e) => setErr(e.message));
+    api.get("/param/societe").then(setSoc).catch(() => undefined);
+  }, []);
+  const choisi = champs.find((c) => c.id === sel) ?? null;
+  const majChamp = (id: string, n: Partial<ChampTraite>) => { setChamps((cs) => cs.map((c) => (c.id === id ? { ...c, ...n } : c))); setOk(false); };
+  // Flèches : déplacement fin du champ choisi (0,5 mm ; Maj = 0,1 mm)
+  useEffect(() => {
+    const f = (e: KeyboardEvent) => {
+      if (!sel || (e.target as HTMLElement)?.closest("input, textarea, select")) return;
+      const pasMm = e.shiftKey ? 0.1 : 0.5;
+      const d = ({ ArrowLeft: [-pasMm, 0], ArrowRight: [pasMm, 0], ArrowUp: [0, -pasMm], ArrowDown: [0, pasMm] } as Record<string, number[]>)[e.key];
+      if (!d) return;
+      e.preventDefault();
+      setChamps((cs) => cs.map((c) => (c.id === sel ? { ...c, x: Math.round((c.x + d[0]) * 10) / 10, y: Math.round((c.y + d[1]) * 10) / 10 } : c)));
+      setOk(false);
+    };
+    window.addEventListener("keydown", f);
+    return () => window.removeEventListener("keydown", f);
+  }, [sel]);
+  if (!m || !p) return <Erreur msg={err} />;
+  const bm = bind(m, (n: any) => { setM(n); setOk(false); });
+  const bp = bind(p, (n: any) => { setP(n); setOk(false); });
+  const lcn = m.modele === "Lcn";
+  async function enregistrer() {
+    const r = await action(async () => {
+      const t = await api.put<any>("/param/traite", { ...m, gabarit: serialiser(champs) });
+      const g = await api.put<any>("/param/generaux", p);
+      return [t, g];
+    }, setErr);
+    if (r) { setM(r[0]); setP(r[1]); setChamps(gabarit(r[0].gabarit)); setOk(true); invaliderListes(); }
+  }
+  const num = (v: string) => (v === "" || isNaN(Number(v)) ? 0 : Number(v));
+  return (
+    <>
+      <PageHeader titre="Traites : modèle et calage">
+        <Link className="btn" to="/parametrage">← Paramétrage</Link>
+        <button className="btn" onClick={() => window.open("/impression/traites?essai=1", "_blank")} title="Traite fictive avec les réglages enregistrés">Imprimer un essai</button>
+        <button className="btn primaire" onClick={enregistrer}>Enregistrer</button>
+      </PageHeader>
+      <Erreur msg={err} />
+      {ok && <Info>Enregistré. Faites un essai sur une formule vierge pour vérifier le calage.</Info>}
+      <div className="carte form-grille">
+        <Field label="Modèle" large><select {...bm.select("modele")}>
+          <option value="Lcn">Lettre de change normalisée — formule pré-imprimée de la banque (valeurs seules)</option>
+          <option value="Libre">Traite complète avec son cadre — papier blanc</option>
+        </select></Field>
+        <Field label="Lieu de création" aide="Proposé à la génération des traites"><input {...bp.text("traiteLieuCreation")} /></Field>
+        <Field label="Valeur en" aide="Ex. marchandises, prestations"><input {...bm.text("valeurEn")} /></Field>
+        <div className="field checks"><span>Protestable</span><label><input {...bm.check("protestable")} /> Croix dans « Oui » (sinon dans « Non »)</label></div>
+        <div className="field checks"><span>Montant</span><label><input {...bm.check("montantEtoiles")} /> Encadrer d'astérisques (***1 250,500***)</label></div>
+        <Field label="Décalage horizontal (mm)" aide="Tout le gabarit, selon l'imprimante (+ = vers la droite)"><input {...bp.num("traiteDecalageXmm")} /></Field>
+        <Field label="Décalage vertical (mm)" aide="+ = vers le bas"><input {...bp.num("traiteDecalageYmm")} /></Field>
+        {lcn ? <>
+          <Field label="Papier"><select {...bm.select("page")}><option value="Formule">Formule seule (page au format de la traite)</option><option value="A4">Formule posée en haut d'une feuille A4</option></select></Field>
+          <Field label="Largeur × hauteur (mm)"><div className="actions"><input {...bm.num("largeurMm")} style={{ width: 80 }} /> × <input {...bm.num("hauteurMm")} style={{ width: 80 }} /></div></Field>
+          <Field label="Scan de la formule vierge (calage, ≤ 3 Mo)" aide="Fond de l'éditeur ci-dessous ; imprimé seulement pour un essai sur papier blanc si coché" large>
+            <div className="actions">
+              <input type="file" accept="image/*" onChange={(e) => lireImage(e.target.files?.[0], 3072, (u) => { setM({ ...m, fondBase64: u }); setOk(false); }, setErr)} />
+              {m.fondBase64 && <button className="btn lien" onClick={() => setM({ ...m, fondBase64: null, imprimerFond: false })}>Retirer le scan</button>}
+              <label><input {...bm.check("imprimerFond")} disabled={!m.fondBase64} /> Imprimer aussi le scan (papier blanc)</label>
+            </div>
+          </Field>
+        </> : <div className="field checks"><span>Cadre</span><label><input {...bp.check("traiteImprimerCadre")} /> Imprimer le cadre et les intitulés (sinon valeurs seules)</label></div>}
+      </div>
+      {lcn && (
+        <>
+          <div className="actions" style={{ margin: "14px 0 6px" }}>
+            <b>Calage des champs</b>
+            <span className="aide">Glissez un champ sur la formule, ou choisissez-le et déplacez-le avec les flèches (0,5 mm ; Maj + flèche : 0,1 mm). Traite fictive pour l'aperçu.</span>
+            <span style={{ flex: 1 }} />
+            <label className="aide">Zoom <input type="range" min={0.8} max={2} step={0.1} value={zoom} onChange={(e) => setZoom(Number(e.target.value))} /></label>
+            <button className="btn" onClick={() => { if (confirm("Rétablir toutes les positions du gabarit standard ?")) { setChamps(GABARIT_LCN); setOk(false); } }}>Gabarit standard</button>
+          </div>
+          <div className="lcn-cadre carte">
+            <div style={{ zoom }}>
+              <TraiteLcn t={TRAITE_EXEMPLE} soc={soc} m={m} champs={champs} fond={m.fondBase64} selection={sel} onChoisir={setSel}
+                onDeplacer={(id, x, y) => majChamp(id, { x, y })} />
+            </div>
+          </div>
+          <table className="table compacte" style={{ marginTop: 12 }}>
+            <thead><tr><th>Imprimé</th><th>Champ</th><th className="num">X (mm)</th><th className="num">Y (mm)</th><th className="num">Largeur / case (mm)</th><th className="num">Taille (pt)</th><th>Gras</th></tr></thead>
+            <tbody>
+              {champs.map((c) => (
+                <tr key={c.id} className={sel === c.id ? "selection" : ""} onClick={() => setSel(c.id)}>
+                  <td><input type="checkbox" checked={c.visible} onChange={(e) => majChamp(c.id, { visible: e.target.checked })} /></td>
+                  <td><small className="aide">{c.groupe} · </small>{c.libelle}</td>
+                  <td className="num"><input type="number" step={0.1} value={c.x} onChange={(e) => majChamp(c.id, { x: num(e.target.value) })} style={{ width: 70 }} /></td>
+                  <td className="num"><input type="number" step={0.1} value={c.y} onChange={(e) => majChamp(c.id, { y: num(e.target.value) })} style={{ width: 70 }} /></td>
+                  <td className="num">{c.pas != null
+                    ? <input type="number" step={0.01} value={c.pas} onChange={(e) => majChamp(c.id, { pas: num(e.target.value) })} style={{ width: 70 }} title="Largeur d'une case" />
+                    : <input type="number" step={1} value={c.l ?? ""} onChange={(e) => majChamp(c.id, { l: e.target.value === "" ? undefined : num(e.target.value) })} style={{ width: 70 }} />}</td>
+                  <td className="num"><input type="number" step={0.5} value={c.taille} onChange={(e) => majChamp(c.id, { taille: num(e.target.value) || 9 })} style={{ width: 60 }} /></td>
+                  <td><input type="checkbox" checked={!!c.gras} onChange={(e) => majChamp(c.id, { gras: e.target.checked })} /></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {choisi && <p className="aide">Champ choisi : <b>{choisi.libelle}</b> — X {choisi.x} mm, Y {choisi.y} mm.</p>}
+        </>
+      )}
     </>
   );
 }

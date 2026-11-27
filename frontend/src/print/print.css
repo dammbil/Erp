@@ -119,3 +119,20 @@
 .recu .pre { white-space: pre-wrap; }
 .recu .annule { border: 2px solid #000; text-align: center; font-weight: 700; padding: 1mm; margin: 2mm 0; }
 @media screen { .recu-fond { background: #e9ecef; min-height: 100vh; padding: 50px 0 20px; } .recu { box-shadow: 0 1px 6px rgba(0,0,0,.15); } }
+
+/* Lettre de change normalisée (LCN) : valeurs positionnées au millimètre */
+.traites-lcn { background: #fff; }
+.lcn-page { page-break-after: always; break-after: page; }
+.lcn-page:last-child { page-break-after: auto; break-after: auto; }
+.traites-lcn.page-a4 .lcn-page { width: 210mm; height: 297mm; }
+.lcn { position: relative; overflow: hidden; background-size: 100% 100%; background-repeat: no-repeat; color: #000; font-family: Arial, Helvetica, sans-serif; }
+.lcn-champ { position: absolute; white-space: pre-line; line-height: 1.15; }
+.lcn-champ i { display: inline-block; font-style: normal; text-align: center; }
+.lcn-editeur .lcn-champ { cursor: move; outline: 1px dashed rgba(29, 112, 184, .55); background: rgba(255, 255, 255, .55); user-select: none; touch-action: none; }
+.lcn-editeur .lcn-champ.masque { opacity: .35; }
+.lcn-editeur .lcn-champ.choisi { outline: 2px solid #d92d20; background: rgba(255, 236, 200, .8); z-index: 2; }
+@media screen {
+  body:has(.traites-lcn) { background: #888; }
+  .traites-lcn .lcn-page { margin: 20px auto; width: max-content; box-shadow: 0 0 12px rgba(0, 0, 0, .3); background: #fff; }
+  .traites-lcn.page-a4 .lcn-page { width: 210mm; }
+}

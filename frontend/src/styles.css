@@ -38,7 +38,7 @@ h3 { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: v
 
 /* Rail des modules actifs */
 .rail { width: 84px; flex: none; background: #082420; color: #9fc2b9; display: flex; flex-direction: column; align-items: stretch; position: sticky; top: 0; height: 100vh; z-index: 2; }
-.rail-logo { font-weight: 800; color: #fff; text-align: center; padding: 18px 4px 12px; letter-spacing: .02em; overflow-wrap: anywhere; line-height: 1.15; }
+.rail-logo { font-weight: 800; color: #fff; text-align: center; padding: 18px 4px 12px; letter-spacing: .01em; overflow-wrap: break-word; line-height: 1.15; font-size: 13px; }
 .rail nav { flex: 1; overflow-y: auto; padding: 4px 6px; display: flex; flex-direction: column; gap: 2px; scrollbar-width: none; }
 .rail-btn { display: flex; flex-direction: column; align-items: center; gap: 4px; background: none; border: none; color: inherit; cursor: pointer;
   padding: 9px 4px; border-radius: 8px; font: inherit; font-size: 10.5px; line-height: 1.2; text-align: center; position: relative; }
@@ -369,3 +369,6 @@ html[lang="ar"] body { font-family: "Segoe UI", "Noto Naskh Arabic", "Noto Sans 
 .pos-chip { background: rgba(255,255,255,.12); border-radius: 10px; padding: 1px 8px; white-space: nowrap; }
 .pos-detail { grid-column: 2; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .coches-colonnes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 16px; }
+.lcn-cadre { overflow: auto; background: #e4e7ec; padding: 14px; }
+.lcn-cadre .lcn { background-color: #fff; box-shadow: 0 0 8px rgba(0, 0, 0, .25); }
+.table tr.selection td { background: #fff4e5; }

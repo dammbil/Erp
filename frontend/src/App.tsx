@@ -35,7 +35,7 @@ import Traites from "./pages/Traites";
 import Efactures from "./pages/Efactures";
 import Tej from "./pages/Tej";
 import { invaliderListes, useListes } from "./ui";
-import { ParamGeneraux, ParamIndex, ParamModules, ParamApparence, ParamSociete, ParamTable } from "./pages/Parametrage";
+import { ParamGeneraux, ParamIndex, ParamModules, ParamApparence, ParamSociete, ParamTraites, ParamTable } from "./pages/Parametrage";
 import PrintDocument from "./print/PrintDocument";
 import PrintTraites from "./print/PrintTraites";
 import PrintCertificat from "./print/PrintCertificat";
@@ -84,8 +84,7 @@ const MENU: ModuleMenu[] = [
     { titre: "Retenues à la source", liens: [["/reglements/retenues", "Retenues subies (clients)"], ["/achats/certificats", "Certificats de retenue"], ["/achats/tej", "Dépôts TEJ"], ["/achats/declaration-retenues", "Déclaration des retenues"]] }] },
   { id: "analyse", titre: "Analyse", icone: "analyse", sections: [{ liens: [["/marges", "Marges"]] }] },
   { id: "admin", titre: "Administration", icone: "admin", sections: [
-    { titre: "Paramétrage", liens: [["/parametrage", "Vue d'ensemble"], ["/parametrage/modules", "Modules"], ["/parametrage/societe", "Société"], ["/parametrage/apparence", "Apparence et page de connexion"], ["/parametrage/generaux", "Paramètres généraux"], ["/parametrage/numerotation", "Numérotation et codification"]] },
-    { titre: "Trésorerie", liens: [["/parametrage/caisses", "Caisses"], ["/parametrage/comptes-banque", "Comptes bancaires"]] },
+    { titre: "Paramétrage", liens: [["/parametrage", "Vue d'ensemble"], ["/parametrage/modules", "Modules"], ["/parametrage/societe", "Société"], ["/parametrage/generaux", "Paramètres généraux"], ["/parametrage/numerotation", "Numérotation et codification"]] },
     { titre: "Utilisateurs", liens: [["/utilisateurs", "Utilisateurs et profils"]] },
     { titre: "Migration", liens: [["/parametrage/migration", "Reprise Dolibarr"]] }] },
 ];
@@ -299,6 +298,7 @@ export default function App() {
                 <Route path="/parametrage" element={<ParamIndex />} />
                 <Route path="/parametrage/societe" element={<ParamSociete />} />
                 <Route path="/parametrage/apparence" element={<ParamApparence />} />
+                <Route path="/parametrage/traites" element={<ParamTraites />} />
                 <Route path="/parametrage/generaux" element={<ParamGeneraux />} />
                 <Route path="/parametrage/numerotation" element={<Numerotation />} />
                 <Route path="/parametrage/migration" element={<Reprise />} />
