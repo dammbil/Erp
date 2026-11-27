@@ -2402,5 +2402,20 @@
   "Le module Caisse est désactivé : la différence d'un ticket de session clôturée ne peut pas être réglée.": "وحدة الخزينة معطلة: لا يمكن تسوية فرق تذكرة جلسة مغلقة.",
   " — dans votre session.": " — في جلستك.",
   " — session clôturée : réglé par une caisse ouverte.": " — الجلسة مغلقة: يُسوّى من خزينة مفتوحة.",
-  " Le ticket garde son numéro.": " تحتفظ التذكرة برقمها."
+  " Le ticket garde son numéro.": " تحتفظ التذكرة برقمها.",
+  "Encaissement par traites": "التحصيل بالكمبيالات",
+  "Échéancier des traites": "جدول الكمبيالات",
+  "Recalculer l'échéancier": "إعادة حساب الجدول",
+  "+ Ajouter une traite": "+ إضافة كمبيالة",
+  "Lieu de création des traites": "مكان إنشاء الكمبيالات",
+  "Montant couvert par traites": "المبلغ المغطى بالكمبيالات",
+  "(sans facture)": "(بدون فاتورة)",
+  "Aucune traite : cochez la facture à couvrir ou recalculez.": "لا توجد كمبيالة: اختر الفاتورة أو أعد الحساب.",
+  "Ouvrir : modifier ou supprimer": "فتح: تعديل أو حذف",
+  "Ouvrir : modifier, supprimer, imprimer": "فتح: تعديل، حذف، طباعة",
+  "Banque du tiré": "بنك المسحوب عليه",
+  "Adresse du tiré": "عنوان المسحوب عليه",
+  "Règlement {0}": "التسوية {0}",
+  "Choisissez le nombre de traites et leurs échéances ; chaque date et chaque montant reste modifiable. La facture reste due jusqu'au paiement des traites (remise en banque sur bordereau puis crédit, ou statut « Payée »)": "اختر عدد الكمبيالات وتواريخ استحقاقها؛ يبقى كل تاريخ ومبلغ قابلًا للتعديل. تبقى الفاتورة مستحقة حتى خلاص الكمبيالات (جدول إيداع بنكي ثم قيد، أو حالة «مدفوعة»)",
+  "Date d'échéance (chèque)": "تاريخ الاستحقاق (صك)"
 }

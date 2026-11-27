@@ -9,7 +9,8 @@ import TierPicker from "../components/TierPicker";
 import ArticlePicker from "../components/ArticlePicker";
 import { ChoixTracabilite } from "./Stock";
 import EfactureFacture from "../components/EfactureFacture";
-import { SLUG_TYPE, STATUTS_DOC, STATUTS_EF, STATUTS_TRAITE, TYPE_SLUG, addDays, date, money, today } from "../format";
+import { SLUG_TYPE, STATUTS_DOC, STATUTS_EF, STATUTS_TRAITE, TYPE_SLUG, addDays, date, money, r3, today } from "../format";
+import { EditeurEcheancier, LigneEcheance, TraiteModal, calculerEcheancier } from "./Traites";
 import { Badge, Erreur, Field, Info, Modal, Options, PageHeader, Pagination, action, bind, useListes, useLoad } from "../ui";
 
 const TITRE: Record<string, string> = { Devis: "Devis", Facture: "Factures", Avoir: "Avoirs" };
@@ -255,6 +256,7 @@ export function DocumentView() {
   const l = useListes();
   const [err, setErr] = useState<string | null>(null);
   const [modal, setModal] = useState<"traites" | "avoir" | null>(null);
+  const [traiteOuverte, setTraiteOuverte] = useState<number | null>(null);
   useModulePage(data ? (data.document.type === "Devis" ? "devis" : "factures") : null);
   if (!data) return <Erreur msg={error} />;
   const d = data.document;
@@ -340,7 +342,7 @@ export function DocumentView() {
                 <tbody>
                   {data.imputations.map((i: any) => (
                     <tr key={i.id}><td>{date(i.date)}</td>
-                      <td>{i.reglementId ? "Règlement" : d.type === "Avoir" ? `Facture ${i.facture}` : <Link to={`/documents/voir/${i.avoirId}`}>Avoir {i.avoir}</Link>}</td>
+                      <td>{i.reglementId ? <Link to={`/reglements/${i.reglementId}?retour=/documents/voir/${d.id}`} title="Ouvrir : modifier ou supprimer">Règlement {i.reglement}</Link> : d.type === "Avoir" ? `Facture ${i.facture}` : <Link to={`/documents/voir/${i.avoirId}`}>Avoir {i.avoir}</Link>}</td>
                       <td className="num">{money(i.montant)}</td><td className="num">{i.montantRetenue ? money(i.montantRetenue) : ""}</td></tr>
                   ))}
                   {data.imputations.length === 0 && <tr><td colSpan={4} className="vide">Aucun paiement.</td></tr>}
@@ -353,7 +355,7 @@ export function DocumentView() {
               <h2>Traites <a className="btn petit" href={`/impression/traites?ids=${data.traites.map((t: any) => t.id).join(",")}`} target="_blank">Imprimer</a></h2>
               <table className="table">
                 <thead><tr><th>N°</th><th>Échéance</th><th className="num">Montant</th><th>Statut</th></tr></thead>
-                <tbody>{data.traites.map((t: any) => <tr key={t.id}><td>{t.numero}</td><td>{date(t.dateEcheance)}</td><td className="num">{money(t.montant)}</td><td><Badge statut={t.statut} libelle={STATUTS_TRAITE[t.statut]} /></td></tr>)}</tbody>
+                <tbody>{data.traites.map((t: any) => <tr key={t.id}><td><button className="btn lien" onClick={() => setTraiteOuverte(t.id)} title="Ouvrir : modifier, supprimer, imprimer">{t.numero}</button></td><td>{date(t.dateEcheance)}</td><td className="num">{money(t.montant)}</td><td><Badge statut={t.statut} libelle={STATUTS_TRAITE[t.statut]} /></td></tr>)}</tbody>
               </table>
             </div>
           )}
@@ -362,34 +364,35 @@ export function DocumentView() {
         <Totaux t={tot} retenue={d.type === "Facture" ? d.retenuePrevue : 0} />
       </div>
 
-      {modal === "traites" && <ModalTraites doc={d} lieu={l?.parametres.traiteLieuCreation} onClose={() => setModal(null)} onDone={() => { setModal(null); reload(); }} />}
+      {modal === "traites" && <ModalTraites doc={{ ...d, __traites: data.traites }} lieu={l?.parametres.traiteLieuCreation} onClose={() => setModal(null)} onDone={() => { setModal(null); reload(); }} />}
+      {traiteOuverte && <TraiteModal id={traiteOuverte} onClose={() => setTraiteOuverte(null)} onDone={() => { setTraiteOuverte(null); reload(); }} />}
       {modal === "avoir" && <ModalImputerAvoir avoir={d} onClose={() => setModal(null)} onDone={() => { setModal(null); reload(); }} />}
     </>
   );
 }
 
 function ModalTraites({ doc, lieu, onClose, onDone }: any) {
-  const [g, setG] = useState<any>({ nbEcheances: doc.modePaiement?.nbEcheances || 1, premiereEcheance: doc.dateEcheance ?? today(),
-    intervalleJours: doc.modePaiement?.intervalleJours || 30, lieuCreation: lieu });
+  const enCirculation = (doc.__traites ?? []).filter((t: any) => ["Emise", "Acceptee", "RemiseEncaissement"].includes(t.statut)).reduce((s: number, t: any) => s + t.montant, 0);
+  const net = r3(doc.totalTtc - doc.montantRegle - (doc.retenuePrevue || 0) - enCirculation);
+  const parts = [{ factureId: doc.id, montant: Math.max(0, net) }];
+  const [params, setParams] = useState({ nb: doc.modePaiement?.nbEcheances || 1, premiere: doc.dateEcheance && doc.dateEcheance > today() ? doc.dateEcheance : today(),
+    intervalle: doc.modePaiement?.intervalleJours || 30 });
+  const [lignes, setLignes] = useState<LigneEcheance[]>(() => calculerEcheancier(parts, params.nb, params.premiere, params.intervalle));
+  const [lieuC, setLieuC] = useState(lieu ?? "");
   const [err, setErr] = useState<string | null>(null);
-  const b = bind(g, setG);
-  const net = doc.totalTtc - doc.montantRegle - (doc.retenuePrevue || 0);
   return (
     <Modal titre="Générer des traites" onClose={onClose}>
       <Erreur msg={err} />
-      <p>Montant à couvrir : <b>{money(net)}</b>{doc.retenuePrevue ? " (après retenue à la source)" : ""}</p>
-      <div className="form-grille">
-        <Field label="Nombre d'échéances"><input {...b.num("nbEcheances")} min={1} /></Field>
-        <Field label="Première échéance"><input {...b.date("premiereEcheance")} /></Field>
-        <Field label="Intervalle (jours)"><input {...b.num("intervalleJours")} /></Field>
-        <Field label="Lieu de création"><input {...b.text("lieuCreation")} /></Field>
-      </div>
+      <p>Montant à couvrir : <b>{money(net)}</b>{doc.retenuePrevue ? " (après retenue à la source)" : ""}{enCirculation > 0 ? ` · ${money(enCirculation)} déjà en traites` : ""}</p>
+      <Field label="Lieu de création"><input value={lieuC} onChange={(e) => setLieuC(e.target.value)} /></Field>
+      <EditeurEcheancier parts={parts} factures={[{ id: doc.id, numero: doc.numero }]} lignes={lignes} onChange={setLignes} params={params} onParams={setParams} />
       <div className="modal-actions">
         <button className="btn" onClick={onClose}>Annuler</button>
-        <button className="btn primaire" onClick={async () => {
-          const r = await action(() => api.post(`/documents/${doc.id}/traites`, g), setErr);
+        <button className="btn primaire" disabled={!lignes.length} onClick={async () => {
+          const r = await action(() => api.post<any[]>("/traites/emettre", { tierId: doc.tierId, lieuCreation: lieuC,
+            echeances: lignes.map((x) => ({ factureId: doc.id, dateEcheance: x.dateEcheance, montant: x.montant })) }), setErr);
           if (r) { window.open(`/impression/traites?ids=${r.map((t: any) => t.id).join(",")}`, "_blank"); onDone(); }
-        }}>Générer et imprimer</button>
+        }}>Créer {lignes.length} traite(s) et imprimer</button>
       </div>
     </Modal>
   );

@@ -30,7 +30,7 @@ import PrintContrat from "./print/PrintContrat";
 import { InventaireSaisie, InventairesList } from "./pages/Inventaires";
 import { CommandeForm, CommandeView, CommandesList, Proposition, ReceptionForm, ReceptionView, ReceptionsList } from "./pages/Achats";
 import { DocumentForm, DocumentView, DocumentsList } from "./pages/Documents";
-import { EtatRetenues, ReglementForm, ReglementsList } from "./pages/Reglements";
+import { EtatRetenues, ReglementPage, ReglementsList } from "./pages/Reglements";
 import Traites from "./pages/Traites";
 import Efactures from "./pages/Efactures";
 import Tej from "./pages/Tej";
@@ -291,8 +291,9 @@ export default function App() {
                 <Route path="/documents/modifier/:id" element={<DocumentForm />} />
                 <Route path="/documents/voir/:id" element={<DocumentView />} />
                 <Route path="/reglements" element={<ReglementsList />} />
-                <Route path="/reglements/nouveau" element={<ReglementForm />} />
+                <Route path="/reglements/nouveau" element={<ReglementPage />} />
                 <Route path="/reglements/retenues" element={<EtatRetenues />} />
+                <Route path="/reglements/:id" element={<ReglementPage />} />
                 <Route path="/traites" element={<Traites />} />
                 <Route path="/efactures" element={<Efactures />} />
                 <Route path="/parametrage" element={<ParamIndex />} />
