@@ -414,7 +414,7 @@ function ReglagesPos({ b, o }: { b: ReturnType<typeof bind>; o: any }) {
           <label><input {...b.check("posRemise")} /> Peut accorder une remise (plafond : remise ligne max. des paramètres généraux)</label>
           <label><input {...b.check("posTuiles")} /> Articles en tuiles (sinon liste)</label>
         </div>
-        <p className="aide large">Les espèces vont dans la caisse du caissier si le module Caisse est actif ; les cartes et chèques sont enregistrés sur le ticket. Le Z se clôture avec la caisse.</p>
+        <p className="aide large">Chaque caissier ouvre sa session au lancement du POS (fond de caisse), la clôture en comptant chaque mode de paiement, puis la remet à une caisse : son titulaire la réceptionne en confirmant les montants, et les espèces entrent dans cette caisse. Modifier un ticket demande le droit « modification » du POS, l'annuler le droit « suppression ».</p>
         <h3 className="large">Reçu de caisse</h3>
       </div>
       <div className="grille-apercu">

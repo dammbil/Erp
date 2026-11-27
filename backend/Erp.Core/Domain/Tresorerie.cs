@@ -76,6 +76,7 @@ public class MouvementCaisse : Entity
     public int? ReglementId { get; set; }
     public int? PaiementFournisseurId { get; set; }
     public int? TicketPosId { get; set; }
+    public int? SessionPosId { get; set; }
     public int? TransfertId { get; set; }
     /// <summary>Clôture qui a arrêté ce mouvement : il ne peut plus être modifié ni supprimé.</summary>
     public int? ClotureId { get; set; }

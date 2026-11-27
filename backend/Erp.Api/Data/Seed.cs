@@ -55,6 +55,7 @@ public static class Seed
             new Sequence { Code = "CRS", Libelle = "Certificats de retenue à la source", Prefixe = "CR" },
             new Sequence { Code = "MVC", Libelle = "Pièces de caisse", Prefixe = "PC" },
             new Sequence { Code = "TCK", Libelle = "Tickets de caisse (POS)", Prefixe = "TK" },
+            new Sequence { Code = "SPS", Libelle = "Sessions de caisse (POS)", Prefixe = "SC" },
             new Sequence { Code = "DTR", Libelle = "Demandes de transfert", Prefixe = "DT" },
             new Sequence { Code = "BRQ", Libelle = "Bordereaux de remise de chèques", Prefixe = "BQ" },
             new Sequence { Code = "BRT", Libelle = "Bordereaux de remise de traites", Prefixe = "BE" },

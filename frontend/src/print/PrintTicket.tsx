@@ -110,7 +110,7 @@ export function PrintRapportPos() {
   const [soc, setSoc] = useState<any>(null);
   const [p, setP] = useState<any>(null);
   useEffect(() => {
-    Promise.all([api.get(`/pos/rapport${qs({ date: sp.get("date"), caisseId: sp.get("caisseId"), utilisateur: sp.get("utilisateur") })}`),
+    Promise.all([api.get(`/pos/rapport${qs({ date: sp.get("date"), caisseId: sp.get("caisseId"), utilisateur: sp.get("utilisateur"), sessionId: sp.get("sessionId") })}`),
       api.get("/param/societe"), api.get("/param/listes")]).then(([a, b, c]) => { setR(a); setSoc(b); setP(c.parametres); });
   }, [sp]);
   const pret = !!(r && soc && p);
@@ -124,8 +124,15 @@ export function PrintRapportPos() {
       <div ref={ref} className="recu" style={{ width: `${largeur}mm`, fontSize: `${p.ticketTaillePolice || 12}px` }}>
         <Entete soc={soc} p={{ ...p, ticketEntete: null }} />
         <hr />
-        <div className="c"><b>RAPPORT JOURNALIER (Z)</b></div>
-        <div className="c">{new Date(r.date).toLocaleDateString(locale)}{r.caisse ? ` · ${r.caisse}` : ""}{r.utilisateur ? ` · ${r.utilisateur}` : ""}</div>
+        {r.session ? <>
+          <div className="c"><b>CLÔTURE DE SESSION {r.session.numero}</b></div>
+          <div className="c">Caissier : {r.session.utilisateur}</div>
+          <div className="c">{new Date(r.session.ouverture).toLocaleString(locale)} → {r.session.fermeture ? new Date(r.session.fermeture).toLocaleString(locale) : "en cours"}</div>
+          <div className="c">Fond de caisse : {money(r.session.fondInitial)}</div>
+        </> : <>
+          <div className="c"><b>RAPPORT JOURNALIER (Z)</b></div>
+          <div className="c">{new Date(r.date).toLocaleDateString(locale)}{r.caisse ? ` · ${r.caisse}` : ""}{r.utilisateur ? ` · ${r.utilisateur}` : ""}</div>
+        </>}
         <div className="c">Édité le {new Date().toLocaleString(locale)}</div>
         <hr />
         <table><tbody>
@@ -136,6 +143,15 @@ export function PrintRapportPos() {
           <tr><td>Total TVA</td><td className="n">{money(r.totalTva)}</td></tr>
           <tr className="total"><td>TOTAL TTC</td><td className="n">{money(r.totalTtc)}</td></tr>
         </tbody></table>
+        {r.session?.modes?.length > 0 && <>
+          <hr />
+          <div><b>Comptage de clôture</b></div>
+          <table><tbody>
+            <tr><td></td><td className="n">Attendu</td><td className="n">Compté</td></tr>
+            {r.session.modes.map((m: any) => <tr key={m.mode}><td>{m.mode}</td><td className="n">{money(m.theorique)}</td><td className="n">{money(m.compte)}</td></tr>)}
+            <tr><td><b>Écart</b></td><td></td><td className="n"><b>{money(r.session.modes.reduce((s: number, m: any) => s + m.compte - m.theorique, 0))}</b></td></tr>
+          </tbody></table>
+        </>}
         <hr />
         <div><b>Paiements</b></div>
         <table><tbody>{r.paiements.map((x: any) => <tr key={x.mode}><td>{x.mode} ({x.nombre})</td><td className="n">{money(x.montant)}</td></tr>)}</tbody></table>

@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { api, qs } from "../api";
 import { date, money, qte, r3, today } from "../format";
 import { locale } from "../i18n";
-import { Badge, Erreur, Info, Modal, Options, PageHeader, action, useListes, useLoad } from "../ui";
+import { Badge, Erreur, Field, Info, Modal, Options, PageHeader, action, useListes, useLoad } from "../ui";
 import TierPicker from "../components/TierPicker";
 import { useAuth } from "../App";
 
@@ -32,7 +32,11 @@ export default function PointDeVente() {
   const [articles, setArticles] = useState<any[]>([]);
   const [lignes, setLignes] = useState<Ligne[]>([]);
   const [client, setClient] = useState<any>(null);
-  const [caisseId, setCaisseId] = useState<number | null>(null);
+  const [sp, setSp] = useSearchParams();
+  const [remiseGlobale, setRemiseGlobale] = useState(0);
+  const [selection, setSelection] = useState<number[]>([]);
+  const [modifie, setModifie] = useState<any>(null);
+  const [cloture, setCloture] = useState(false);
   const [depotId, setDepotId] = useState<number | null>(null);
   const [payer, setPayer] = useState(false);
   const [fini, setFini] = useState<any>(null);
@@ -41,7 +45,7 @@ export default function PointDeVente() {
 
   useEffect(() => {
     api.get("/pos/contexte").then((c) => {
-      setCtx(c); setCaisseId(c.caisseDefaut ?? c.caisses?.[0]?.id ?? null);
+      setCtx(c);
       // Dernier dépôt choisi sur ce poste, s'il est toujours affecté à l'utilisateur
       let memo: number | null = null;
       try { memo = Number(localStorage.getItem("erp.pos.depot")) || null; } catch { /* stockage indisponible */ }
@@ -88,7 +92,41 @@ export default function PointDeVente() {
   }
 
   const maj = (k: number, p: Partial<Ligne>) => setLignes((ls) => ls.map((l) => (l.cle === k ? { ...l, ...p } : l)));
-  const total = r3(lignes.reduce((s, l) => s + totalLigne(l), 0));
+  const avantRemise = r3(lignes.reduce((s, l) => s + totalLigne(l), 0));
+  const montantRemiseGlobale = r3(avantRemise * remiseGlobale / 100);
+  const total = r3(avantRemise - montantRemiseGlobale);
+
+  // Modification d'un ticket (privilège « modification ») : ses lignes reviennent dans le panier
+  useEffect(() => {
+    const id = sp.get("modifier");
+    if (!id || !ctx) return;
+    api.get(`/pos/tickets/${id}`).then((t) => {
+      setModifie(t);
+      setRemiseGlobale(t.remiseGlobalePct ?? 0);
+      setClient(t.tierId ? { id: t.tierId, code: "", raisonSociale: t.clientNom } : null);
+      setLignes(t.lignes.map((l: any) => ({ cle: cle.current++, articleId: l.articleId, code: l.code, designation: l.designation, quantite: l.quantite,
+        prixUnitaireTtc: l.prixUnitaireTtc, prixCatalogue: l.prixUnitaireTtc, remisePct: l.remisePct, tva: l.tauxTva, numerosSerie: l.numerosSerie ?? undefined,
+        suivi: l.numerosSerie ? "Serie" : "Aucun", stock: 0, stockable: false })));
+    }).catch((e) => setErr(e.message));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sp, ctx]);
+  const finModification = () => { setModifie(null); setSp({}); };
+
+  function remiseSelection() {
+    const v = window.prompt(`Remise (%) sur les ${selection.length} ligne(s) sélectionnée(s) — maximum ${ctx.remiseMaxLigne} % :`);
+    if (v == null) return;
+    const pct = Math.max(0, Math.min(ctx.remiseMaxLigne, parseFloat(v.replace(",", ".")) || 0));
+    setLignes((ls) => ls.map((l) => (selection.includes(l.cle) ? { ...l, remisePct: pct } : l)));
+    setSelection([]);
+  }
+  function remiseTicket() {
+    const v = window.prompt(`Remise globale : pourcentage (ex. 10%) ou montant en dinars (ex. 5) — maximum ${ctx.remiseMaxLigne} % :`, remiseGlobale ? `${remiseGlobale}%` : "");
+    if (v == null) return;
+    const t = v.trim().replace(",", ".");
+    let pct = t.endsWith("%") ? Number(t.slice(0, -1)) : avantRemise > 0 ? (Number(t) / avantRemise) * 100 : 0;
+    pct = Math.round(Math.max(0, Math.min(ctx.remiseMaxLigne, pct || 0)) * 10000) / 10000;
+    setRemiseGlobale(pct);
+  }
   const nbArticles = lignes.reduce((s, l) => s + l.quantite, 0);
 
   if (!ctx) return <div className="pos-ecran"><div className="pos-vide">{err ? <Erreur msg={err} /> : "Chargement…"}</div></div>;
@@ -106,16 +144,17 @@ export default function PointDeVente() {
             {ctx.depots.map((d: any) => <option key={d.id} value={d.id}>{d.code} — {d.libelle}</option>)}
           </select>
         ) : <span className="aide">{ctx.depots[0]?.libelle}</span>}
-        {ctx.caisseActive && (
-          <select value={caisseId ?? ""} onChange={(e) => setCaisseId(e.target.value ? Number(e.target.value) : null)} style={{ width: "auto" }}>
-            <Options items={ctx.caisses} vide="Caisse…" />
-          </select>
-        )}
+        {ctx.session && <span className="pos-session" title={`Ouverte le ${new Date(ctx.session.ouverture).toLocaleString(locale)} · fond ${money(ctx.session.fondInitial)}`}>
+          Session {ctx.session.numero} · {ctx.session.nbTickets} ticket(s) · {money(ctx.session.total)}
+          <button className="btn petit" onClick={() => setCloture(true)}>Clôturer</button>
+        </span>}
         <span style={{ flex: 1 }} />
         <span className="aide">{user?.nom}</span>
         <Link className="btn" to="/pos/tickets">Tickets</Link>
-        <Link className="btn" to="/pos/rapport">Rapport Z</Link>
+        <Link className="btn" to="/pos/sessions">Sessions</Link>
       </header>
+      {modifie && <div className="pos-bandeau">Modification du ticket <b>{modifie.numero}</b> : à la validation, il est annulé et remplacé par ce nouveau ticket.
+        <button className="btn petit" onClick={() => { finModification(); setLignes([]); setRemiseGlobale(0); setClient(null); }}>Abandonner</button></div>}
       <div className="pos-corps">
         <section className="pos-catalogue">
           <input ref={recherche} autoFocus className="pos-recherche" value={q} placeholder="Code-barres, code ou désignation… (F2)"
@@ -145,8 +184,10 @@ export default function PointDeVente() {
           </div>
           <div className="pos-lignes">
             {lignes.map((l) => (
-              <div key={l.cle} className="pos-ligne">
+              <div key={l.cle} className={`pos-ligne${selection.includes(l.cle) ? " choisie" : ""}`}>
                 <div className="haut">
+                  {ctx.posRemise && <input type="checkbox" title="Sélectionner (remise sur la sélection)" checked={selection.includes(l.cle)}
+                    onChange={(e) => setSelection(e.target.checked ? [...selection, l.cle] : selection.filter((x) => x !== l.cle))} />}
                   <span className="des">{l.designation}{l.numerosSerie && <small> [{l.numerosSerie}]</small>}</span>
                   <b>{money(totalLigne(l))}</b>
                 </div>
@@ -170,9 +211,15 @@ export default function PointDeVente() {
             {lignes.length === 0 && <div className="pos-vide">Scannez ou touchez un article.</div>}
           </div>
           <div className="pos-total">
+            {ctx.posRemise && lignes.length > 0 && <div className="pos-remises">
+              <button className="btn petit" disabled={!selection.length} onClick={remiseSelection}>Remise sur la sélection ({selection.length})</button>
+              <button className="btn petit" onClick={remiseTicket}>Remise globale{remiseGlobale ? ` : ${remiseGlobale} %` : ""}</button>
+              {remiseGlobale > 0 && <button className="btn lien" onClick={() => setRemiseGlobale(0)}>✕</button>}
+            </div>}
+            {remiseGlobale > 0 && <div className="pos-sous"><span>Sous-total {money(avantRemise)} · remise globale {remiseGlobale} %</span><span>−{money(montantRemiseGlobale)}</span></div>}
             <div><span>{qte(nbArticles)} article(s)</span><b>{money(total)}</b></div>
             <div className="actions">
-              <button className="btn" disabled={!lignes.length} onClick={() => { if (confirm("Vider le ticket ?")) setLignes([]); }}>Vider</button>
+              <button className="btn" disabled={!lignes.length} onClick={() => { if (confirm("Vider le ticket ?")) { setLignes([]); setRemiseGlobale(0); setSelection([]); } }}>Vider</button>
               <button className="btn primaire pos-payer" disabled={!lignes.length} onClick={() => setPayer(true)}>Payer (F9)</button>
             </div>
           </div>
@@ -180,17 +227,21 @@ export default function PointDeVente() {
       </div>
       {payer && <Paiement ctx={ctx} total={total} onClose={() => setPayer(false)} onValider={async (paiements) => {
         const r = await action(() => api.post("/pos/tickets", {
-          tierId: client?.id ?? null, caisseId, depotId, notes: null,
+          tierId: client?.id ?? null, caisseId: null, depotId, notes: null, remiseGlobalePct: remiseGlobale, remplaceTicketId: modifie?.id ?? null,
           lignes: lignes.map((l) => ({ articleId: l.articleId, quantite: l.quantite, prixUnitaireTtc: l.prixUnitaireTtc, remisePct: l.remisePct, numerosSerie: l.numerosSerie ?? null })),
           paiements,
         }), setErr);
         setPayer(false);
         if (r) {
-          setFini(r); setLignes([]); setClient(null); setQ("");
+          setFini(r); setLignes([]); setClient(null); setQ(""); setRemiseGlobale(0); setSelection([]);
+          if (modifie) finModification();
+          api.get("/pos/session").then((s) => setCtx((c: any) => ({ ...c, session: s })));
           if (ctx.ticketImpressionAuto) imprimerTicket(r.id);
           api.get(`/pos/articles${qs({ familleId: famille, depotId, taille: 60 })}`).then(setArticles);
         }
       }} />}
+      {!ctx.session && <OuvertureSession ctx={ctx} onOuverte={(s) => setCtx({ ...ctx, session: s })} />}
+      {cloture && ctx.session && <ClotureSessionModal session={ctx.session} onClose={() => setCloture(false)} onCloturee={() => { setCloture(false); setCtx({ ...ctx, session: null }); }} />}
       {fini && (
         <Modal titre={`Ticket ${fini.numero}`} onClose={() => { setFini(null); recherche.current?.focus(); }}>
           <div className="pos-fini">
@@ -205,6 +256,94 @@ export default function PointDeVente() {
         </Modal>
       )}
     </div>
+  );
+}
+
+/** Ouverture de la session de caisse du caissier (obligatoire pour vendre) : fond de caisse, prélevé ou non sur une caisse. */
+function OuvertureSession({ ctx, onOuverte }: { ctx: any; onOuverte: (s: any) => void }) {
+  const nav = useNavigate();
+  const [fond, setFond] = useState(0);
+  const [caisseFondId, setCaisseFondId] = useState<number | null>(ctx.caisseDefaut ?? null);
+  const [err, setErr] = useState<string | null>(null);
+  return (
+    <Modal titre="Ouvrir ma session de caisse" onClose={() => nav("/")}>
+      <Erreur msg={err} />
+      <p className="aide">La session est personnelle : vos ventes y sont rattachées jusqu'à sa clôture, où vous comptez chaque mode de paiement puis la remettez à une caisse.</p>
+      <div className="form-grille">
+        <Field label="Fond de caisse (espèces)"><input type="number" step="any" min={0} value={fond} autoFocus onChange={(e) => setFond(Number(e.target.value))} /></Field>
+        {ctx.caisseActive && fond > 0 && <Field label="Prélevé sur la caisse" aide="Vide = fond apporté hors caisse">
+          <select value={caisseFondId ?? ""} onChange={(e) => setCaisseFondId(e.target.value ? Number(e.target.value) : null)}><Options items={ctx.caisses} vide="(aucune)" /></select></Field>}
+      </div>
+      <div className="actions" style={{ marginTop: 14 }}>
+        <span style={{ flex: 1 }} />
+        <button className="btn" onClick={() => nav("/")}>Retour</button>
+        <button className="btn primaire" onClick={async () => {
+          const s = await action(() => api.post("/pos/session/ouvrir", { fondInitial: fond, caisseFondId: fond > 0 ? caisseFondId : null }), setErr);
+          if (s) onOuverte(s);
+        }}>Ouvrir la session</button>
+      </div>
+    </Modal>
+  );
+}
+
+/** Clôture : comptage par mode de paiement, écarts, puis remise à une caisse au choix. */
+export function ClotureSessionModal({ session, onClose, onCloturee }: { session: any; onClose: () => void; onCloturee: () => void }) {
+  const { data: attendus } = useLoad<any[]>(`/pos/sessions/${session.id}/attendus`, [session.id]);
+  const { data: caissesDest } = useLoad<any[]>("/pos/caisses-destination");
+  const [comptes, setComptes] = useState<Record<number, number>>({});
+  const [notes, setNotes] = useState("");
+  const [etape, setEtape] = useState<"comptage" | "remise">("comptage");
+  const [caisseId, setCaisseId] = useState<number | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const totalEcart = (attendus ?? []).reduce((s, a) => s + ((comptes[a.modePaiementId] ?? 0) - a.theorique), 0);
+  return (
+    <Modal titre={`Clôture de la session ${session.numero}`} onClose={onClose} large>
+      <Erreur msg={err} />
+      {etape === "comptage" ? <>
+        <p className="aide">Comptez le contenu de votre tiroir pour chaque mode de paiement (espèces avec le fond de {money(session.fondInitial)}).</p>
+        <table className="table edit">
+          <thead><tr><th>Mode de paiement</th><th className="num">Opérations</th><th className="num">Attendu</th><th style={{ width: 150 }}>Compté</th><th className="num">Écart</th></tr></thead>
+          <tbody>
+            {attendus?.map((a) => {
+              const c = comptes[a.modePaiementId] ?? 0;
+              return (
+                <tr key={a.modePaiementId}>
+                  <td>{a.mode}</td><td className="num">{a.nombre}</td><td className="num">{money(a.theorique)}</td>
+                  <td><input type="number" step="any" value={comptes[a.modePaiementId] ?? ""} placeholder="0" onChange={(e) => setComptes({ ...comptes, [a.modePaiementId]: Number(e.target.value) })} /></td>
+                  <td className={`num ${Math.abs(c - a.theorique) > 0.0005 ? "rouge" : ""}`}>{money(r3(c - a.theorique))}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+          <tfoot><tr><td colSpan={4}>Écart total</td><td className={`num ${Math.abs(totalEcart) > 0.0005 ? "rouge" : ""}`}>{money(r3(totalEcart))}</td></tr></tfoot>
+        </table>
+        <Field label="Notes" large><input value={notes} onChange={(e) => setNotes(e.target.value)} /></Field>
+        <div className="actions" style={{ marginTop: 12 }}>
+          <span style={{ flex: 1 }} />
+          <button className="btn" onClick={onClose}>Continuer à vendre</button>
+          <button className="btn primaire" onClick={async () => {
+            const ok = await action(() => api.post(`/pos/sessions/${session.id}/cloturer`, {
+              comptes: Object.entries(comptes).map(([k, v]) => ({ modePaiementId: Number(k), montant: v })), notes }), setErr,
+              Math.abs(totalEcart) > 0.0005 ? `Clôturer avec un écart de ${money(r3(totalEcart))} ?` : "Clôturer la session ? Vous ne pourrez plus vendre ni annuler ses tickets.");
+            if (ok) { window.open(`/impression/rapport-pos?sessionId=${session.id}`, "_blank"); setEtape("remise"); }
+          }}>Clôturer la session</button>
+        </div>
+      </> : <>
+        <div className="alerte info">Session clôturée. Remettez-la à une caisse : son titulaire la réceptionnera en confirmant les montants.</div>
+        <Field label="Caisse destinataire">
+          <select value={caisseId ?? ""} onChange={(e) => setCaisseId(Number(e.target.value) || null)}>
+            <Options items={caissesDest ?? undefined} label={(c: any) => `${c.code} — ${c.libelle}${c.responsable ? ` (${c.responsable})` : ""}`} vide="Choisir…" />
+          </select>
+        </Field>
+        <div className="actions" style={{ marginTop: 12 }}>
+          <span style={{ flex: 1 }} />
+          <button className="btn" onClick={onCloturee}>Plus tard (Sessions)</button>
+          <button className="btn primaire" disabled={!caisseId} onClick={async () => {
+            if (await action(() => api.post(`/pos/sessions/${session.id}/remettre`, { caisseId }), setErr)) onCloturee();
+          }}>Remettre la session</button>
+        </div>
+      </>}
+    </Modal>
   );
 }
 
@@ -289,7 +428,8 @@ export function TicketsPos() {
               <td>{[...new Set(t.paiements)].join(", ")}</td><td className="num">{money(t.totalTtc)}</td>
               <td className="actions">
                 <a className="btn petit" href={`/impression/ticket/${t.id}`} target="_blank">Reçu</a>
-                {t.statut === "Annule" ? <Badge statut="Annule" libelle="Annulé" /> : <button className="btn lien d-modifier" onClick={async () => {
+                {t.statut === "Valide" && t.session?.statut === "Ouverte" && <Link className="btn petit d-modifier" to={`/pos?modifier=${t.id}`}>Modifier</Link>}
+                {t.statut === "Annule" ? <Badge statut="Annule" libelle={t.remplaceParId ? "Modifié" : "Annulé"} /> : (!t.session || t.session.statut === "Ouverte") && <button className="btn lien d-supprimer" onClick={async () => {
                   const motif = window.prompt(`Annuler le ticket ${t.numero} ? Le stock est remis en dépôt et l'encaissement retiré de la caisse. Motif :`);
                   if (motif === null) return;
                   if (await action(() => api.post(`/pos/tickets/${t.id}/annuler`, { motif }).then(() => true), setErr)) reload();
@@ -345,5 +485,112 @@ export function RapportPos() {
         <p className="aide">Journée du {date(data.date)}{data.premier ? ` · tickets ${data.premier} à ${data.dernier}` : ""}.</p>
       </>}
     </>
+  );
+}
+
+
+export const STATUTS_SESSION: Record<string, [string, string]> = {
+  Ouverte: ["Ouverte", "Valide"], Cloturee: ["Clôturée — à remettre", "Brouillon"], EnTransfert: ["Remise — en attente de réception", "Valide"], Receptionnee: ["Réceptionnée", "Paye"],
+};
+
+/** Sessions de caisse : les miennes (clôture, remise), celles à recevoir sur mes caisses, toutes (administrateur). */
+export function SessionsPos() {
+  const { user } = useAuth();
+  const [sp, setSp] = useSearchParams();
+  const vue = sp.get("vue") ?? "mes";
+  const { data, error, reload } = useLoad<any[]>(`/pos/sessions${qs({ vue })}`, [vue]);
+  const { data: caissesDest } = useLoad<any[]>("/pos/caisses-destination");
+  const [recep, setRecep] = useState<any>(null);
+  const [cloture, setCloture] = useState<any>(null);
+  const [err, setErr] = useState<string | null>(null);
+  return (
+    <>
+      <PageHeader titre="Sessions de caisse"><Link className="btn primaire" to="/pos">Ouvrir le point de vente</Link></PageHeader>
+      <div className="onglets">
+        <button className={vue === "mes" ? "actif" : ""} onClick={() => setSp({ vue: "mes" })}>Mes sessions</button>
+        <button className={vue === "a-recevoir" ? "actif" : ""} onClick={() => setSp({ vue: "a-recevoir" })}>À réceptionner (mes caisses)</button>
+        {user?.role === "Admin" && <button className={vue === "toutes" ? "actif" : ""} onClick={() => setSp({ vue: "toutes" })}>Toutes</button>}
+      </div>
+      <Erreur msg={error ?? err} />
+      <table className="table">
+        <thead><tr><th>Session</th><th>Caissier</th><th>Ouverture</th><th>Clôture</th><th className="num">Tickets</th><th className="num">Ventes</th><th>Statut</th><th>Caisse</th><th></th></tr></thead>
+        <tbody>
+          {data?.map((s) => {
+            const compte = s.modes.reduce((x: number, m: any) => x + m.compte, 0), theo = s.modes.reduce((x: number, m: any) => x + m.theorique, 0);
+            return (
+              <tr key={s.id}>
+                <td>{s.numero}</td><td>{s.utilisateur}</td><td>{new Date(s.ouverture).toLocaleString(locale)}</td>
+                <td>{s.fermeture ? new Date(s.fermeture).toLocaleString(locale) : ""}</td><td className="num">{s.nbTickets}</td><td className="num">{money(s.totalVentes)}</td>
+                <td><Badge statut={STATUTS_SESSION[s.statut]?.[1]} libelle={STATUTS_SESSION[s.statut]?.[0]} />
+                  {s.statut !== "Ouverte" && Math.abs(compte - theo) > 0.0005 && <small className="rouge"> écart {money(r3(compte - theo))}</small>}
+                  {s.motifRefus && <small className="rouge"> · refusée : {s.motifRefus}</small>}</td>
+                <td>{s.caisseDestination}{s.receptionneePar && <small className="aide"> · reçue par {s.receptionneePar}</small>}</td>
+                <td className="actions">
+                  {s.statut !== "Ouverte" && <a className="btn petit" href={`/impression/rapport-pos?sessionId=${s.id}`} target="_blank">Z</a>}
+                  {vue === "mes" && s.statut === "Ouverte" && <button className="btn petit" onClick={() => setCloture(s)}>Clôturer</button>}
+                  {vue === "mes" && s.statut === "Cloturee" && (
+                    <select defaultValue="" style={{ width: "auto" }} onChange={async (e) => {
+                      const caisseId = Number(e.target.value);
+                      if (caisseId && await action(() => api.post(`/pos/sessions/${s.id}/remettre`, { caisseId }), setErr)) reload();
+                    }}>
+                      <option value="">Remettre à…</option>
+                      {caissesDest?.map((c) => <option key={c.id} value={c.id}>{c.code} — {c.libelle}</option>)}
+                    </select>)}
+                  {vue === "a-recevoir" && <button className="btn primaire petit" onClick={() => setRecep(s)}>Réceptionner</button>}
+                </td>
+              </tr>
+            );
+          })}
+          {data?.length === 0 && <tr><td colSpan={9} className="vide">Aucune session.</td></tr>}
+        </tbody>
+      </table>
+      {cloture && <ClotureSessionModal session={cloture} onClose={() => { setCloture(null); reload(); }} onCloturee={() => { setCloture(null); reload(); }} />}
+      {recep && <ReceptionSessionModal session={recep} onClose={(ok) => { setRecep(null); if (ok) reload(); }} />}
+    </>
+  );
+}
+
+/** Réception d'une session remise : montants reçus par mode (conformité), acceptation ou refus motivé. */
+function ReceptionSessionModal({ session, onClose }: { session: any; onClose: (ok: boolean) => void }) {
+  const [recus, setRecus] = useState<Record<number, number>>(() => Object.fromEntries(session.modes.map((m: any) => [m.modePaiementId, m.compte])));
+  const [notes, setNotes] = useState("");
+  const [err, setErr] = useState<string | null>(null);
+  const ecart = session.modes.reduce((s: number, m: any) => s + ((recus[m.modePaiementId] ?? 0) - m.compte), 0);
+  return (
+    <Modal titre={`Réception de la session ${session.numero} (${session.utilisateur})`} onClose={() => onClose(false)} large>
+      <Erreur msg={err} />
+      <p className="aide">Vérifiez physiquement chaque mode : espèces, chèques, cartes, tickets restaurant / cadeaux. Les espèces reçues entrent dans la caisse {session.caisseDestination}.</p>
+      <table className="table edit">
+        <thead><tr><th>Mode</th><th className="num">Attendu</th><th className="num">Déclaré par le caissier</th><th style={{ width: 150 }}>Reçu</th><th className="num">Écart / déclaré</th></tr></thead>
+        <tbody>
+          {session.modes.map((m: any) => {
+            const r = recus[m.modePaiementId] ?? 0;
+            return (
+              <tr key={m.modePaiementId}>
+                <td>{m.mode}</td><td className="num">{money(m.theorique)}</td><td className="num">{money(m.compte)}</td>
+                <td><input type="number" step="any" value={recus[m.modePaiementId] ?? ""} onChange={(e) => setRecus({ ...recus, [m.modePaiementId]: Number(e.target.value) })} /></td>
+                <td className={`num ${Math.abs(r - m.compte) > 0.0005 ? "rouge" : ""}`}>{money(r3(r - m.compte))}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+        <tfoot><tr><td colSpan={4}>Écart total</td><td className={`num ${Math.abs(ecart) > 0.0005 ? "rouge" : ""}`}>{money(r3(ecart))}</td></tr></tfoot>
+      </table>
+      <Field label="Notes" large><input value={notes} onChange={(e) => setNotes(e.target.value)} /></Field>
+      <div className="actions" style={{ marginTop: 12 }}>
+        <button className="btn danger" onClick={async () => {
+          const motif = window.prompt("Motif du refus (la session revient au caissier) :");
+          if (!motif) return;
+          if (await action(() => api.post(`/pos/sessions/${session.id}/receptionner`, { accepter: false, motif }), setErr)) onClose(true);
+        }}>Refuser</button>
+        <span style={{ flex: 1 }} />
+        <button className="btn" onClick={() => onClose(false)}>Annuler</button>
+        <button className="btn primaire" onClick={async () => {
+          if (await action(() => api.post(`/pos/sessions/${session.id}/receptionner`, {
+            accepter: true, notes, recus: Object.entries(recus).map(([k, v]) => ({ modePaiementId: Number(k), montant: v })) }), setErr,
+            Math.abs(ecart) > 0.0005 ? `Réceptionner avec un écart de ${money(r3(ecart))} par rapport au déclaré ?` : "Réceptionner la session ? Les espèces entrent dans votre caisse.")) onClose(true);
+        }}>Réceptionner</button>
+      </div>
+    </Modal>
   );
 }
