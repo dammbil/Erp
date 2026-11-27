@@ -148,7 +148,10 @@ public class AttributsController(ErpDbContext db, SequenceService sequences) : C
     }
 }
 
-public record UtilisateurSaisie(string Login, string NomComplet, RoleUtilisateur Role, bool Actif, bool TousDepots, List<int> DepotIds, string? MotDePasse, int? ProfilId = null);
+/// <param name="Titulaire">Vrai : l'utilisateur est le titulaire de la caisse (sa caisse par défaut) ; faux : caisse partagée avec lui.</param>
+public record CaisseAffectee(int CaisseId, bool Titulaire);
+public record UtilisateurSaisie(string Login, string NomComplet, RoleUtilisateur Role, bool Actif, bool TousDepots, List<int> DepotIds, string? MotDePasse,
+    int? ProfilId = null, List<CaisseAffectee>? Caisses = null);
 
 [ApiController]
 [Route("api/utilisateurs")]
@@ -161,8 +164,33 @@ public class UtilisateursController(ErpDbContext db, Droits droits) : Controller
     public async Task<object> Liste() => await db.Utilisateurs.AsNoTracking().OrderBy(u => u.Login).Select(u => new
     {
         u.Id, u.Login, u.NomComplet, u.Role, u.Actif, u.TousDepots, DepotIds = u.Depots.Select(d => d.DepotId).ToList(), u.ProfilId,
-        Profil = u.Profil != null ? u.Profil.Nom : null
+        Profil = u.Profil != null ? u.Profil.Nom : null,
+        Caisses = db.Caisses.Where(c => c.ResponsableId == u.Id || c.Utilisateurs.Any(x => x.UtilisateurId == u.Id))
+            .Select(c => new { CaisseId = c.Id, Titulaire = c.ResponsableId == u.Id }).ToList()
     }).ToListAsync();
+
+    /// <summary>Caisses proposées dans la fiche utilisateur (avec leur titulaire actuel).</summary>
+    [HttpGet("caisses")]
+    public async Task<object> Caisses() => await db.Caisses.AsNoTracking().Where(c => c.Actif).OrderBy(c => c.Code)
+        .Select(c => new { c.Id, c.Code, c.Libelle, c.ResponsableId, Responsable = c.Responsable == null ? null : c.Responsable.NomComplet }).ToListAsync();
+
+    /// <summary>Titulaire / partage des caisses pour cet utilisateur (un titulaire par caisse : il remplace l'ancien).</summary>
+    async Task AffecterCaisses(int userId, List<CaisseAffectee>? liste)
+    {
+        if (liste == null) return;
+        var caisses = await db.Caisses.Include(c => c.Utilisateurs).ToListAsync();
+        foreach (var c in caisses)
+        {
+            var a = liste.FirstOrDefault(x => x.CaisseId == c.Id);
+            if (a?.Titulaire == true) c.ResponsableId = userId;
+            else if (c.ResponsableId == userId) c.ResponsableId = null;
+            var partage = a != null && !a.Titulaire;
+            var ligne = c.Utilisateurs.FirstOrDefault(x => x.UtilisateurId == userId);
+            if (partage && ligne == null) c.Utilisateurs.Add(new CaisseUtilisateur { UtilisateurId = userId });
+            if (!partage && ligne != null) c.Utilisateurs.Remove(ligne);
+        }
+        await db.SaveChangesAsync();
+    }
 
     async Task Appliquer(Utilisateur u, UtilisateurSaisie s)
     {
@@ -198,6 +226,7 @@ public class UtilisateursController(ErpDbContext db, Droits droits) : Controller
         await Appliquer(u, s);
         db.Utilisateurs.Add(u);
         await db.SaveChangesAsync();
+        await AffecterCaisses(u.Id, s.Caisses);
         return new { u.Id };
     }
 
@@ -210,6 +239,7 @@ public class UtilisateursController(ErpDbContext db, Droits droits) : Controller
             throw new ErreurMetier("Vous ne pouvez pas retirer vos propres droits d'administrateur.");
         await Appliquer(u, s);
         await db.SaveChangesAsync();
+        await AffecterCaisses(u.Id, s.Caisses);
         return NoContent();
     }
 }

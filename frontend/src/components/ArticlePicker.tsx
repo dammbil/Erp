@@ -20,12 +20,15 @@ export default function ArticlePicker({ label, onChange, vue = "vente", depotId,
     setActif(0);
     window.clearTimeout(timer.current);
     timer.current = window.setTimeout(async () => {
-      const r = await api.get(`/articles${qs({ q: v, vue, actif: true, taille: 15, depotId, louable })}`);
-      setItems(r.items.filter((a: any) => !stockable || (a.gereStock && a.type === "Article")));
+      try {
+        const r = await api.get(`/articles${qs({ q: v, vue, actif: true, taille: 15, depotId, louable })}`);
+        setItems(r.items.filter((a: any) => !stockable || (a.gereStock && a.type === "Article")));
+      } catch { setItems([]); }
     }, 200);
   }
 
-  function choisir(x: any) { onChange(x); setQ(`${x.code} — ${x.designation}`); setOuvert(false); }
+  // Champ « + Ajouter… » (label vide) : vidé après le choix pour la saisie suivante
+  function choisir(x: any) { onChange(x); setQ(label === "" ? "" : `${x.code} — ${x.designation}`); setOuvert(false); }
   function clavier(e: React.KeyboardEvent) {
     if (!ouvert || items.length === 0) return;
     if (e.key === "ArrowDown") { e.preventDefault(); setActif((i) => Math.min(i + 1, items.length - 1)); }

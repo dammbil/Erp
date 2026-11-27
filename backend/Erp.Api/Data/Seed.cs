@@ -16,6 +16,17 @@ public static class Seed
 
         await Si(db.Societes, new Societe { Id = 1 });
         await Si(db.Parametres, new Parametres { Id = 1 });
+        // Base mise à jour par rattrapage avant la prise en compte des valeurs par défaut : réglages du reçu à zéro
+        if (await db.Parametres.FirstOrDefaultAsync() is { TicketLargeurMm: 0 } prm)
+        {
+            var d = new Parametres();
+            prm.TicketLargeurMm = d.TicketLargeurMm; prm.TicketTaillePolice = d.TicketTaillePolice; prm.TicketCopies = d.TicketCopies;
+            prm.TicketLogo = d.TicketLogo; prm.TicketDetailTva = d.TicketDetailTva; prm.TicketCodeBarre = d.TicketCodeBarre;
+            prm.TicketAfficherCaissier = d.TicketAfficherCaissier; prm.TicketImpressionAuto = d.TicketImpressionAuto;
+            prm.PosRemise = d.PosRemise; prm.PosTuiles = d.PosTuiles;
+            if (string.IsNullOrWhiteSpace(prm.TicketPied)) prm.TicketPied = d.TicketPied;
+            await db.SaveChangesAsync();
+        }
 
         // Séquences : ajout de celles qui manquent (les existantes et leurs réglages sont conservés)
         var codesSeq = await db.Sequences.Select(x => x.Code).ToListAsync();
@@ -44,6 +55,7 @@ public static class Seed
             new Sequence { Code = "CRS", Libelle = "Certificats de retenue à la source", Prefixe = "CR" },
             new Sequence { Code = "MVC", Libelle = "Pièces de caisse", Prefixe = "PC" },
             new Sequence { Code = "TCK", Libelle = "Tickets de caisse (POS)", Prefixe = "TK" },
+            new Sequence { Code = "DTR", Libelle = "Demandes de transfert", Prefixe = "DT" },
             new Sequence { Code = "BRQ", Libelle = "Bordereaux de remise de chèques", Prefixe = "BQ" },
             new Sequence { Code = "BRT", Libelle = "Bordereaux de remise de traites", Prefixe = "BE" },
             new Sequence { Code = "TRS", Libelle = "Transferts caisse / banque", Prefixe = "TT" },
@@ -207,7 +219,7 @@ public static class Seed
                 {
                     Nom = "Magasinier", Description = "Stock, transferts, inventaires, réceptions et livraisons",
                     Droits = [D(Modules.Articles, "L"), D(Modules.Stock, "LCM"), D(Modules.Inventaires, "LCM"), D(Modules.Livraisons, "LCM"),
-                        D(Modules.Receptions, "LCM"), D(Modules.Commandes, "L"), D(Modules.Depots, "L"), D(Modules.Location, "L"), D(Modules.Etiquettes, "L")]
+                        D(Modules.Receptions, "LCM"), D(Modules.Commandes, "L"), D(Modules.Depots, "L"), D(Modules.Location, "L"), D(Modules.Etiquettes, "L"), D(Modules.DemandesTransfert, "LCMS")]
                 },
                 new Profil
                 {

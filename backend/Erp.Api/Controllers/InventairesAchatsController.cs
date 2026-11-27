@@ -71,7 +71,7 @@ public record StatutBcSaisie(StatutBonCommande Statut);
 [ApiController]
 [Route("api/achats")]
 [Module(Modules.Commandes)]
-public class AchatsController(ErpDbContext db, AchatService service, AccesDepots acces) : ControllerBase
+public class AchatsController(ErpDbContext db, AchatService service, AccesDepots acces, Droits droits) : ControllerBase
 {
     [HttpGet("commandes")]
     public async Task<object> Commandes(StatutBonCommande? statut, int? fournisseurId, string? q, bool? enAttente)
@@ -114,6 +114,10 @@ public class AchatsController(ErpDbContext db, AchatService service, AccesDepots
     [HttpPost("commandes/{id:int}/statut")]
     public async Task<BonCommande> Statut(int id, StatutBcSaisie s) => await service.ChangerStatut(id, s.Statut);
 
+    /// <summary>Prix d'achat proposé (dernier prix pratiqué par ce fournisseur).</summary>
+    [LectureLibre, HttpGet("prix")]
+    public async Task<PrixAchatPropose> Prix(int articleId, int? fournisseurId) => await AchatPrix.Dernier(db, articleId, fournisseurId);
+
     [HttpGet("proposition")]
     public Task<List<LigneProposition>> Proposition(int? depotId, int? fournisseurId, bool tout = false) => service.Proposition(depotId, fournisseurId, tout);
 
@@ -134,7 +138,7 @@ public class AchatsController(ErpDbContext db, AchatService service, AccesDepots
             {
                 r.Id, r.Numero, r.Date, r.ReferenceBl, Fournisseur = r.Fournisseur!.RaisonSociale, Depot = r.Depot!.Libelle,
                 Commande = r.BonCommande != null ? r.BonCommande.Numero : null, r.BonCommandeId, r.TotalHt, NbLignes = r.Lignes.Count,
-                r.FactureAchatId, Facture = db.FacturesAchat.Where(f => f.Id == r.FactureAchatId).Select(f => f.NumeroFournisseur).FirstOrDefault()
+                r.FactureAchatId, r.Annulee, r.RemplaceeParId, Facture = db.FacturesAchat.Where(f => f.Id == r.FactureAchatId).Select(f => f.NumeroFournisseur).FirstOrDefault()
             }).ToListAsync();
     }
 
@@ -149,5 +153,15 @@ public class AchatsController(ErpDbContext db, AchatService service, AccesDepots
     }
 
     [Module(Modules.Receptions), HttpPost("receptions")]
-    public async Task<object> Receptionner(ReceptionSaisie s) => new { (await service.Receptionner(s)).Id };
+    public async Task<object> Receptionner(ReceptionSaisie s)
+    {
+        if (s.RemplaceId != null && !await droits.Peut(Modules.Receptions, ActionDroit.Modifier))
+            throw new ErreurDroit("Modifier une réception demande le droit « modification » sur les réceptions.");
+        return new { (await service.Receptionner(s)).Id };
+    }
+
+    public record AnnulationReception(string? Motif);
+
+    [Module(Modules.Receptions), Droit(ActionDroit.Supprimer), HttpPost("receptions/{id:int}/annuler")]
+    public async Task<object> AnnulerReception(int id, AnnulationReception s) { var r = await service.Annuler(id, s.Motif); return new { r.Id, r.Annulee }; }
 }

@@ -16,7 +16,7 @@ public record ChoixProposition(int ArticleId, int DepotId, decimal Quantite, int
 public record LigneReceptionSaisie(int ArticleId, int? LigneBonCommandeId, int? ZoneId, decimal Quantite, decimal CoutUnitaire,
     string? NumeroLot, DateOnly? DateExpiration, DateOnly? DateFabrication, decimal? PrixVenteLot, string? NumerosSerie);
 public record ReceptionSaisie(int? BonCommandeId, int FournisseurId, int DepotId, DateOnly Date, string? ReferenceBl, string? Notes,
-    List<LigneReceptionSaisie> Lignes, bool SolderBonCommande = false);
+    List<LigneReceptionSaisie> Lignes, bool SolderBonCommande = false, int? RemplaceId = null);
 
 public class AchatService(ErpDbContext db, AccesDepots acces, StockService stock, SequenceService sequences)
 {
@@ -154,10 +154,14 @@ public class AchatService(ErpDbContext db, AccesDepots acces, StockService stock
             var ids = grp.Select(x => x.ArticleId).ToList();
             var arts = await db.Articles.AsNoTracking().Where(a => ids.Contains(a.Id)).ToDictionaryAsync(a => a.Id);
             var delai = arts.Values.Max(a => a.DelaiApproJours);
+            var lignes = new List<LigneBcSaisie>();
+            foreach (var x in grp)
+            {
+                var prix = await AchatPrix.Dernier(db, x.ArticleId, grp.Key.FournisseurId);
+                lignes.Add(new LigneBcSaisie(x.ArticleId, null, x.Quantite, prix.PrixUnitaireHt, prix.RemisePct));
+            }
             var bc = await Creer(new BonCommandeSaisie(grp.Key.FournisseurId, grp.Key.DepotId, DateOnly.FromDateTime(DateTime.Today),
-                delai > 0 ? DateOnly.FromDateTime(DateTime.Today.AddDays(delai)) : null, "Généré depuis la proposition de réapprovisionnement",
-                grp.Select(x => new LigneBcSaisie(x.ArticleId, null, x.Quantite,
-                    arts[x.ArticleId].DernierPrixAchat > 0 ? arts[x.ArticleId].DernierPrixAchat : arts[x.ArticleId].PrixAchatHt, 0)).ToList()));
+                delai > 0 ? DateOnly.FromDateTime(DateTime.Today.AddDays(delai)) : null, "Généré depuis la proposition de réapprovisionnement", lignes));
             bc.GenereAutomatiquement = true;
             res.Add(bc);
         }
@@ -174,10 +178,17 @@ public class AchatService(ErpDbContext db, AccesDepots acces, StockService stock
         if (s.BonCommandeId != null)
         {
             bc = await db.BonsCommande.Include(b => b.Lignes).FirstOrDefaultAsync(b => b.Id == s.BonCommandeId) ?? throw new ErreurMetier("Bon de commande introuvable.");
-            if (!Ouverts.Contains(bc.Statut)) throw new ErreurMetier("Ce bon de commande n'est pas en attente de réception.");
+            if (s.RemplaceId == null && !Ouverts.Contains(bc.Statut)) throw new ErreurMetier("Ce bon de commande n'est pas en attente de réception.");
         }
 
         await using var tx = await db.Database.BeginTransactionAsync();
+        // Modification : la réception d'origine est annulée dans la même transaction
+        Reception? ancienne = null;
+        if (s.RemplaceId != null)
+        {
+            ancienne = await Annuler(s.RemplaceId.Value, "Corrigée", transaction: false);
+            if (bc != null && !Ouverts.Contains(bc.Statut)) throw new ErreurMetier("Ce bon de commande n'est pas en attente de réception.");
+        }
         var rec = new Reception
         {
             Numero = await sequences.Suivant("REC", s.Date), BonCommandeId = bc?.Id, FournisseurId = bc?.FournisseurId ?? s.FournisseurId,
@@ -213,8 +224,55 @@ public class AchatService(ErpDbContext db, AccesDepots acces, StockService stock
             var tout = bc.Lignes.All(x => x.QuantiteRecue >= x.Quantite);
             bc.Statut = tout ? StatutBonCommande.Recu : s.SolderBonCommande ? StatutBonCommande.Cloture : StatutBonCommande.PartiellementRecu;
         }
+        if (ancienne != null) ancienne.RemplaceeParId = rec.Id;
         await db.SaveChangesAsync();
         await tx.CommitAsync();
         return rec;
+    }
+
+    /// <summary>
+    /// Annulation d'une réception non facturée : le stock reçu ressort (mêmes lots et n° de série), les quantités reçues
+    /// du bon de commande sont rétablies. Refusée si la marchandise a déjà été vendue ou transférée.
+    /// </summary>
+    public async Task<Reception> Annuler(int id, string? motif, bool transaction = true)
+    {
+        var rec = await db.Receptions.Include(r => r.Lignes).FirstOrDefaultAsync(r => r.Id == id) ?? throw new ErreurMetier("Réception introuvable.");
+        if (rec.Annulee) throw new ErreurMetier("Réception déjà annulée.");
+        if (rec.FactureAchatId != null) throw new ErreurMetier("Réception déjà facturée : supprimez d'abord la facture fournisseur (ou faites un retour fournisseur).");
+        await acces.Verifier(rec.DepotId);
+        var tx = transaction ? await db.Database.BeginTransactionAsync() : null;
+        try
+        {
+            var mvts = await db.Mouvements.AsNoTracking().Include(m => m.NumeroSerie).Include(m => m.Article)
+                .Where(m => m.ReceptionId == id && m.Quantite > 0).OrderByDescending(m => m.Id).ToListAsync();
+            foreach (var m in mvts)
+            {
+                try
+                {
+                    await stock.Sortir(new SortieStock(m.ArticleId, m.DepotId, m.Quantite, m.LotId, m.ZoneId, m.NumeroSerie != null ? new[] { m.NumeroSerie.Numero } : null),
+                        new Contexte(TypeMouvement.RetourFournisseur, $"ANN {rec.Numero}", $"Annulation de la réception {rec.Numero}" + (string.IsNullOrWhiteSpace(motif) ? "" : $" : {motif}"),
+                            ReceptionId: rec.Id, MajCoutMoyen: false));
+                }
+                catch (ErreurMetier ex)
+                {
+                    throw new ErreurMetier($"{m.Article?.Code} : la marchandise reçue n'est plus en stock ({ex.Message}). Faites une correction ou un retour fournisseur.");
+                }
+            }
+            if (rec.BonCommandeId != null)
+            {
+                var bc = await db.BonsCommande.Include(b => b.Lignes).FirstAsync(b => b.Id == rec.BonCommandeId);
+                foreach (var l in rec.Lignes.Where(l => l.LigneBonCommandeId != null))
+                    if (bc.Lignes.FirstOrDefault(x => x.Id == l.LigneBonCommandeId) is { } lbc) lbc.QuantiteRecue = Math.Max(0, lbc.QuantiteRecue - l.Quantite);
+                if (bc.Statut is StatutBonCommande.Recu or StatutBonCommande.PartiellementRecu or StatutBonCommande.Cloture)
+                    bc.Statut = bc.Lignes.Any(x => x.QuantiteRecue > 0) ? StatutBonCommande.PartiellementRecu : StatutBonCommande.Valide;
+            }
+            rec.Annulee = true;
+            rec.AnnuleeLe = DateTime.UtcNow;
+            rec.MotifAnnulation = motif;
+            await db.SaveChangesAsync();
+            if (tx != null) await tx.CommitAsync();
+            return rec;
+        }
+        finally { if (tx != null) await tx.DisposeAsync(); }
     }
 }

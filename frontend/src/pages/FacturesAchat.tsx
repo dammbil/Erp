@@ -182,7 +182,7 @@ export function FactureAchatForm() {
             })}
             <tr className="ajout"><td colSpan={9}>
               <div className="actions">
-                <ArticlePicker label="" placeholder="+ Article / prestation…" onChange={(a) => setF({ ...f, lignes: [...f.lignes,
+                <ArticlePicker vue="achat" label="" placeholder="+ Article / prestation…" onChange={(a) => setF({ ...f, lignes: [...f.lignes,
                   { articleId: a.id, ligneReceptionId: null, designation: `${a.code} — ${a.designation}`, quantite: 1, prixUnitaireHt: a.dernierPrixAchat || a.prixAchatHt, remisePct: 0, tauxTvaValeur: a.tva, coutReception: 0 }] })} />
                 <button className="btn" onClick={() => setF({ ...f, lignes: [...f.lignes, { articleId: null, ligneReceptionId: null, designation: "", quantite: 1, prixUnitaireHt: 0, remisePct: 0,
                   tauxTvaValeur: l.tva.find((t: any) => t.parDefaut)?.taux ?? 19, coutReception: 0 }] })}>+ Ligne libre (frais, transport…)</button>

@@ -12,6 +12,7 @@ import { BonStockForm, BonStockView, BonsStockList } from "./pages/BonsStock";
 import PrintBonStock from "./print/PrintBonStock";
 import Numerotation from "./pages/Numerotation";
 import Reprise from "./pages/Reprise";
+import { DemandeTransfert, DemandesTransfertList } from "./pages/DemandesTransfert";
 import { BordereauForm, BordereauxList } from "./pages/Bordereaux";
 import PrintBordereau from "./print/PrintBordereau";
 import PointDeVente, { RapportPos, TicketsPos } from "./pages/Pos";
@@ -31,7 +32,7 @@ import { EtatRetenues, ReglementForm, ReglementsList } from "./pages/Reglements"
 import Traites from "./pages/Traites";
 import Efactures from "./pages/Efactures";
 import Tej from "./pages/Tej";
-import { useListes } from "./ui";
+import { invaliderListes, useListes } from "./ui";
 import { ParamGeneraux, ParamIndex, ParamModules, ParamSociete, ParamTable } from "./pages/Parametrage";
 import PrintDocument from "./print/PrintDocument";
 import PrintTraites from "./print/PrintTraites";
@@ -61,7 +62,7 @@ const MENU: ModuleMenu[] = [
   { id: "referentiel", titre: "Référentiel", icone: "referentiel", sections: [{ liens: [["/tiers", "Tous les tiers"], ["/tiers?type=client", "Clients"], ["/tiers?type=fournisseur", "Fournisseurs"], ["/tiers?type=prospect", "Prospects"]] }] },
   { id: "stock", titre: "Articles & stock", icone: "stock", sections: [
     { titre: "Articles", liens: [["/articles", "Articles & prestations"], ["/stock/etat", "État du stock"]] },
-    { titre: "Bons", liens: [["/stock/bons/livraisons", "Bons de livraison"], ["/stock/bons/retours", "Retours clients"], ["/stock/bons/transferts", "Bons de transfert"], ["/stock/bons/corrections", "Corrections de stock"]] },
+    { titre: "Bons", liens: [["/stock/bons/livraisons", "Bons de livraison"], ["/stock/bons/retours", "Retours clients"], ["/stock/demandes", "Demandes de transfert"], ["/stock/bons/transferts", "Bons de transfert"], ["/stock/bons/corrections", "Corrections de stock"]] },
     { titre: "Contrôle", liens: [["/stock/inventaires", "Inventaires"], ["/stock/mouvements", "Mouvements"], ["/stock/expirations", "Péremptions"]] },
     { titre: "Référentiels", liens: [["/stock/depots", "Dépôts & zones"], ["/stock/familles", "Familles d'articles"], ["/stock/attributs", "Attributs de variantes (taille, couleur…)"]] }] },
   { id: "achats", titre: "Achats", icone: "achats", sections: [
@@ -195,7 +196,9 @@ function Layout({ children }: { children: React.ReactNode }) {
 }
 
 export default function App() {
-  const [user, setUser] = useState<Utilisateur | null>(null);
+  const [user, setUserBrut] = useState<Utilisateur | null>(null);
+  // Changement d'utilisateur : les listes (dépôts affectés, caisses…) sont rechargées pour lui
+  const setUser = (u: Utilisateur | null) => { invaliderListes(); setUserBrut(u); };
   const [pret, setPret] = useState(false);
   const loc = useLocation();
 
@@ -291,6 +294,8 @@ export default function App() {
                 <Route path="/parametrage/migration" element={<Reprise />} />
                 <Route path="/parametrage/caisses" element={<ParamCaisses />} />
                 <Route path="/parametrage/modules" element={<ParamModules />} />
+                <Route path="/stock/demandes" element={<DemandesTransfertList />} />
+                <Route path="/stock/demandes/:id" element={<DemandeTransfert />} />
                 <Route path="/bordereaux/:slug" element={<BordereauxList />} />
                 <Route path="/bordereaux/:slug/nouveau" element={<BordereauForm />} />
                 <Route path="/pos/tickets" element={<TicketsPos />} />

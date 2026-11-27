@@ -76,6 +76,20 @@ public class UtilisateurDepot : Entity
 }
 
 /// <summary>Paramètres d'un article dans un dépôt : seuils de réapprovisionnement, zone par défaut.</summary>
+/// <summary>Fournisseur d'un article (plusieurs possibles, un seul favori = fournisseur principal).</summary>
+public class ArticleFournisseur : Entity
+{
+    public int ArticleId { get; set; }
+    public int FournisseurId { get; set; }
+    public Tier? Fournisseur { get; set; }
+    public string? Reference { get; set; }
+    public decimal PrixAchatHt { get; set; }
+    public decimal RemisePct { get; set; }
+    public int DelaiJours { get; set; }
+    public decimal QuantiteMinimum { get; set; }
+    public bool Favori { get; set; }
+}
+
 public class ArticleDepot : Entity
 {
     public int ArticleId { get; set; }
@@ -273,6 +287,12 @@ public class Reception : Entity
     public string? CreePar { get; set; }
     /// <summary>Facture fournisseur qui a repris cette réception (null = à facturer).</summary>
     public int? FactureAchatId { get; set; }
+    /// <summary>Réception annulée : son stock est ressorti, les quantités reçues du bon de commande sont rétablies.</summary>
+    public bool Annulee { get; set; }
+    public DateTime? AnnuleeLe { get; set; }
+    public string? MotifAnnulation { get; set; }
+    /// <summary>Réception corrigée qui remplace celle-ci (modification = annulation + nouvelle réception).</summary>
+    public int? RemplaceeParId { get; set; }
     public List<LigneReception> Lignes { get; set; } = new();
 }
 
@@ -294,6 +314,47 @@ public class LigneReception : Entity
     public int? LotId { get; set; }
 }
 
+// ------------------------------------------------------------------ Demandes de transfert entre dépôts
+public enum StatutDemandeTransfert { Brouillon, Envoyee, Acceptee, Refusee, Transferee, Annulee }
+
+/// <summary>
+/// Demande de réapprovisionnement d'un dépôt par un autre : le demandeur (dépôt destination) l'envoie ;
+/// un responsable du dépôt source l'accepte (quantités accordées → bon de transfert) ou la refuse ;
+/// elle est « transférée » quand le bon de transfert est validé.
+/// </summary>
+public class DemandeTransfert : Entity
+{
+    public string Numero { get; set; } = "";
+    public DateOnly Date { get; set; } = DateOnly.FromDateTime(DateTime.Today);
+    public DateOnly? DateSouhaitee { get; set; }
+    /// <summary>Dépôt qui demande (destination de la marchandise).</summary>
+    public int DepotDemandeurId { get; set; }
+    public Depot? DepotDemandeur { get; set; }
+    /// <summary>Dépôt sollicité (source).</summary>
+    public int DepotSourceId { get; set; }
+    public Depot? DepotSource { get; set; }
+    public StatutDemandeTransfert Statut { get; set; } = StatutDemandeTransfert.Brouillon;
+    public string? Demandeur { get; set; }
+    public DateTime? EnvoyeeLe { get; set; }
+    public string? Valideur { get; set; }
+    public DateTime? DecideeLe { get; set; }
+    public string? MotifRefus { get; set; }
+    public int? BonStockId { get; set; }
+    public string? Notes { get; set; }
+    public List<LigneDemandeTransfert> Lignes { get; set; } = new();
+}
+
+public class LigneDemandeTransfert : Entity
+{
+    public int DemandeId { get; set; }
+    public int Ordre { get; set; }
+    public int ArticleId { get; set; }
+    public Article? Article { get; set; }
+    public decimal QuantiteDemandee { get; set; }
+    public decimal? QuantiteAccordee { get; set; }
+    public string? Commentaire { get; set; }
+}
+
 // ------------------------------------------------------------------ Bons de stock (seuls documents qui mouvementent le stock,
 // avec les réceptions fournisseurs et les inventaires) : le stock bouge à la validation, jamais à la saisie.
 public enum TypeBonStock { Transfert, Livraison, RetourClient, Correction, LocationSortie, LocationRetour }
@@ -312,6 +373,8 @@ public class BonStock : Entity
     /// <summary>Transfert : dépôt et zone de destination.</summary>
     public int? DepotCibleId { get; set; }
     public Depot? DepotCible { get; set; }
+    /// <summary>Demande de transfert à l'origine de ce bon (accès ponctuel au dépôt destination).</summary>
+    public int? DemandeTransfertId { get; set; }
     public int? ZoneCibleId { get; set; }
     /// <summary>Livraison / retour : client.</summary>
     public int? TierId { get; set; }

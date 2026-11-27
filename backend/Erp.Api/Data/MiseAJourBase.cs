@@ -104,6 +104,28 @@ public static class MiseAJourBase
         var contraintes = (await Requete(db, "SELECT constraint_name FROM information_schema.table_constraints WHERE table_schema = 'public'"))
             .Select(r => r[0]).ToHashSet();
 
+        // Valeur par défaut d'une colonne ajoutée : celle d'une instance neuve de l'entité (initialiseurs C#), sinon une valeur neutre
+        var parTable = modele.GetEntityTypes().Where(e => e.GetTableName() != null && !e.IsOwned()).GroupBy(e => e.GetTableName()!).ToDictionary(g => g.Key, g => g.First());
+        object? ValeurDefaut(string table, AddColumnOperation c)
+        {
+            try
+            {
+                if (parTable.TryGetValue(table, out var et) && !et.ClrType.IsAbstract && et.ClrType.GetConstructor(Type.EmptyTypes) != null
+                    && et.GetProperties().FirstOrDefault(p => p.GetColumnName() == c.Name) is { PropertyInfo: { } pi } prop)
+                {
+                    var v = pi.GetValue(Activator.CreateInstance(et.ClrType));
+                    if (v != null)
+                    {
+                        if (prop.GetValueConverter() is { } conv) v = conv.ConvertToProvider(v);
+                        else if (v is Enum) v = Convert.ToInt32(v);
+                        return v;
+                    }
+                }
+            }
+            catch { /* valeur neutre */ }
+            return ValeurNeutre(c.ClrType);
+        }
+
         var aFaire = new List<MigrationOperation>();
         var differees = new List<MigrationOperation>();   // clés étrangères après toutes les tables
         foreach (var op in operations)
@@ -124,7 +146,7 @@ public static class MiseAJourBase
                         c.Table = t.Name;
                         // Colonne obligatoire ajoutée à une table qui a déjà des lignes : valeur par défaut neutre
                         if (!c.IsNullable && c.DefaultValue == null && c.DefaultValueSql == null && c.ComputedColumnSql == null)
-                            c.DefaultValue = ValeurNeutre(c.ClrType);
+                            c.DefaultValue = ValeurDefaut(t.Name, c);
                         aFaire.Add(c);
                         log.LogInformation("Rattrapage : colonne {T}.{C}", t.Name, c.Name);
                     }

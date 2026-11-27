@@ -27,7 +27,8 @@ public class ArticlesController(ErpDbContext db, ArticleService service, AccesDe
     public async Task<object> Liste(string? q, TypeArticle? type, bool? actif, int? familleId, TypeSuivi? suivi, int? depotId,
         string vue = "catalogue", int? modeleId = null, int page = 1, int taille = 200, bool? louable = null)
     {
-        var r = await acces.FiltrerArticles(db.Articles.AsNoTracking());
+        // Achats et demandes de transfert : tout le catalogue (un article jamais stocké dans les dépôts de l'utilisateur doit pouvoir être commandé)
+        var r = vue == "achat" ? db.Articles.AsNoTracking() : await acces.FiltrerArticles(db.Articles.AsNoTracking());
         if (!string.IsNullOrWhiteSpace(q))
         {
             var s = q.Trim().ToLower();
@@ -45,7 +46,7 @@ public class ArticlesController(ErpDbContext db, ArticleService service, AccesDe
         }
         if (modeleId != null) r = r.Where(a => a.ModeleId == modeleId);
         else if (vue == "catalogue") r = r.Where(a => a.ModeleId == null);
-        else if (vue == "vente") r = r.Where(a => !a.EstModele);
+        else if (vue is "vente" or "achat") r = r.Where(a => !a.EstModele);
 
         var autorises = await acces.Depots();
         var total = await r.CountAsync();
@@ -141,6 +142,60 @@ public class ArticlesController(ErpDbContext db, ArticleService service, AccesDe
             var e = existants.FirstOrDefault(x => x.DepotId == s.DepotId);
             if (e == null) { e = new ArticleDepot { ArticleId = id, DepotId = s.DepotId }; db.ArticleDepots.Add(e); }
             e.StockMin = s.StockMin; e.StockMax = s.StockMax; e.ZoneParDefautId = s.ZoneParDefautId;
+        }
+        await db.SaveChangesAsync();
+        return NoContent();
+    }
+
+    public record FournisseurArticleSaisie(int FournisseurId, string? Reference, decimal PrixAchatHt, decimal RemisePct, int DelaiJours, decimal QuantiteMinimum, bool Favori);
+
+    /// <summary>Fournisseurs de l'article, avec le dernier prix d'achat constaté chez chacun.</summary>
+    [LectureLibre, HttpGet("{id:int}/fournisseurs")]
+    public async Task<object> Fournisseurs(int id)
+    {
+        var liste = await db.ArticleFournisseurs.AsNoTracking().Where(x => x.ArticleId == id).OrderByDescending(x => x.Favori).ThenBy(x => x.Id)
+            .Select(x => new { x.FournisseurId, Fournisseur = x.Fournisseur!.Code + " — " + x.Fournisseur.RaisonSociale, x.Reference, x.PrixAchatHt, x.RemisePct,
+                x.DelaiJours, x.QuantiteMinimum, x.Favori }).ToListAsync();
+        if (liste.Count == 0)
+        {
+            // Article antérieur à la gestion multi-fournisseurs : son fournisseur principal
+            var a = await db.Articles.AsNoTracking().Include(x => x.FournisseurPrincipal).FirstOrDefaultAsync(x => x.Id == id);
+            if (a?.FournisseurPrincipal != null)
+                liste.Add(new { FournisseurId = a.FournisseurPrincipal.Id, Fournisseur = a.FournisseurPrincipal.Code + " — " + a.FournisseurPrincipal.RaisonSociale,
+                    Reference = a.ReferenceFournisseur, PrixAchatHt = a.PrixAchatHt, RemisePct = 0m, DelaiJours = a.DelaiApproJours, QuantiteMinimum = a.QuantiteMinCommande, Favori = true });
+        }
+        var res = new List<object>();
+        foreach (var x in liste)
+            res.Add(new { x.FournisseurId, x.Fournisseur, x.Reference, x.PrixAchatHt, x.RemisePct, x.DelaiJours, x.QuantiteMinimum, x.Favori,
+                Dernier = await AchatPrix.Dernier(db, id, x.FournisseurId) });
+        return res;
+    }
+
+    [HttpPut("{id:int}/fournisseurs")]
+    public async Task<IActionResult> EnregistrerFournisseurs(int id, List<FournisseurArticleSaisie> liste)
+    {
+        var a = await db.Articles.FirstOrDefaultAsync(x => x.Id == id) ?? throw new ErreurMetier("Article introuvable.");
+        if (liste.GroupBy(x => x.FournisseurId).Any(g => g.Count() > 1)) throw new ErreurMetier("Un fournisseur figure deux fois.");
+        var ids = liste.Select(x => x.FournisseurId).ToList();
+        if (await db.Tiers.CountAsync(t => ids.Contains(t.Id) && t.EstFournisseur) != ids.Count) throw new ErreurMetier("Tiers non fournisseur dans la liste.");
+        if (liste.Count(x => x.Favori) > 1) throw new ErreurMetier("Un seul fournisseur favori.");
+        var existants = await db.ArticleFournisseurs.Where(x => x.ArticleId == id).ToListAsync();
+        db.ArticleFournisseurs.RemoveRange(existants.Where(e => !ids.Contains(e.FournisseurId)));
+        var favori = liste.FirstOrDefault(x => x.Favori) ?? liste.FirstOrDefault();
+        foreach (var s in liste)
+        {
+            var e = existants.FirstOrDefault(x => x.FournisseurId == s.FournisseurId);
+            if (e == null) { e = new ArticleFournisseur { ArticleId = id, FournisseurId = s.FournisseurId }; db.ArticleFournisseurs.Add(e); }
+            e.Reference = s.Reference; e.PrixAchatHt = s.PrixAchatHt; e.RemisePct = s.RemisePct; e.DelaiJours = s.DelaiJours;
+            e.QuantiteMinimum = s.QuantiteMinimum; e.Favori = s == favori;
+        }
+        // Le favori reste le fournisseur principal (propositions de commande, reprise des anciens écrans)
+        a.FournisseurPrincipalId = favori?.FournisseurId;
+        if (favori != null)
+        {
+            a.ReferenceFournisseur = favori.Reference ?? a.ReferenceFournisseur;
+            if (favori.DelaiJours > 0) a.DelaiApproJours = favori.DelaiJours;
+            if (favori.QuantiteMinimum > 0) a.QuantiteMinCommande = favori.QuantiteMinimum;
         }
         await db.SaveChangesAsync();
         return NoContent();
