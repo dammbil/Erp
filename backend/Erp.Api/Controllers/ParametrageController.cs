@@ -45,6 +45,7 @@ public class ParametrageController(ErpDbContext db, Erp.Api.Services.AccesDepots
         if ((a.IconeBase64?.Length ?? 0) > 400_000) return BadRequest(new { message = "Icône trop lourde (300 Ko au plus)." });
         if ((a.ConnexionImageBase64?.Length ?? 0) > 4_000_000) return BadRequest(new { message = "Image de fond trop lourde (3 Mo au plus)." });
         if (a.ConnexionPosition is not ("Centre" or "Gauche" or "Droite")) a.ConnexionPosition = "Centre";
+        if (a.Theme is not ("classique" or "premium" or "minuit")) a.Theme = "classique";
         a.NomApplication = a.NomApplication.Trim();
         var ex = await db.Apparences.FirstOrDefaultAsync();
         if (ex == null) { a.Id = 1; db.Apparences.Add(a); await db.SaveChangesAsync(); return a; }

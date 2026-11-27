@@ -33,7 +33,7 @@ public class AuthController(ErpDbContext db) : ControllerBase
         var adresse = string.Join(" ", new[] { s.Adresse, s.CodePostal, s.Ville }.Where(x => !string.IsNullOrWhiteSpace(x)));
         return new
         {
-            a.NomApplication, a.SousTitre, a.TitreOnglet, a.IconeBase64, a.IconeDansMenu, a.CouleurMenu,
+            a.NomApplication, a.Theme, a.SousTitre, a.TitreOnglet, a.IconeBase64, a.IconeDansMenu, a.CouleurMenu,
             a.ConnexionTitre, a.ConnexionMessage, a.ConnexionCouleur1, a.ConnexionCouleur2, a.ConnexionImageBase64, a.ConnexionPosition,
             Societe = new
             {

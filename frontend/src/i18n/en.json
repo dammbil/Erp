@@ -2374,5 +2374,15 @@
   "Zoom": "Zoom",
   "Glissez un champ sur la formule, ou choisissez-le et déplacez-le avec les flèches (0,5 mm ; Maj + flèche : 0,1 mm). Traite fictive pour l'aperçu.": "Drag a field on the form, or select it and move it with the arrow keys (0.5 mm; Shift + arrow: 0.1 mm). Sample bill for the preview.",
   "Fond de l'éditeur ci-dessous ; imprimé seulement pour un essai sur papier blanc si coché": "Background of the editor below; printed only for a test on blank paper if checked",
-  "Rétablir toutes les positions du gabarit standard ?": "Restore all positions of the standard layout?"
+  "Rétablir toutes les positions du gabarit standard ?": "Restore all positions of the standard layout?",
+  "Thème de l'interface": "Interface theme",
+  "Classique": "Classic",
+  "Premium": "Premium",
+  "Minuit": "Midnight",
+  "Vert, clair — le thème d'origine": "Green, light — the original theme",
+  "Clair et sobre, menu ardoise, accent bleu ciel": "Light and sober, slate menu, sky-blue accent",
+  "Sombre bleu nuit, accents bleu et violet": "Dark midnight blue, blue and violet accents",
+  "L'aperçu s'applique tout de suite à l'écran ; il ne vaut pour tous les utilisateurs qu'après « Enregistrer ». Une couleur de menu personnalisée (ci-dessous) remplace celle du thème.": "The preview applies immediately on screen; it applies to all users only after “Save”. A custom menu colour (below) replaces the theme's.",
+  "Enregistré : le thème, le nom, l'icône et la page de connexion sont à jour.": "Saved: theme, name, icon and login page are updated.",
+  "Apparence : thème, nom et icône de l'application, menu, page de connexion": "Appearance: theme, application name and icon, menu, login page"
 }

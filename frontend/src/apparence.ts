@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { api } from "./api";
 
 export type Apparence = {
-  nomApplication: string; sousTitre?: string | null; titreOnglet?: string | null; iconeBase64?: string | null; iconeDansMenu: boolean; couleurMenu: string;
+  nomApplication: string; theme?: string; sousTitre?: string | null; titreOnglet?: string | null; iconeBase64?: string | null; iconeDansMenu: boolean; couleurMenu: string;
   connexionTitre?: string | null; connexionMessage?: string | null; connexionCouleur1: string; connexionCouleur2: string;
   connexionImageBase64?: string | null; connexionPosition: string;
   societe: { logo?: string | null; raisonSociale?: string | null; adresse?: string | null; telephone?: string | null; email?: string | null;
@@ -23,6 +23,8 @@ export const titreOnglet = (a: Apparence) => a.titreOnglet?.trim() || [a.nomAppl
 /** Titre de l'onglet et icône (favicon) du navigateur. */
 function appliquer(a: Apparence) {
   document.title = titreOnglet(a);
+  document.documentElement.dataset.theme = a.theme || "classique";
+  try { localStorage.setItem("erp-theme", a.theme || "classique"); } catch { /* stockage indisponible */ }
   let lien = document.querySelector<HTMLLinkElement>("link[rel~='icon']");
   if (a.iconeBase64) {
     if (!lien) { lien = document.createElement("link"); lien.rel = "icon"; document.head.appendChild(lien); }
