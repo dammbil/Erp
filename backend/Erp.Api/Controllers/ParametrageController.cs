@@ -35,6 +35,25 @@ public class ParametrageController(ErpDbContext db, Erp.Api.Services.AccesDepots
         return ex;
     }
 
+    [LectureLibre, HttpGet("apparence")]
+    public async Task<Apparence> Apparence() => await db.Apparences.AsNoTracking().FirstOrDefaultAsync() ?? new Apparence { Id = 1 };
+
+    [HttpPut("apparence")]
+    public async Task<ActionResult<Apparence>> MajApparence(Apparence a)
+    {
+        if (string.IsNullOrWhiteSpace(a.NomApplication)) return BadRequest(new { message = "Nom de l'application obligatoire." });
+        if ((a.IconeBase64?.Length ?? 0) > 400_000) return BadRequest(new { message = "Icône trop lourde (300 Ko au plus)." });
+        if ((a.ConnexionImageBase64?.Length ?? 0) > 4_000_000) return BadRequest(new { message = "Image de fond trop lourde (3 Mo au plus)." });
+        if (a.ConnexionPosition is not ("Centre" or "Gauche" or "Droite")) a.ConnexionPosition = "Centre";
+        a.NomApplication = a.NomApplication.Trim();
+        var ex = await db.Apparences.FirstOrDefaultAsync();
+        if (ex == null) { a.Id = 1; db.Apparences.Add(a); await db.SaveChangesAsync(); return a; }
+        a.Id = ex.Id;
+        db.Entry(ex).CurrentValues.SetValues(a);
+        await db.SaveChangesAsync();
+        return ex;
+    }
+
     const string Masque = "********";
 
     [LectureLibre, HttpGet("generaux")]

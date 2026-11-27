@@ -253,8 +253,8 @@ export function TransfertsTresorerie() {
       <Erreur msg={error ?? err} />
       {comptes && comptes.length > 0 && (
         <div className="kpis petit">
-          {comptes.map((c) => <div key={c.id} className="kpi"><span>{c.libelle}{c.banque ? ` (${c.banque})` : ""}</span><b>{money(c.verse - c.retire)}</b>
-            <small className="aide">versé {money(c.verse)} · retiré {money(c.retire)}</small></div>)}
+          {comptes.map((c) => <div key={c.id} className="kpi"><span>{c.libelle}{c.banque ? ` (${c.banque})` : ""}</span><b>{money(c.solde)}</b>
+            <small className="aide">solde du compte · versé {money(c.verse)} · retiré {money(c.retire)}</small></div>)}
         </div>
       )}
       <div className="filtres">

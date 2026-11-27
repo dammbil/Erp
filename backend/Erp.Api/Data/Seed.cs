@@ -16,6 +16,7 @@ public static class Seed
 
         await Si(db.Societes, new Societe { Id = 1 });
         await Si(db.Parametres, new Parametres { Id = 1 });
+        await Si(db.Apparences, new Apparence { Id = 1 });
         // Base mise à jour par rattrapage avant la prise en compte des valeurs par défaut : réglages du reçu à zéro
         if (await db.Parametres.FirstOrDefaultAsync() is { TicketLargeurMm: 0 } prm)
         {
@@ -60,6 +61,7 @@ public static class Seed
             new Sequence { Code = "BRQ", Libelle = "Bordereaux de remise de chèques", Prefixe = "BQ" },
             new Sequence { Code = "BRT", Libelle = "Bordereaux de remise de traites", Prefixe = "BE" },
             new Sequence { Code = "TRS", Libelle = "Transferts caisse / banque", Prefixe = "TT" },
+            new Sequence { Code = "MVB", Libelle = "Écritures bancaires diverses", Prefixe = "EB" },
             Code("TIE", "Tiers (code unique client / fournisseur / prospect)", "T", "{P}{N:5}"),
             Code("CLI", "Clients", "C", "{P}{N:5}"),
             Code("PRO", "Prospects", "P", "{P}{N:5}"),

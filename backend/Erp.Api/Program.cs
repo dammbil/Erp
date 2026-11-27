@@ -35,6 +35,7 @@ builder.Services.AddScoped<InventaireService>();
 builder.Services.AddScoped<AchatService>();
 builder.Services.AddScoped<FactureAchatService>();
 builder.Services.AddScoped<ChargeService>();
+builder.Services.AddScoped<BanqueService>();
 builder.Services.AddScoped<CaisseService>();
 builder.Services.AddScoped<PosService>();
 builder.Services.AddScoped<TejService>();
@@ -108,6 +109,7 @@ using (var scope = app.Services.CreateScope())
         }
     }
     await Seed.Executer(db, cfg);
+    await BanqueService.Rattraper(db);
 }
 
 app.UseDefaultFiles();
