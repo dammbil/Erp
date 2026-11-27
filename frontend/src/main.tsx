@@ -4,6 +4,7 @@ import { BrowserRouter } from "react-router-dom";
 import App from "./App";
 import { demarrerTraduction } from "./i18n";
 import "./styles.css";
+import "./themes.css";
 
 demarrerTraduction();
 

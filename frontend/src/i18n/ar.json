@@ -2374,5 +2374,15 @@
   "Zoom": "تكبير",
   "Glissez un champ sur la formule, ou choisissez-le et déplacez-le avec les flèches (0,5 mm ; Maj + flèche : 0,1 mm). Traite fictive pour l'aperçu.": "اسحب الحقل على النموذج أو اختره وحرّكه بالأسهم (0,5 مم؛ Shift + سهم: 0,1 مم). كمبيالة تجريبية للمعاينة.",
   "Fond de l'éditeur ci-dessous ; imprimé seulement pour un essai sur papier blanc si coché": "خلفية المحرر أدناه؛ تُطبع فقط لتجربة على ورق أبيض إذا تم التحديد",
-  "Rétablir toutes les positions du gabarit standard ?": "استعادة كل مواضع القالب القياسي؟"
+  "Rétablir toutes les positions du gabarit standard ?": "استعادة كل مواضع القالب القياسي؟",
+  "Thème de l'interface": "سمة الواجهة",
+  "Classique": "كلاسيكي",
+  "Premium": "مميز",
+  "Minuit": "منتصف الليل",
+  "Vert, clair — le thème d'origine": "أخضر، فاتح — السمة الأصلية",
+  "Clair et sobre, menu ardoise, accent bleu ciel": "فاتح وبسيط، قائمة رمادية داكنة، لمسة زرقاء سماوية",
+  "Sombre bleu nuit, accents bleu et violet": "داكن أزرق ليلي، لمسات زرقاء وبنفسجية",
+  "L'aperçu s'applique tout de suite à l'écran ; il ne vaut pour tous les utilisateurs qu'après « Enregistrer ». Une couleur de menu personnalisée (ci-dessous) remplace celle du thème.": "تظهر المعاينة فورًا على الشاشة؛ ولا تُطبق على جميع المستخدمين إلا بعد «حفظ». لون القائمة المخصص (أدناه) يعوّض لون السمة.",
+  "Enregistré : le thème, le nom, l'icône et la page de connexion sont à jour.": "تم الحفظ: تم تحديث السمة والاسم والأيقونة وصفحة الدخول.",
+  "Apparence : thème, nom et icône de l'application, menu, page de connexion": "المظهر: السمة، اسم التطبيق وأيقونته، القائمة، صفحة الدخول"
 }

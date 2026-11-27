@@ -9,7 +9,7 @@ import TierPicker from "../components/TierPicker";
 import { PageConnexion } from "./Login";
 import { ChampTraite, GABARIT_LCN, TRAITE_EXEMPLE, gabarit, serialiser } from "../print/traiteGabarit";
 import { TraiteLcn } from "../print/PrintTraites";
-import { Apparence, COULEUR_MENU_DEFAUT, rafraichirApparence, titreOnglet } from "../apparence";
+import { Apparence, COULEUR_MENU_DEFAUT, apercuApparence, rafraichirApparence, titreOnglet } from "../apparence";
 
 type Champ = { k: string; l: string; t?: "text" | "num" | "bool" | "date" | "select"; opts?: [string, string][]; ref?: string; refLabel?: string };
 type Table = { titre: string; url: string; champs: Champ[]; aide?: string; groupe: string; seq?: string };
@@ -65,7 +65,7 @@ export function ParamIndex() {
         <div className="carte">
           <h2>Général</h2>
           <Link to="/parametrage/societe">Société (en-tête, MF, RIB, logo)</Link>
-          <Link to="/parametrage/apparence">Apparence : nom et icône de l'application, menu, page de connexion</Link>
+          <Link to="/parametrage/apparence">Apparence : thème, nom et icône de l'application, menu, page de connexion</Link>
           <Link to="/parametrage/modules">Modules : activation et réglages (facture électronique, caisse, location, TEJ)</Link>
           <Link to="/parametrage/generaux">Paramètres généraux (timbre, remises, factures, stock)</Link>
           <Link to="/utilisateurs">Utilisateurs et dépôts affectés</Link>
@@ -672,6 +672,15 @@ function lireImage(f: File | undefined, maxKo: number, ok: (url: string) => void
   r.readAsDataURL(f);
 }
 
+const THEMES: { code: string; nom: string; desc: string; c: Record<string, string> }[] = [
+  { code: "classique", nom: "Classique", desc: "Vert, clair — le thème d'origine",
+    c: { rail: "#082420", menu: "#0f3a33", trait: "#cfe3de", on: "#5fd3b3", fond: "#f4f5f7", carte: "#ffffff", bord: "#e3e6eb", btn: "#0f5c4d" } },
+  { code: "premium", nom: "Premium", desc: "Clair et sobre, menu ardoise, accent bleu ciel",
+    c: { rail: "#020617", menu: "#0f172a", trait: "#94a3b8", on: "#38bdf8", fond: "#f8fafc", carte: "#ffffff", bord: "#e2e8f0", btn: "#0f172a" } },
+  { code: "minuit", nom: "Minuit", desc: "Sombre bleu nuit, accents bleu et violet",
+    c: { rail: "#0b1120", menu: "#111827", trait: "#94a3b8", on: "#60a5fa", fond: "#0b1120", carte: "#111827", bord: "#1f2937", btn: "linear-gradient(135deg, #3b82f6, #6366f1)" } },
+];
+
 /** Nom et icône de l'application (onglet du navigateur, menu) et page de connexion. */
 export function ParamApparence() {
   const [o, setO] = useState<any>(null);
@@ -681,6 +690,7 @@ export function ParamApparence() {
   useEffect(() => {
     api.get("/param/apparence").then(setO).catch((e) => setErr(e.message));
     api.get("/param/societe").then(setSoc).catch(() => setSoc({}));
+    return () => { rafraichirApparence(); };   // annule l'aperçu d'un thème non enregistré
   }, []);
   if (!o) return <Erreur msg={err} />;
   const b = bind(o, (n: any) => { setO(n); setOk(false); });
@@ -713,7 +723,30 @@ export function ParamApparence() {
         <button className="btn primaire" onClick={enregistrer}>Enregistrer</button>
       </PageHeader>
       <Erreur msg={err} />
-      {ok && <Info>Enregistré : le nom, l'icône et la page de connexion sont à jour.</Info>}
+      {ok && <Info>Enregistré : le thème, le nom, l'icône et la page de connexion sont à jour.</Info>}
+      <div className="carte" id="theme">
+        <h2>Thème de l'interface</h2>
+        <div className="themes-choix">
+          {THEMES.map((t) => (
+            <button key={t.code} type="button" className={`theme-tuile${(o.theme || "classique") === t.code ? " choisi" : ""}`}
+              onClick={() => { set({ theme: t.code }); apercuApparence({ theme: t.code }); }}>
+              <div className="theme-mini" style={{ background: t.c.fond, border: `1px solid ${t.c.bord}` }}>
+                <div className="m-rail" style={{ background: t.c.rail }} />
+                <div className="m-menu" style={{ background: t.c.menu }}>
+                  {[0, 1, 2, 3].map((i) => <i key={i} className={i === 1 ? "on" : ""} style={{ background: i === 1 ? t.c.on : t.c.trait }} />)}
+                </div>
+                <div className="m-corps">
+                  <div className="m-kpis">{[0, 1, 2].map((i) => <span key={i} style={{ background: t.c.carte, border: `1px solid ${t.c.bord}` }} />)}</div>
+                  <div className="m-table" style={{ background: t.c.carte, border: `1px solid ${t.c.bord}` }} />
+                  <div className="m-btn" style={{ background: t.c.btn }} />
+                </div>
+              </div>
+              <b>{t.nom}</b><div className="aide">{t.desc}</div>
+            </button>
+          ))}
+        </div>
+        <p className="aide">L'aperçu s'applique tout de suite à l'écran ; il ne vaut pour tous les utilisateurs qu'après « Enregistrer ». Une couleur de menu personnalisée (ci-dessous) remplace celle du thème.</p>
+      </div>
       <div className="apparence-grille">
         <div>
           <div className="carte form-grille">

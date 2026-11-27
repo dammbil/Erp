@@ -42,6 +42,8 @@ public class Apparence : Entity
 {
     /// <summary>Nom affiché en haut du menu (et dans l'onglet du navigateur).</summary>
     public string NomApplication { get; set; } = "ERP";
+    /// <summary>Thème de l'interface : classique (vert), premium (clair ardoise), minuit (sombre).</summary>
+    public string Theme { get; set; } = "classique";
     /// <summary>Sous-titre du menu et de la page de connexion.</summary>
     public string? SousTitre { get; set; } = "Facturation";
     /// <summary>Titre de l'onglet du navigateur (vide = nom — sous-titre).</summary>
