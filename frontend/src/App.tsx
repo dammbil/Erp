@@ -15,7 +15,7 @@ import Reprise from "./pages/Reprise";
 import { DemandeTransfert, DemandesTransfertList } from "./pages/DemandesTransfert";
 import { BordereauForm, BordereauxList } from "./pages/Bordereaux";
 import PrintBordereau from "./print/PrintBordereau";
-import PointDeVente, { RapportPos, TicketsPos } from "./pages/Pos";
+import PointDeVente, { RapportPos, SessionsPos, TicketsPos } from "./pages/Pos";
 import PrintEtiquettes from "./print/PrintEtiquettes";
 import PrintTicket, { PrintRapportPos } from "./print/PrintTicket";
 import { Caisses, CloturesCaisse, JournalCaisse, ParamCaisses, TransfertsTresorerie } from "./pages/Caisse";
@@ -70,14 +70,14 @@ const MENU: ModuleMenu[] = [
     { titre: "Factures & charges", liens: [["/achats/factures", "Factures fournisseurs"], ["/achats/factures?avoirs=1", "Avoirs fournisseurs"], ["/achats/charges", "Charges récurrentes"], ["/achats/analyse-charges", "Analyse des charges"]] }] },
   { id: "ventes", titre: "Ventes", icone: "ventes", sections: [
     { liens: [["/documents/devis", "Devis"], ["/documents/factures", "Factures"], ["/documents/avoirs", "Avoirs"]] },
-    { titre: "Point de vente", liens: [["/pos", "Ouvrir le point de vente"], ["/pos/tickets", "Tickets de caisse"], ["/pos/rapport", "Rapport journalier (Z)"]] },
+    { titre: "Point de vente", liens: [["/pos", "Ouvrir le point de vente"], ["/pos/tickets", "Tickets de caisse"], ["/pos/sessions", "Sessions de caisse"], ["/pos/rapport", "Rapport journalier (Z)"]] },
     { titre: "Facture électronique", liens: [["/efactures", "El Fatoora (TTN)"]] }] },
   { id: "location", titre: "Location", icone: "location", sections: [{ liens: [["/locations", "Contrats de location"], ["/stock/bons/location-sorties", "Bons de location"], ["/stock/bons/location-retours", "Retours de location"],
     ["/locations/a-facturer", "Locations à facturer"], ["/locations/chez-clients", "Matériel chez les clients"]] }] },
   { id: "tresorerie", titre: "Encaissement & décaissement", icone: "encaissements", sections: [
     { titre: "Encaissements clients", liens: [["/reglements", "Règlements"], ["/traites", "Traites"], ["/bordereaux/cheques", "Bordereaux de chèques"], ["/bordereaux/traites", "Bordereaux de traites"]] },
     { titre: "Décaissements fournisseurs", liens: [["/achats/paiements", "Paiements fournisseurs"], ["/achats/echeancier", "Échéancier fournisseurs"], ["/achats/releve", "Relevé fournisseur"], ["/achats/dettes", "Dettes fournisseurs"]] },
-    { titre: "Caisse", liens: [["/caisse", "Caisses et soldes"], ["/caisse/journal", "Journal de caisse"], ["/caisse/transferts", "Transferts caisse / banque"], ["/caisse/clotures", "Clôtures de caisse"]] },
+    { titre: "Caisse", liens: [["/caisse", "Caisses et soldes"], ["/caisse/sessions-pos", "Sessions POS à réceptionner"], ["/caisse/journal", "Journal de caisse"], ["/caisse/transferts", "Transferts caisse / banque"], ["/caisse/clotures", "Clôtures de caisse"]] },
     { titre: "Retenues à la source", liens: [["/reglements/retenues", "Retenues subies (clients)"], ["/achats/certificats", "Certificats de retenue"], ["/achats/tej", "Dépôts TEJ"], ["/achats/declaration-retenues", "Déclaration des retenues"]] }] },
   { id: "analyse", titre: "Analyse", icone: "analyse", sections: [{ liens: [["/marges", "Marges"]] }] },
   { id: "admin", titre: "Administration", icone: "admin", sections: [
@@ -109,6 +109,7 @@ function Layout({ children }: { children: React.ReactNode }) {
   const masque = (to: string) => (to === "/efactures" && listes && !listes.parametres.efactureActive)
     || (to === "/achats/tej" && listes && !listes.parametres.tejActif)
     || (to.startsWith("/caisse") && listes && !listes.parametres.caisseActive)
+    || (to === "/caisse/sessions-pos" && listes && !listes.parametres.posActive)
     || (to.startsWith("/pos") && listes && !listes.parametres.posActive)
     || (to.startsWith("/bordereaux/cheques") && listes && !listes.parametres.bordereauChequesActive)
     || (to.startsWith("/bordereaux/traites") && listes && !listes.parametres.bordereauTraitesActive)
@@ -300,6 +301,8 @@ export default function App() {
                 <Route path="/bordereaux/:slug/nouveau" element={<BordereauForm />} />
                 <Route path="/pos/tickets" element={<TicketsPos />} />
                 <Route path="/pos/rapport" element={<RapportPos />} />
+                <Route path="/pos/sessions" element={<SessionsPos />} />
+                <Route path="/caisse/sessions-pos" element={<Navigate to="/pos/sessions?vue=a-recevoir" replace />} />
                 <Route path="/caisse" element={<Caisses />} />
                 <Route path="/caisse/journal" element={<JournalCaisse />} />
                 <Route path="/caisse/transferts" element={<TransfertsTresorerie />} />

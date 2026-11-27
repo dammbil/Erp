@@ -341,3 +341,11 @@ html[lang="ar"] body { font-family: "Segoe UI", "Noto Naskh Arabic", "Noto Sans 
 
 .table.compacte td, .table.compacte th { padding: 5px 8px; }
 .table.compacte select { padding: 4px 6px; }
+
+.pos-session { display: inline-flex; align-items: center; gap: 8px; background: #12392f; border-radius: 6px; padding: 3px 4px 3px 10px; font-size: 13px; }
+.pos-bandeau { background: #fffaeb; color: #7a4b00; padding: 8px 14px; display: flex; gap: 12px; align-items: center; border-bottom: 1px solid #f3dca0; }
+.pos-remises { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.pos-total .pos-sous { display: flex; justify-content: space-between; color: var(--doux); font-size: 13px; }
+.pos-ligne.choisie { background: var(--primaire-clair); margin: 0 -10px; padding-inline: 10px; }
+.pos-ligne .haut input[type=checkbox] { margin-inline-end: 6px; }
+.pos-ligne .haut .des { flex: 1; }

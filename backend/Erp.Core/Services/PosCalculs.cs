@@ -11,6 +11,7 @@ public static class PosCalculs
     /// <summary>Ligne : TTC = qté × PU TTC − remise ; HT = TTC / (1 + taux) ; TVA = TTC − HT.</summary>
     public static void Calculer(LigneTicket l)
     {
+        l.MontantRemiseGlobale = 0;
         var brut = Montant.A3(l.Quantite * l.PrixUnitaireTtc);
         l.MontantRemise = Montant.A3(brut * l.RemisePct / 100);
         l.MontantTtc = brut - l.MontantRemise;
@@ -18,13 +19,31 @@ public static class PosCalculs
         l.MontantTva = l.MontantTtc - l.MontantHt;
     }
 
+    /// <summary>
+    /// Totaux du ticket ; la remise globale (%) s'applique après les remises de ligne et se répartit ligne à ligne
+    /// (le récapitulatif de TVA reste exact), l'arrondi résiduel sur la plus grosse ligne.
+    /// </summary>
     public static void Totaliser(TicketPos t)
     {
         foreach (var l in t.Lignes) Calculer(l);
+        if (t.RemiseGlobalePct > 0)
+        {
+            var avant = t.Lignes.Sum(l => l.MontantTtc);
+            var cible = Montant.A3(avant * t.RemiseGlobalePct / 100);
+            foreach (var l in t.Lignes) l.MontantRemiseGlobale = Montant.A3(l.MontantTtc * t.RemiseGlobalePct / 100);
+            var reste = cible - t.Lignes.Sum(l => l.MontantRemiseGlobale);
+            if (reste != 0 && t.Lignes.Count > 0) t.Lignes.OrderByDescending(l => l.MontantTtc).First().MontantRemiseGlobale += reste;
+            foreach (var l in t.Lignes)
+            {
+                l.MontantTtc -= l.MontantRemiseGlobale;
+                l.MontantHt = Montant.A3(l.MontantTtc / (1 + l.TauxTva / 100));
+                l.MontantTva = l.MontantTtc - l.MontantHt;
+            }
+        }
         t.TotalTtc = t.Lignes.Sum(l => l.MontantTtc);
         t.TotalHt = t.Lignes.Sum(l => l.MontantHt);
         t.TotalTva = t.Lignes.Sum(l => l.MontantTva);
-        t.TotalRemise = t.Lignes.Sum(l => l.MontantRemise);
+        t.TotalRemise = t.Lignes.Sum(l => l.MontantRemise + l.MontantRemiseGlobale);
     }
 
     /// <summary>

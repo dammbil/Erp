@@ -147,6 +147,11 @@ public class CaisseService(ErpDbContext db, SequenceService sequences, IHttpCont
     public Task EncaisserTicket(Caisse c, TicketPos t, decimal especes) =>
         Ajouter(c, t.Date, TypeMouvementCaisse.Encaissement, especes, $"Ticket {t.Numero} — {t.ClientNom}", null, t.TierId, x => x.TicketPosId = t.Id);
 
+    /// <summary>Fond prélevé à l'ouverture (montant négatif) ou espèces reçues d'une session de POS (positif).</summary>
+    public Task MouvementSession(Caisse c, SessionPos s, decimal montant, string libelle) =>
+        Ajouter(c, DateOnly.FromDateTime(DateTime.Today), montant > 0 ? TypeMouvementCaisse.TransfertEntrant : TypeMouvementCaisse.TransfertSortant, montant, libelle,
+            s.Numero, lien: x => x.SessionPosId = s.Id);
+
     public Task DecaisserPaiement(Caisse c, PaiementFournisseur p, string fournisseur) =>
         Ajouter(c, p.Date, TypeMouvementCaisse.Decaissement, -p.MontantNet, $"Paiement {p.Numero} — {fournisseur}", p.Reference, p.FournisseurId,
             x => x.PaiementFournisseurId = p.Id);

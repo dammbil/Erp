@@ -64,7 +64,7 @@ public static class Modules
         new(Devis, "Devis", "Ventes", Tout),
         new(Factures, "Factures et avoirs", "Ventes", Tout),
         new(Livraisons, "Bons de livraison et retours clients", "Ventes", Tout),
-        new(Pos, "Point de vente (POS) : tickets, annulations, rapport journalier", "Ventes", Tout, nameof(Parametres.PosActive)),
+        new(Pos, "Point de vente (POS) : vendre (création), modifier un ticket (modification), annuler un ticket (suppression)", "Ventes", Tout, nameof(Parametres.PosActive)),
         new(Efacture, "Facture électronique (El Fatoora)", "Ventes", [ActionDroit.Lire, ActionDroit.Modifier], nameof(Parametres.EfactureActive)),
         new(Location, "Location : contrats, bons, facturation", "Location", Tout, nameof(Parametres.LocationActive)),
         new(Reglements, "Règlements, traites et retenues subies", "Encaissement & décaissement", Tout),

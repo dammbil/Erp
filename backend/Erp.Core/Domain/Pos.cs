@@ -30,6 +30,13 @@ public class TicketPos : Entity
     public string? Notes { get; set; }
     public DateTime? AnnuleLe { get; set; }
     public string? MotifAnnulation { get; set; }
+    /// <summary>Session de caisse du caissier pendant laquelle le ticket a été encaissé.</summary>
+    public int? SessionPosId { get; set; }
+    /// <summary>Remise globale du ticket (%), répartie sur les lignes après leurs remises propres.</summary>
+    public decimal RemiseGlobalePct { get; set; }
+    /// <summary>Ticket corrigé : celui qui le remplace (la modification annule et ressaisit).</summary>
+    public int? RemplaceParId { get; set; }
+    public int? RemplaceId { get; set; }
     public List<LigneTicket> Lignes { get; set; } = new();
     public List<PaiementTicket> Paiements { get; set; } = new();
 }
@@ -46,6 +53,8 @@ public class LigneTicket : Entity
     public decimal RemisePct { get; set; }
     public decimal TauxTva { get; set; }
     public decimal MontantRemise { get; set; }
+    /// <summary>Part de la remise globale du ticket portée par cette ligne.</summary>
+    public decimal MontantRemiseGlobale { get; set; }
     public decimal MontantHt { get; set; }
     public decimal MontantTva { get; set; }
     public decimal MontantTtc { get; set; }
@@ -61,6 +70,50 @@ public class PaiementTicket : Entity
     public ModePaiement? ModePaiement { get; set; }
     public decimal Montant { get; set; }
     public string? Reference { get; set; }
+}
+
+public enum StatutSessionPos { Ouverte, Cloturee, EnTransfert, Receptionnee }
+
+/// <summary>
+/// Session de caisse individuelle du point de vente : ouverte au lancement du POS par le caissier (fond de caisse),
+/// clôturée par comptage de chaque mode de paiement, puis remise à une caisse au choix : le titulaire de cette caisse
+/// la réceptionne en confirmant les montants (espèces, chèques, cartes, tickets resto / cadeaux…).
+/// </summary>
+public class SessionPos : Entity
+{
+    public string Numero { get; set; } = "";
+    public int UtilisateurId { get; set; }
+    public string? Utilisateur { get; set; }
+    public DateTime Ouverture { get; set; } = DateTime.UtcNow;
+    public DateTime? Fermeture { get; set; }
+    public decimal FondInitial { get; set; }
+    /// <summary>Caisse dont le fond a été prélevé (module Caisse actif).</summary>
+    public int? CaisseFondId { get; set; }
+    public StatutSessionPos Statut { get; set; } = StatutSessionPos.Ouverte;
+    public int NbTickets { get; set; }
+    public decimal TotalVentes { get; set; }
+    public string? NotesCloture { get; set; }
+    /// <summary>Caisse destinataire de la remise de fin de session.</summary>
+    public int? CaisseDestinationId { get; set; }
+    public Caisse? CaisseDestination { get; set; }
+    public DateTime? RemiseLe { get; set; }
+    public string? ReceptionneePar { get; set; }
+    public DateTime? ReceptionneeLe { get; set; }
+    public string? MotifRefus { get; set; }
+    public string? NotesReception { get; set; }
+    public List<SessionPosMode> Modes { get; set; } = new();
+}
+
+/// <summary>Par mode de paiement : montant attendu, compté par le caissier, reçu par le réceptionnaire.</summary>
+public class SessionPosMode : Entity
+{
+    public int SessionId { get; set; }
+    public int ModePaiementId { get; set; }
+    public ModePaiement? ModePaiement { get; set; }
+    public decimal Theorique { get; set; }
+    public decimal Compte { get; set; }
+    public decimal? Recu { get; set; }
+    public int Nombre { get; set; }
 }
 
 public enum SupportEtiquette { Planche, Rouleau }

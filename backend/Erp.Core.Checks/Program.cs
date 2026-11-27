@@ -310,6 +310,13 @@ Eq(true, netOk, "TEJ net servi = TTC − RS");
     Eq(8.58m, rendu, "POS : rendu de monnaie");
     Eq(true, PosCalculs.ControlerPaiement(21.42m, 0, 25, out _) != null, "POS : pas de rendu sur la carte");
     Eq(true, PosCalculs.ControlerPaiement(21.42m, 10, 5, out _) != null, "POS : paiement insuffisant refusé");
+    var tg = new TicketPos { RemiseGlobalePct = 10 };
+    tg.Lignes.Add(new LigneTicket { Quantite = 1, PrixUnitaireTtc = 10.7m, TauxTva = 7 });
+    tg.Lignes.Add(new LigneTicket { Quantite = 2, PrixUnitaireTtc = 11.9m, RemisePct = 50, TauxTva = 19 });
+    PosCalculs.Totaliser(tg);
+    Eq(20.34m, tg.TotalTtc, "POS : remise globale 10 % après remise de ligne (10,700 + 11,900 → 22,600 − 2,260)");
+    Eq(14.16m, tg.TotalRemise, "POS : remises de ligne (11,900) + remise globale (2,260)");
+    Eq(tg.TotalTtc, tg.TotalHt + tg.TotalTva, "POS : HT + TVA = TTC avec remise globale");
     var artPos = new Article { PrixVenteHt = 10 };
     Eq(11.9m, PosCalculs.PrixTtc(artPos, 19), "POS : prix catalogue TTC");
 }
