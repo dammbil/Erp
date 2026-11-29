@@ -45,7 +45,8 @@ public static class Modules
         Efacture = "efacture", Commandes = "commandes-fournisseurs", Receptions = "receptions", FacturesFournisseurs = "factures-fournisseurs",
         PaiementsFournisseurs = "paiements-fournisseurs", Tej = "tej", Location = "location", Marges = "marges",
         Parametrage = "parametrage", Utilisateurs = "utilisateurs", Reprise = "reprise", Caisse = "caisse", Pos = "pos",
-        Etiquettes = "etiquettes", DemandesTransfert = "demandes-transfert", BordereauxCheques = "bordereaux-cheques", BordereauxTraites = "bordereaux-traites", Banque = "banque", Fabrication = "fabrication";
+        Etiquettes = "etiquettes", DemandesTransfert = "demandes-transfert", BordereauxCheques = "bordereaux-cheques", BordereauxTraites = "bordereaux-traites", Banque = "banque", Fabrication = "fabrication",
+        Rh = "rh", RhPresence = "rh-presence", RhConges = "rh-conges";
 
     /// <summary>Dans l'ordre et selon les groupes du menu principal.</summary>
     public static readonly ModuleErp[] Tous =
@@ -59,6 +60,9 @@ public static class Modules
         new(Inventaires, "Inventaires", "Articles & stock", Tout),
         new(Depots, "Dépôts et zones", "Articles & stock", Tout),
         new(Fabrication, "Fabrication : ordres de fabrication (modification = démarrer, pointer, terminer), nomenclatures, postes de travail", "Production", Tout, nameof(Parametres.FabricationActive)),
+        new(Rh, "RH : employés, contrats, services, fonctions, paramètres RH", "Ressources humaines", Tout, nameof(Parametres.RhActive)),
+        new(RhPresence, "RH : plannings, pointeuses et pointages, présence (modification = corriger et valider la présence)", "Ressources humaines", Tout, nameof(Parametres.RhActive)),
+        new(RhConges, "RH : congés et absences (modification = approuver / refuser)", "Ressources humaines", Tout, nameof(Parametres.RhActive)),
         new(Commandes, "Commandes fournisseurs et réapprovisionnement", "Achats", Tout),
         new(Receptions, "Réceptions fournisseurs", "Achats", Tout),
         new(FacturesFournisseurs, "Factures et avoirs fournisseurs, charges", "Achats", Tout),

@@ -70,6 +70,25 @@ public class ErpDbContext(DbContextOptions<ErpDbContext> options) : DbContext(op
     public DbSet<OperationOf> OperationsOf => Set<OperationOf>();
     public DbSet<TempsOf> TempsOf => Set<TempsOf>();
     public DbSet<FraisOf> FraisOf => Set<FraisOf>();
+    public DbSet<ParametresRh> ParametresRh => Set<ParametresRh>();
+    public DbSet<ServiceRh> ServicesRh => Set<ServiceRh>();
+    public DbSet<FonctionRh> FonctionsRh => Set<FonctionRh>();
+    public DbSet<Employe> Employes => Set<Employe>();
+    public DbSet<AyantDroit> AyantsDroit => Set<AyantDroit>();
+    public DbSet<ContratTravail> ContratsTravail => Set<ContratTravail>();
+    public DbSet<HoraireTravail> HorairesTravail => Set<HoraireTravail>();
+    public DbSet<PlanningType> PlanningsType => Set<PlanningType>();
+    public DbSet<JourPlanningType> JoursPlanningType => Set<JourPlanningType>();
+    public DbSet<AffectationPlanning> AffectationsPlanning => Set<AffectationPlanning>();
+    public DbSet<JourFerie> JoursFeries => Set<JourFerie>();
+    public DbSet<Pointeuse> Pointeuses => Set<Pointeuse>();
+    public DbSet<CommandePointeuse> CommandesPointeuse => Set<CommandePointeuse>();
+    public DbSet<Pointage> Pointages => Set<Pointage>();
+    public DbSet<TypeAbsence> TypesAbsence => Set<TypeAbsence>();
+    public DbSet<DemandeAbsence> DemandesAbsence => Set<DemandeAbsence>();
+    public DbSet<AjustementConges> AjustementsConges => Set<AjustementConges>();
+    public DbSet<PresenceJour> PresencesJour => Set<PresenceJour>();
+    public DbSet<ClotureMoisPresence> CloturesPresence => Set<ClotureMoisPresence>();
     public DbSet<TransfertTresorerie> TransfertsTresorerie => Set<TransfertTresorerie>();
     public DbSet<ClotureCaisse> CloturesCaisse => Set<ClotureCaisse>();
     public DbSet<Zone> Zones => Set<Zone>();
@@ -194,6 +213,39 @@ public class ErpDbContext(DbContextOptions<ErpDbContext> options) : DbContext(op
             e.HasMany(x => x.Frais).WithOne().HasForeignKey(x => x.OrdreFabricationId).OnDelete(DeleteBehavior.Cascade);
         });
         m.Entity<MouvementStock>().HasIndex(x => x.OrdreFabricationId);
+        m.Entity<ServiceRh>().HasIndex(x => x.Code).IsUnique();
+        m.Entity<FonctionRh>().HasIndex(x => x.Code).IsUnique();
+        m.Entity<Employe>(e =>
+        {
+            e.HasIndex(x => x.Matricule).IsUnique();
+            e.HasIndex(x => x.CodePointeuse);
+            e.HasIndex(x => x.Cin);
+            e.HasOne(x => x.Service).WithMany().HasForeignKey(x => x.ServiceId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.Fonction).WithMany().HasForeignKey(x => x.FonctionId).OnDelete(DeleteBehavior.Restrict);
+        });
+        m.Entity<AyantDroit>().HasIndex(x => x.EmployeId);
+        m.Entity<ContratTravail>(e => { e.HasIndex(x => x.Numero).IsUnique(); e.HasIndex(x => x.EmployeId);
+            e.HasOne(x => x.Employe).WithMany().HasForeignKey(x => x.EmployeId).OnDelete(DeleteBehavior.Cascade); });
+        m.Entity<HoraireTravail>().HasIndex(x => x.Code).IsUnique();
+        m.Entity<PlanningType>(e => { e.HasIndex(x => x.Code).IsUnique(); e.HasMany(x => x.Jours).WithOne().HasForeignKey(x => x.PlanningTypeId).OnDelete(DeleteBehavior.Cascade); });
+        m.Entity<AffectationPlanning>().HasIndex(x => new { x.EmployeId, x.Date }).IsUnique();
+        m.Entity<JourFerie>().HasIndex(x => x.Date).IsUnique();
+        m.Entity<CommandePointeuse>().HasIndex(x => new { x.PointeuseId, x.AcquitteeLe });
+        // Heures de pointage et de présence en heure locale de l'entreprise (« mur »), sans fuseau
+        const string local = "timestamp without time zone";
+        m.Entity<Pointage>().Property(x => x.DateHeure).HasColumnType(local);
+        m.Entity<Pointeuse>().Property(x => x.DernierPointageRecu).HasColumnType(local);
+        m.Entity<PresenceJour>(e =>
+        {
+            e.Property(x => x.DebutPrevu).HasColumnType(local); e.Property(x => x.FinPrevue).HasColumnType(local);
+            e.Property(x => x.Entree).HasColumnType(local); e.Property(x => x.Sortie).HasColumnType(local);
+        });
+        m.Entity<Pointage>(e => { e.HasIndex(x => new { x.EmployeId, x.DateHeure }); e.HasIndex(x => new { x.Code, x.DateHeure }); e.HasIndex(x => x.PointeuseId); });
+        m.Entity<TypeAbsence>().HasIndex(x => x.Code).IsUnique();
+        m.Entity<DemandeAbsence>(e => { e.HasIndex(x => new { x.EmployeId, x.Du }); e.HasOne(x => x.Employe).WithMany().HasForeignKey(x => x.EmployeId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.TypeAbsence).WithMany().HasForeignKey(x => x.TypeAbsenceId).OnDelete(DeleteBehavior.Restrict); });
+        m.Entity<PresenceJour>(e => { e.HasIndex(x => new { x.EmployeId, x.Date }).IsUnique(); e.HasIndex(x => new { x.Date, x.ServiceId }); });
+        m.Entity<ClotureMoisPresence>().HasIndex(x => new { x.Annee, x.Mois, x.ServiceId });
         m.Entity<MouvementBanque>(e =>
         {
             e.HasIndex(x => new { x.CompteBanqueId, x.Date });

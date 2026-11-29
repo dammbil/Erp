@@ -136,3 +136,20 @@
   .traites-lcn .lcn-page { margin: 20px auto; width: max-content; box-shadow: 0 0 12px rgba(0, 0, 0, .3); background: #fff; }
   .traites-lcn.page-a4 .lcn-page { width: 210mm; }
 }
+
+/* ---------- Documents RH ---------- */
+.rh-doc { font-size: 13px; line-height: 1.7; }
+.rh-entete { display: flex; gap: 16px; align-items: flex-start; border-bottom: 1px solid #999; padding-bottom: 4mm; font-size: 11px; line-height: 1.5; }
+.rh-entete .logo { max-height: 22mm; max-width: 50mm; object-fit: contain; }
+.rh-titre { text-align: center; font-size: 20px; letter-spacing: .08em; margin: 14mm 0 10mm; }
+.rh-titre small { display: block; font-size: 11px; letter-spacing: 0; font-weight: 400; color: #555; }
+.rh-corps { flex: 1; text-align: justify; }
+.rh-corps h3 { font-size: 13px; margin: 5mm 0 1mm; }
+.rh-corps .pre { white-space: pre-wrap; }
+.rh-sign { margin: 14mm 0 20mm auto; width: 80mm; text-align: center; }
+.rh-sign2 { display: flex; justify-content: space-between; margin: 12mm 0 20mm; }
+.rh-sign2 div { width: 70mm; text-align: center; min-height: 30mm; }
+.rh-photo { float: right; width: 32mm; height: 38mm; object-fit: cover; border: 1px solid #999; margin: 0 0 4mm 4mm; }
+.rh-fiche { width: 100%; border-collapse: collapse; font-size: 12px; }
+.rh-fiche th { text-align: start; width: 50mm; background: #eef2f1; border: 1px solid #bbb; padding: 3px 6px; font-weight: 600; }
+.rh-fiche td { border: 1px solid #bbb; padding: 3px 6px; }

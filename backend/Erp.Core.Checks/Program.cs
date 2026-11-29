@@ -321,5 +321,63 @@ Eq(true, netOk, "TEJ net servi = TTC − RS");
     Eq(11.9m, PosCalculs.PrixTtc(artPos, 19), "POS : prix catalogue TTC");
 }
 
+{
+    // ---------------------------------------------------------------- RH : présence
+    var j8 = new HoraireTravail { Debut = new(8, 0), Fin = new(17, 0), PauseMin = 60 };
+    var d = new DateOnly(2026, 11, 2);
+    var r = new ReglesPresence();
+    PointageCalc P(int id, int h, int m, int jour = 0) => new(id, d.AddDays(jour).ToDateTime(new TimeOnly(h, m)), SensPointage.Auto);
+    var rhRes = PresenceCalculs.Calculer(new JourneeCalc(d, j8, false, null, false, false), [P(1, 8, 5), P(2, 8, 6), P(3, 17, 30)], r);
+    Eq(StatutPresence.Present, rhRes.Statut, "Présence : 8 h 05 dans la tolérance de 10 min");
+    Eq(2, rhRes.NbPointages, "Présence : double badge à 1 min dédoublonné");
+    Eq(505, rhRes.MinutesTravaillees, "Présence : 8 h 05 – 17 h 30 moins 1 h de pause");
+    Eq(25, rhRes.HeuresSupMin, "Présence : 8 h 25 travaillées − 8 h prévues = 25 min sup (≥ seuil 15)");
+    rhRes = PresenceCalculs.Calculer(new JourneeCalc(d, j8, false, null, false, false), [P(1, 8, 25), P(2, 12, 0), P(3, 13, 0), P(4, 19, 0)], r);
+    Eq(StatutPresence.Retard, rhRes.Statut, "Présence : retard de 25 min");
+    Eq(25, rhRes.RetardMin, "Présence : minutes de retard");
+    Eq(215 + 360, rhRes.MinutesTravaillees, "Présence : pause pointée (deux intervalles), pas de déduction");
+    Eq(95, rhRes.HeuresSupMin, "Présence : 9 h 35 travaillées − 8 h prévues");
+    rhRes = PresenceCalculs.Calculer(new JourneeCalc(d, j8, false, null, false, false), [P(1, 8, 0)], r);
+    Eq(StatutPresence.Incomplet, rhRes.Statut, "Présence : entrée sans sortie = incomplet");
+    rhRes = PresenceCalculs.Calculer(new JourneeCalc(d, j8, false, null, false, false), [], r);
+    Eq(StatutPresence.Absent, rhRes.Statut, "Présence : aucun pointage = absent");
+    rhRes = PresenceCalculs.Calculer(new JourneeCalc(d, null, false, null, false, false), [], r);
+    Eq(StatutPresence.Repos, rhRes.Statut, "Présence : pas d'horaire = repos");
+    rhRes = PresenceCalculs.Calculer(new JourneeCalc(d, j8, true, null, false, false), [], r);
+    Eq(StatutPresence.Ferie, rhRes.Statut, "Présence : férié chômé");
+    var cp = new TypeAbsence { Id = 1, DecompteConges = true };
+    rhRes = PresenceCalculs.Calculer(new JourneeCalc(d, j8, false, cp, false, false), [], r);
+    Eq(StatutPresence.Conge, rhRes.Statut, "Présence : congé approuvé");
+    var nuit = new HoraireTravail { Debut = new(22, 0), Fin = new(6, 0), PauseMin = 30 };
+    Eq(450, nuit.DureeMin, "Horaire de nuit : 8 h − 30 min");
+    rhRes = PresenceCalculs.Calculer(new JourneeCalc(d, nuit, false, null, false, false), [P(1, 21, 55), P(2, 6, 5, 1)], r);
+    Eq(StatutPresence.Present, rhRes.Statut, "Présence : poste de nuit sur deux jours");
+    Eq(490 - 30, rhRes.MinutesTravaillees, "Présence : nuit 21 h 55 – 6 h 05 moins pause");
+    Eq(485, rhRes.MinutesNuit, "Présence : minutes entre 21 h et 6 h (21 h 00 → 6 h 00 sur l'intervalle 21 h 55 – 6 h 05)");
+    var fen = PresenceCalculs.Fenetre(d, nuit);
+    Eq(d.ToDateTime(new TimeOnly(20, 0)), fen.De, "Fenêtre : 2 h avant le début");
+    var coupe = new HoraireTravail { Debut = new(8, 0), Fin = new(12, 0), Debut2 = new(15, 0), Fin2 = new(19, 0) };
+    Eq(480, coupe.DureeMin, "Horaire coupé : 4 h + 4 h");
+    var sens = new List<PointageCalc> { new(1, d.ToDateTime(new TimeOnly(8, 0)), SensPointage.Sortie), new(2, d.ToDateTime(new TimeOnly(9, 0)), SensPointage.Entree),
+        new(3, d.ToDateTime(new TimeOnly(17, 0)), SensPointage.Sortie) };
+    var ap = PresenceCalculs.Apparier(sens);
+    Eq(1, ap.Intervalles.Count, "Appariement : sortie orpheline ignorée");
+    Eq(true, ap.Orphelin, "Appariement : orphelin signalé");
+    var rot = new PlanningType { Rotation = true, DureeCycle = 3, DateReference = new DateOnly(2026, 11, 1) };
+    Eq(2, PresenceCalculs.JourCycle(rot, new DateOnly(2026, 11, 6)), "Rotation 3 jours : 6/11 = jour 2 du cycle");
+    Eq(1, PresenceCalculs.JourCycle(new PlanningType(), d), "Planning fixe : lundi = 1");
+    var repos = PresenceCalculs.JoursRepos("0");
+    // du lundi 2 au dimanche 8 novembre 2026 : 6 jours ouvrables (samedi compté), 5 sans samedi, 5,5 avec demi-journée
+    Eq(6m, PresenceCalculs.JoursDecomptes(d, d.AddDays(6), repos, true, new HashSet<DateOnly>()), "Congé : semaine = 6 jours (samedi compté)");
+    Eq(5m, PresenceCalculs.JoursDecomptes(d, d.AddDays(6), repos, false, new HashSet<DateOnly>()), "Congé : sans samedi");
+    Eq(3.5m, PresenceCalculs.JoursDecomptes(d, d.AddDays(6), repos, false, new HashSet<DateOnly> { d.AddDays(1) }, debutApresMidi: true), "Congé : férié et demi-journée");
+    var l = PresenceCalculs.LireLigne("  123\t2026-11-02 08:01:33\t1\t15\t0\t0");
+    Eq("123", l?.Code, "Import ZK : code");
+    Eq(new DateTime(2026, 11, 2, 8, 1, 33), l?.DateHeure, "Import ZK : date et heure");
+    Eq(SensPointage.Sortie, l?.Sens, "Import ZK : état 1 = sortie");
+    var l2 = PresenceCalculs.LireLigne("E0007;02/11/2026;17:45");
+    Eq(new DateTime(2026, 11, 2, 17, 45, 0), l2?.DateHeure, "Import CSV : date et heure séparées");
+}
+
 Console.WriteLine(echecs == 0 ? "\nTous les contrôles passent." : $"\n{echecs} échec(s).");
 return echecs == 0 ? 0 : 1;

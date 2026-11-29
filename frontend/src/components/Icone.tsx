@@ -20,6 +20,7 @@ export const ICONES: Record<string, string> = {
   traite: "M5 3h11l3 3v15H5zM8 9h8M8 13h8M8 17h5",
   caisse: "M3 9h18v11H3zM5 9V6h14v3M7 13h4M15 16h2M7 16h4",
   fabrication: "M2 20h20M4 20V10l5 3V10l5 3V10l5 3v7M18 20V4h2v9",
+  rh: "M9 7a3 3 0 1 0 0-.01M3 20v-2a5 5 0 0 1 10 0v2M16 3h5v18h-5M18 8h1M18 12h1M18 16h1",
 };
 export default function Icone({ nom }: { nom: string }) {
   return <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={ICONES[nom]} /></svg>;

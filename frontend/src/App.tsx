@@ -40,6 +40,10 @@ import { ParamGeneraux, ParamIndex, ParamModules, ParamApparence, ParamSociete, 
 import PrintDocument from "./print/PrintDocument";
 import PrintTraites from "./print/PrintTraites";
 import PrintCertificat from "./print/PrintCertificat";
+import PrintRh from "./print/PrintRh";
+import { Contrats, Employes, FicheEmploye, ParametresRh, TableauBordRh } from "./pages/Rh";
+import { HorairesRh, PlanningRh, Pointages, Pointeuses, PresenceJour, PresenceMois } from "./pages/RhPresence";
+import { Conges, SoldesConges } from "./pages/RhConges";
 import { Certificats, DeclarationRetenues, DettesFournisseurs, FactureAchatForm, FactureAchatView, FacturesAchatList, PaiementForm, PaiementsList, ReceptionsAFacturer } from "./pages/FacturesAchat";
 
 type Utilisateur = { login: string; nom: string; role: string; profil?: string | null; droits?: Droits };
@@ -71,6 +75,12 @@ const MENU: ModuleMenu[] = [
   { id: "fabrication", titre: "Production", icone: "fabrication", sections: [
     { titre: "Fabrication", liens: [["/fabrication/ordres", "Ordres de fabrication"], ["/fabrication/ordres/nouveau", "Nouvel ordre"], ["/fabrication/charge", "Charge des postes"]] },
     { titre: "Données techniques", liens: [["/fabrication/nomenclatures", "Nomenclatures"], ["/fabrication/postes", "Postes de travail"]] }] },
+  { id: "rh", titre: "Ressources humaines", icone: "rh", sections: [
+    { titre: "Personnel", liens: [["/rh", "Tableau de bord RH"], ["/rh/employes", "Employés"], ["/rh/contrats", "Contrats de travail"]] },
+    { titre: "Temps et présence", liens: [["/rh/presence/jour", "Présence journalière"], ["/rh/presence/mois", "Présence mensuelle et clôture"], ["/rh/presence/planning", "Planning"],
+      ["/rh/presence/pointages", "Pointages"], ["/rh/presence/pointeuses", "Pointeuses"], ["/rh/presence/horaires", "Horaires, plannings types, fériés"]] },
+    { titre: "Congés", liens: [["/rh/conges", "Congés et absences"], ["/rh/conges/soldes", "Soldes de congés"]] },
+    { titre: "Paramètres", liens: [["/rh/parametres", "Fiche employeur et référentiels RH"]] }] },
   { id: "achats", titre: "Achats", icone: "achats", sections: [
     { titre: "Approvisionnement", liens: [["/achats/proposition", "Réapprovisionnement"], ["/achats/commandes", "Bons de commande"], ["/achats/receptions", "Réceptions"], ["/achats/a-facturer", "Réceptions à facturer"]] },
     { titre: "Factures & charges", liens: [["/achats/factures", "Factures fournisseurs"], ["/achats/factures?avoirs=1", "Avoirs fournisseurs"], ["/achats/charges", "Charges récurrentes"], ["/achats/analyse-charges", "Analyse des charges"]] }] },
@@ -121,6 +131,7 @@ function Layout({ children }: { children: React.ReactNode }) {
     || (to.startsWith("/bordereaux/cheques") && listes && !listes.parametres.bordereauChequesActive)
     || (to.startsWith("/bordereaux/traites") && listes && !listes.parametres.bordereauTraitesActive)
     || (to.startsWith("/fabrication") && listes && !listes.parametres.fabricationActive)
+    || (to.startsWith("/rh") && listes && !listes.parametres.rhActive)
     || ((to.startsWith("/locations") || to.startsWith("/stock/bons/location-")) && listes && !listes.parametres.locationActive);
   const loc = useLocation();
   const peut = usePeut();
@@ -230,6 +241,7 @@ export default function App() {
         <Route path="/impression/bon-stock/:id" element={<PrintBonStock />} />
         <Route path="/impression/contrat-location/:id" element={<PrintContrat />} />
         <Route path="/impression/certificat/:id" element={<PrintCertificat />} />
+        <Route path="/impression/rh/:type/:id" element={<PrintRh />} />
         <Route path="/impression/etiquettes" element={<PrintEtiquettes />} />
         <Route path="/impression/bordereau/:id" element={<PrintBordereau />} />
         <Route path="/impression/ticket/:id" element={<PrintTicket />} />
@@ -327,6 +339,20 @@ export default function App() {
                 <Route path="/fabrication/nomenclatures/:id" element={<NomenclatureForm />} />
                 <Route path="/fabrication/postes" element={<PostesTravail />} />
                 <Route path="/fabrication/charge" element={<ChargePostes />} />
+                <Route path="/rh" element={<TableauBordRh />} />
+                <Route path="/rh/employes" element={<Employes />} />
+                <Route path="/rh/employes/nouveau" element={<FicheEmploye key="nouveau" />} />
+                <Route path="/rh/employes/:id" element={<FicheEmploye />} />
+                <Route path="/rh/contrats" element={<Contrats />} />
+                <Route path="/rh/parametres" element={<ParametresRh />} />
+                <Route path="/rh/presence/jour" element={<PresenceJour />} />
+                <Route path="/rh/presence/mois" element={<PresenceMois />} />
+                <Route path="/rh/presence/planning" element={<PlanningRh />} />
+                <Route path="/rh/presence/pointages" element={<Pointages />} />
+                <Route path="/rh/presence/pointeuses" element={<Pointeuses />} />
+                <Route path="/rh/presence/horaires" element={<HorairesRh />} />
+                <Route path="/rh/conges" element={<Conges />} />
+                <Route path="/rh/conges/soldes" element={<SoldesConges />} />
                 <Route path="/banque/releve" element={<ReleveBanque />} />
                 <Route path="/caisse/journal" element={<JournalCaisse />} />
                 <Route path="/caisse/transferts" element={<TransfertsTresorerie />} />
