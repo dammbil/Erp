@@ -153,7 +153,8 @@ public class StockLigne : Entity
 public enum TypeMouvement
 {
     Reception, Vente, RetourClient, RetourFournisseur, TransfertSortie, TransfertEntree,
-    AjustementEntree, AjustementSortie, Inventaire, StockInitial, LocationSortie, LocationRetour
+    AjustementEntree, AjustementSortie, Inventaire, StockInitial, LocationSortie, LocationRetour,
+    ConsommationFabrication, ProductionFabrication
 }
 
 public class MouvementStock : Entity
@@ -181,6 +182,7 @@ public class MouvementStock : Entity
     public int? InventaireId { get; set; }
     public int? BonStockId { get; set; }
     public int? TicketPosId { get; set; }
+    public int? OrdreFabricationId { get; set; }
     public string? Utilisateur { get; set; }
 }
 

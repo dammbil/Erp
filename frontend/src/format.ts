@@ -41,6 +41,7 @@ export function badgeClass(statut: string) {
       Emise: "b-gris", Acceptee: "b-bleu", RemiseEncaissement: "b-orange", Payee: "b-vert", Impayee: "b-rouge", Annulee: "b-rouge",
       Genere: "b-gris", Signe: "b-bleu", Envoye: "b-orange", Accepte: "b-vert", Rejete: "b-rouge",
       PartiellementRecu: "b-orange", Facture: "b-vert", NonGeneree: "b-gris", Erreur: "b-rouge", Recu: "b-vert", Cloture: "b-gris", EnComptage: "b-orange",
+      Confirme: "b-bleu", EnCours: "b-orange", Termine: "b-vert", AFaire: "b-gris", Terminee: "b-vert",
     } as Record<string, string>
   )[statut] ?? "b-gris";
 }
@@ -55,6 +56,7 @@ export const TYPES_MVT: Record<string, string> = {
   TransfertSortie: "Transfert (sortie)", TransfertEntree: "Transfert (entrée)", AjustementEntree: "Ajustement +",
   AjustementSortie: "Ajustement −", Inventaire: "Inventaire", StockInitial: "Stock initial",
   LocationSortie: "Location (sortie)", LocationRetour: "Location (retour)",
+  ConsommationFabrication: "Consommation (fabrication)", ProductionFabrication: "Production (fabrication)",
 };
 export const STATUTS_BC: Record<string, string> = {
   Brouillon: "Brouillon", Valide: "Validé", PartiellementRecu: "Reçu partiellement", Recu: "Reçu", Cloture: "Soldé", Annule: "Annulé",
@@ -67,3 +69,11 @@ export const PERIODICITES_LOC: Record<string, string> = {
 export const STATUTS_CTL: Record<string, string> = { Brouillon: "Brouillon", EnCours: "En cours", Termine: "Terminé", Annule: "Annulé" };
 export const qte = (v: number | null | undefined) => (v ?? 0).toLocaleString(locale, { maximumFractionDigits: 3 });
 export const pct = (v: number | null | undefined) => `${(v ?? 0).toLocaleString(locale, { maximumFractionDigits: 2 })} %`;
+
+export const STATUTS_OF: Record<string, string> = { Brouillon: "Brouillon", Confirme: "Confirmé", EnCours: "En cours", Termine: "Terminé", Annule: "Annulé" };
+export const STATUTS_OPERATION: Record<string, string> = { AFaire: "À faire", EnCours: "En cours", Terminee: "Terminée" };
+/** Durée en minutes affichée « 2 h 05 ». */
+export function duree(min: number | null | undefined) {
+  const m = Math.round(Number(min) || 0);
+  return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")}`;
+}

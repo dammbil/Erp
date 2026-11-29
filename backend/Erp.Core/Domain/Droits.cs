@@ -45,7 +45,7 @@ public static class Modules
         Efacture = "efacture", Commandes = "commandes-fournisseurs", Receptions = "receptions", FacturesFournisseurs = "factures-fournisseurs",
         PaiementsFournisseurs = "paiements-fournisseurs", Tej = "tej", Location = "location", Marges = "marges",
         Parametrage = "parametrage", Utilisateurs = "utilisateurs", Reprise = "reprise", Caisse = "caisse", Pos = "pos",
-        Etiquettes = "etiquettes", DemandesTransfert = "demandes-transfert", BordereauxCheques = "bordereaux-cheques", BordereauxTraites = "bordereaux-traites", Banque = "banque";
+        Etiquettes = "etiquettes", DemandesTransfert = "demandes-transfert", BordereauxCheques = "bordereaux-cheques", BordereauxTraites = "bordereaux-traites", Banque = "banque", Fabrication = "fabrication";
 
     /// <summary>Dans l'ordre et selon les groupes du menu principal.</summary>
     public static readonly ModuleErp[] Tous =
@@ -58,6 +58,7 @@ public static class Modules
         new(DemandesTransfert, "Demandes de transfert entre dépôts (modification = accepter / refuser)", "Articles & stock", Tout),
         new(Inventaires, "Inventaires", "Articles & stock", Tout),
         new(Depots, "Dépôts et zones", "Articles & stock", Tout),
+        new(Fabrication, "Fabrication : ordres de fabrication (modification = démarrer, pointer, terminer), nomenclatures, postes de travail", "Production", Tout, nameof(Parametres.FabricationActive)),
         new(Commandes, "Commandes fournisseurs et réapprovisionnement", "Achats", Tout),
         new(Receptions, "Réceptions fournisseurs", "Achats", Tout),
         new(FacturesFournisseurs, "Factures et avoirs fournisseurs, charges", "Achats", Tout),

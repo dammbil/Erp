@@ -61,6 +61,15 @@ public class ErpDbContext(DbContextOptions<ErpDbContext> options) : DbContext(op
     public DbSet<MouvementCaisse> MouvementsCaisse => Set<MouvementCaisse>();
     public DbSet<MouvementBanque> MouvementsBanque => Set<MouvementBanque>();
     public DbSet<ModificationTicket> ModificationsTicket => Set<ModificationTicket>();
+    public DbSet<PosteTravail> PostesTravail => Set<PosteTravail>();
+    public DbSet<Nomenclature> Nomenclatures => Set<Nomenclature>();
+    public DbSet<ComposantNomenclature> ComposantsNomenclature => Set<ComposantNomenclature>();
+    public DbSet<OperationNomenclature> OperationsNomenclature => Set<OperationNomenclature>();
+    public DbSet<OrdreFabrication> OrdresFabrication => Set<OrdreFabrication>();
+    public DbSet<ComposantOf> ComposantsOf => Set<ComposantOf>();
+    public DbSet<OperationOf> OperationsOf => Set<OperationOf>();
+    public DbSet<TempsOf> TempsOf => Set<TempsOf>();
+    public DbSet<FraisOf> FraisOf => Set<FraisOf>();
     public DbSet<TransfertTresorerie> TransfertsTresorerie => Set<TransfertTresorerie>();
     public DbSet<ClotureCaisse> CloturesCaisse => Set<ClotureCaisse>();
     public DbSet<Zone> Zones => Set<Zone>();
@@ -171,6 +180,20 @@ public class ErpDbContext(DbContextOptions<ErpDbContext> options) : DbContext(op
         m.Entity<LigneTicket>().HasOne<Article>().WithMany().HasForeignKey(x => x.ArticleId);
         m.Entity<MouvementCaisse>().HasIndex(x => x.TicketPosId);
         m.Entity<ModificationTicket>().HasIndex(x => x.TicketId);
+        m.Entity<PosteTravail>().HasIndex(x => x.Code).IsUnique();
+        m.Entity<Nomenclature>(e => { e.HasIndex(x => x.ArticleId); e.HasMany(x => x.Composants).WithOne().HasForeignKey(x => x.NomenclatureId).OnDelete(DeleteBehavior.Cascade);
+            e.HasMany(x => x.Operations).WithOne().HasForeignKey(x => x.NomenclatureId).OnDelete(DeleteBehavior.Cascade); });
+        m.Entity<OrdreFabrication>(e =>
+        {
+            e.HasIndex(x => x.Numero).IsUnique();
+            e.HasIndex(x => new { x.Statut, x.DatePrevue });
+            e.HasOne(x => x.Nomenclature).WithMany().HasForeignKey(x => x.NomenclatureId).OnDelete(DeleteBehavior.SetNull);
+            e.HasMany(x => x.Composants).WithOne().HasForeignKey(x => x.OrdreFabricationId).OnDelete(DeleteBehavior.Cascade);
+            e.HasMany(x => x.Operations).WithOne().HasForeignKey(x => x.OrdreFabricationId).OnDelete(DeleteBehavior.Cascade);
+            e.HasMany(x => x.Temps).WithOne().HasForeignKey(x => x.OrdreFabricationId).OnDelete(DeleteBehavior.Cascade);
+            e.HasMany(x => x.Frais).WithOne().HasForeignKey(x => x.OrdreFabricationId).OnDelete(DeleteBehavior.Cascade);
+        });
+        m.Entity<MouvementStock>().HasIndex(x => x.OrdreFabricationId);
         m.Entity<MouvementBanque>(e =>
         {
             e.HasIndex(x => new { x.CompteBanqueId, x.Date });
