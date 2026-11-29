@@ -1,3 +1,4 @@
+import LienPiece from "../components/LienPiece";
 import { locale } from "../i18n";
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
@@ -76,7 +77,7 @@ export function Mouvements() {
               <td>{new Date(m.date).toLocaleString(locale)}</td><td>{TYPES_MVT[m.type]}</td>
               <td><Link to={`/articles/${m.articleId}`}>{m.article}</Link> <small>{m.designation}</small></td><td>{m.depot}</td><td>{m.zone}</td><td>{m.lot ?? m.serie}</td>
               <td className={`num ${m.quantite < 0 ? "rouge" : ""}`}>{m.quantite > 0 ? "+" : ""}{qte(m.quantite)}</td><td className="num">{money(m.coutUnitaire)}</td>
-              <td>{m.bonStockId ? <Link to={`/stock/bons/voir/${m.bonStockId}`}>{m.reference}</Link> : m.documentId ? <Link to={`/documents/voir/${m.documentId}`}>{m.reference}</Link> : m.reference} {m.motif && <small>{m.motif}</small>}</td><td>{m.utilisateur}</td>
+              <td><LienPiece x={m}>{m.reference}</LienPiece> {m.motif && <small>{m.motif}</small>}</td><td>{m.utilisateur}</td>
             </tr>
           ))}
         </tbody>

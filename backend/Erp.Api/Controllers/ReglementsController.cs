@@ -97,7 +97,7 @@ public class ReglementsController(ErpDbContext db, ReglementService service) : C
         if (au != null) r = r.Where(x => x.Date <= au);
         return await r.OrderBy(x => x.Date).Select(x => new
         {
-            x.Numero, x.Date, Tier = x.Tier!.RaisonSociale, Mf = x.Tier.MatriculeFiscal, x.MontantRetenue,
+            x.Id, x.Numero, x.Date, Tier = x.Tier!.RaisonSociale, Mf = x.Tier.MatriculeFiscal, x.MontantRetenue,
             Taux = x.TauxRetenue != null ? x.TauxRetenue.Libelle : null, x.NumeroCertificat,
             Factures = x.Imputations.Select(i => i.Facture!.Numero).ToList()
         }).ToListAsync();

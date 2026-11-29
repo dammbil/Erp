@@ -3,7 +3,7 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { api, qs } from "../api";
 import { date, money, qte, r3, today } from "../format";
 import { locale } from "../i18n";
-import { Badge, Erreur, Field, Info, Modal, Options, PageHeader, action, useListes, useLoad } from "../ui";
+import { Badge, Erreur, Field, Info, Modal, Options, PageHeader, action, useListes, useLoad, useLigneCiblee } from "../ui";
 import TierPicker from "../components/TierPicker";
 import { useAuth } from "../App";
 
@@ -541,7 +541,7 @@ export function TicketsPos() {
         <tbody>
           {data?.map((t) => (
             <tr key={t.id} className={t.statut === "Annule" ? "inactif" : ""}>
-              <td>{t.numero}</td><td>{new Date(t.dateHeure).toLocaleString(locale)}</td><td>{t.clientNom}</td><td>{t.utilisateur}</td><td>{t.caisse}</td>
+              <td><a href={`/impression/ticket/${t.id}`} target="_blank" rel="noreferrer" title="Ouvrir le ticket">{t.numero}</a></td><td>{new Date(t.dateHeure).toLocaleString(locale)}</td><td>{t.clientNom}</td><td>{t.utilisateur}</td><td>{t.caisse}</td>
               <td>{[...new Set(t.paiements)].join(", ")}</td><td className="num">{money(t.totalTtc)}</td>
               <td className="actions">
                 <a className="btn petit" href={`/impression/ticket/${t.id}`} target="_blank">Reçu</a>
@@ -615,6 +615,7 @@ export const STATUTS_SESSION: Record<string, [string, string]> = {
 /** Sessions de caisse : les miennes (clôture, remise), celles à recevoir sur mes caisses, toutes (administrateur). */
 export function SessionsPos() {
   const { user } = useAuth();
+  const cible = useLigneCiblee();
   const [sp, setSp] = useSearchParams();
   const vue = sp.get("vue") ?? "mes";
   const { data, error, reload } = useLoad<any[]>(`/pos/sessions${qs({ vue })}`, [vue]);
@@ -637,8 +638,8 @@ export function SessionsPos() {
           {data?.map((s) => {
             const compte = s.modes.reduce((x: number, m: any) => x + m.compte, 0), theo = s.modes.reduce((x: number, m: any) => x + m.theorique, 0);
             return (
-              <tr key={s.id}>
-                <td>{s.numero}</td><td>{s.utilisateur}</td><td>{new Date(s.ouverture).toLocaleString(locale)}</td>
+              <tr key={s.id} className={cible(s.id)}>
+                <td>{s.statut !== "Ouverte" ? <a href={`/impression/rapport-pos?sessionId=${s.id}`} target="_blank" rel="noreferrer" title="Rapport de la session">{s.numero}</a> : s.numero}</td><td>{s.utilisateur}</td><td>{new Date(s.ouverture).toLocaleString(locale)}</td>
                 <td>{s.fermeture ? new Date(s.fermeture).toLocaleString(locale) : ""}</td><td className="num">{s.nbTickets}</td><td className="num">{money(s.totalVentes)}</td>
                 <td>{s.modes.filter((m: any) => m.compte || m.theorique).map((m: any) => <div key={m.mode}><small>{m.mode} : <b>{money(m.compte)}</b>{m.nombre && !m.especes ? ` (${m.nombre})` : ""}{m.recu != null && Math.abs(m.recu - m.compte) > 0.0005 ? <span className="rouge"> reçu {money(m.recu)}</span> : null}</small></div>)}</td>
                 <td><Badge statut={STATUTS_SESSION[s.statut]?.[1]} libelle={STATUTS_SESSION[s.statut]?.[0]} />

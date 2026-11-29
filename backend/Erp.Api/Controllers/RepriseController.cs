@@ -1,5 +1,6 @@
 using Erp.Core.Domain;
 using Erp.Api.Services;
+using Erp.Api.Services.Reprise;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -26,4 +27,42 @@ public class RepriseController(RepriseDolibarr reprise, EtatReprise etat) : Cont
         Compteurs = etat.Compteurs.OrderBy(x => x.Key).ToDictionary(x => x.Key, x => x.Value),
         Journal = etat.Journal.Reverse().Take(300).ToList()
     };
+}
+
+public record RepriseOdoo(ConnexionOdoo Connexion, OptionsReprise Options);
+public record RepriseSage(ConnexionSage Connexion, OptionsReprise Options);
+
+/// <summary>Reprise d'Odoo (API JSON-RPC) et de Sage 100 (base SQL Server), en lecture seule, même logique que Dolibarr.</summary>
+[ApiController]
+[Route("api/reprise")]
+[Module(Modules.Reprise)]
+public class RepriseExterneController(MoteurReprise moteur, EtatReprise etat, IServiceProvider sp) : ControllerBase
+{
+    [HttpGet("etat")]
+    public object Etat() => new
+    {
+        etat.EnCours, etat.Etape, etat.Debut, etat.Fin, etat.Erreur,
+        Compteurs = etat.Compteurs.OrderBy(x => x.Key).ToDictionary(x => x.Key, x => x.Value),
+        Journal = etat.Journal.Reverse().Take(300).ToList()
+    };
+
+    [Droit(ActionDroit.Lire), HttpPost("odoo/tester")]
+    public Task<object> TesterOdoo(ConnexionOdoo c) => new SourceOdoo(sp.GetRequiredService<OdooClient>(), c).Tester();
+
+    [HttpPost("odoo/lancer")]
+    public object LancerOdoo(RepriseOdoo r)
+    {
+        moteur.Lancer(s => new SourceOdoo(s.GetRequiredService<OdooClient>(), r.Connexion), r.Options, User.Identity?.Name);
+        return new { lance = true };
+    }
+
+    [Droit(ActionDroit.Lire), HttpPost("sage/tester")]
+    public Task<object> TesterSage(ConnexionSage c) => new SourceSage(c).Tester();
+
+    [HttpPost("sage/lancer")]
+    public object LancerSage(RepriseSage r)
+    {
+        moteur.Lancer(_ => new SourceSage(r.Connexion), r.Options, User.Identity?.Name);
+        return new { lance = true };
+    }
 }

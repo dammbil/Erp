@@ -52,7 +52,7 @@ public class CaissesController(ErpDbContext db, CaisseService service) : Control
         var lignes = await q.OrderBy(m => m.Date).ThenBy(m => m.Id).Select(m => new
         {
             m.Id, m.Numero, m.Date, m.Type, m.Montant, m.Libelle, m.Reference, m.TierId, Tier = m.Tier == null ? null : m.Tier.RaisonSociale,
-            m.ReglementId, m.PaiementFournisseurId, m.TransfertId, m.ClotureId, m.Utilisateur, m.CategorieChargeId
+            m.ReglementId, m.PaiementFournisseurId, m.TransfertId, m.ClotureId, m.Utilisateur, m.CategorieChargeId, m.TicketPosId, m.SessionPosId
         }).ToListAsync();
         var solde = report;
         var res = lignes.Select(l => { solde += l.Montant; return new { l, Solde = solde }; })
@@ -60,7 +60,7 @@ public class CaissesController(ErpDbContext db, CaisseService service) : Control
             .Select(x => new
             {
                 x.l.Id, x.l.Numero, x.l.Date, x.l.Type, x.l.Montant, x.l.Libelle, x.l.Reference, x.l.TierId, x.l.Tier, x.l.ReglementId,
-                x.l.PaiementFournisseurId, x.l.TransfertId, Cloture = x.l.ClotureId != null, x.l.Utilisateur, x.Solde
+                x.l.PaiementFournisseurId, x.l.TransfertId, x.l.TicketPosId, x.l.SessionPosId, Cloture = x.l.ClotureId != null, x.l.Utilisateur, x.Solde
             }).ToList();
         return new
         {

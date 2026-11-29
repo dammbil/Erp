@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
+import LienPiece from "../components/LienPiece";
 import { api, qs } from "../api";
 import { addDays, date, money, today } from "../format";
-import { Badge, Erreur, Field, Info, Modal, Options, PageHeader, action, bind, invaliderListes, useListes, useLoad } from "../ui";
+import { Badge, Erreur, Field, Info, Modal, Options, PageHeader, action, bind, invaliderListes, useListes, useLoad, useLigneCiblee } from "../ui";
 import TierPicker from "../components/TierPicker";
 
 export const TYPES_MVT_CAISSE: Record<string, string> = {
@@ -218,7 +219,7 @@ export function JournalCaisse() {
         <tbody>
           {data?.lignes.map((m: any) => (
             <tr key={m.id}>
-              <td>{date(m.date)}</td><td>{m.numero}</td><td>{TYPES_MVT_CAISSE[m.type] ?? m.type}</td>
+              <td>{date(m.date)}</td><td><LienPiece x={m}>{m.numero}</LienPiece></td><td>{TYPES_MVT_CAISSE[m.type] ?? m.type}</td>
               <td>{m.libelle}{m.tier && <small className="aide"> · {m.tier}</small>}</td><td>{m.reference}</td>
               <td className="num">{m.montant > 0 ? money(m.montant) : ""}</td><td className="num">{m.montant < 0 ? money(-m.montant) : ""}</td>
               <td className="num">{money(m.solde)}</td>
@@ -243,6 +244,7 @@ export function TransfertsTresorerie() {
   const [f, setF] = useState({ du: addDays(today(), -90), au: today() });
   const { data, error, reload } = useLoad<any[]>(`/caisse/transferts${qs(f)}`, [f.du, f.au]);
   const { data: comptes } = useLoad<any[]>("/caisse/comptes-banque");
+  const cible = useLigneCiblee();
   const [type, setType] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   return (
@@ -265,7 +267,7 @@ export function TransfertsTresorerie() {
         <thead><tr><th>N°</th><th>Date</th><th>Type</th><th>De</th><th>Vers</th><th>Référence</th><th className="num">Montant</th><th>Par</th><th></th></tr></thead>
         <tbody>
           {data?.map((t) => (
-            <tr key={t.id} className={t.annule ? "inactif" : ""}>
+            <tr key={t.id} className={`${t.annule ? "inactif" : ""} ${cible(t.id)}`}>
               <td>{t.numero}</td><td>{date(t.date)}</td><td>{TYPES_TRANSFERT[t.type]}</td>
               <td>{t.type === "BanqueVersCaisse" ? t.banque : t.source}</td><td>{t.type === "CaisseVersBanque" ? t.banque : t.cible}</td>
               <td>{t.reference}</td><td className="num">{money(t.montant)}</td><td>{t.utilisateur}</td>

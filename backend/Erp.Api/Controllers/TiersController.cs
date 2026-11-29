@@ -84,11 +84,15 @@ public class TiersController(ErpDbContext db, TierService service) : ControllerB
         var t = await db.Tiers.FindAsync(id);
         if (t == null) return NotFound();
         if (await db.Documents.AnyAsync(d => d.TierId == id) || await db.Reglements.AnyAsync(r => r.TierId == id)
-            || await db.FacturesAchat.AnyAsync(f => f.FournisseurId == id) || await db.Receptions.AnyAsync(r => r.FournisseurId == id))
+            || await db.FacturesAchat.AnyAsync(f => f.FournisseurId == id) || await db.Receptions.AnyAsync(r => r.FournisseurId == id)
+            || await db.BonsCommande.AnyAsync(b => b.FournisseurId == id) || await db.PaiementsFournisseur.AnyAsync(p => p.FournisseurId == id)
+            || await db.ContratsLocation.AnyAsync(c => c.TierId == id) || await db.TicketsPos.AnyAsync(x => x.TierId == id)
+            || await db.Traites.AnyAsync(x => x.TierId == id) || await db.BonsStock.AnyAsync(b => b.TierId == id)
+            || await db.MouvementsCaisse.AnyAsync(m => m.TierId == id) || await db.Parametres.AnyAsync(p => p.PosClientId == id))
         {
             t.Actif = false;
             await db.SaveChangesAsync();
-            return Ok(new { message = "Ce tiers a des documents : il a été désactivé au lieu d'être supprimé." });
+            return Ok(new { message = "Ce tiers a des pièces (ventes, achats, règlements, traites, tickets, locations, caisse…) : il a été désactivé au lieu d'être supprimé." });
         }
         db.Tiers.Remove(t);
         await db.SaveChangesAsync();

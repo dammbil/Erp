@@ -89,8 +89,7 @@ const MENU: ModuleMenu[] = [
   { id: "analyse", titre: "Analyse", icone: "analyse", sections: [{ liens: [["/marges", "Marges"]] }] },
   { id: "admin", titre: "Administration", icone: "admin", sections: [
     { titre: "Paramétrage", liens: [["/parametrage", "Vue d'ensemble"], ["/parametrage/modules", "Modules"], ["/parametrage/societe", "Société"], ["/parametrage/generaux", "Paramètres généraux"], ["/parametrage/numerotation", "Numérotation et codification"]] },
-    { titre: "Utilisateurs", liens: [["/utilisateurs", "Utilisateurs et profils"]] },
-    { titre: "Migration", liens: [["/parametrage/migration", "Reprise Dolibarr"]] }] },
+    { titre: "Utilisateurs", liens: [["/utilisateurs", "Utilisateurs et profils"]] }] },
 ];
 
 
