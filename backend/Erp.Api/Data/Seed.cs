@@ -63,6 +63,7 @@ public static class Seed
             new Sequence { Code = "BRT", Libelle = "Bordereaux de remise de traites", Prefixe = "BE" },
             new Sequence { Code = "TRS", Libelle = "Transferts caisse / banque", Prefixe = "TT" },
             new Sequence { Code = "MVB", Libelle = "Écritures bancaires diverses", Prefixe = "EB" },
+            new Sequence { Code = "OFA", Libelle = "Ordres de fabrication", Prefixe = "OF" },
             Code("TIE", "Tiers (code unique client / fournisseur / prospect)", "T", "{P}{N:5}"),
             Code("CLI", "Clients", "C", "{P}{N:5}"),
             Code("PRO", "Prospects", "P", "{P}{N:5}"),

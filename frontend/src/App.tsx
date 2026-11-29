@@ -19,6 +19,7 @@ import PointDeVente, { RapportPos, SessionsPos, TicketsPos } from "./pages/Pos";
 import PrintEtiquettes from "./print/PrintEtiquettes";
 import PrintTicket, { PrintRapportPos } from "./print/PrintTicket";
 import { ComptesBancaires, ReleveBanque } from "./pages/Banque";
+import { ChargePostes, Nomenclatures, NomenclatureForm, NouvelOrdre, OrdreFabrication, OrdresFabrication, PostesTravail } from "./pages/Fabrication";
 import { COULEUR_MENU_DEFAUT, useApparence } from "./apparence";
 import { Caisses, CloturesCaisse, JournalCaisse, ParamCaisses, TransfertsTresorerie } from "./pages/Caisse";
 import { AnalyseCharges, ChargeForm, ChargesRecurrentes, EcheancierFournisseurs, ReleveFournisseur } from "./pages/Charges";
@@ -67,6 +68,9 @@ const MENU: ModuleMenu[] = [
     { titre: "Bons", liens: [["/stock/bons/livraisons", "Bons de livraison"], ["/stock/bons/retours", "Retours clients"], ["/stock/demandes", "Demandes de transfert"], ["/stock/bons/transferts", "Bons de transfert"], ["/stock/bons/corrections", "Corrections de stock"]] },
     { titre: "Contrôle", liens: [["/stock/inventaires", "Inventaires"], ["/stock/mouvements", "Mouvements"], ["/stock/expirations", "Péremptions"]] },
     { titre: "Référentiels", liens: [["/stock/depots", "Dépôts & zones"], ["/stock/familles", "Familles d'articles"], ["/stock/attributs", "Attributs de variantes (taille, couleur…)"]] }] },
+  { id: "fabrication", titre: "Production", icone: "fabrication", sections: [
+    { titre: "Fabrication", liens: [["/fabrication/ordres", "Ordres de fabrication"], ["/fabrication/ordres/nouveau", "Nouvel ordre"], ["/fabrication/charge", "Charge des postes"]] },
+    { titre: "Données techniques", liens: [["/fabrication/nomenclatures", "Nomenclatures"], ["/fabrication/postes", "Postes de travail"]] }] },
   { id: "achats", titre: "Achats", icone: "achats", sections: [
     { titre: "Approvisionnement", liens: [["/achats/proposition", "Réapprovisionnement"], ["/achats/commandes", "Bons de commande"], ["/achats/receptions", "Réceptions"], ["/achats/a-facturer", "Réceptions à facturer"]] },
     { titre: "Factures & charges", liens: [["/achats/factures", "Factures fournisseurs"], ["/achats/factures?avoirs=1", "Avoirs fournisseurs"], ["/achats/charges", "Charges récurrentes"], ["/achats/analyse-charges", "Analyse des charges"]] }] },
@@ -117,6 +121,7 @@ function Layout({ children }: { children: React.ReactNode }) {
     || (to.startsWith("/pos") && listes && !listes.parametres.posActive)
     || (to.startsWith("/bordereaux/cheques") && listes && !listes.parametres.bordereauChequesActive)
     || (to.startsWith("/bordereaux/traites") && listes && !listes.parametres.bordereauTraitesActive)
+    || (to.startsWith("/fabrication") && listes && !listes.parametres.fabricationActive)
     || ((to.startsWith("/locations") || to.startsWith("/stock/bons/location-")) && listes && !listes.parametres.locationActive);
   const loc = useLocation();
   const peut = usePeut();
@@ -315,6 +320,14 @@ export default function App() {
                 <Route path="/caisse/sessions-pos" element={<Navigate to="/pos/sessions?vue=a-recevoir" replace />} />
                 <Route path="/caisse" element={<Caisses />} />
                 <Route path="/banque" element={<ComptesBancaires />} />
+                <Route path="/fabrication/ordres" element={<OrdresFabrication />} />
+                <Route path="/fabrication/ordres/nouveau" element={<NouvelOrdre />} />
+                <Route path="/fabrication/ordres/:id" element={<OrdreFabrication />} />
+                <Route path="/fabrication/nomenclatures" element={<Nomenclatures />} />
+                <Route path="/fabrication/nomenclatures/nouveau" element={<NomenclatureForm key="nouveau" />} />
+                <Route path="/fabrication/nomenclatures/:id" element={<NomenclatureForm />} />
+                <Route path="/fabrication/postes" element={<PostesTravail />} />
+                <Route path="/fabrication/charge" element={<ChargePostes />} />
                 <Route path="/banque/releve" element={<ReleveBanque />} />
                 <Route path="/caisse/journal" element={<JournalCaisse />} />
                 <Route path="/caisse/transferts" element={<TransfertsTresorerie />} />

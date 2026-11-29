@@ -15,7 +15,7 @@ public record SortieStock(int ArticleId, int DepotId, decimal Quantite, int? Lot
     IEnumerable<string>? Series = null);
 
 public record Contexte(TypeMouvement Type, string? Reference, string? Motif = null, int? DocumentId = null,
-    int? ReceptionId = null, int? InventaireId = null, bool MajCoutMoyen = true, DateTime? Date = null, int? BonStockId = null, int? TicketPosId = null);
+    int? ReceptionId = null, int? InventaireId = null, bool MajCoutMoyen = true, DateTime? Date = null, int? BonStockId = null, int? TicketPosId = null, int? OrdreFabricationId = null);
 
 /// <summary>
 /// Moteur des mouvements de stock. Toute variation passe par <see cref="Entrer"/> ou <see cref="Sortir"/> :
@@ -52,7 +52,7 @@ public class StockService(ErpDbContext db, AccesDepots acces)
         {
             Date = c.Date ?? DateTime.UtcNow, Type = c.Type, ArticleId = a.Id, DepotId = depotId, ZoneId = zoneId, LotId = lotId,
             NumeroSerieId = serieId, Quantite = qte, CoutUnitaire = cout, CoutMoyenApres = a.CoutMoyen, Reference = c.Reference,
-            Motif = c.Motif, DocumentId = c.DocumentId, ReceptionId = c.ReceptionId, InventaireId = c.InventaireId, BonStockId = c.BonStockId, TicketPosId = c.TicketPosId,
+            Motif = c.Motif, DocumentId = c.DocumentId, ReceptionId = c.ReceptionId, InventaireId = c.InventaireId, BonStockId = c.BonStockId, TicketPosId = c.TicketPosId, OrdreFabricationId = c.OrdreFabricationId,
             Utilisateur = acces.Login
         });
 

@@ -395,3 +395,11 @@ html[lang="ar"] body { font-family: "Segoe UI", "Noto Naskh Arabic", "Noto Sans 
 .lcn-cadre .lcn { background-color: #fff; box-shadow: 0 0 8px rgba(0, 0, 0, .25); }
 .table tr.selection td { background: #fff4e5; }
 input[type=color] { padding: 2px 4px; height: 34px; cursor: pointer; }
+.barre-charge { height: 10px; background: var(--surface-3); border-radius: 5px; overflow: hidden; }
+.barre-charge div { height: 100%; background: var(--primaire); border-radius: 5px; }
+.kpi.clic { cursor: pointer; }
+.kpi.choisi { border-color: var(--primaire); box-shadow: 0 0 0 2px var(--primaire-clair); }
+.actions-ligne { white-space: nowrap; }
+.actions-ligne .btn + .btn { margin-inline-start: 4px; }
+.form-grille.lecture .field span:not(:first-child) { font-weight: 500; }
+.kpi small { display: block; }

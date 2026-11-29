@@ -36,6 +36,7 @@ builder.Services.AddScoped<AchatService>();
 builder.Services.AddScoped<FactureAchatService>();
 builder.Services.AddScoped<ChargeService>();
 builder.Services.AddScoped<BanqueService>();
+builder.Services.AddScoped<FabricationService>();
 builder.Services.AddScoped<CaisseService>();
 builder.Services.AddScoped<PosService>();
 builder.Services.AddScoped<TejService>();

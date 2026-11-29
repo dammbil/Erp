@@ -460,6 +460,20 @@ function LiensBordereaux({ cheques }: { cheques?: boolean }) {
 }
 
 const MODULES_ACTIVABLES: ModuleActivable[] = [
+  { cle: "fabricationActive", titre: "Fabrication (production)", icone: "fabrication",
+    resume: "Nomenclatures et gammes, postes de travail, ordres de fabrication : consommation des composants en stock, pointage des temps, frais réels, coût de revient réel du produit fini.",
+    reglages: () => (
+      <div className="cartes-param">
+        <div className="carte">
+          <h2>Mise en route</h2>
+          <Link to="/fabrication/postes">1. Postes de travail : coûts horaires machine et main-d'œuvre, capacité</Link>
+          <Link to="/fabrication/nomenclatures">2. Nomenclatures : composants (articles de base) et gamme opératoire</Link>
+          <Link to="/fabrication/ordres/nouveau">3. Ordre de fabrication : confirmer, démarrer, pointer, terminer</Link>
+          <Link to="/parametrage/numerotation">Numérotation des ordres (OF)</Link>
+          <Link to="/utilisateurs">Droits : module « Fabrication » dans les profils</Link>
+        </div>
+      </div>
+    ) },
   { cle: "efactureActive", titre: "Facture électronique — El Fatoora (TTN)", icone: "efacture",
     resume: "Génération TEIF, signature, envoi et suivi des factures sur la plateforme TTN, QR code sur les impressions.",
     reglages: (b, o, set) => <div className="form-grille"><EfactureReglages b={b} o={o} set={set} /></div> },
