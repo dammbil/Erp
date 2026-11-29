@@ -4,12 +4,14 @@ export const money = (v: number | null | undefined, d = 3) =>
 
 export const date = (v?: string | null) => (v ? new Date(v + (v.length === 10 ? "T00:00:00" : "")).toLocaleDateString(locale) : "");
 
-export const today = () => new Date().toISOString().slice(0, 10);
+/** Date locale AAAA-MM-JJ (toISOString donnerait la veille en Tunisie, UTC+1, entre minuit et 1 h). */
+export const isoLocal = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+export const today = () => isoLocal(new Date());
 
 export const addDays = (iso: string, n: number) => {
   const d = new Date(iso + "T00:00:00");
   d.setDate(d.getDate() + n);
-  return d.toISOString().slice(0, 10);
+  return isoLocal(d);
 };
 
 export const r3 = (v: number) => Math.round((v + Number.EPSILON) * 1000) / 1000;
@@ -42,6 +44,8 @@ export function badgeClass(statut: string) {
       Genere: "b-gris", Signe: "b-bleu", Envoye: "b-orange", Accepte: "b-vert", Rejete: "b-rouge",
       PartiellementRecu: "b-orange", Facture: "b-vert", NonGeneree: "b-gris", Erreur: "b-rouge", Recu: "b-vert", Cloture: "b-gris", EnComptage: "b-orange",
       Confirme: "b-bleu", EnCours: "b-orange", Termine: "b-vert", AFaire: "b-gris", Terminee: "b-vert",
+      Actif: "b-vert", Suspendu: "b-orange", Sorti: "b-gris", Resilie: "b-rouge", Demandee: "b-orange", Approuvee: "b-vert", Refusee: "b-rouge",
+      Present: "b-vert", Retard: "b-orange", Absent: "b-rouge", Incomplet: "b-orange", Repos: "b-gris", Ferie: "b-bleu", Conge: "b-bleu", Absence: "b-bleu", NonPlanifie: "b-gris",
     } as Record<string, string>
   )[statut] ?? "b-gris";
 }

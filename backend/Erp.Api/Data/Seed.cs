@@ -17,6 +17,55 @@ public static class Seed
         await Si(db.Societes, new Societe { Id = 1 });
         await Si(db.Parametres, new Parametres { Id = 1 });
         await Si(db.Apparences, new Apparence { Id = 1 });
+        await Si(db.ParametresRh, new ParametresRh { Id = 1 });
+        if (!await db.TypesAbsence.AnyAsync())
+        {
+            db.TypesAbsence.AddRange(
+                new TypeAbsence { Code = "CP", Libelle = "Congé payé annuel", DecompteConges = true, Couleur = "#16a34a" },
+                new TypeAbsence { Code = "MAL", Libelle = "Maladie", JustificatifRequis = true, Couleur = "#dc2626" },
+                new TypeAbsence { Code = "MAT", Libelle = "Maternité / paternité", JustificatifRequis = true, Couleur = "#db2777" },
+                new TypeAbsence { Code = "AT", Libelle = "Accident du travail", JustificatifRequis = true, Couleur = "#b91c1c" },
+                new TypeAbsence { Code = "SS", Libelle = "Congé sans solde", Paye = false, Couleur = "#6b7280" },
+                new TypeAbsence { Code = "EXC", Libelle = "Congé exceptionnel (mariage, naissance, décès…)", JustificatifRequis = true, Couleur = "#0891b2" },
+                new TypeAbsence { Code = "MIS", Libelle = "Mission / déplacement", CommePresence = true, Couleur = "#2563eb" },
+                new TypeAbsence { Code = "FOR", Libelle = "Formation", CommePresence = true, Couleur = "#7c3aed" },
+                new TypeAbsence { Code = "TT", Libelle = "Télétravail", CommePresence = true, Couleur = "#0d9488" },
+                new TypeAbsence { Code = "AUT", Libelle = "Autorisation d'absence", Couleur = "#ca8a04" },
+                new TypeAbsence { Code = "ABI", Libelle = "Absence injustifiée", Paye = false, Couleur = "#991b1b" });
+            await db.SaveChangesAsync();
+        }
+        if (!await db.HorairesTravail.AnyAsync())
+        {
+            db.HorairesTravail.AddRange(
+                new HoraireTravail { Code = "J", Libelle = "Journée 8 h – 17 h", Debut = new(8, 0), Fin = new(17, 0), PauseMin = 60, Couleur = "#2f6f9f" },
+                new HoraireTravail { Code = "SAM", Libelle = "Samedi matin 8 h – 13 h", Debut = new(8, 0), Fin = new(13, 0), PauseMin = 0, Couleur = "#64748b" },
+                new HoraireTravail { Code = "M", Libelle = "Matin 6 h – 14 h", Debut = new(6, 0), Fin = new(14, 0), PauseMin = 30, Couleur = "#d97706" },
+                new HoraireTravail { Code = "S", Libelle = "Soir 14 h – 22 h", Debut = new(14, 0), Fin = new(22, 0), PauseMin = 30, Couleur = "#7c3aed" },
+                new HoraireTravail { Code = "N", Libelle = "Nuit 22 h – 6 h", Debut = new(22, 0), Fin = new(6, 0), PauseMin = 30, Couleur = "#1e293b" });
+            await db.SaveChangesAsync();
+        }
+        if (!await db.PlanningsType.AnyAsync())
+        {
+            var j = await db.HorairesTravail.Where(h => h.Code == "J").Select(h => (int?)h.Id).FirstOrDefaultAsync();
+            var sam = await db.HorairesTravail.Where(h => h.Code == "SAM").Select(h => (int?)h.Id).FirstOrDefaultAsync();
+            if (j != null)
+            {
+                var pt = new PlanningType { Code = "SEM", Libelle = "Semaine : lundi – vendredi 8 h – 17 h, samedi matin" };
+                for (var d = 1; d <= 5; d++) pt.Jours.Add(new JourPlanningType { Jour = d, HoraireId = j });
+                if (sam != null) pt.Jours.Add(new JourPlanningType { Jour = 6, HoraireId = sam });
+                db.PlanningsType.Add(pt);
+                await db.SaveChangesAsync();
+            }
+        }
+        if (!await db.JoursFeries.AnyAsync())
+        {
+            // Fêtes nationales tunisiennes à date fixe ; les fêtes religieuses (calendrier lunaire) s'ajoutent chaque année
+            foreach (var an in new[] { DateTime.Today.Year, DateTime.Today.Year + 1 })
+                foreach (var (m, j, lib) in new[] { (1, 1, "Jour de l'an"), (1, 14, "Fête de la Révolution et de la Jeunesse"), (3, 20, "Fête de l'Indépendance"),
+                    (4, 9, "Journée des Martyrs"), (5, 1, "Fête du Travail"), (7, 25, "Fête de la République"), (8, 13, "Fête de la Femme"), (10, 15, "Fête de l'Évacuation") })
+                    db.JoursFeries.Add(new JourFerie { Date = new DateOnly(an, m, j), Libelle = lib });
+            await db.SaveChangesAsync();
+        }
         await Si(db.ModelesTraite, new ModeleTraite { Id = 1, Modele = await db.Parametres.AnyAsync(p => !p.TraiteImprimerCadre) ? "Lcn" : "Libre" });
         // Base mise à jour par rattrapage avant la prise en compte des valeurs par défaut : réglages du reçu à zéro
         if (await db.Parametres.FirstOrDefaultAsync() is { TicketLargeurMm: 0 } prm)
@@ -64,6 +113,8 @@ public static class Seed
             new Sequence { Code = "TRS", Libelle = "Transferts caisse / banque", Prefixe = "TT" },
             new Sequence { Code = "MVB", Libelle = "Écritures bancaires diverses", Prefixe = "EB" },
             new Sequence { Code = "OFA", Libelle = "Ordres de fabrication", Prefixe = "OF" },
+            new Sequence { Code = "CTR", Libelle = "Contrats de travail", Prefixe = "CT" },
+            new Sequence { Code = "ABS", Libelle = "Demandes de congé / absence", Prefixe = "DA" },
             Code("TIE", "Tiers (code unique client / fournisseur / prospect)", "T", "{P}{N:5}"),
             Code("CLI", "Clients", "C", "{P}{N:5}"),
             Code("PRO", "Prospects", "P", "{P}{N:5}"),

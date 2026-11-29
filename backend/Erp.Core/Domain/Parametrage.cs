@@ -177,6 +177,8 @@ public class Parametres : Entity
     public bool PosActive { get; set; }
     /// <summary>Module Fabrication : nomenclatures, postes de travail, ordres de fabrication.</summary>
     public bool FabricationActive { get; set; }
+    /// <summary>Module Ressources humaines : employés, contrats, plannings, pointeuses, présence, congés.</summary>
+    public bool RhActive { get; set; }
     /// <summary>Dépôt dont sort le stock vendu au POS (vide = dépôt par défaut).</summary>
     public int? PosDepotId { get; set; }
     /// <summary>Client des ventes au comptoir (vide = « Client comptant » sans fiche).</summary>

@@ -403,3 +403,42 @@ input[type=color] { padding: 2px 4px; height: 34px; cursor: pointer; }
 .actions-ligne .btn + .btn { margin-inline-start: 4px; }
 .form-grille.lecture .field span:not(:first-child) { font-weight: 500; }
 .kpi small { display: block; }
+
+/* ---------- Ressources humaines ---------- */
+.fiche-employe { display: flex; gap: 20px; align-items: flex-start; }
+.photo-employe { width: 150px; flex-shrink: 0; display: flex; flex-direction: column; gap: 6px; align-items: center; text-align: center; }
+.photo-employe img, .photo-vide { width: 130px; height: 150px; object-fit: cover; border-radius: var(--rayon); border: 1px solid var(--bord); }
+.photo-vide { display: flex; align-items: center; justify-content: center; font-size: 38px; font-weight: 700; color: var(--doux); background: var(--surface-2); text-transform: uppercase; }
+@media (max-width: 800px) { .fiche-employe { flex-direction: column; } }
+.ligne-barre { display: grid; grid-template-columns: minmax(120px, 40%) 1fr auto; gap: 10px; align-items: center; padding: 4px 0; }
+.ligne-barre > span:last-child:nth-child(2) { grid-column: 2 / 4; }
+.pastille { display: inline-block; min-width: 22px; padding: 1px 6px; border-radius: 4px; color: #fff; font-size: 11px; font-weight: 600; text-align: center; margin-inline-end: 2px; }
+.pinceaux { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 10px; }
+.pastille-btn { border: 1px solid var(--bord); background: var(--surface); border-radius: 6px; padding: 3px 8px; cursor: pointer; font: inherit; font-size: 12px; color: var(--texte); }
+.pastille-btn.choisi { box-shadow: 0 0 0 2px var(--primaire); }
+.planning-defile { overflow: auto; max-height: calc(100vh - 260px); border: 1px solid var(--bord); border-radius: var(--rayon); background: var(--surface); user-select: none; }
+table.planning { border-collapse: separate; border-spacing: 0; font-size: 12px; width: 100%; }
+table.planning th { position: sticky; top: 0; background: var(--surface-2); z-index: 2; font-weight: 600; color: var(--doux); padding: 4px 2px; border-bottom: 1px solid var(--bord); text-align: center; min-width: 34px; }
+table.planning td { border-bottom: 1px solid var(--bord); border-inline-end: 1px solid var(--surface-3); padding: 4px 2px; text-align: center; }
+table.planning .p-nom { position: sticky; inset-inline-start: 0; background: var(--surface); z-index: 1; text-align: start; min-width: 170px; padding-inline: 8px; }
+table.planning th.p-nom { z-index: 3; background: var(--surface-2); }
+table.planning .p-case { cursor: pointer; font-weight: 600; height: 30px; }
+table.planning .p-case:hover { outline: 2px solid var(--primaire); outline-offset: -2px; }
+table.planning .p-modif { outline: 2px dashed var(--orange); outline-offset: -3px; }
+table.planning .p-dyn { font-style: italic; }
+table.planning .p-hors { background: repeating-linear-gradient(45deg, var(--surface-2), var(--surface-2) 4px, var(--surface) 4px, var(--surface) 8px); cursor: not-allowed; }
+table.planning .p-dim { color: var(--rouge); }
+table.planning .p-ferie { background: #eff4ff; color: var(--bleu); }
+table.planning .p-auj { box-shadow: inset 0 -3px 0 var(--primaire); }
+.planning-mini { display: flex; gap: 4px; flex-wrap: wrap; margin-bottom: 8px; }
+.planning-mini > div { border: 1px solid var(--bord); border-top: 4px solid #ccc; border-radius: 4px; padding: 4px 6px; min-width: 58px; text-align: center; display: flex; flex-direction: column; font-size: 12px; }
+.planning-mini small { color: var(--doux); font-size: 10px; }
+.choix-mois { display: inline-flex; gap: 8px; align-items: center; }
+.choix-mois b { min-width: 130px; text-align: center; text-transform: capitalize; }
+.jours-repos { display: flex; gap: 14px; flex-wrap: wrap; }
+.jours-repos label { display: flex; gap: 4px; align-items: center; }
+tr.barre-ligne td { text-decoration: line-through; color: var(--doux); }
+pre.code { background: var(--surface-2); border: 1px solid var(--bord); border-radius: 6px; padding: 10px; font-size: 12px; overflow: auto; white-space: pre-wrap; }
+.aide-config { background: var(--surface-2); margin-top: 12px; }
+.aide-config ol { padding-inline-start: 20px; line-height: 1.7; }
+.defile-x { overflow-x: auto; }
