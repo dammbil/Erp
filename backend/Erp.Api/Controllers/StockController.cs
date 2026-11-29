@@ -111,7 +111,8 @@ public class StockController(ErpDbContext db, AccesDepots acces) : ControllerBas
             m.Id, m.Date, m.Type, m.ArticleId, Article = m.Article!.Code, Designation = m.Article.Designation, Depot = m.Depot!.Code,
             Zone = db.Zones.Where(z => z.Id == m.ZoneId).Select(z => z.Code).FirstOrDefault(),
             Lot = m.Lot != null ? m.Lot.Numero : null, Serie = m.NumeroSerie != null ? m.NumeroSerie.Numero : null,
-            m.Quantite, m.CoutUnitaire, m.CoutMoyenApres, m.Reference, m.Motif, m.Utilisateur, m.DocumentId, m.BonStockId
+            m.Quantite, m.CoutUnitaire, m.CoutMoyenApres, m.Reference, m.Motif, m.Utilisateur, m.DocumentId, m.BonStockId,
+            m.ReceptionId, m.InventaireId, m.TicketPosId, m.OrdreFabricationId
         }).ToListAsync();
         return new { total, items };
     }

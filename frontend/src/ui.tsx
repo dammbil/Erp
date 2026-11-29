@@ -141,3 +141,14 @@ export async function action<T>(fn: () => Promise<T>, setErr: (m: string | null)
     return undefined;
   }
 }
+
+/** Ligne désignée par ?id= dans l'adresse (lien depuis une autre pièce) : classe de surbrillance et défilement jusqu'à elle. */
+export function useLigneCiblee() {
+  const id = Number(new URLSearchParams(window.location.search).get("id")) || null;
+  useEffect(() => {
+    if (!id) return;
+    const t = setTimeout(() => document.querySelector("tr.selection")?.scrollIntoView({ block: "center" }), 400);
+    return () => clearTimeout(t);
+  }, [id]);
+  return (ligneId: number) => (id === ligneId ? "selection" : "");
+}

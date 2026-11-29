@@ -212,7 +212,7 @@ export function ReglementForm() {
               {factures.map((f) => (
                 <tr key={f.id}>
                   <td><input type="checkbox" checked={!!imp[f.id]} onChange={(e) => selectionner(f, e.target.checked)} /></td>
-                  <td>{f.numero}</td><td>{date(f.date)}</td><td>{date(f.dateEcheance)}</td>
+                  <td><a href={`/documents/voir/${f.id}`} target="_blank" rel="noreferrer" title="Ouvrir la facture (nouvel onglet)">{f.numero}</a></td><td>{date(f.date)}</td><td>{date(f.dateEcheance)}</td>
                   <td className="num">{money(f.totalTtc)}</td><td className="num">{money(f.resteAPayer)}</td>
                   <td>{imp[f.id] && <input type="number" step="any" value={imp[f.id].montant} onChange={(e) => {
                     const n = { ...imp, [f.id]: { ...imp[f.id], montant: Number(e.target.value) } }; setImp(n);
@@ -257,7 +257,7 @@ export function EtatRetenues() {
         <tbody>
           {data?.map((x, i) => (
             <tr key={i} className={x.numeroCertificat ? "" : "a-verifier"}>
-              <td>{date(x.date)}</td><td>{x.numero}</td><td>{x.tier}</td><td>{x.mf}</td><td>{x.taux}</td>
+              <td>{date(x.date)}</td><td>{x.id ? <Link to={`/reglements/${x.id}`}>{x.numero}</Link> : x.numero}</td><td>{x.tier}</td><td>{x.mf}</td><td>{x.taux}</td>
               <td>{x.numeroCertificat ?? <i>certificat manquant</i>}</td><td>{x.factures.join(", ")}</td><td className="num">{money(x.montantRetenue)}</td>
             </tr>
           ))}

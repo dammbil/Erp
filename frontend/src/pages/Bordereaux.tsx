@@ -32,7 +32,7 @@ export function BordereauxList() {
         <tbody>
           {data?.map((b) => (
             <tr key={b.id} className={b.statut === "Annule" ? "inactif" : ""}>
-              <td>{b.numero}</td><td>{date(b.date)}</td><td>{b.compte}</td><td className="num">{b.nombre}</td><td className="num">{money(b.total)}</td>
+              <td><a href={`/impression/bordereau/${b.id}`} target="_blank" rel="noreferrer" title="Ouvrir le bordereau">{b.numero}</a></td><td>{date(b.date)}</td><td>{b.compte}</td><td className="num">{b.nombre}</td><td className="num">{money(b.total)}</td>
               <td><Badge statut={b.statut === "Credite" ? "Paye" : b.statut === "Annule" ? "Annule" : "Valide"} libelle={STATUTS_BORDEREAU[b.statut]} />
                 {b.dateCredit && <small className="aide"> {date(b.dateCredit)}</small>}</td>
               <td className="actions">
@@ -101,7 +101,7 @@ export function BordereauForm() {
           {data?.map((x) => (
             <tr key={cle(x)} className="clic" onClick={() => setChoix(choix.includes(cle(x)) ? choix.filter((i) => i !== cle(x)) : [...choix, cle(x)])}>
               <td><input type="checkbox" readOnly checked={choix.includes(cle(x))} /></td>
-              <td>{x.numero}{x.piece !== x.numero && <small className="aide"> · {x.piece}</small>}{x.source === "pos" && <small className="badge b-gris"> POS</small>}</td><td>{x.tireur}</td><td>{x.banque}</td>
+              <td>{x.source === "reglement" ? <a href={`/reglements/${x.id}`} target="_blank" rel="noreferrer">{x.numero}</a> : x.numero}{x.piece !== x.numero && <small className="aide"> · {x.piece}</small>}{x.source === "pos" && <small className="badge b-gris"> POS</small>}</td><td>{x.tireur}</td><td>{x.banque}</td>
               <td>{date(x.date)}</td><td>{date(x.dateEcheance)}</td><td className="num">{money(x.montant)}</td>
             </tr>
           ))}

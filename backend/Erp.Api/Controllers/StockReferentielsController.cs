@@ -83,7 +83,10 @@ public class DepotsController(ErpDbContext db, AccesDepots acces, SequenceServic
     {
         var d = await db.Depots.Include(x => x.Zones).FirstOrDefaultAsync(x => x.Id == id);
         if (d == null) return NotFound();
-        if (await db.Mouvements.AnyAsync(m => m.DepotId == id) || await db.Documents.AnyAsync(x => x.DepotId == id))
+        if (await db.Mouvements.AnyAsync(m => m.DepotId == id) || await db.Documents.AnyAsync(x => x.DepotId == id)
+            || await db.Stocks.AnyAsync(x => x.DepotId == id && x.Quantite != 0) || await db.TicketsPos.AnyAsync(x => x.DepotId == id)
+            || await db.OrdresFabrication.AnyAsync(o => o.DepotComposantsId == id || o.DepotProduitId == id)
+            || await db.BonsCommande.AnyAsync(b => b.DepotId == id))
         {
             d.Actif = false;
             await db.SaveChangesAsync();

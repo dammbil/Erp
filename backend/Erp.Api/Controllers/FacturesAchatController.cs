@@ -112,7 +112,8 @@ public class FacturesAchatController(ErpDbContext db, FactureAchatService servic
                 p.Id, p.Numero, p.Date, p.FournisseurId, Fournisseur = p.Fournisseur!.RaisonSociale, Mode = p.ModePaiement!.Libelle, p.Reference,
                 p.MontantBrut, p.MontantRetenue, p.MontantNet, p.CertificatId,
                 Certificat = db.CertificatsRetenue.Where(c => c.Id == p.CertificatId).Select(c => c.Numero).FirstOrDefault(),
-                Factures = p.Imputations.Select(i => i.Facture!.NumeroFournisseur).ToList()
+                Factures = p.Imputations.Select(i => i.Facture!.NumeroFournisseur).ToList(),
+                FactureIds = p.Imputations.Select(i => i.FactureId).ToList()
             }).ToListAsync();
 
     [Module(Modules.PaiementsFournisseurs), HttpPost("paiements")]

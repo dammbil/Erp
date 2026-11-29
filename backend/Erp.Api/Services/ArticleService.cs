@@ -76,11 +76,21 @@ public class ArticleService(ErpDbContext db, SequenceService sequences)
         ids.Add(id);
         var historique = await db.LignesDocument.AnyAsync(l => l.ArticleId != null && ids.Contains(l.ArticleId.Value))
                          || await db.Mouvements.AnyAsync(m => ids.Contains(m.ArticleId))
-                         || await db.LignesBonCommande.AnyAsync(l => ids.Contains(l.ArticleId));
+                         || await db.LignesBonCommande.AnyAsync(l => ids.Contains(l.ArticleId))
+                         || await db.LignesReception.AnyAsync(l => ids.Contains(l.ArticleId))
+                         || await db.LignesFactureAchat.AnyAsync(l => l.ArticleId != null && ids.Contains(l.ArticleId.Value))
+                         || await db.LignesTicket.AnyAsync(l => ids.Contains(l.ArticleId))
+                         || await db.LignesContratLocation.AnyAsync(l => l.ArticleId != null && ids.Contains(l.ArticleId.Value))
+                         || await db.LignesDemandeTransfert.AnyAsync(l => ids.Contains(l.ArticleId))
+                         || await db.LignesBonStock.AnyAsync(l => l.ArticleId != null && ids.Contains(l.ArticleId.Value))
+                         || await db.Nomenclatures.AnyAsync(n => ids.Contains(n.ArticleId))
+                         || await db.ComposantsNomenclature.AnyAsync(c => ids.Contains(c.ArticleId))
+                         || await db.OrdresFabrication.AnyAsync(o => ids.Contains(o.ArticleId))
+                         || await db.ComposantsOf.AnyAsync(c => ids.Contains(c.ArticleId));
         if (historique)
         {
             await db.Articles.Where(x => ids.Contains(x.Id)).ExecuteUpdateAsync(x => x.SetProperty(p => p.Actif, false));
-            return "Article utilisé (documents ou mouvements) : il a été désactivé, ainsi que ses variantes.";
+            return "Article utilisé (pièces de vente, d'achat, de stock, tickets, locations ou fabrication) : il a été désactivé, ainsi que ses variantes, pour garder l'historique.";
         }
         db.Articles.RemoveRange(await db.Articles.Where(x => x.ModeleId == id).ToListAsync());
         db.Articles.Remove(a);

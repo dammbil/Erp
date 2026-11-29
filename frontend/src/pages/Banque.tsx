@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import LienPiece from "../components/LienPiece";
 import { api, qs } from "../api";
 import { addDays, date, money, today } from "../format";
 import { Badge, Erreur, Field, Modal, Options, PageHeader, action, bind, useLoad } from "../ui";
@@ -98,7 +99,7 @@ export function ReleveBanque() {
           {data?.lignes.map((m: any) => (
             <tr key={m.id}>
               <td><input type="checkbox" className="d-modifier" checked={m.pointe} onChange={() => pointer(m)} title="Pointée sur le relevé de la banque" /></td>
-              <td>{date(m.date)}</td><td>{m.numero}</td><td>{TYPES_MVT_BANQUE[m.type] ?? m.type}</td><td>{m.libelle}</td><td>{m.reference}</td>
+              <td>{date(m.date)}</td><td><LienPiece x={m}>{m.numero}</LienPiece></td><td>{TYPES_MVT_BANQUE[m.type] ?? m.type}</td><td>{m.libelle}</td><td>{m.reference}</td>
               <td className="num">{m.montant < 0 ? money(-m.montant) : ""}</td><td className="num">{m.montant > 0 ? money(m.montant) : ""}</td>
               <td className="num">{money(m.solde)}</td>
               <td>{(m.type === "Credit" || m.type === "Debit") && !m.pointe && <button className="btn lien d-supprimer" onClick={async () => {

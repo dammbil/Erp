@@ -7,7 +7,7 @@ import { api, qs } from "../api";
 import ArticlePicker from "../components/ArticlePicker";
 import TierPicker from "../components/TierPicker";
 import { date, money, pct, r3, today } from "../format";
-import { Badge, Erreur, Field, Info, Modal, Options, PageHeader, action, bind, useListes, useLoad } from "../ui";
+import { Badge, Erreur, Field, Info, Modal, Options, PageHeader, action, bind, useListes, useLoad, useLigneCiblee } from "../ui";
 
 export const STATUTS_FA: Record<string, string> = { Brouillon: "Brouillon", Validee: "Validée", PayeePartiel: "Payée partiellement", Payee: "Payée", Annulee: "Annulée" };
 const badge = (s: string) => ({ Validee: "Valide", PayeePartiel: "PayePartiel", Payee: "Paye", Annulee: "Annule" } as any)[s] ?? s;
@@ -345,6 +345,7 @@ function ImputerAvoir({ avoir, onClose, onDone }: any) {
 
 export function PaiementsList() {
   const { data, reload } = useLoad<any[]>("/achats/paiements");
+  const cible = useLigneCiblee();
   const [err, setErr] = useState<string | null>(null);
   return (
     <>
@@ -357,9 +358,9 @@ export function PaiementsList() {
         <thead><tr><th>N°</th><th>Date</th><th>Fournisseur</th><th>Mode</th><th>Référence</th><th>Factures</th><th className="num">Brut</th><th className="num">Retenue</th><th className="num">Net versé</th><th>Certificat</th><th></th></tr></thead>
         <tbody>
           {data?.map((p) => (
-            <tr key={p.id}>
+            <tr key={p.id} className={cible(p.id)}>
               <td>{p.numero}</td><td>{date(p.date)}</td><td><Link to={`/tiers/${p.fournisseurId}`}>{p.fournisseur}</Link></td><td>{p.mode}</td><td>{p.reference}</td>
-              <td>{p.factures.join(", ")}</td><td className="num">{money(p.montantBrut)}</td><td className="num">{p.montantRetenue ? money(p.montantRetenue) : ""}</td><td className="num"><b>{money(p.montantNet)}</b></td>
+              <td>{p.factures.map((n: string, i: number) => <span key={i}>{i > 0 && ", "}{p.factureIds?.[i] ? <Link to={`/achats/factures/${p.factureIds[i]}`}>{n}</Link> : n}</span>)}</td><td className="num">{money(p.montantBrut)}</td><td className="num">{p.montantRetenue ? money(p.montantRetenue) : ""}</td><td className="num"><b>{money(p.montantNet)}</b></td>
               <td>{p.certificatId && <a href={`/impression/certificat/${p.certificatId}`} target="_blank">{p.certificat}</a>}</td>
               <td><button className="btn lien" title="Supprimer" onClick={async () => {
                 if (await action(() => api.del(`/achats/paiements/${p.id}`).then(() => true), setErr, "Supprimer ce paiement ? Les factures redeviendront dues et le certificat de retenue sera annulé.")) reload();
@@ -490,7 +491,7 @@ export function Certificats() {
         <tbody>
           {data?.map((c) => (
             <tr key={c.id} className={c.annule ? "inactif" : ""}>
-              <td>{c.numero}</td><td>{date(c.date)}</td><td>{c.beneficiaireNom}</td><td>{c.beneficiaireIdentifiant}</td>
+              <td><a href={`/impression/certificat/${c.id}`} target="_blank" rel="noreferrer">{c.numero}</a></td><td>{date(c.date)}</td><td>{c.beneficiaireNom}</td><td>{c.beneficiaireIdentifiant}</td>
               <td className="num">{money(c.montantBrut)}</td><td className="num">{money(c.montantRetenue)}</td><td className="num">{money(c.montantNet)}</td>
               <td>{c.annule ? <Badge statut="Annule" libelle="Annulé" /> : <a className="btn petit" href={`/impression/certificat/${c.id}`} target="_blank">Imprimer</a>}</td>
             </tr>
