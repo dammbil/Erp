@@ -394,5 +394,35 @@ Eq(true, netOk, "TEJ net servi = TTC − RS");
         Eq(true, Modules.Aide.TryGetValue(m.Code, out var a) && a.Length == 4 && !string.IsNullOrWhiteSpace(a[0]), $"Aide des droits du module {m.Code}");
 }
 
+{
+    // ---------------------------------------------------------------- Paie tunisienne 2026
+    var pp = new ParametresPaie();
+    var seul = new SituationPaie(false, []);
+    ElementCalcul Base(decimal m) => new("SB", "Salaire de base", TypeRubrique.Gain, m, true, true);
+    var b1 = PaieTunisie.Calculer(pp, seul, [Base(1500)]);
+    Eq(145.200m, b1.CnssSalarie, "Paie : CNSS 9,68 % de 1 500");
+    Eq(158.997m, b1.Irpp, "Paie : IRPP mensuel de 1 500 brut (barème LF 2025, frais pro 10 %)");
+    Eq(6.097m, b1.Css, "Paie : CSS 0,5 %");
+    Eq(1189.706m, b1.NetAPayer, "Paie : net de 1 500 brut");
+    Eq(256.050m, b1.CnssPatronal, "Paie : CNSS patronale 17,07 %");
+    var b2 = PaieTunisie.Calculer(pp, seul, [Base(2000)]);
+    Eq(264.100m, b2.Irpp, "Paie : IRPP de 2 000 brut, frais professionnels plafonnés à 2 000 / an");
+    var fam = new SituationPaie(true, [new(), new()]);
+    var b3 = PaieTunisie.Calculer(pp, fam, [Base(2000)]);
+    Eq(253.683m, b3.Irpp, "Paie : chef de famille + 2 enfants (500 / an déduits)");
+    var b4 = PaieTunisie.Calculer(pp, seul, [Base(450)]);
+    Eq(0m, b4.Irpp, "Paie : revenu annuel sous 5 000 exonéré");
+    Eq(0m, b4.Css, "Paie : CSS nulle sous 5 000");
+    var sivp = PaieTunisie.Calculer(pp, new SituationPaie(false, [], TypeContrat: "Sivp"), [Base(500)]);
+    Eq(0m, sivp.CnssSalarie + sivp.CnssPatronal + sivp.Tfp, "Paie : SIVP sans CNSS ni taxes");
+    var prime = PaieTunisie.Calculer(pp, seul, [Base(1500), new("13M", "13e mois", TypeRubrique.Gain, 1500, true, true, Exceptionnelle: true)]);
+    // La prime est imposée à la marge sur le revenu annuel (pas d'annualisation ×12)
+    Eq(true, prime.Irpp > b1.Irpp && prime.Irpp < b1.Irpp * 3, "Paie : prime exceptionnelle imposée sans annualisation");
+    var bAv = PaieTunisie.Calculer(pp, seul, [Base(1500), new("AV", "Avance", TypeRubrique.Retenue, 200, false, false)]);
+    Eq(989.706m, bAv.NetAPayer, "Paie : avance retenue sur le net");
+    Eq(1500m * 0.02m, b1.Tfp, "Paie : TFP 2 %");
+    Eq(750m + 2500m, PaieTunisie.ImpotAnnuel(20000, PaieTunisie.Bareme(pp.BaremeIrpp)), "Paie : impôt sur 20 000");
+}
+
 Console.WriteLine(echecs == 0 ? "\nTous les contrôles passent." : $"\n{echecs} échec(s).");
 return echecs == 0 ? 0 : 1;

@@ -89,6 +89,14 @@ public class ErpDbContext(DbContextOptions<ErpDbContext> options) : DbContext(op
     public DbSet<AjustementConges> AjustementsConges => Set<AjustementConges>();
     public DbSet<PresenceJour> PresencesJour => Set<PresenceJour>();
     public DbSet<ClotureMoisPresence> CloturesPresence => Set<ClotureMoisPresence>();
+    public DbSet<ParametresPaie> ParametresPaie => Set<ParametresPaie>();
+    public DbSet<RubriquePaie> RubriquesPaie => Set<RubriquePaie>();
+    public DbSet<ElementFixePaie> ElementsFixesPaie => Set<ElementFixePaie>();
+    public DbSet<ElementVariablePaie> ElementsVariablesPaie => Set<ElementVariablePaie>();
+    public DbSet<PretSalarie> PretsSalaries => Set<PretSalarie>();
+    public DbSet<PeriodePaie> PeriodesPaie => Set<PeriodePaie>();
+    public DbSet<BulletinPaie> BulletinsPaie => Set<BulletinPaie>();
+    public DbSet<LigneBulletin> LignesBulletin => Set<LigneBulletin>();
     public DbSet<TransfertTresorerie> TransfertsTresorerie => Set<TransfertTresorerie>();
     public DbSet<ClotureCaisse> CloturesCaisse => Set<ClotureCaisse>();
     public DbSet<Zone> Zones => Set<Zone>();
@@ -246,6 +254,19 @@ public class ErpDbContext(DbContextOptions<ErpDbContext> options) : DbContext(op
             e.HasOne(x => x.TypeAbsence).WithMany().HasForeignKey(x => x.TypeAbsenceId).OnDelete(DeleteBehavior.Restrict); });
         m.Entity<PresenceJour>(e => { e.HasIndex(x => new { x.EmployeId, x.Date }).IsUnique(); e.HasIndex(x => new { x.Date, x.ServiceId }); });
         m.Entity<ClotureMoisPresence>().HasIndex(x => new { x.Annee, x.Mois, x.ServiceId });
+        m.Entity<RubriquePaie>().HasIndex(x => x.Code).IsUnique();
+        m.Entity<ElementFixePaie>(e => { e.HasIndex(x => x.EmployeId); e.HasOne(x => x.Rubrique).WithMany().HasForeignKey(x => x.RubriqueId).OnDelete(DeleteBehavior.Restrict); });
+        m.Entity<ElementVariablePaie>(e => { e.HasIndex(x => new { x.Annee, x.Mois, x.EmployeId }); e.HasOne(x => x.Rubrique).WithMany().HasForeignKey(x => x.RubriqueId).OnDelete(DeleteBehavior.Restrict); });
+        m.Entity<PretSalarie>(e => { e.HasIndex(x => x.EmployeId); e.HasOne(x => x.Employe).WithMany().HasForeignKey(x => x.EmployeId).OnDelete(DeleteBehavior.Restrict); });
+        m.Entity<PeriodePaie>().HasIndex(x => new { x.Annee, x.Mois }).IsUnique();
+        m.Entity<BulletinPaie>(e =>
+        {
+            e.HasIndex(x => new { x.Annee, x.Mois, x.EmployeId }).IsUnique();
+            e.HasIndex(x => x.Numero).IsUnique();
+            e.HasOne(x => x.Employe).WithMany().HasForeignKey(x => x.EmployeId).OnDelete(DeleteBehavior.Restrict);
+            e.HasMany(x => x.Lignes).WithOne().HasForeignKey(x => x.BulletinPaieId).OnDelete(DeleteBehavior.Cascade);
+        });
+        m.Entity<LigneBulletin>().HasIndex(x => x.PretSalarieId);
         m.Entity<MouvementBanque>(e =>
         {
             e.HasIndex(x => new { x.CompteBanqueId, x.Date });

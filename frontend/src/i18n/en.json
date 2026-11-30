@@ -2728,5 +2728,21 @@
   "Tickets POS": "POS tickets",
   "RH : employés": "HR: employees",
   "RH : présence": "HR: attendance",
-  "RH : congés": "HR: leave"
+  "RH : congés": "HR: leave",
+  "Paie": "Payroll",
+  "Paie du mois et bulletins": "Monthly payroll and payslips",
+  "Avances et prêts": "Advances and loans",
+  "États et déclarations": "Reports and returns",
+  "Paramètres, rubriques, simulateur": "Settings, pay items, simulator",
+  "Paramètres de paie": "Payroll settings",
+  "États et déclarations de paie": "Payroll reports and returns",
+  "Avances et prêts au personnel": "Staff advances and loans",
+  "Calculer la paie": "Calculate payroll",
+  "Bulletins": "Payslips",
+  "Coût employeur": "Employer cost",
+  "Livre de paie": "Payroll ledger",
+  "Déclaration CNSS trimestrielle": "Quarterly CNSS return",
+  "Ordre de virement": "Transfer order",
+  "Simulateur brut → net": "Gross → net simulator",
+  "Rubriques": "Pay items"
 }

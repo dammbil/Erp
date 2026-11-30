@@ -446,3 +446,6 @@ pre.code { background: var(--surface-2); border: 1px solid var(--bord); border-r
 .puce-groupe { display: inline-block; font-size: 11px; padding: 1px 7px; margin: 2px 3px 2px 0; border-radius: 10px; background: var(--surface-3); color: var(--doux); }
 .puce-groupe.ecriture { background: var(--primaire-pale, #e3f1ec); color: var(--primaire); }
 .table.droits .droit-detail { font-size: 11px; margin-top: 2px; }
+
+.table.bulletin .ligne-cotisation td { background: var(--surface-2); }
+.table.bulletin tr.net td, .table tr.net td { font-size: 15px; background: var(--surface-3); }

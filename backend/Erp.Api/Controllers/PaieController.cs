@@ -1,0 +1,371 @@
+using Erp.Api.Data;
+using Erp.Api.Services;
+using Erp.Core.Domain;
+using Erp.Core.Services;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+
+namespace Erp.Api.Controllers;
+
+public record CalculPaie(int Annee, int Mois, List<int>? EmployeIds);
+public record ValidationPaie(int Annee, int Mois, List<int>? Ids);
+public record PaiementPaie(List<int> Ids, DateOnly Date, bool Paye = true);
+public record SimulationPaie(decimal Brut, bool ChefDeFamille, int Enfants, int Etudiants, int Handicapes, string? TypeContrat, decimal Primes, decimal PrimesNonSoumises);
+
+/// <summary>Paie tunisienne : paramètres, rubriques, éléments fixes et variables, prêts, bulletins, clôture, états et déclarations.</summary>
+[ApiController]
+[Route("api/rh/paie")]
+[Module(Modules.RhPaie)]
+public class PaieController(ErpDbContext db, PaieService paie, RhService rh) : ControllerBase
+{
+    string Login => User.Identity?.Name ?? "";
+
+    // ------------------------------------------------------------------ Paramètres et rubriques
+    [HttpGet("parametres")]
+    public async Task<ParametresPaie> Parametres() => await paie.Parametres();
+
+    [HttpPut("parametres"), Droit(ActionDroit.Modifier)]
+    public async Task<ParametresPaie> EnregistrerParametres(ParametresPaie s)
+    {
+        var bareme = PaieTunisie.Bareme(s.BaremeIrpp);
+        if (bareme.Count < 2 || bareme.Any(t => t.Taux is < 0 or > 100)) throw new ErreurMetier("Barème IRPP invalide : « seuil:taux » séparés par « ; », ex. 0:0;5000:15;10000:25.");
+        if (s.JoursMois <= 0) throw new ErreurMetier("Jours ouvrables du mois invalides.");
+        s.BaremeIrpp = string.Join(";", bareme.Select(t => $"{t.Seuil.ToString(System.Globalization.CultureInfo.InvariantCulture)}:{t.Taux.ToString(System.Globalization.CultureInfo.InvariantCulture)}"));
+        var p = await db.ParametresPaie.FirstOrDefaultAsync();
+        if (p == null) { s.Id = 0; db.ParametresPaie.Add(s); p = s; }
+        else { s.Id = p.Id; db.Entry(p).CurrentValues.SetValues(s); }
+        await db.SaveChangesAsync();
+        return p;
+    }
+
+    /// <summary>Simulation brut → net avec les paramètres en vigueur.</summary>
+    [HttpPost("simuler")]
+    public async Task<ResultatPaie> Simuler(SimulationPaie s)
+    {
+        var p = await paie.Parametres();
+        var enfants = Enumerable.Range(0, Math.Max(0, s.Enfants)).Select(_ => new EnfantCalcul())
+            .Concat(Enumerable.Range(0, Math.Max(0, s.Etudiants)).Select(_ => new EnfantCalcul(true)))
+            .Concat(Enumerable.Range(0, Math.Max(0, s.Handicapes)).Select(_ => new EnfantCalcul(false, true))).ToList();
+        var rhp = await rh.Parametres();
+        List<ElementCalcul> el = [new("SB", "Salaire", TypeRubrique.Gain, s.Brut, true, true)];
+        if (s.Primes != 0) el.Add(new("PR", "Primes", TypeRubrique.Gain, s.Primes, true, true));
+        if (s.PrimesNonSoumises != 0) el.Add(new("NS", "Non soumis", TypeRubrique.Gain, s.PrimesNonSoumises, false, false));
+        return PaieTunisie.Calculer(p, new SituationPaie(s.ChefDeFamille, enfants, 0, s.TypeContrat, rhp.TauxAccidentTravail), el);
+    }
+
+    [HttpGet("rubriques"), LectureLibre]
+    public async Task<List<RubriquePaie>> Rubriques() => await db.RubriquesPaie.AsNoTracking().OrderBy(r => r.Ordre).ThenBy(r => r.Code).ToListAsync();
+
+    [HttpPost("rubriques"), Droit(ActionDroit.Creer)]
+    public async Task<RubriquePaie> CreerRubrique(RubriquePaie s) => await EnregistrerRubrique(null, s);
+
+    [HttpPut("rubriques/{id:int}"), Droit(ActionDroit.Modifier)]
+    public async Task<RubriquePaie> ModifierRubrique(int id, RubriquePaie s) => await EnregistrerRubrique(id, s);
+
+    async Task<RubriquePaie> EnregistrerRubrique(int? id, RubriquePaie s)
+    {
+        if (string.IsNullOrWhiteSpace(s.Code) || string.IsNullOrWhiteSpace(s.Libelle)) throw new ErreurMetier("Code et libellé obligatoires.");
+        s.Code = s.Code.Trim().ToUpperInvariant();
+        if (s.Type == TypeRubrique.Cotisation) throw new ErreurMetier("Les cotisations sont calculées automatiquement.");
+        if (new[] { "SB", "ABSJ", "HS", "NUIT", "CNSS", "AT", "IRPP", "CSS", "TFP", "FOPROLOS", "AVANCE", "PRET", "ARR" }.Contains(s.Code))
+            throw new ErreurMetier($"Le code {s.Code} est réservé au calcul.");
+        if (await db.RubriquesPaie.AnyAsync(r => r.Code == s.Code && r.Id != (id ?? 0))) throw new ErreurMetier($"Le code {s.Code} existe déjà.");
+        if (s.Type == TypeRubrique.Retenue) { s.SoumisCnss = false; s.SoumisIrpp = false; s.Exceptionnelle = false; }
+        if (id == null) { s.Id = 0; db.RubriquesPaie.Add(s); await db.SaveChangesAsync(); return s; }
+        var r = await db.RubriquesPaie.FindAsync(id) ?? throw new ErreurMetier("Rubrique introuvable.");
+        s.Id = r.Id;
+        db.Entry(r).CurrentValues.SetValues(s);
+        await db.SaveChangesAsync();
+        return r;
+    }
+
+    [HttpDelete("rubriques/{id:int}"), Droit(ActionDroit.Supprimer)]
+    public async Task<IActionResult> SupprimerRubrique(int id)
+    {
+        if (await db.ElementsFixesPaie.AnyAsync(x => x.RubriqueId == id) || await db.ElementsVariablesPaie.AnyAsync(x => x.RubriqueId == id))
+            throw new ErreurMetier("Rubrique utilisée par des éléments de paie : désactivez-la plutôt.");
+        db.RubriquesPaie.Remove(await db.RubriquesPaie.FindAsync(id) ?? throw new ErreurMetier("Rubrique introuvable."));
+        await db.SaveChangesAsync();
+        return NoContent();
+    }
+
+    // ------------------------------------------------------------------ Éléments fixes, variables, prêts
+    [HttpGet("elements-fixes")]
+    public async Task<object> ElementsFixes(int? employeId) => await db.ElementsFixesPaie.AsNoTracking().Include(x => x.Rubrique)
+        .Where(x => employeId == null || x.EmployeId == employeId).OrderBy(x => x.EmployeId).ThenBy(x => x.Rubrique!.Ordre)
+        .Select(x => new { x.Id, x.EmployeId, Employe = db.Employes.Where(e => e.Id == x.EmployeId).Select(e => e.Prenom + " " + e.Nom).FirstOrDefault(),
+            x.RubriqueId, Rubrique = x.Rubrique!.Libelle, x.Rubrique.Type, x.Rubrique.Mode, x.Montant, x.Quantite, x.Du, x.Au, x.Note }).ToListAsync();
+
+    [HttpPost("elements-fixes"), Droit(ActionDroit.Creer)]
+    public async Task<ElementFixePaie> AjouterFixe(ElementFixePaie s)
+    {
+        await Verifier(s.EmployeId, s.RubriqueId);
+        if (s.Du != null && s.Au != null && s.Au < s.Du) throw new ErreurMetier("Période invalide.");
+        s.Id = 0; s.Rubrique = null;
+        db.ElementsFixesPaie.Add(s);
+        await db.SaveChangesAsync();
+        return s;
+    }
+
+    [HttpPut("elements-fixes/{id:int}"), Droit(ActionDroit.Modifier)]
+    public async Task<ElementFixePaie> ModifierFixe(int id, ElementFixePaie s)
+    {
+        var x = await db.ElementsFixesPaie.FindAsync(id) ?? throw new ErreurMetier("Élément introuvable.");
+        await Verifier(x.EmployeId, s.RubriqueId);
+        x.RubriqueId = s.RubriqueId; x.Montant = s.Montant; x.Quantite = s.Quantite; x.Du = s.Du; x.Au = s.Au; x.Note = s.Note;
+        await db.SaveChangesAsync();
+        return x;
+    }
+
+    [HttpDelete("elements-fixes/{id:int}"), Droit(ActionDroit.Supprimer)]
+    public async Task<IActionResult> SupprimerFixe(int id)
+    {
+        db.ElementsFixesPaie.Remove(await db.ElementsFixesPaie.FindAsync(id) ?? throw new ErreurMetier("Élément introuvable."));
+        await db.SaveChangesAsync();
+        return NoContent();
+    }
+
+    async Task Verifier(int employeId, int rubriqueId)
+    {
+        if (!await db.Employes.AnyAsync(e => e.Id == employeId)) throw new ErreurMetier("Employé introuvable.");
+        if (!await db.RubriquesPaie.AnyAsync(r => r.Id == rubriqueId)) throw new ErreurMetier("Rubrique introuvable.");
+    }
+
+    [HttpGet("variables")]
+    public async Task<object> Variables(int annee, int mois, int? employeId) => await db.ElementsVariablesPaie.AsNoTracking().Include(x => x.Rubrique)
+        .Where(x => x.Annee == annee && x.Mois == mois && (employeId == null || x.EmployeId == employeId)).OrderBy(x => x.EmployeId)
+        .Select(x => new { x.Id, x.EmployeId, Employe = db.Employes.Where(e => e.Id == x.EmployeId).Select(e => e.Prenom + " " + e.Nom).FirstOrDefault(),
+            x.RubriqueId, Rubrique = x.Rubrique!.Libelle, x.Rubrique.Type, x.Rubrique.Mode, x.Montant, x.Quantite, x.Note, x.Utilisateur }).ToListAsync();
+
+    [HttpPost("variables"), Droit(ActionDroit.Creer)]
+    public async Task<ElementVariablePaie> AjouterVariable(ElementVariablePaie s)
+    {
+        await Verifier(s.EmployeId, s.RubriqueId);
+        var periode = await db.PeriodesPaie.AsNoTracking().FirstOrDefaultAsync(p => p.Annee == s.Annee && p.Mois == s.Mois);
+        if (periode?.Statut == StatutPeriodePaie.Cloturee) throw new ErreurMetier("Période de paie clôturée.");
+        if (await db.BulletinsPaie.AnyAsync(b => b.Annee == s.Annee && b.Mois == s.Mois && b.EmployeId == s.EmployeId && b.Statut == StatutBulletin.Valide))
+            throw new ErreurMetier("Le bulletin de ce mois est validé : annulez la validation pour ajouter un élément.");
+        s.Id = 0; s.Rubrique = null; s.Utilisateur = Login;
+        db.ElementsVariablesPaie.Add(s);
+        await db.SaveChangesAsync();
+        return s;
+    }
+
+    [HttpDelete("variables/{id:int}"), Droit(ActionDroit.Supprimer)]
+    public async Task<IActionResult> SupprimerVariable(int id)
+    {
+        var v = await db.ElementsVariablesPaie.FindAsync(id) ?? throw new ErreurMetier("Élément introuvable.");
+        if (await db.BulletinsPaie.AnyAsync(b => b.Annee == v.Annee && b.Mois == v.Mois && b.EmployeId == v.EmployeId && b.Statut == StatutBulletin.Valide))
+            throw new ErreurMetier("Le bulletin de ce mois est validé.");
+        db.ElementsVariablesPaie.Remove(v);
+        await db.SaveChangesAsync();
+        return NoContent();
+    }
+
+    [HttpGet("prets")]
+    public async Task<object> Prets(int? employeId, bool tous = false) => await db.PretsSalaries.AsNoTracking().Include(x => x.Employe)
+        .Where(x => (employeId == null || x.EmployeId == employeId) && (tous || !x.Solde)).OrderByDescending(x => x.Date)
+        .Select(x => new { x.Id, x.EmployeId, Employe = x.Employe!.Prenom + " " + x.Employe.Nom, x.Employe.Matricule, x.Type, x.Date, x.Montant, x.Mensualite,
+            x.DebutRetenue, x.Rembourse, Reste = x.Montant - x.Rembourse, x.Motif, x.Solde, x.Utilisateur }).ToListAsync();
+
+    [HttpPost("prets"), Droit(ActionDroit.Creer)]
+    public async Task<PretSalarie> AjouterPret(PretSalarie s)
+    {
+        if (!await db.Employes.AnyAsync(e => e.Id == s.EmployeId)) throw new ErreurMetier("Employé introuvable.");
+        if (s.Montant <= 0 || s.Mensualite <= 0) throw new ErreurMetier("Montant et mensualité positifs.");
+        if (s.Mensualite > s.Montant) s.Mensualite = s.Montant;
+        if (s.DebutRetenue == 0) s.DebutRetenue = s.Date.Year * 100 + s.Date.Month;
+        s.Id = 0; s.Employe = null; s.Rembourse = 0; s.Solde = false; s.Utilisateur = Login; s.CreeLe = DateTime.UtcNow;
+        db.PretsSalaries.Add(s);
+        await db.SaveChangesAsync();
+        return s;
+    }
+
+    [HttpPut("prets/{id:int}"), Droit(ActionDroit.Modifier)]
+    public async Task<PretSalarie> ModifierPret(int id, PretSalarie s)
+    {
+        var p = await db.PretsSalaries.FindAsync(id) ?? throw new ErreurMetier("Prêt introuvable.");
+        if (s.Mensualite <= 0 || s.Montant < p.Rembourse) throw new ErreurMetier("Montant inférieur au déjà remboursé ou mensualité nulle.");
+        p.Montant = s.Montant; p.Mensualite = s.Mensualite; p.DebutRetenue = s.DebutRetenue; p.Motif = s.Motif; p.Solde = s.Solde || p.Rembourse >= s.Montant;
+        await db.SaveChangesAsync();
+        return p;
+    }
+
+    [HttpDelete("prets/{id:int}"), Droit(ActionDroit.Supprimer)]
+    public async Task<IActionResult> SupprimerPret(int id)
+    {
+        if (await db.LignesBulletin.AnyAsync(l => l.PretSalarieId == id)) throw new ErreurMetier("Des retenues ont déjà été faites : soldez le prêt plutôt que de le supprimer.");
+        db.PretsSalaries.Remove(await db.PretsSalaries.FindAsync(id) ?? throw new ErreurMetier("Prêt introuvable."));
+        await db.SaveChangesAsync();
+        return NoContent();
+    }
+
+    // ------------------------------------------------------------------ Périodes et bulletins
+    [HttpGet("periodes")]
+    public async Task<object> Periodes() => await db.PeriodesPaie.AsNoTracking().OrderByDescending(p => p.Annee).ThenByDescending(p => p.Mois).Take(36)
+        .Select(p => new { p.Id, p.Annee, p.Mois, p.Statut, p.DatePaiement, p.ClotureLe, p.CloturePar,
+            Nb = db.BulletinsPaie.Count(b => b.PeriodePaieId == p.Id), Net = db.BulletinsPaie.Where(b => b.PeriodePaieId == p.Id).Sum(b => (decimal?)b.NetAPayer) ?? 0,
+            Cout = db.BulletinsPaie.Where(b => b.PeriodePaieId == p.Id).Sum(b => (decimal?)b.CoutEmployeur) ?? 0 }).ToListAsync();
+
+    [HttpGet("bulletins")]
+    public async Task<object> Bulletins(int annee, int mois, int? serviceId, string? q)
+    {
+        var periode = await db.PeriodesPaie.AsNoTracking().FirstOrDefaultAsync(p => p.Annee == annee && p.Mois == mois);
+        var r = db.BulletinsPaie.AsNoTracking().Where(b => b.Annee == annee && b.Mois == mois);
+        if (serviceId != null) r = r.Where(b => db.Employes.Any(e => e.Id == b.EmployeId && e.ServiceId == serviceId));
+        if (!string.IsNullOrWhiteSpace(q)) { var t = q.Trim().ToLower(); r = r.Where(b => b.NomComplet.ToLower().Contains(t) || b.Matricule.ToLower().Contains(t)); }
+        var lignes = await r.OrderBy(b => b.Service).ThenBy(b => b.NomComplet).Select(b => new
+        {
+            b.Id, b.Numero, b.EmployeId, b.Matricule, b.NomComplet, b.Service, b.Fonction, b.TypeContrat, b.Statut, b.JoursTravailles, b.JoursAbsence, b.HeuresSup,
+            b.Brut, b.CnssSalarie, b.NetImposable, b.Irpp, b.Css, b.AutresRetenues, b.NetAPayer, b.CnssPatronal, b.AccidentTravail, b.Tfp, b.Foprolos, b.CoutEmployeur,
+            b.Paye, b.PayeLe, b.ModePaiement, b.Note,
+        }).ToListAsync();
+        // Employés actifs sans bulletin
+        var du = new DateOnly(annee, mois, 1); var au = du.AddMonths(1).AddDays(-1);
+        var avec = lignes.Select(l => l.EmployeId).ToList();
+        var sans = await db.Employes.AsNoTracking().Where(e => e.DateEmbauche <= au && (e.DateSortie == null || e.DateSortie >= du) && !avec.Contains(e.Id)
+            && (serviceId == null || e.ServiceId == serviceId)).Select(e => new { e.Id, e.Matricule, Nom = e.Prenom + " " + e.Nom }).ToListAsync();
+        return new { Periode = periode, Lignes = lignes, SansBulletin = sans };
+    }
+
+    [HttpGet("employes/{employeId:int}/bulletins")]
+    public async Task<object> BulletinsEmploye(int employeId) => await db.BulletinsPaie.AsNoTracking().Where(b => b.EmployeId == employeId)
+        .OrderByDescending(b => b.Annee).ThenByDescending(b => b.Mois).Take(36)
+        .Select(b => new { b.Id, b.Numero, b.Annee, b.Mois, b.Statut, b.Brut, b.CnssSalarie, b.Irpp, b.Css, b.NetAPayer, b.Paye, b.PayeLe }).ToListAsync();
+
+    [HttpGet("bulletins/{id:int}")]
+    public async Task<object> Bulletin(int id)
+    {
+        var b = await db.BulletinsPaie.AsNoTracking().Include(x => x.Lignes).FirstOrDefaultAsync(x => x.Id == id) ?? throw new ErreurMetier("Bulletin introuvable.");
+        b.Lignes = b.Lignes.OrderBy(l => l.Ordre).ThenBy(l => l.Id).ToList();
+        // Cumuls de l'année jusqu'au mois du bulletin (bulletins validés + celui-ci)
+        var cumul = await db.BulletinsPaie.AsNoTracking().Where(x => x.EmployeId == b.EmployeId && x.Annee == b.Annee && x.Mois <= b.Mois && (x.Statut == StatutBulletin.Valide || x.Id == id))
+            .GroupBy(x => 1).Select(g => new { Brut = g.Sum(x => x.Brut), Cnss = g.Sum(x => x.CnssSalarie), Imposable = g.Sum(x => x.NetImposable), Irpp = g.Sum(x => x.Irpp),
+                Css = g.Sum(x => x.Css), Net = g.Sum(x => x.NetAPayer) }).FirstOrDefaultAsync();
+        var solde = (await rh.Soldes(new DateOnly(b.Annee, b.Mois, 1).AddMonths(1).AddDays(-1), [b.EmployeId])).FirstOrDefault();
+        return new { Bulletin = b, Cumul = cumul, SoldeConges = solde?.Solde, Societe = await db.Societes.AsNoTracking().FirstOrDefaultAsync(),
+            Rh = await rh.Parametres() };
+    }
+
+    [HttpPost("calculer"), Droit(ActionDroit.Modifier)]
+    public async Task<object> Calculer(CalculPaie c) => new { n = await paie.Calculer(c.Annee, c.Mois, c.EmployeIds, Login) };
+
+    [HttpPost("valider"), Droit(ActionDroit.Modifier)]
+    public async Task<IActionResult> Valider(ValidationPaie v) { await paie.Valider(v.Annee, v.Mois, v.Ids, true); return NoContent(); }
+
+    [HttpPost("devalider"), Droit(ActionDroit.Modifier)]
+    public async Task<IActionResult> Devalider(ValidationPaie v) { await paie.Valider(v.Annee, v.Mois, v.Ids, false); return NoContent(); }
+
+    [HttpPost("payer"), Droit(ActionDroit.Modifier)]
+    public async Task<object> Payer(PaiementPaie p)
+    {
+        var liste = await db.BulletinsPaie.Where(b => p.Ids.Contains(b.Id)).ToListAsync();
+        if (p.Paye && liste.Any(b => b.Statut != StatutBulletin.Valide)) throw new ErreurMetier("Seuls les bulletins validés se paient.");
+        foreach (var b in liste) { b.Paye = p.Paye; b.PayeLe = p.Paye ? p.Date : null; }
+        await db.SaveChangesAsync();
+        return new { n = liste.Count };
+    }
+
+    [HttpPost("cloturer"), Droit(ActionDroit.Modifier)]
+    public async Task<IActionResult> Cloturer(ValidationPaie v) { await paie.Cloturer(v.Annee, v.Mois, Login); return NoContent(); }
+
+    [HttpPost("rouvrir"), Droit(ActionDroit.Modifier)]
+    public async Task<IActionResult> Rouvrir(ValidationPaie v)
+    {
+        var p = await paie.Periode(v.Annee, v.Mois, false);
+        p.Statut = StatutPeriodePaie.Ouverte; p.ClotureLe = null; p.CloturePar = null;
+        await db.SaveChangesAsync();
+        return NoContent();
+    }
+
+    [HttpDelete("bulletins/{id:int}"), Droit(ActionDroit.Supprimer)]
+    public async Task<IActionResult> SupprimerBulletin(int id)
+    {
+        var b = await db.BulletinsPaie.Include(x => x.Lignes).FirstOrDefaultAsync(x => x.Id == id) ?? throw new ErreurMetier("Bulletin introuvable.");
+        if (b.Statut != StatutBulletin.Brouillon) throw new ErreurMetier("Seul un bulletin en brouillon se supprime.");
+        db.BulletinsPaie.Remove(b);
+        await db.SaveChangesAsync();
+        return NoContent();
+    }
+
+    // ------------------------------------------------------------------ États
+    /// <summary>Livre / journal de paie d'un mois ou d'une période (cumul par rubrique et par employé).</summary>
+    [HttpGet("etats/journal")]
+    public async Task<object> Journal(int annee, int moisDe, int moisA)
+    {
+        var b = await db.BulletinsPaie.AsNoTracking().Include(x => x.Lignes).Where(x => x.Annee == annee && x.Mois >= moisDe && x.Mois <= moisA).ToListAsync();
+        var rubriques = b.SelectMany(x => x.Lignes).GroupBy(l => new { l.Code, l.Type }).Select(g => new
+        {
+            g.Key.Code, Libelle = g.OrderBy(x => x.Libelle.Length).First().Libelle, g.Key.Type, Gain = g.Sum(x => x.Gain), Retenue = g.Sum(x => x.Retenue), Patronal = g.Sum(x => x.Patronal),
+            Ordre = g.Min(x => x.Ordre),
+        }).OrderBy(x => x.Ordre).ToList();
+        var totaux = new
+        {
+            Nb = b.Count, Brut = b.Sum(x => x.Brut), Cnss = b.Sum(x => x.CnssSalarie), Imposable = b.Sum(x => x.NetImposable), Irpp = b.Sum(x => x.Irpp), Css = b.Sum(x => x.Css),
+            Retenues = b.Sum(x => x.AutresRetenues), Net = b.Sum(x => x.NetAPayer), Patronal = b.Sum(x => x.CnssPatronal), At = b.Sum(x => x.AccidentTravail),
+            Tfp = b.Sum(x => x.Tfp), Foprolos = b.Sum(x => x.Foprolos), Cout = b.Sum(x => x.CoutEmployeur),
+        };
+        var employes = b.GroupBy(x => x.EmployeId).Select(g => new
+        {
+            EmployeId = g.Key, g.First().Matricule, g.First().NomComplet, g.First().Service, Brut = g.Sum(x => x.Brut), Cnss = g.Sum(x => x.CnssSalarie), Imposable = g.Sum(x => x.NetImposable),
+            Irpp = g.Sum(x => x.Irpp), Css = g.Sum(x => x.Css), Retenues = g.Sum(x => x.AutresRetenues), Net = g.Sum(x => x.NetAPayer), Cout = g.Sum(x => x.CoutEmployeur),
+        }).OrderBy(x => x.NomComplet).ToList();
+        return new { Rubriques = rubriques, Totaux = totaux, Employes = employes };
+    }
+
+    /// <summary>Déclaration trimestrielle des salaires CNSS : salaires soumis par employé et par mois du trimestre.</summary>
+    [HttpGet("etats/cnss")]
+    public async Task<object> Cnss(int annee, int trimestre)
+    {
+        if (trimestre is < 1 or > 4) throw new ErreurMetier("Trimestre de 1 à 4.");
+        var m1 = (trimestre - 1) * 3 + 1;
+        var b = await db.BulletinsPaie.AsNoTracking().Where(x => x.Annee == annee && x.Mois >= m1 && x.Mois <= m1 + 2).ToListAsync();
+        var rhp = await rh.Parametres();
+        var lignes = b.GroupBy(x => x.EmployeId).Select(g =>
+        {
+            var f = g.OrderByDescending(x => x.Mois).First();
+            decimal M(int i) => g.Where(x => x.Mois == m1 + i).Sum(x => x.BaseCnss);
+            return new { EmployeId = g.Key, f.Matricule, f.NumeroCnss, f.Cin, f.NomComplet, Mois1 = M(0), Mois2 = M(1), Mois3 = M(2), Total = g.Sum(x => x.BaseCnss),
+                Salarie = g.Sum(x => x.CnssSalarie), Patronal = g.Sum(x => x.CnssPatronal), At = g.Sum(x => x.AccidentTravail) };
+        }).Where(x => x.Total > 0).OrderBy(x => x.NomComplet).ToList();
+        return new { NumeroEmployeur = rhp.NumeroCnssEmployeur, CodeBureau = rhp.CodeBureauCnss, Annee = annee, Trimestre = trimestre, Lignes = lignes,
+            Total = lignes.Sum(x => x.Total), Salarie = lignes.Sum(x => x.Salarie), Patronal = lignes.Sum(x => x.Patronal), At = lignes.Sum(x => x.At) };
+    }
+
+    /// <summary>Retenues à la source du mois sur salaires (déclaration mensuelle) : IRPP, CSS, TFP, FOPROLOS.</summary>
+    [HttpGet("etats/retenues")]
+    public async Task<object> Retenues(int annee)
+    {
+        var b = await db.BulletinsPaie.AsNoTracking().Where(x => x.Annee == annee).ToListAsync();
+        return Enumerable.Range(1, 12).Select(m =>
+        {
+            var l = b.Where(x => x.Mois == m).ToList();
+            return new { Mois = m, Nb = l.Count, Brut = l.Sum(x => x.Brut), Imposable = l.Sum(x => x.NetImposable), Irpp = l.Sum(x => x.Irpp), Css = l.Sum(x => x.Css),
+                Tfp = l.Sum(x => x.Tfp), Foprolos = l.Sum(x => x.Foprolos), Cnss = l.Sum(x => x.CnssSalarie + x.CnssPatronal + x.AccidentTravail) };
+        });
+    }
+
+    /// <summary>Récapitulatif annuel par salarié (certificats de retenue, déclaration d'employeur annexe I).</summary>
+    [HttpGet("etats/annuel")]
+    public async Task<object> Annuel(int annee)
+    {
+        var b = await db.BulletinsPaie.AsNoTracking().Where(x => x.Annee == annee).ToListAsync();
+        return b.GroupBy(x => x.EmployeId).Select(g =>
+        {
+            var f = g.OrderByDescending(x => x.Mois).First();
+            return new { EmployeId = g.Key, f.Matricule, f.NomComplet, f.Cin, f.NumeroCnss, f.SituationFamiliale, f.EnfantsACharge, f.ChefDeFamille,
+                DuMois = g.Min(x => x.Mois), AuMois = g.Max(x => x.Mois), Brut = g.Sum(x => x.Brut), Cnss = g.Sum(x => x.CnssSalarie), Imposable = g.Sum(x => x.BrutImposable),
+                Frais = g.Sum(x => x.FraisProfessionnels), Deductions = g.Sum(x => x.Deductions), NetImposable = g.Sum(x => x.NetImposable), Irpp = g.Sum(x => x.Irpp),
+                Css = g.Sum(x => x.Css), Net = g.Sum(x => x.NetAPayer) };
+        }).OrderBy(x => x.NomComplet).ToList();
+    }
+
+    /// <summary>Ordre de virement des salaires : bulletins validés payés par virement, avec RIB.</summary>
+    [HttpGet("etats/virements")]
+    public async Task<object> Virements(int annee, int mois) => await db.BulletinsPaie.AsNoTracking()
+        .Where(b => b.Annee == annee && b.Mois == mois && b.Statut == StatutBulletin.Valide && b.NetAPayer > 0)
+        .OrderBy(b => b.NomComplet)
+        .Select(b => new { b.Id, b.Matricule, b.NomComplet, b.Cin, b.Rib, b.ModePaiement, b.NetAPayer, b.Paye,
+            Banque = db.Employes.Where(e => e.Id == b.EmployeId).Select(e => db.Banques.Where(x => x.Id == e.BanqueId).Select(x => x.Nom).FirstOrDefault()).FirstOrDefault() })
+        .ToListAsync();
+}

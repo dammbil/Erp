@@ -18,6 +18,37 @@ public static class Seed
         await Si(db.Parametres, new Parametres { Id = 1 });
         await Si(db.Apparences, new Apparence { Id = 1 });
         await Si(db.ParametresRh, new ParametresRh { Id = 1 });
+        await Si(db.ParametresPaie, new ParametresPaie { Id = 1 });
+        if (!await db.RubriquesPaie.AnyAsync())
+        {
+            RubriquePaie R(string code, string lib, TypeRubrique t, int ordre, bool cnss = true, bool irpp = true, bool prorata = false, bool exc = false,
+                ModeRubrique mode = ModeRubrique.Montant, decimal valeur = 0) =>
+                new() { Code = code, Libelle = lib, Type = t, Ordre = ordre, SoumisCnss = cnss, SoumisIrpp = irpp, Proratisee = prorata, Exceptionnelle = exc, Mode = mode, Valeur = valeur };
+            db.RubriquesPaie.AddRange(
+                R("PRES", "Prime de présence", TypeRubrique.Gain, 200, prorata: true),
+                R("TRANS", "Indemnité de transport", TypeRubrique.Gain, 210, prorata: true),
+                R("PANIER", "Prime de panier", TypeRubrique.Gain, 220, prorata: true),
+                R("REND", "Prime de rendement", TypeRubrique.Gain, 230),
+                R("ANC", "Prime d'ancienneté", TypeRubrique.Gain, 240, mode: ModeRubrique.PourcentageBase),
+                R("RESP", "Prime de responsabilité", TypeRubrique.Gain, 250),
+                R("LOG", "Indemnité de logement", TypeRubrique.Gain, 260),
+                R("COMM", "Commissions sur ventes", TypeRubrique.Gain, 270),
+                R("PIECE", "Rémunération à la pièce / rendement", TypeRubrique.Gain, 280, mode: ModeRubrique.QuantiteTaux),
+                R("HSMAN", "Heures supplémentaires (saisies)", TypeRubrique.Gain, 290, mode: ModeRubrique.QuantiteTaux),
+                R("AVN", "Avantage en nature (véhicule, logement)", TypeRubrique.Gain, 300),
+                R("13M", "Prime de fin d'année / 13e mois", TypeRubrique.Gain, 400, exc: true),
+                R("BILAN", "Prime de bilan / intéressement", TypeRubrique.Gain, 410, exc: true),
+                R("RAPPEL", "Rappel de salaire", TypeRubrique.Gain, 420),
+                R("CONGP", "Indemnité compensatrice de congés payés", TypeRubrique.Gain, 430, exc: true),
+                R("INDLIC", "Indemnité de licenciement (non imposable dans la limite légale)", TypeRubrique.Gain, 440, cnss: false, irpp: false, exc: true),
+                R("REMB", "Remboursement de frais (non soumis)", TypeRubrique.Gain, 450, cnss: false, irpp: false),
+                R("ABS", "Retenue diverse (soumise)", TypeRubrique.Gain, 500),
+                R("OPPO", "Retenue sur opposition / saisie-arrêt", TypeRubrique.Retenue, 800, cnss: false, irpp: false),
+                R("MUT", "Cotisation mutuelle / assurance groupe", TypeRubrique.Retenue, 810, cnss: false, irpp: false),
+                R("SYND", "Cotisation syndicale", TypeRubrique.Retenue, 820, cnss: false, irpp: false),
+                R("RETD", "Retenue diverse sur le net", TypeRubrique.Retenue, 830, cnss: false, irpp: false));
+            await db.SaveChangesAsync();
+        }
         if (!await db.TypesAbsence.AnyAsync())
         {
             db.TypesAbsence.AddRange(
@@ -115,6 +146,7 @@ public static class Seed
             new Sequence { Code = "OFA", Libelle = "Ordres de fabrication", Prefixe = "OF" },
             new Sequence { Code = "CTR", Libelle = "Contrats de travail", Prefixe = "CT" },
             new Sequence { Code = "ABS", Libelle = "Demandes de congé / absence", Prefixe = "DA" },
+            new Sequence { Code = "BUL", Libelle = "Bulletins de paie", Prefixe = "BP" },
             Code("TIE", "Tiers (code unique client / fournisseur / prospect)", "T", "{P}{N:5}"),
             Code("CLI", "Clients", "C", "{P}{N:5}"),
             Code("PRO", "Prospects", "P", "{P}{N:5}"),
@@ -289,15 +321,16 @@ public static class Seed
         },
         "Comptable" => m.Code switch
         {
+            Modules.RhPaie => "L",
             Modules.Utilisateurs or Modules.Reprise => "",
             Modules.Reglements or Modules.FacturesFournisseurs or Modules.PaiementsFournisseurs or Modules.Caisse or Modules.Banque
                 or Modules.BordereauxCheques or Modules.BordereauxTraites => "LCMS",
             Modules.Tej => "LCM", Modules.Efacture => "LM", _ => "L",
         },
-        "Consultation" => m.Groupe == "Administration" ? "" : "L",
+        "Consultation" => m.Groupe == "Administration" || m.Code == Modules.RhPaie ? "" : "L",
         "Responsable RH" => m.Code switch
         {
-            Modules.Rh or Modules.RhPresence or Modules.RhConges => "LCMS", Modules.TableauDeBord => "L", _ => "",
+            Modules.Rh or Modules.RhPresence or Modules.RhConges or Modules.RhPaie => "LCMS", Modules.TableauDeBord => "L", _ => "",
         },
         "Chef d'équipe (présence)" => m.Code switch
         {
@@ -322,7 +355,7 @@ public static class Seed
         ("Magasinier", "Stock, transferts, inventaires, réceptions et livraisons"),
         ("Comptable", "Consultation de tout, règlements, banque, achats, retenues et facture électronique"),
         ("Consultation", "Lecture seule sur tous les modules sauf l'administration"),
-        ("Responsable RH", "Employés, contrats, planning, pointeuses, présence et congés"),
+        ("Responsable RH", "Employés, contrats, planning, pointeuses, présence, congés et paie"),
         ("Chef d'équipe (présence)", "Planning, pointages et présence de son équipe, saisie des demandes de congé"),
         ("Responsable production", "Ordres de fabrication, nomenclatures, postes, consommations de stock"),
         ("Trésorier", "Banque, caisse, règlements, bordereaux, paiements fournisseurs"),
@@ -339,7 +372,7 @@ public static class Seed
         var tous = Modules.Tous.Select(m => m.Code).ToList();
         var premiere = !await db.Profils.AnyAsync();
         // Installations antérieures à ce suivi : les modules récents sont considérés comme nouveaux
-        string[] recents = [Modules.Banque, Modules.Fabrication, Modules.Rh, Modules.RhPresence, Modules.RhConges];
+        string[] recents = [Modules.Banque, Modules.Fabrication, Modules.Rh, Modules.RhPresence, Modules.RhConges, Modules.RhPaie];
         var connus = p.ModulesProfilsConnus != null ? p.ModulesProfilsConnus.Split(',', StringSplitOptions.RemoveEmptyEntries).ToHashSet()
             : premiere ? [] : tous.Except(recents).ToHashSet();
         var nouveaux = Modules.Tous.Where(m => premiere || !connus.Contains(m.Code)).ToList();

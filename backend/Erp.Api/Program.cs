@@ -42,6 +42,7 @@ builder.Services.AddScoped<FabricationService>();
 builder.Services.AddScoped<PresenceService>();
 builder.Services.AddScoped<RhService>();
 builder.Services.AddScoped<PointeuseService>();
+builder.Services.AddScoped<PaieService>();
 builder.Services.AddHostedService<CollectePointeusesJob>();
 builder.Services.AddScoped<CaisseService>();
 builder.Services.AddScoped<PosService>();
