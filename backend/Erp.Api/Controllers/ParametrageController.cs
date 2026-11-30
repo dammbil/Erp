@@ -22,8 +22,7 @@ public class ParametrageController(ErpDbContext db, Erp.Api.Services.AccesDepots
     {
         if (!string.IsNullOrWhiteSpace(s.MatriculeFiscal))
         {
-            if (!Validateurs.MatriculeFiscalValide(s.MatriculeFiscal))
-                return BadRequest(new { message = "Matricule fiscal invalide (format 1234567A/A/M/000)." });
+            if (Validateurs.ErreurMatriculeFiscal(s.MatriculeFiscal) is { } erreurMf) return BadRequest(new { message = erreurMf });
             s.MatriculeFiscal = Validateurs.NormaliserMatriculeFiscal(s.MatriculeFiscal);
         }
         if (!string.IsNullOrWhiteSpace(s.Iban) && !Validateurs.IbanValide(s.Iban))

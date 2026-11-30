@@ -28,8 +28,7 @@ public class TierService(ErpDbContext db, SequenceService sequences)
             throw new ErreurMetier("La raison sociale / le nom est obligatoire.");
         if (t.TypeIdentifiant == TypeIdentifiant.MatriculeFiscal && !string.IsNullOrWhiteSpace(t.MatriculeFiscal))
         {
-            if (!Validateurs.MatriculeFiscalValide(t.MatriculeFiscal))
-                throw new ErreurMetier("Matricule fiscal invalide. Format attendu : 1234567A/A/M/000.");
+            if (Validateurs.ErreurMatriculeFiscal(t.MatriculeFiscal) is { } erreurMf) throw new ErreurMetier(erreurMf);
             t.MatriculeFiscal = Validateurs.NormaliserMatriculeFiscal(t.MatriculeFiscal);
             if (await db.Tiers.AsNoTracking().FirstOrDefaultAsync(x => x.Id != t.Id && x.MatriculeFiscal == t.MatriculeFiscal) is { } d)
                 throw new ErreurMetier($"Ce matricule fiscal est déjà celui de {d.Code} — {d.NomComplet} ({Roles(d)}). Un même tiers ne se crée qu'une fois : ouvrez sa fiche et cochez le rôle voulu (client, fournisseur, prospect).");

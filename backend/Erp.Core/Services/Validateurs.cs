@@ -6,22 +6,61 @@ namespace Erp.Core.Services;
 /// <summary>Contrôles tunisiens : matricule fiscal, RIB 20 chiffres, IBAN.</summary>
 public static partial class Validateurs
 {
-    // 1234567A/A/M/000 : identifiant + clé / code TVA / catégorie / n° établissement secondaire
-    [GeneratedRegex(@"^(\d{7})([A-Z])(?:/?([ABDNP])/?([CEMNP])/?(\d{3}))?$")]
+    // 1234567A/A/M/000 : identifiant (7 chiffres) + clé / code TVA (A, B, D, N, P) / catégorie (C, E, M, N, P) / n° d'établissement secondaire
+    [GeneratedRegex(@"^(\d{6,7})([A-Z])(?:([A-Z])([A-Z])(\d{3})?)?$")]
     private static partial Regex MfRegex();
 
-    static string Nettoyer(string? v) => (v ?? "").ToUpperInvariant().Replace(" ", "").Replace("-", "/");
+    const string CodesTva = "ABDNP", Categories = "CEMNP";
 
-    public static bool MatriculeFiscalValide(string? mf) => MfRegex().IsMatch(Nettoyer(mf));
+    /// <summary>Saisie débarrassée des séparateurs (/, -, ., espaces), en majuscules.</summary>
+    static string Nettoyer(string? v) => Regex.Replace((v ?? "").ToUpperInvariant(), @"[\s/\-\.\\_]", "");
 
+    /// <summary>
+    /// Décompose un matricule fiscal saisi librement : « 1850617R/A/M/000 », « 1850617 R A M 000 », « 1850617/R/A/M/000 »,
+    /// « 1850617RAM000 », identifiant à 6 chiffres (complété d'un zéro), établissement absent (000), et code TVA / catégorie
+    /// saisis dans l'ordre inverse (« R/M/A ») quand il n'y a pas d'ambiguïté.
+    /// </summary>
+    static (string Id, string Cle, string? Tva, string? Cat, string Etab)? Parties(string? mf)
+    {
+        var m = MfRegex().Match(Nettoyer(mf));
+        if (!m.Success) return null;
+        var id = m.Groups[1].Value.PadLeft(7, '0');
+        var cle = m.Groups[2].Value;
+        if (!m.Groups[3].Success) return (id, cle, null, null, "000");
+        var (t, c) = (m.Groups[3].Value[0], m.Groups[4].Value[0]);
+        if (!(CodesTva.Contains(t) && Categories.Contains(c)))
+        {
+            if (CodesTva.Contains(c) && Categories.Contains(t)) (t, c) = (c, t);
+            else return null;
+        }
+        return (id, cle, t.ToString(), c.ToString(), m.Groups[5].Success ? m.Groups[5].Value : "000");
+    }
+
+    public static bool MatriculeFiscalValide(string? mf) => Parties(mf) != null;
+
+    /// <summary>Explication d'un matricule refusé (vide s'il est valide).</summary>
+    public static string? ErreurMatriculeFiscal(string? mf)
+    {
+        if (string.IsNullOrWhiteSpace(mf) || Parties(mf) != null) return null;
+        var v = Nettoyer(mf);
+        var m = Regex.Match(v, @"^(\d+)([A-Z]?)([A-Z]?)([A-Z]?)(\d*)$");
+        if (!m.Success) return $"Matricule fiscal « {mf} » invalide : attendu 7 chiffres, la clé (lettre), le code TVA, la catégorie et le n° d'établissement, ex. 1234567A/A/M/000.";
+        if (m.Groups[1].Value.Length is < 6 or > 7) return $"Matricule fiscal « {mf} » invalide : l'identifiant comporte 7 chiffres (ici {m.Groups[1].Value.Length}).";
+        if (m.Groups[2].Value == "") return $"Matricule fiscal « {mf} » invalide : la lettre clé manque après les 7 chiffres.";
+        if (m.Groups[3].Value != "" && m.Groups[4].Value == "") return $"Matricule fiscal « {mf} » invalide : code TVA et catégorie attendus (ex. A/M).";
+        if (m.Groups[3].Value != "")
+            return $"Matricule fiscal « {mf} » invalide : code TVA « {m.Groups[3].Value} » ou catégorie « {m.Groups[4].Value} » inconnus (code TVA : A, B, D, N ou P ; catégorie : M, P, C, N ou E).";
+        if (m.Groups[5].Value.Length is > 0 and not 3) return $"Matricule fiscal « {mf} » invalide : le n° d'établissement comporte 3 chiffres (000 pour le siège).";
+        return $"Matricule fiscal « {mf} » invalide (format 1234567A/A/M/000).";
+    }
+
+    /// <summary>Forme normalisée « 1234567A/A/M/000 » (ou « 1234567A » si seuls l'identifiant et la clé sont saisis).</summary>
     public static string NormaliserMatriculeFiscal(string? mf)
     {
-        var v = Nettoyer(mf);
-        var m = MfRegex().Match(v);
-        if (!m.Success) return v;
-        return m.Groups[3].Success
-            ? $"{m.Groups[1].Value}{m.Groups[2].Value}/{m.Groups[3].Value}/{m.Groups[4].Value}/{m.Groups[5].Value}"
-            : $"{m.Groups[1].Value}{m.Groups[2].Value}";
+        var p = Parties(mf);
+        if (p == null) return (mf ?? "").Trim().ToUpperInvariant();
+        var (id, cle, tva, cat, etab) = p.Value;
+        return tva == null ? $"{id}{cle}" : $"{id}{cle}/{tva}/{cat}/{etab}";
     }
 
     /// <summary>Forme compacte (sans « / ») utilisée dans le XML TEIF.</summary>

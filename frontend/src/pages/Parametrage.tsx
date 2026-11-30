@@ -203,7 +203,7 @@ export function ParamSociete() {
         <Field label="Raison sociale" large><input {...b.text("raisonSociale")} /></Field>
         <Field label="Forme juridique"><input {...b.text("formeJuridique")} /></Field>
         <Field label="Capital"><input {...b.text("capital")} /></Field>
-        <Field label="Matricule fiscal" aide="1234567A/A/M/000 — obligatoire pour la facture électronique"><input {...b.text("matriculeFiscal")} /></Field>
+        <Field label="Matricule fiscal" aide="7 chiffres + clé / code TVA / catégorie / établissement, ex. 1234567A/A/M/000 (avec ou sans barres) — obligatoire pour la facture électronique"><input {...b.text("matriculeFiscal")} /></Field>
         <Field label="Registre de commerce"><input {...b.text("registreCommerce")} /></Field>
         <Field label="Adresse" large><input {...b.text("adresse")} /></Field>
         <Field label="Code postal"><input {...b.text("codePostal")} /></Field>
