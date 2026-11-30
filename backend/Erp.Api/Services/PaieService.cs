@@ -12,6 +12,12 @@ namespace Erp.Api.Services;
 /// </summary>
 public class PaieService(ErpDbContext db, PresenceService presence)
 {
+    public async Task VerifierActif()
+    {
+        var p = await db.Parametres.AsNoTracking().FirstAsync();
+        if (!p.PaieActive || !p.RhActive) throw new ErreurMetier("Le module Paie est désactivé (Administration › Modules).");
+    }
+
     public async Task<ParametresPaie> Parametres() => await db.ParametresPaie.AsNoTracking().FirstOrDefaultAsync() ?? new ParametresPaie();
 
     public async Task<PeriodePaie> Periode(int annee, int mois, bool creer)
@@ -35,6 +41,7 @@ public class PaieService(ErpDbContext db, PresenceService presence)
     /// <summary>Calcule (ou recalcule) les bulletins en brouillon de la période ; les bulletins validés ne bougent pas.</summary>
     public async Task<int> Calculer(int annee, int mois, IReadOnlyCollection<int>? employeIds, string login)
     {
+        await VerifierActif();
         var periode = await Periode(annee, mois, true);
         Ouverte(periode);
         var du = new DateOnly(annee, mois, 1);
@@ -245,6 +252,7 @@ public class PaieService(ErpDbContext db, PresenceService presence)
 
     public async Task Valider(int annee, int mois, IReadOnlyCollection<int>? ids, bool valider)
     {
+        await VerifierActif();
         var periode = await Periode(annee, mois, false);
         Ouverte(periode);
         var q = db.BulletinsPaie.Where(b => b.Annee == annee && b.Mois == mois);

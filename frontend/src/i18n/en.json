@@ -2744,5 +2744,14 @@
   "Déclaration CNSS trimestrielle": "Quarterly CNSS return",
   "Ordre de virement": "Transfer order",
   "Simulateur brut → net": "Gross → net simulator",
-  "Rubriques": "Pay items"
+  "Rubriques": "Pay items",
+  "Bulletins du mois": "Monthly payslips",
+  "Simulateur net ↔ brut": "Net ↔ gross simulator",
+  "Taux, barème et rubriques": "Rates, tax scale and pay items",
+  "Simulateur de paie": "Payroll simulator",
+  "Net → brut": "Net → gross",
+  "Brut → net": "Gross → net",
+  "Déclarations": "Returns",
+  "Outils et réglages": "Tools and settings",
+  "Paie du mois": "Monthly payroll"
 }

@@ -463,8 +463,23 @@ function LiensBordereaux({ cheques }: { cheques?: boolean }) {
 }
 
 const MODULES_ACTIVABLES: ModuleActivable[] = [
+  { cle: "paieActive", titre: "Paie", icone: "paie",
+    resume: "Paie tunisienne : CNSS, IRPP, CSS, TFP, FOPROLOS, rubriques, avances et prêts, bulletins, déclarations CNSS et retenues à la source, virements, simulateur net ↔ brut. Nécessite le module Ressources humaines (employés, contrats, présence).",
+    reglages: () => (
+      <div className="cartes-param">
+        <div className="carte">
+          <h2>Mise en route</h2>
+          <Link to="/paie/parametres">1. Taux, barème IRPP, CSS, déductions, SMIG et rubriques</Link>
+          <Link to="/rh/employes">2. Fiches employés : salaire, type de rémunération, RIB, situation familiale, ayants droit, onglet Paie</Link>
+          <Link to="/paie">3. Paie du mois : calculer, contrôler, valider, payer, clôturer</Link>
+          <Link to="/paie/etats">4. États : livre de paie, CNSS trimestrielle, retenues à la source, certificats</Link>
+          <Link to="/paie/simulateur">Simulateur net ↔ brut</Link>
+          <Link to="/utilisateurs">Droits : module « Paie » dans les profils</Link>
+        </div>
+      </div>
+    ) },
   { cle: "rhActive", titre: "Ressources humaines", icone: "rh",
-    resume: "Dossiers des employés, contrats (CDI, CDD, SIVP, Karama, stage…), plannings fixes et dynamiques, pointeuses (ZKTeco, Hikvision, API, fichier), présence par service et par employé, validation journalière et clôture mensuelle, congés et absences, paie tunisienne (CNSS, IRPP, CSS, bulletins, déclarations).",
+    resume: "Dossiers des employés, contrats (CDI, CDD, SIVP, Karama, stage…), plannings fixes et dynamiques, pointeuses (ZKTeco, Hikvision, API, fichier), présence par service et par employé, validation journalière et clôture mensuelle, congés et absences.",
     reglages: () => (
       <div className="cartes-param">
         <div className="carte">
@@ -474,7 +489,6 @@ const MODULES_ACTIVABLES: ModuleActivable[] = [
           <Link to="/rh/employes/nouveau">3. Employés : fiche complète, planning, code pointeuse, contrat</Link>
           <Link to="/rh/presence/pointeuses">4. Pointeuses : liaison, envoi des employés, collecte des pointages</Link>
           <Link to="/rh/presence/jour">5. Présence : correction, validation journalière, clôture mensuelle</Link>
-          <Link to="/rh/paie/parametres">6. Paie : taux CNSS, barème IRPP, CSS, rubriques ; puis Paie du mois</Link>
           <Link to="/parametrage/numerotation">Numérotation des contrats (CT) et des demandes de congé (DA)</Link>
           <Link to="/utilisateurs">Droits : modules « RH », « RH : présence », « RH : congés » dans les profils</Link>
         </div>

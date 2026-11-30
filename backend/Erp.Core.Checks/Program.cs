@@ -422,6 +422,10 @@ Eq(true, netOk, "TEJ net servi = TTC − RS");
     Eq(989.706m, bAv.NetAPayer, "Paie : avance retenue sur le net");
     Eq(1500m * 0.02m, b1.Tfp, "Paie : TFP 2 %");
     Eq(750m + 2500m, PaieTunisie.ImpotAnnuel(20000, PaieTunisie.Bareme(pp.BaremeIrpp)), "Paie : impôt sur 20 000");
+    var inv = PaieTunisie.BrutPourNet(pp, seul, 1189.706m, []);
+    Eq(true, Math.Abs(inv.Base - 1500m) <= 0.002m && inv.Resultat.NetAPayer == 1189.706m, "Paie : net → brut retrouve 1 500 (au millime)");
+    var inv2 = PaieTunisie.BrutPourNet(pp, fam, 2000m, [new("NS", "Transport non soumis", TypeRubrique.Gain, 50, false, false)]);
+    Eq(true, inv2.Resultat.NetAPayer >= 2000m && inv2.Resultat.NetAPayer < 2000.002m, "Paie : net → brut au millime avec famille et indemnité non soumise");
 }
 
 Console.WriteLine(echecs == 0 ? "\nTous les contrôles passent." : $"\n{echecs} échec(s).");

@@ -98,6 +98,9 @@ public class ParametrageController(ErpDbContext db, Erp.Api.Services.AccesDepots
         p.EfactureP12 = ex.EfactureP12; p.EfactureP12MotDePasse = ex.EfactureP12MotDePasse;
         p.EfactureCertSujet = ex.EfactureCertSujet; p.EfactureCertEmetteur = ex.EfactureCertEmetteur; p.EfactureCertFin = ex.EfactureCertFin;
         if (p.EfactureNiveau is < 1 or > 3) p.EfactureNiveau = 1;
+        if (p.PaieActive && !p.RhActive)
+            throw new ErreurMetier(ex.RhActive ? "Le module Paie utilise les employés du module Ressources humaines : désactivez d'abord la Paie."
+                : "Le module Paie utilise les employés, contrats et la présence du module Ressources humaines : activez d'abord Ressources humaines.");
         db.Entry(ex).CurrentValues.SetValues(p);
         await db.SaveChangesAsync();
         return await Generaux();
