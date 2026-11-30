@@ -5,6 +5,7 @@ import App from "./App";
 import { demarrerTraduction } from "./i18n";
 import "./styles.css";
 import "./themes.css";
+import "./modern.css";
 
 demarrerTraduction();
 

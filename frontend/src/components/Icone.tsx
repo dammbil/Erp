@@ -1,6 +1,14 @@
 /** Icônes au trait (24 × 24) du menu et des écrans. */
 /** Tracés d'icônes (24 × 24, trait). */
 export const ICONES: Record<string, string> = {
+  recherche: "M10.5 18a7.5 7.5 0 1 0 0-15 7.5 7.5 0 0 0 0 15zM16 16l5 5",
+  menu: "M4 6h16M4 12h16M4 18h16",
+  fermer: "M6 6l12 12M18 6L6 18",
+  chevron: "M9 5l7 7-7 7",
+  grille: "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z",
+  plus: "M12 5v14M5 12h14",
+  calendrier: "M5 5h14v16H5zM8 3v4M16 3v4M5 10h14",
+  actualiser: "M20 7v5h-5M4 17v-5h5M6 6a8 8 0 0 1 13 2M18 18a8 8 0 0 1-13-2",
   accueil: "M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10",
   ventes: "M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h5",
   encaissements: "M3 7h18v10H3zM3 11h18M7 15h3",

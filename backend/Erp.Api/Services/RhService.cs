@@ -7,6 +7,7 @@ namespace Erp.Api.Services;
 
 public record DemandeAbsenceSaisie(int EmployeId, int TypeAbsenceId, DateOnly Du, DateOnly Au, bool DebutApresMidi, bool FinMatin, decimal? Heures, string? Motif);
 public record RuptureContrat(DateOnly Date, string Motif, int PreavisJours, bool SortieEmploye);
+public record ChangementSalaire(decimal SalaireBase, string? TypeSalaire, decimal TauxHoraire, DateOnly DateEffet, string? Motif, bool Rappel = true);
 public record SoldeConges(int EmployeId, decimal Initial, DateOnly Depuis, decimal Acquis, decimal Pris, decimal Ajustements, decimal EnAttente, decimal Solde);
 
 /// <summary>
@@ -30,6 +31,54 @@ public class RhService(ErpDbContext db, SequenceService sequences, PresenceServi
         var existants = await db.Employes.AsNoTracking().Select(e => e.Matricule).ToListAsync();
         var max = existants.Where(m => m.StartsWith(prefixe)).Select(m => int.TryParse(m[prefixe.Length..], out var n) ? n : 0).DefaultIfEmpty(0).Max();
         return $"{prefixe}{max + 1:0000}";
+    }
+
+    // ------------------------------------------------------------------ Salaires
+    /// <summary>
+    /// Changement de salaire daté : l'historique garde chaque salaire avec sa date d'effet (le salaire d'embauche est
+    /// enregistré au premier changement) ; la fiche porte le salaire le plus récent.
+    /// </summary>
+    public async Task<HistoriqueSalaire> ChangerSalaire(int employeId, ChangementSalaire c, string login, int? contratId = null)
+    {
+        var e = await db.Employes.FirstOrDefaultAsync(x => x.Id == employeId) ?? throw new ErreurMetier("Employé introuvable.");
+        var type = string.IsNullOrWhiteSpace(c.TypeSalaire) ? e.TypeSalaire ?? "Mensuel" : c.TypeSalaire;
+        if (c.SalaireBase < 0 || c.TauxHoraire < 0) throw new ErreurMetier("Montants négatifs interdits.");
+        if (type == "Horaire" ? c.TauxHoraire <= 0 && c.SalaireBase <= 0 : c.SalaireBase <= 0) throw new ErreurMetier("Indiquez le nouveau salaire.");
+        if (c.DateEffet < e.DateEmbauche) throw new ErreurMetier($"La date d'effet précède l'embauche ({e.DateEmbauche:dd/MM/yyyy}).");
+        if (c.DateEffet > DateOnly.FromDateTime(DateTime.Today).AddYears(1)) throw new ErreurMetier("Date d'effet trop lointaine.");
+        var hist = await db.HistoriquesSalaire.Where(h => h.EmployeId == employeId).OrderBy(h => h.DateEffet).ToListAsync();
+        if (hist.Count == 0 && c.DateEffet > e.DateEmbauche && (e.SalaireBase > 0 || e.TauxHoraire > 0))
+        {
+            // Premier changement : le salaire jusque-là en vigueur devient la première ligne d'historique
+            var initial = new HistoriqueSalaire { EmployeId = employeId, DateEffet = e.DateEmbauche, SalaireBase = e.SalaireBase, TypeSalaire = e.TypeSalaire ?? "Mensuel",
+                TauxHoraire = e.TauxHoraire, Motif = "Salaire à l'embauche", Utilisateur = login };
+            db.HistoriquesSalaire.Add(initial);
+            hist.Add(initial);
+        }
+        var h = hist.FirstOrDefault(x => x.DateEffet == c.DateEffet);
+        if (h == null) { h = new HistoriqueSalaire { EmployeId = employeId, DateEffet = c.DateEffet }; db.HistoriquesSalaire.Add(h); hist.Add(h); }
+        h.SalaireBase = c.SalaireBase; h.TypeSalaire = type; h.TauxHoraire = c.TauxHoraire; h.Motif = c.Motif?.Trim(); h.Utilisateur = login; h.CreeLe = DateTime.UtcNow;
+        h.ContratTravailId = contratId ?? h.ContratTravailId;
+        // La fiche porte le salaire de la date d'effet la plus récente
+        var recent = hist.OrderBy(x => x.DateEffet).Last();
+        e.SalaireBase = recent.SalaireBase; e.TypeSalaire = recent.TypeSalaire; e.TauxHoraire = recent.TauxHoraire;
+        await db.SaveChangesAsync();
+        return h;
+    }
+
+    public async Task SupprimerSalaire(int id)
+    {
+        var h = await db.HistoriquesSalaire.FindAsync(id) ?? throw new ErreurMetier("Ligne d'historique introuvable.");
+        var hist = await db.HistoriquesSalaire.Where(x => x.EmployeId == h.EmployeId).OrderBy(x => x.DateEffet).ToListAsync();
+        if (hist.Count <= 1 || hist[0].Id == h.Id) throw new ErreurMetier("Le salaire d'embauche ne se supprime pas : modifiez-le ou ajoutez un changement.");
+        if (await db.BulletinsPaie.AnyAsync(b => b.EmployeId == h.EmployeId && b.Statut == StatutBulletin.Valide && (b.Annee * 100 + b.Mois) >= h.DateEffet.Year * 100 + h.DateEffet.Month))
+            throw new ErreurMetier("Des bulletins validés appliquent déjà ce salaire : saisissez plutôt un nouveau changement.");
+        db.HistoriquesSalaire.Remove(h);
+        hist.Remove(h);
+        var e = await db.Employes.FirstAsync(x => x.Id == h.EmployeId);
+        var recent = hist.Last();
+        e.SalaireBase = recent.SalaireBase; e.TypeSalaire = recent.TypeSalaire; e.TauxHoraire = recent.TauxHoraire;
+        await db.SaveChangesAsync();
     }
 
     // ------------------------------------------------------------------ Contrats
@@ -61,9 +110,12 @@ public class RhService(ErpDbContext db, SequenceService sequences, PresenceServi
         if (c.FonctionId != null) e.FonctionId = c.FonctionId;
         if (!string.IsNullOrWhiteSpace(c.Categorie)) e.Categorie = c.Categorie;
         if (!string.IsNullOrWhiteSpace(c.Echelon)) e.Echelon = c.Echelon;
-        if (c.SalaireBase > 0) e.SalaireBase = c.SalaireBase;
         if (!string.IsNullOrWhiteSpace(c.LieuTravail)) e.LieuTravail = c.LieuTravail;
         await db.SaveChangesAsync();
+        // Salaire du contrat (ou de l'avenant) : historisé à sa date de début
+        if (c.SalaireBase > 0 && c.SalaireBase != e.SalaireBase)
+            await ChangerSalaire(e.Id, new ChangementSalaire(c.SalaireBase, e.TypeSalaire, e.TauxHoraire, c.DateDebut < e.DateEmbauche ? e.DateEmbauche : c.DateDebut,
+                $"{(c.Avenant ? "Avenant" : "Contrat")} {c.Numero}"), c.Utilisateur ?? "", c.Id);
         await tx.CommitAsync();
         return c;
     }

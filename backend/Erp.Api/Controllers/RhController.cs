@@ -13,7 +13,7 @@ public record AjustementSaisie(int EmployeId, DateOnly Date, decimal Jours, stri
 [ApiController]
 [Route("api/rh")]
 [Module(Modules.Rh)]
-public class RhController(ErpDbContext db, RhService rh, PresenceService presence) : ControllerBase
+public class RhController(ErpDbContext db, RhService rh, PresenceService presence, PaieService paie) : ControllerBase
 {
     string Login => User.Identity?.Name ?? "";
     static DateOnly Auj => DateOnly.FromDateTime(DateTime.Today);
@@ -182,6 +182,12 @@ public class RhController(ErpDbContext db, RhService rh, PresenceService presenc
         if (string.IsNullOrWhiteSpace(s.Matricule)) s.Matricule = e.Matricule;
         s.Matricule = s.Matricule.Trim();
         await Verifier(s, id);
+        // Le salaire change par « Changer le salaire » (historique daté) ; une simple correction reste possible tant qu'il n'y a ni historique ni bulletin validé
+        if (s.SalaireBase != e.SalaireBase || s.TauxHoraire != e.TauxHoraire || (s.TypeSalaire ?? "Mensuel") != (e.TypeSalaire ?? "Mensuel"))
+        {
+            if (await db.HistoriquesSalaire.AnyAsync(h => h.EmployeId == id) || await db.BulletinsPaie.AnyAsync(b => b.EmployeId == id && b.Statut == StatutBulletin.Valide))
+                throw new ErreurMetier("Le salaire se modifie avec « Changer le salaire » (date d'effet et historique), pas depuis la fiche.");
+        }
         var planningChange = e.PlanningTypeId != s.PlanningTypeId || e.DispenseePointage != s.DispenseePointage || e.ServiceId != s.ServiceId;
         db.Entry(e).CurrentValues.SetValues(s);
         await db.SaveChangesAsync();
@@ -229,6 +235,7 @@ public class RhController(ErpDbContext db, RhService rh, PresenceService presenc
         if (await db.Employes.AnyAsync(x => x.ResponsableId == id) || await db.ServicesRh.AnyAsync(s => s.ResponsableId == id))
             throw new ErreurMetier("L'employé est responsable d'autres employés ou d'un service.");
         db.AyantsDroit.RemoveRange(await db.AyantsDroit.Where(a => a.EmployeId == id).ToListAsync());
+        db.HistoriquesSalaire.RemoveRange(await db.HistoriquesSalaire.Where(a => a.EmployeId == id).ToListAsync());
         db.PresencesJour.RemoveRange(await db.PresencesJour.Where(a => a.EmployeId == id).ToListAsync());
         db.AffectationsPlanning.RemoveRange(await db.AffectationsPlanning.Where(a => a.EmployeId == id).ToListAsync());
         db.AjustementsConges.RemoveRange(await db.AjustementsConges.Where(a => a.EmployeId == id).ToListAsync());
@@ -236,6 +243,39 @@ public class RhController(ErpDbContext db, RhService rh, PresenceService presenc
         db.Employes.Remove(e);
         await db.SaveChangesAsync();
         return NoContent();
+    }
+
+    // ------------------------------------------------------------------ Historique des salaires
+    [HttpGet("employes/{id:int}/salaires")]
+    public async Task<object> Salaires(int id)
+    {
+        var e = await db.Employes.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id) ?? throw new ErreurMetier("Employé introuvable.");
+        var h = await db.HistoriquesSalaire.AsNoTracking().Where(x => x.EmployeId == id).OrderByDescending(x => x.DateEffet).ToListAsync();
+        if (h.Count == 0)
+            return new[] { new { Id = 0, DateEffet = e.DateEmbauche, e.SalaireBase, e.TypeSalaire, e.TauxHoraire, Motif = (string?)"Salaire à l'embauche", Utilisateur = (string?)null,
+                CreeLe = (DateTime?)null, ContratTravailId = (int?)null, Variation = (decimal?)null } };
+        return h.Select((x, i) =>
+        {
+            var prec = i + 1 < h.Count ? h[i + 1] : null;
+            decimal? variation = prec is { SalaireBase: > 0 } ? Math.Round((x.SalaireBase - prec.SalaireBase) / prec.SalaireBase * 100, 2) : null;
+            return new { x.Id, x.DateEffet, x.SalaireBase, x.TypeSalaire, x.TauxHoraire, x.Motif, x.Utilisateur, CreeLe = (DateTime?)x.CreeLe, x.ContratTravailId, Variation = variation };
+        }).ToList();
+    }
+
+    [HttpPost("employes/{id:int}/salaires"), Droit(ActionDroit.Modifier)]
+    public async Task<object> ChangerSalaire(int id, ChangementSalaire c)
+    {
+        var h = await rh.ChangerSalaire(id, c, Login);
+        var r = await paie.AppliquerChangementSalaire(id, c.DateEffet, c.Rappel, Login);
+        return new { Historique = h, Paie = r };
+    }
+
+    [HttpDelete("salaires/{id:int}"), Droit(ActionDroit.Modifier)]
+    public async Task<object> SupprimerSalaire(int id)
+    {
+        var h = await db.HistoriquesSalaire.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id) ?? throw new ErreurMetier("Ligne d'historique introuvable.");
+        await rh.SupprimerSalaire(id);
+        return new { Paie = await paie.AppliquerChangementSalaire(h.EmployeId, h.DateEffet, true, Login) };
     }
 
     // ------------------------------------------------------------------ Ayants droit

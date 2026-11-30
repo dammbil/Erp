@@ -38,7 +38,7 @@ public static class Seed
                 R("AVN", "Avantage en nature (véhicule, logement)", TypeRubrique.Gain, 300),
                 R("13M", "Prime de fin d'année / 13e mois", TypeRubrique.Gain, 400, exc: true),
                 R("BILAN", "Prime de bilan / intéressement", TypeRubrique.Gain, 410, exc: true),
-                R("RAPPEL", "Rappel de salaire", TypeRubrique.Gain, 420),
+                R("RAPPEL", "Rappel de salaire", TypeRubrique.Gain, 420, exc: true),
                 R("CONGP", "Indemnité compensatrice de congés payés", TypeRubrique.Gain, 430, exc: true),
                 R("INDLIC", "Indemnité de licenciement (non imposable dans la limite légale)", TypeRubrique.Gain, 440, cnss: false, irpp: false, exc: true),
                 R("REMB", "Remboursement de frais (non soumis)", TypeRubrique.Gain, 450, cnss: false, irpp: false),
