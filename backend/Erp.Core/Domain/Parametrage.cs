@@ -179,6 +179,8 @@ public class Parametres : Entity
     public bool FabricationActive { get; set; }
     /// <summary>Module Ressources humaines : employés, contrats, plannings, pointeuses, présence, congés.</summary>
     public bool RhActive { get; set; }
+    /// <summary>Modules déjà pris en compte dans les profils types (les nouveaux modules d'une mise à jour y sont ajoutés une seule fois).</summary>
+    public string? ModulesProfilsConnus { get; set; }
     /// <summary>Dépôt dont sort le stock vendu au POS (vide = dépôt par défaut).</summary>
     public int? PosDepotId { get; set; }
     /// <summary>Client des ventes au comptoir (vide = « Client comptant » sans fiche).</summary>

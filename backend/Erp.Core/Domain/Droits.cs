@@ -82,8 +82,45 @@ public static class Modules
         new(Marges, "Analyse des marges", "Analyse", LectureSeule),
         new(Parametrage, "Paramétrage", "Administration", Tout),
         new(Utilisateurs, "Utilisateurs et profils de droits", "Administration", Tout),
-        new(Reprise, "Reprise de données (Dolibarr)", "Administration", [ActionDroit.Lire, ActionDroit.Creer]),
+        new(Reprise, "Reprise de données (Dolibarr, Sage, Odoo)", "Administration", [ActionDroit.Lire, ActionDroit.Creer]),
     ];
 
     public static bool Existe(string code) => Tous.Any(m => m.Code == code);
+
+    /// <summary>Ce que chaque action permet concrètement, par module (aide de l'écran des profils). Ordre : lire, créer, modifier, supprimer.</summary>
+    public static readonly Dictionary<string, string[]> Aide = new()
+    {
+        [TableauDeBord] = ["Indicateurs et alertes du tableau de bord", "", "", ""],
+        [Tiers] = ["Fiches clients, fournisseurs, prospects, relevés", "Créer un tiers", "Modifier un tiers, plafond, conditions", "Supprimer un tiers sans pièce"],
+        [Articles] = ["Articles, prix, familles, variantes", "Créer un article, une famille", "Modifier prix, tarifs, attributs", "Supprimer un article sans mouvement"],
+        [Etiquettes] = ["Imprimer les étiquettes articles", "", "", ""],
+        [Stock] = ["État du stock, mouvements, lots, expirations", "Bons de transfert et de correction", "Valider ou annuler un bon de stock", "Supprimer un bon en brouillon"],
+        [DemandesTransfert] = ["Demandes entre dépôts", "Demander vers ses dépôts", "Accepter / refuser pour ses dépôts", "Supprimer une demande"],
+        [Inventaires] = ["Inventaires", "Ouvrir un inventaire, compter", "Valider (ajuste le stock)", "Supprimer un inventaire non validé"],
+        [Depots] = ["Dépôts et zones", "Créer un dépôt, une zone", "Modifier", "Supprimer un dépôt vide"],
+        [Fabrication] = ["Ordres de fabrication, nomenclatures, postes, charge", "Créer OF, nomenclature, poste", "Confirmer, démarrer, pointer les temps, terminer (entrée en stock)", "Supprimer / annuler un OF non terminé"],
+        [Rh] = ["Tableau de bord RH, fiches employés (salaire compris), contrats, alertes", "Créer employés, contrats, services, fonctions", "Modifier fiches, activer / renouveler / rompre un contrat, sortie, paramètres RH", "Supprimer un employé sans historique, un contrat en brouillon"],
+        [RhPresence] = ["Planning, pointages, présence journalière et mensuelle, pointeuses", "Pointage manuel, import de fichier, horaires, plannings, pointeuses", "Modifier le planning, corriger, recalculer, valider la journée, clôturer le mois, envoyer / collecter", "Supprimer un pointage manuel, un horaire, une pointeuse"],
+        [RhConges] = ["Demandes de congé et d'absence, soldes, calendrier", "Saisir une demande, un ajustement de solde", "Approuver, refuser, annuler un congé", "Supprimer une demande non approuvée"],
+        [Commandes] = ["Commandes fournisseurs, proposition de réapprovisionnement", "Créer une commande", "Valider, modifier, clôturer", "Supprimer / annuler une commande"],
+        [Receptions] = ["Réceptions", "Réceptionner (entrée en stock)", "Modifier, valider", "Annuler une réception"],
+        [FacturesFournisseurs] = ["Factures, avoirs fournisseurs, charges", "Saisir une facture, une charge", "Modifier, valider", "Supprimer / annuler"],
+        [Devis] = ["Devis", "Créer un devis", "Modifier, envoyer, accepter, transformer", "Supprimer un devis"],
+        [Factures] = ["Factures et avoirs clients", "Créer une facture, un avoir", "Modifier un brouillon, valider", "Annuler une facture"],
+        [Livraisons] = ["Bons de livraison, retours clients", "Créer un bon", "Valider, modifier", "Annuler un bon"],
+        [Pos] = ["Tickets, sessions, rapport du point de vente", "Vendre (ouvrir une session, encaisser)", "Modifier un ticket sans l'annuler (même session clôturée, différence rendue depuis une caisse ouverte)", "Annuler un ticket"],
+        [Efacture] = ["Factures électroniques El Fatoora", "", "Générer, signer, déposer sur TTN", ""],
+        [Location] = ["Contrats et bons de location", "Créer contrat / bon", "Modifier, facturer, restituer", "Annuler"],
+        [Reglements] = ["Règlements, traites, retenues subies", "Encaisser (espèces, chèque, virement, traite et échéances)", "Modifier un règlement, une traite ; émettre, encaisser, rejeter", "Supprimer un règlement, une traite"],
+        [BordereauxCheques] = ["Bordereaux de chèques", "Créer un bordereau", "Remettre en banque, créditer", "Supprimer un bordereau"],
+        [BordereauxTraites] = ["Bordereaux de traites", "Créer un bordereau", "Remettre à l'encaissement / à l'escompte", "Supprimer un bordereau"],
+        [Banque] = ["Comptes bancaires, soldes, relevé", "Écritures diverses, virements entre comptes", "Pointer le relevé, modifier une écriture", "Supprimer une écriture diverse"],
+        [PaiementsFournisseurs] = ["Paiements, échéancier, dettes, certificats de retenue", "Payer un fournisseur", "Modifier un paiement", "Supprimer un paiement"],
+        [Caisse] = ["Journal de caisse, sessions POS", "Mouvements, alimentation, transferts caisse / banque", "Clôturer une caisse", "Supprimer un mouvement"],
+        [Tej] = ["Plateforme TEJ", "Préparer les déclarations", "Déposer", ""],
+        [Marges] = ["Analyse des marges", "", "", ""],
+        [Parametrage] = ["Paramétrage", "Ajouter dans les tables (modes de paiement, banques, taxes…)", "Société, apparence, page de connexion, modèles, modules, numérotation", "Supprimer dans les tables"],
+        [Utilisateurs] = ["Liste des utilisateurs", "Créer un utilisateur", "Modifier, désactiver, réinitialiser le mot de passe", "Supprimer un utilisateur"],
+        [Reprise] = ["Reprise de données (Dolibarr, Sage, Odoo)", "Lancer une reprise", "", ""],
+    };
 }

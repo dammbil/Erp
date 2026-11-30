@@ -259,41 +259,7 @@ public static class Seed
             new CategorieCharge { Code = "LOGIC", Libelle = "Logiciels et abonnements", CompteComptable = "6135" },
             new CategorieCharge { Code = "AUTRE", Libelle = "Autres charges", CompteComptable = "628" });
 
-        if (!await db.Profils.AnyAsync())
-        {
-            // Profils types, modifiables dans Utilisateurs › Profils de droits
-            static ProfilDroit D(string m, string droits) => new()
-            { Module = m, Lire = droits.Contains('L'), Creer = droits.Contains('C'), Modifier = droits.Contains('M'), Supprimer = droits.Contains('S') };
-            static List<ProfilDroit> F(IEnumerable<ProfilDroit> d) => d.GroupBy(x => x.Module).Select(g => new ProfilDroit
-            { Module = g.Key, Lire = g.Any(x => x.Lire), Creer = g.Any(x => x.Creer), Modifier = g.Any(x => x.Modifier), Supprimer = g.Any(x => x.Supprimer) }).ToList();
-            db.Profils.AddRange(
-                new Profil
-                {
-                    Nom = "Commercial", Description = "Tiers, devis, factures, livraisons et encaissements",
-                    Droits = [D(Modules.TableauDeBord, "L"), D(Modules.Tiers, "LCM"), D(Modules.Articles, "L"), D(Modules.Devis, "LCMS"), D(Modules.Factures, "LCM"),
-                        D(Modules.Livraisons, "LCM"), D(Modules.Reglements, "LC"), D(Modules.Stock, "L"), D(Modules.Location, "LCM"), D(Modules.Caisse, "LC"), D(Modules.Pos, "LCM"), D(Modules.Etiquettes, "L")]
-                },
-                new Profil
-                {
-                    Nom = "Magasinier", Description = "Stock, transferts, inventaires, réceptions et livraisons",
-                    Droits = [D(Modules.Articles, "L"), D(Modules.Stock, "LCM"), D(Modules.Inventaires, "LCM"), D(Modules.Livraisons, "LCM"),
-                        D(Modules.Receptions, "LCM"), D(Modules.Commandes, "L"), D(Modules.Depots, "L"), D(Modules.Location, "L"), D(Modules.Etiquettes, "L"), D(Modules.DemandesTransfert, "LCMS")]
-                },
-                new Profil
-                {
-                    Nom = "Comptable", Description = "Consultation de tout, règlements, achats, retenues et facture électronique",
-                    Droits = F([.. Modules.Tous.Where(m => m.Code is not (Modules.Utilisateurs or Modules.Reprise)).Select(m => D(m.Code, "L")),
-                        D(Modules.Reglements, "LCMS"), D(Modules.FacturesFournisseurs, "LCMS"), D(Modules.PaiementsFournisseurs, "LCMS"),
-                        D(Modules.Tej, "LCM"), D(Modules.Efacture, "LM"), D(Modules.Caisse, "LCMS"),
-                        D(Modules.BordereauxCheques, "LCMS"), D(Modules.BordereauxTraites, "LCMS")])
-                },
-                new Profil
-                {
-                    Nom = "Consultation", Description = "Lecture seule sur tous les modules sauf l'administration",
-                    Droits = [.. Modules.Tous.Where(m => m.Groupe != "Administration").Select(m => D(m.Code, "L"))]
-                });
-            await db.SaveChangesAsync();
-        }
+        await ProfilsTypes(db);
 
         if (!await db.Utilisateurs.AnyAsync())
         {
@@ -302,6 +268,100 @@ public static class Seed
             db.Utilisateurs.Add(admin);
             await db.SaveChangesAsync();
         }
+    }
+
+    static ProfilDroit D(string m, string droits) => new()
+    { Module = m, Lire = droits.Contains('L'), Creer = droits.Contains('C'), Modifier = droits.Contains('M'), Supprimer = droits.Contains('S') };
+
+    /// <summary>Droits par défaut d'un module pour chaque profil type (vide = aucun).</summary>
+    static string DroitsTypes(string profil, ModuleErp m) => profil switch
+    {
+        "Commercial" => m.Code switch
+        {
+            Modules.TableauDeBord or Modules.Articles or Modules.Stock or Modules.Etiquettes => "L",
+            Modules.Tiers or Modules.Factures or Modules.Livraisons or Modules.Location or Modules.Pos => "LCM",
+            Modules.Devis => "LCMS", Modules.Reglements or Modules.Caisse => "LC", _ => "",
+        },
+        "Magasinier" => m.Code switch
+        {
+            Modules.Articles or Modules.Commandes or Modules.Depots or Modules.Location or Modules.Etiquettes or Modules.Fabrication => "L",
+            Modules.Stock or Modules.Inventaires or Modules.Livraisons or Modules.Receptions => "LCM", Modules.DemandesTransfert => "LCMS", _ => "",
+        },
+        "Comptable" => m.Code switch
+        {
+            Modules.Utilisateurs or Modules.Reprise => "",
+            Modules.Reglements or Modules.FacturesFournisseurs or Modules.PaiementsFournisseurs or Modules.Caisse or Modules.Banque
+                or Modules.BordereauxCheques or Modules.BordereauxTraites => "LCMS",
+            Modules.Tej => "LCM", Modules.Efacture => "LM", _ => "L",
+        },
+        "Consultation" => m.Groupe == "Administration" ? "" : "L",
+        "Responsable RH" => m.Code switch
+        {
+            Modules.Rh or Modules.RhPresence or Modules.RhConges => "LCMS", Modules.TableauDeBord => "L", _ => "",
+        },
+        "Chef d'équipe (présence)" => m.Code switch
+        {
+            Modules.RhPresence => "LCM", Modules.RhConges => "LC", _ => "",
+        },
+        "Responsable production" => m.Code switch
+        {
+            Modules.Fabrication => "LCMS", Modules.Stock or Modules.DemandesTransfert => "LCM",
+            Modules.Articles or Modules.Depots or Modules.Commandes or Modules.TableauDeBord => "L", _ => "",
+        },
+        "Trésorier" => m.Code switch
+        {
+            Modules.Banque or Modules.Caisse or Modules.Reglements or Modules.BordereauxCheques or Modules.BordereauxTraites or Modules.PaiementsFournisseurs => "LCMS",
+            Modules.TableauDeBord or Modules.Tiers or Modules.Factures or Modules.FacturesFournisseurs => "L", _ => "",
+        },
+        _ => "",
+    };
+
+    static readonly (string Nom, string Description)[] Types =
+    [
+        ("Commercial", "Tiers, devis, factures, livraisons et encaissements"),
+        ("Magasinier", "Stock, transferts, inventaires, réceptions et livraisons"),
+        ("Comptable", "Consultation de tout, règlements, banque, achats, retenues et facture électronique"),
+        ("Consultation", "Lecture seule sur tous les modules sauf l'administration"),
+        ("Responsable RH", "Employés, contrats, planning, pointeuses, présence et congés"),
+        ("Chef d'équipe (présence)", "Planning, pointages et présence de son équipe, saisie des demandes de congé"),
+        ("Responsable production", "Ordres de fabrication, nomenclatures, postes, consommations de stock"),
+        ("Trésorier", "Banque, caisse, règlements, bordereaux, paiements fournisseurs"),
+    ];
+
+    /// <summary>
+    /// Profils types : créés à la première installation ; à chaque mise à jour qui ajoute des modules, ceux-ci reçoivent
+    /// leurs droits par défaut dans les profils types existants (sans toucher aux modules déjà réglés), et les profils types
+    /// liés à ces nouveaux modules sont créés. Une seule fois par module : un réglage de l'administrateur n'est jamais écrasé.
+    /// </summary>
+    static async Task ProfilsTypes(ErpDbContext db)
+    {
+        var p = await db.Parametres.FirstAsync();
+        var tous = Modules.Tous.Select(m => m.Code).ToList();
+        var premiere = !await db.Profils.AnyAsync();
+        // Installations antérieures à ce suivi : les modules récents sont considérés comme nouveaux
+        string[] recents = [Modules.Banque, Modules.Fabrication, Modules.Rh, Modules.RhPresence, Modules.RhConges];
+        var connus = p.ModulesProfilsConnus != null ? p.ModulesProfilsConnus.Split(',', StringSplitOptions.RemoveEmptyEntries).ToHashSet()
+            : premiere ? [] : tous.Except(recents).ToHashSet();
+        var nouveaux = Modules.Tous.Where(m => premiere || !connus.Contains(m.Code)).ToList();
+        if (nouveaux.Count == 0) return;
+        var profils = await db.Profils.Include(x => x.Droits).ToListAsync();
+        foreach (var (nom, description) in Types)
+        {
+            var droits = nouveaux.Select(m => D(m.Code, DroitsTypes(nom, m))).Where(d => d.Lire).ToList();
+            var pr = profils.FirstOrDefault(x => x.Nom == nom);
+            if (pr == null)
+            {
+                // Profil type créé à l'installation, ou quand un de ses modules arrive avec la mise à jour
+                if (droits.Count == 0) continue;
+                if (!premiere)
+                    droits = Modules.Tous.Select(m => D(m.Code, DroitsTypes(nom, m))).Where(d => d.Lire).ToList();
+                db.Profils.Add(new Profil { Nom = nom, Description = description, Droits = droits });
+            }
+            else
+                foreach (var d in droits.Where(d => pr.Droits.All(x => x.Module != d.Module))) pr.Droits.Add(d);
+        }
+        p.ModulesProfilsConnus = string.Join(",", tous);
+        await db.SaveChangesAsync();
     }
 
     static List<AttributValeur> Valeurs(params string[] v) =>

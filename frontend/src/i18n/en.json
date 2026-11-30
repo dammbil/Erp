@@ -2722,5 +2722,11 @@
   "Tous les services": "All departments",
   "Tous les employés": "All employees",
   "Ayants droit (conjoint, enfants)": "Dependants (spouse, children)",
-  "Ressources humaines : dossiers des employés": "Human resources: employee files"
+  "Ressources humaines : dossiers des employés": "Human resources: employee files",
+  "Filtrer les modules…": "Filter modules…",
+  "Accès aux modules activables et aux privilèges": "Access to optional modules and privileges",
+  "Tickets POS": "POS tickets",
+  "RH : employés": "HR: employees",
+  "RH : présence": "HR: attendance",
+  "RH : congés": "HR: leave"
 }

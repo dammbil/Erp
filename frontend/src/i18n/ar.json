@@ -2722,5 +2722,11 @@
   "Tous les services": "كل المصالح",
   "Tous les employés": "كل الأعوان",
   "Ayants droit (conjoint, enfants)": "أصحاب الحق (الزوج، الأبناء)",
-  "Ressources humaines : dossiers des employés": "الموارد البشرية: ملفات الأعوان"
+  "Ressources humaines : dossiers des employés": "الموارد البشرية: ملفات الأعوان",
+  "Filtrer les modules…": "تصفية الوحدات…",
+  "Accès aux modules activables et aux privilèges": "الوصول إلى الوحدات الاختيارية والصلاحيات",
+  "Tickets POS": "تذاكر نقطة البيع",
+  "RH : employés": "الموارد البشرية: الأعوان",
+  "RH : présence": "الموارد البشرية: الحضور",
+  "RH : congés": "الموارد البشرية: العطل"
 }

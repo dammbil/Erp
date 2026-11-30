@@ -379,5 +379,11 @@ Eq(true, netOk, "TEJ net servi = TTC − RS");
     Eq(new DateTime(2026, 11, 2, 17, 45, 0), l2?.DateHeure, "Import CSV : date et heure séparées");
 }
 
+{
+    // ---------------------------------------------------------------- Profils : aide par action pour chaque module
+    foreach (var m in Modules.Tous)
+        Eq(true, Modules.Aide.TryGetValue(m.Code, out var a) && a.Length == 4 && !string.IsNullOrWhiteSpace(a[0]), $"Aide des droits du module {m.Code}");
+}
+
 Console.WriteLine(echecs == 0 ? "\nTous les contrôles passent." : $"\n{echecs} échec(s).");
 return echecs == 0 ? 0 : 1;

@@ -277,6 +277,7 @@ public class ProfilsController(ErpDbContext db, Droits droits) : ControllerBase
         return Modules.Tous.Select(m => new
         {
             m.Code, m.Libelle, m.Groupe, Actions = m.Actions.Select(a => a.ToString()), Activable = m.Activation != null,
+            Aide = Modules.Aide.GetValueOrDefault(m.Code),
             Actif = m.Activation == null || typeof(Parametres).GetProperty(m.Activation)?.GetValue(p) is true
         });
     }
