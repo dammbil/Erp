@@ -94,6 +94,7 @@ public class ErpDbContext(DbContextOptions<ErpDbContext> options) : DbContext(op
     public DbSet<ElementFixePaie> ElementsFixesPaie => Set<ElementFixePaie>();
     public DbSet<ElementVariablePaie> ElementsVariablesPaie => Set<ElementVariablePaie>();
     public DbSet<PretSalarie> PretsSalaries => Set<PretSalarie>();
+    public DbSet<HistoriqueSalaire> HistoriquesSalaire => Set<HistoriqueSalaire>();
     public DbSet<PeriodePaie> PeriodesPaie => Set<PeriodePaie>();
     public DbSet<BulletinPaie> BulletinsPaie => Set<BulletinPaie>();
     public DbSet<LigneBulletin> LignesBulletin => Set<LigneBulletin>();
@@ -259,6 +260,7 @@ public class ErpDbContext(DbContextOptions<ErpDbContext> options) : DbContext(op
         m.Entity<ElementVariablePaie>(e => { e.HasIndex(x => new { x.Annee, x.Mois, x.EmployeId }); e.HasOne(x => x.Rubrique).WithMany().HasForeignKey(x => x.RubriqueId).OnDelete(DeleteBehavior.Restrict); });
         m.Entity<PretSalarie>(e => { e.HasIndex(x => x.EmployeId); e.HasOne(x => x.Employe).WithMany().HasForeignKey(x => x.EmployeId).OnDelete(DeleteBehavior.Restrict); });
         m.Entity<PeriodePaie>().HasIndex(x => new { x.Annee, x.Mois }).IsUnique();
+        m.Entity<HistoriqueSalaire>().HasIndex(x => new { x.EmployeId, x.DateEffet }).IsUnique();
         m.Entity<BulletinPaie>(e =>
         {
             e.HasIndex(x => new { x.Annee, x.Mois, x.EmployeId }).IsUnique();

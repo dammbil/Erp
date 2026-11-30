@@ -110,6 +110,23 @@ public class ElementVariablePaie : Entity
     public string? Utilisateur { get; set; }
 }
 
+/// <summary>
+/// Historique des salaires : chaque changement de salaire de base (ou de type de rémunération) avec sa date d'effet.
+/// La paie prend, jour par jour, le salaire en vigueur ; les bulletins validés gardent le salaire de leur calcul.
+/// </summary>
+public class HistoriqueSalaire : Entity
+{
+    public int EmployeId { get; set; }
+    public DateOnly DateEffet { get; set; }
+    public decimal SalaireBase { get; set; }
+    public string? TypeSalaire { get; set; }
+    public decimal TauxHoraire { get; set; }
+    public string? Motif { get; set; }
+    public int? ContratTravailId { get; set; }
+    public string? Utilisateur { get; set; }
+    public DateTime CreeLe { get; set; } = DateTime.UtcNow;
+}
+
 public enum TypePret { Avance, Pret }
 
 /// <summary>Avance sur salaire ou prêt, remboursé par retenue mensuelle sur les bulletins.</summary>

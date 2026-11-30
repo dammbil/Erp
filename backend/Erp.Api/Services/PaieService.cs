@@ -10,6 +10,9 @@ namespace Erp.Api.Services;
 /// et variables et les prêts, validation, paiement et clôture ; états (livre de paie, CNSS trimestrielle, retenues à la source,
 /// virements, récapitulatif annuel).
 /// </summary>
+public record EcartSalaire(int Annee, int Mois, decimal Paye, decimal Du, decimal Ecart);
+public record ResultatChangementSalaire(int Recalcules, decimal Rappel, string? Message, List<EcartSalaire> Ecarts);
+
 public class PaieService(ErpDbContext db, PresenceService presence)
 {
     public async Task VerifierActif()
@@ -75,6 +78,8 @@ public class PaieService(ErpDbContext db, PresenceService presence)
         var contrats = await db.ContratsTravail.AsNoTracking().Where(c => ids.Contains(c.EmployeId) && c.Statut != StatutContrat.Brouillon && c.DateDebut <= au
                 && (c.DateFin == null || c.DateFin >= du)).ToListAsync();
         var ayants = await db.AyantsDroit.AsNoTracking().Where(a => ids.Contains(a.EmployeId) && a.ACharge).ToListAsync();
+        var historiques = (await db.HistoriquesSalaire.AsNoTracking().Where(h => ids.Contains(h.EmployeId)).ToListAsync())
+            .GroupBy(h => h.EmployeId).ToDictionary(g => g.Key, g => g.OrderBy(x => x.DateEffet).ToList());
         var existants = await db.BulletinsPaie.Include(b => b.Lignes).Where(b => b.Annee == annee && b.Mois == mois && ids.Contains(b.EmployeId)).ToDictionaryAsync(b => b.EmployeId);
 
         var n = 0;
@@ -86,7 +91,8 @@ public class PaieService(ErpDbContext db, PresenceService presence)
             var heuresHebdo = contrat?.HeuresHebdomadaires is > 0 ? contrat.HeuresHebdomadaires : rh.HeuresHebdomadaires;
             var mesJours = jours.GetValueOrDefault(e.Id) ?? [];
             var elements = new List<ElementCalcul>();
-            var t = ConstruireElements(e, contrat, heuresHebdo, du, au, mesJours, types, p, rh, rubriques,
+            var hist = historiques.GetValueOrDefault(e.Id) ?? [];
+            var t = ConstruireElements(e, contrat, hist, heuresHebdo, du, au, mesJours, types, p, rh, rubriques,
                 fixes.Where(x => x.EmployeId == e.Id).ToList(), variables.Where(x => x.EmployeId == e.Id).ToList(), elements);
             foreach (var pr in prets.Where(x => x.EmployeId == e.Id))
             {
@@ -115,7 +121,8 @@ public class PaieService(ErpDbContext db, PresenceService presence)
             b.Matricule = e.Matricule; b.NomComplet = e.NomComplet; b.Cin = e.Cin; b.NumeroCnss = e.NumeroCnss; b.Service = e.Service?.Libelle; b.Fonction = e.Fonction?.Libelle;
             b.Categorie = contrat?.Categorie ?? e.Categorie; b.Echelon = contrat?.Echelon ?? e.Echelon; b.TypeContrat = contrat?.Type.ToString();
             b.SituationFamiliale = e.SituationFamiliale.ToString(); b.EnfantsACharge = enfants.Count; b.ChefDeFamille = chef; b.DateEmbauche = e.DateAnciennete ?? e.DateEmbauche;
-            b.TypeSalaire = e.TypeSalaire; b.SalaireBase = e.SalaireBase; b.TauxHoraire = t.TauxHoraire; b.HeuresHebdomadaires = heuresHebdo;
+            var enVigueur = SalaireAu(e, contrat, hist, au);
+            b.TypeSalaire = enVigueur.Type; b.SalaireBase = enVigueur.Salaire; b.TauxHoraire = t.TauxHoraire; b.HeuresHebdomadaires = heuresHebdo;
             b.ModePaiement = e.ModePaiementSalaire; b.Rib = e.Rib;
             b.JoursTravailles = t.JoursTravailles; b.JoursAbsence = t.JoursAbsence; b.JoursConges = t.JoursConges;
             b.HeuresTravaillees = t.Heures; b.HeuresSup = t.HeuresSup; b.HeuresNuit = t.HeuresNuit;
@@ -126,7 +133,7 @@ public class PaieService(ErpDbContext db, PresenceService presence)
             // Contrôle du salaire minimum (SMIG mensuel selon le régime horaire)
             var smig = heuresHebdo < 48 ? p.SmigMensuel40 : p.SmigMensuel48;
             var stage = contrat?.Type is TypeContrat.Sivp or TypeContrat.Stage or TypeContrat.Apprentissage;
-            b.Note = (e.TypeSalaire ?? "Mensuel") == "Mensuel" && !stage && (contrat?.SalaireBase is > 0 ? contrat.SalaireBase : e.SalaireBase) < smig
+            b.Note = enVigueur.Type == "Mensuel" && !stage && enVigueur.Salaire < smig
                 ? $"Salaire de base inférieur au SMIG ({smig:0.000} pour {heuresHebdo:0} h / semaine)." : null;
             b.Lignes = Lignes(elements, res, p, rh.TauxAccidentTravail);
             n++;
@@ -139,54 +146,97 @@ public class PaieService(ErpDbContext db, PresenceService presence)
 
     record Temps(decimal JoursTravailles, decimal JoursAbsence, decimal JoursConges, decimal Heures, decimal HeuresSup, decimal HeuresNuit, decimal TauxHoraire);
 
-    /// <summary>Salaire de base selon le type de rémunération, retenues d'absence, heures supplémentaires, éléments fixes et variables.</summary>
-    static Temps ConstruireElements(Employe e, ContratTravail? contrat, decimal heuresHebdo, DateOnly du, DateOnly au, List<PresenceJour> j,
+    public record SalaireVigueur(DateOnly De, DateOnly A, decimal Salaire, string Type, decimal TauxHoraire);
+
+    /// <summary>Salaire en vigueur à une date : historique daté, sinon contrat, sinon fiche employé.</summary>
+    public static SalaireVigueur SalaireAu(Employe e, ContratTravail? contrat, List<HistoriqueSalaire> hist, DateOnly d)
+    {
+        var h = hist.Where(x => x.DateEffet <= d).OrderBy(x => x.DateEffet).LastOrDefault() ?? (hist.Count > 0 && hist[0].DateEffet > d ? hist[0] : null);
+        if (h != null) return new(d, d, h.SalaireBase, h.TypeSalaire ?? e.TypeSalaire ?? "Mensuel", h.TauxHoraire);
+        return new(d, d, contrat?.SalaireBase is > 0 ? contrat.SalaireBase : e.SalaireBase, e.TypeSalaire ?? "Mensuel", e.TauxHoraire);
+    }
+
+    /// <summary>Périodes de salaire homogène entre deux dates (un changement en cours de mois donne deux périodes).</summary>
+    public static List<SalaireVigueur> Segments(Employe e, ContratTravail? contrat, List<HistoriqueSalaire> hist, DateOnly de, DateOnly a)
+    {
+        var bornes = new List<DateOnly> { de };
+        bornes.AddRange(hist.Select(h => h.DateEffet).Where(x => x > de && x <= a).Distinct().OrderBy(x => x));
+        var res = new List<SalaireVigueur>();
+        for (var i = 0; i < bornes.Count; i++)
+        {
+            var fin = i + 1 < bornes.Count ? bornes[i + 1].AddDays(-1) : a;
+            var s = SalaireAu(e, contrat, hist, bornes[i]);
+            if (res.Count > 0 && res[^1].Salaire == s.Salaire && res[^1].Type == s.Type && res[^1].TauxHoraire == s.TauxHoraire) res[^1] = res[^1] with { A = fin };
+            else res.Add(s with { De = bornes[i], A = fin });
+        }
+        return res;
+    }
+
+    /// <summary>
+    /// Salaire de base selon le type de rémunération et le salaire en vigueur jour par jour (historique),
+    /// retenues d'absence, heures supplémentaires, éléments fixes et variables.
+    /// </summary>
+    static Temps ConstruireElements(Employe e, ContratTravail? contrat, List<HistoriqueSalaire> hist, decimal heuresHebdo, DateOnly du, DateOnly au, List<PresenceJour> j,
         Dictionary<int, TypeAbsence> types, ParametresPaie p, ParametresRh rh, Dictionary<int, RubriquePaie> rubriques,
         List<ElementFixePaie> fixes, List<ElementVariablePaie> variables, List<ElementCalcul> el)
     {
-        var salaire = contrat?.SalaireBase is > 0 ? contrat.SalaireBase : e.SalaireBase;
-        var type = e.TypeSalaire ?? "Mensuel";
         var avecPresence = j.Count > 0 && !e.DispenseePointage;
         bool Paye(PresenceJour x) => x.TypeAbsenceId is int t && types.TryGetValue(t, out var ta) ? ta.Paye : true;
-        var presents = j.Count(x => x.Statut is StatutPresence.Present or StatutPresence.Retard or StatutPresence.Incomplet or StatutPresence.NonPlanifie);
+        bool Present(PresenceJour x) => x.Statut is StatutPresence.Present or StatutPresence.Retard or StatutPresence.Incomplet or StatutPresence.NonPlanifie;
+        bool AbsentRetenu(PresenceJour x) => x.Statut == StatutPresence.Absent || (x.Statut is StatutPresence.Absence or StatutPresence.Conge && !Paye(x));
+        bool PayeNonTravaille(PresenceJour x) => (x.Statut is StatutPresence.Conge or StatutPresence.Absence && Paye(x)) || x.Statut == StatutPresence.Ferie;
+        var presents = j.Count(Present);
         var absentsInjustifies = j.Count(x => x.Statut == StatutPresence.Absent);
         var absencesNonPayees = j.Count(x => x.Statut is StatutPresence.Absence or StatutPresence.Conge && !Paye(x));
-        var payesNonTravailles = j.Count(x => (x.Statut is StatutPresence.Conge or StatutPresence.Absence && Paye(x)) || x.Statut == StatutPresence.Ferie);
+        var payesNonTravailles = j.Count(PayeNonTravaille);
         var conges = j.Count(x => x.Statut == StatutPresence.Conge);
         var prevus = j.Count(x => x.MinutesPrevues > 0 || x.Statut is StatutPresence.Conge or StatutPresence.Absence or StatutPresence.Absent);
         var minSup = j.Sum(x => x.HeuresSupMin);
         var heuresNormales = j.Sum(x => Math.Max(0, x.MinutesTravaillees - x.HeuresSupMin)) / 60m;
         var heuresNuit = j.Sum(x => x.MinutesNuit) / 60m;
 
-        // Entrée ou sortie en cours de mois : prorata calendaire
+        // Entrée ou sortie en cours de mois, changement de salaire : une ligne par période, au prorata calendaire
         var debut = e.DateEmbauche > du ? e.DateEmbauche : du;
         var fin = e.DateSortie != null && e.DateSortie < au ? e.DateSortie.Value : au;
-        var prorata = (decimal)(fin.DayNumber - debut.DayNumber + 1) / (au.DayNumber - du.DayNumber + 1);
-        decimal tauxHoraire;
-        switch (type)
+        var joursMois = (decimal)(au.DayNumber - du.DayNumber + 1);
+        var prorata = (fin.DayNumber - debut.DayNumber + 1) / joursMois;
+        var segments = Segments(e, contrat, hist, debut, fin);
+        var plusieurs = segments.Count > 1;
+        var dernier = segments[^1];
+        var salaire = dernier.Salaire;   // en vigueur en fin de mois : taux horaire, primes en %, retenues
+        decimal tauxHoraire = 0;
+        foreach (var sg in segments)
         {
-            case "Horaire":
-                tauxHoraire = e.TauxHoraire > 0 ? e.TauxHoraire : salaire;
-                var h = avecPresence ? heuresNormales + payesNonTravailles * rh.HeuresJour : Montant.A3(heuresHebdo * 52m / 12m * prorata);
-                el.Add(new("SB", "Salaire de base (heures)", TypeRubrique.Gain, Montant.A3(h * tauxHoraire), true, true, Base: tauxHoraire, Quantite: Math.Round(h, 2), Ordre: 10));
-                break;
-            case "Journalier":
-                var jr = avecPresence ? presents + payesNonTravailles : Math.Round(p.JoursMois * prorata, 2);
-                tauxHoraire = rh.HeuresJour > 0 ? salaire / rh.HeuresJour : 0;
-                el.Add(new("SB", "Salaire de base (jours)", TypeRubrique.Gain, Montant.A3(jr * salaire), true, true, Base: salaire, Quantite: jr, Ordre: 10));
-                break;
-            default:
-                tauxHoraire = PaieTunisie.TauxHoraireMensuel(salaire, heuresHebdo);
-                el.Add(new("SB", prorata < 1 ? $"Salaire de base ({debut:dd/MM} au {fin:dd/MM})" : "Salaire de base", TypeRubrique.Gain, Montant.A3(salaire * prorata), true, true,
-                    Base: salaire, Ordre: 10));
-                if (p.RetenirAbsences && avecPresence)
-                {
-                    var abs = absentsInjustifies + absencesNonPayees;
-                    if (abs > 0)
-                        el.Add(new("ABSJ", $"Retenue pour absence ({abs} j{(absentsInjustifies > 0 ? $", dont {absentsInjustifies} injustifiée(s)" : "")})", TypeRubrique.Gain,
-                            -Montant.A3(salaire / p.JoursMois * abs), true, true, Base: Montant.A3(salaire / p.JoursMois), Quantite: abs, Ordre: 20));
-                }
-                break;
+            var js = j.Where(x => x.Date >= sg.De && x.Date <= sg.A).ToList();
+            var part = (sg.A.DayNumber - sg.De.DayNumber + 1) / joursMois;
+            var periode = plusieurs || prorata < 1 ? $" ({sg.De:dd/MM} au {sg.A:dd/MM})" : "";
+            switch (sg.Type)
+            {
+                case "Horaire":
+                    var taux = sg.TauxHoraire > 0 ? sg.TauxHoraire : sg.Salaire;
+                    tauxHoraire = taux;
+                    var h = avecPresence ? js.Sum(x => Math.Max(0, x.MinutesTravaillees - x.HeuresSupMin)) / 60m + js.Count(PayeNonTravaille) * rh.HeuresJour
+                        : Montant.A3(heuresHebdo * 52m / 12m * part);
+                    el.Add(new("SB", "Salaire de base (heures)" + periode, TypeRubrique.Gain, Montant.A3(h * taux), true, true, Base: taux, Quantite: Math.Round(h, 2), Ordre: 10));
+                    break;
+                case "Journalier":
+                    var jr = avecPresence ? js.Count(Present) + js.Count(PayeNonTravaille) : Math.Round(p.JoursMois * part, 2);
+                    tauxHoraire = rh.HeuresJour > 0 ? sg.Salaire / rh.HeuresJour : 0;
+                    el.Add(new("SB", "Salaire de base (jours)" + periode, TypeRubrique.Gain, Montant.A3(jr * sg.Salaire), true, true, Base: sg.Salaire, Quantite: jr, Ordre: 10));
+                    break;
+                default:
+                    tauxHoraire = PaieTunisie.TauxHoraireMensuel(sg.Salaire, heuresHebdo);
+                    el.Add(new("SB", "Salaire de base" + periode, TypeRubrique.Gain, Montant.A3(sg.Salaire * part), true, true, Base: sg.Salaire, Ordre: 10));
+                    if (p.RetenirAbsences && avecPresence)
+                    {
+                        var abs = js.Count(AbsentRetenu);
+                        var inj = js.Count(x => x.Statut == StatutPresence.Absent);
+                        if (abs > 0)
+                            el.Add(new("ABSJ", $"Retenue pour absence ({abs} j{(inj > 0 ? $", dont {inj} injustifiée(s)" : "")}){(plusieurs ? periode : "")}", TypeRubrique.Gain,
+                                -Montant.A3(sg.Salaire / p.JoursMois * abs), true, true, Base: Montant.A3(sg.Salaire / p.JoursMois), Quantite: abs, Ordre: 20));
+                    }
+                    break;
+            }
         }
         if (p.PayerHeuresSup && avecPresence && minSup > 0)
         {
@@ -276,6 +326,98 @@ public class PaieService(ErpDbContext db, PresenceService presence)
             p.Solde = p.Rembourse >= p.Montant;
         }
         await db.SaveChangesAsync();
+    }
+
+    /// <summary>
+    /// Après un changement de salaire daté : les bulletins en brouillon concernés sont recalculés ; pour les mois déjà validés
+    /// ou clôturés, la différence de salaire de base est versée (ou reprise) en rappel sur le prochain mois ouvert.
+    /// Les bulletins validés ne sont jamais modifiés : ils gardent le salaire de leur calcul.
+    /// </summary>
+    public async Task<ResultatChangementSalaire> AppliquerChangementSalaire(int employeId, DateOnly dateEffet, bool rappel, string login)
+    {
+        var prm = await db.Parametres.AsNoTracking().FirstAsync();
+        if (!prm.PaieActive || !prm.RhActive) return new(0, 0, null, []);
+        var e = await db.Employes.AsNoTracking().FirstAsync(x => x.Id == employeId);
+        var hist = await db.HistoriquesSalaire.AsNoTracking().Where(h => h.EmployeId == employeId).OrderBy(h => h.DateEffet).ToListAsync();
+        var contrat = await db.ContratsTravail.AsNoTracking().Where(c => c.EmployeId == employeId && c.Statut != StatutContrat.Brouillon).OrderByDescending(c => c.DateDebut).FirstOrDefaultAsync();
+        var p = await Parametres();
+        var cle = dateEffet.Year * 100 + dateEffet.Month;
+        var bulletins = await db.BulletinsPaie.AsNoTracking().Include(b => b.Lignes).Where(b => b.EmployeId == employeId && b.Annee * 100 + b.Mois >= cle)
+            .OrderBy(b => b.Annee).ThenBy(b => b.Mois).ToListAsync();
+        var periodes = await db.PeriodesPaie.AsNoTracking().Where(x => x.Annee * 100 + x.Mois >= cle).ToDictionaryAsync(x => x.Annee * 100 + x.Mois);
+        bool Close(int a, int m) => periodes.TryGetValue(a * 100 + m, out var pp) && pp.Statut == StatutPeriodePaie.Cloturee;
+        var recalcules = 0;
+        var ecarts = new List<EcartSalaire>();
+        foreach (var b in bulletins)
+        {
+            if (b.Statut == StatutBulletin.Brouillon && !Close(b.Annee, b.Mois))
+            {
+                await Calculer(b.Annee, b.Mois, [employeId], login);
+                recalcules++;
+                continue;
+            }
+            // Mois validé ou clôturé : salaire de base dû avec le nouvel historique − salaire de base payé
+            var du = new DateOnly(b.Annee, b.Mois, 1); var au = du.AddMonths(1).AddDays(-1);
+            var deb = e.DateEmbauche > du ? e.DateEmbauche : du;
+            var fin = e.DateSortie != null && e.DateSortie < au ? e.DateSortie.Value : au;
+            if (fin < deb) continue;
+            var sb = b.Lignes.Where(l => l.Code == "SB").ToList();
+            var abs = b.Lignes.Where(l => l.Code == "ABSJ").ToList();
+            var paye = sb.Sum(l => l.Gain) - abs.Sum(l => l.Retenue);
+            var segs = Segments(e, contrat, hist, deb, fin);
+            var joursMois = (decimal)(au.DayNumber - du.DayNumber + 1);
+            var finVig = segs[^1];
+            decimal du_;
+            if (finVig.Type == "Mensuel" || (finVig.Type != "Horaire" && finVig.Type != "Journalier"))
+                du_ = segs.Sum(sg => Montant.A3(sg.Salaire * (sg.A.DayNumber - sg.De.DayNumber + 1) / joursMois))
+                      - Montant.A3(finVig.Salaire / p.JoursMois * abs.Sum(l => l.Quantite ?? 0));
+            else
+            {
+                var taux = finVig.Type == "Horaire" ? (finVig.TauxHoraire > 0 ? finVig.TauxHoraire : finVig.Salaire) : finVig.Salaire;
+                du_ = Montant.A3(sb.Sum(l => l.Quantite ?? 0) * taux);
+            }
+            var ecart = Montant.A3(du_ - paye);
+            if (ecart != 0) ecarts.Add(new EcartSalaire(b.Annee, b.Mois, paye, du_, ecart));
+        }
+        string? message = null;
+        var total = ecarts.Sum(x => x.Ecart);
+        if (rappel && total != 0)
+        {
+            // Prochain mois ouvert dont le bulletin n'est pas validé, à partir du mois courant
+            var auj = DateOnly.FromDateTime(DateTime.Today);
+            var cible = new DateOnly(auj.Year, auj.Month, 1);
+            for (var i = 0; i < 24; i++)
+            {
+                var c = cible;
+                var bc = await db.BulletinsPaie.AsNoTracking().FirstOrDefaultAsync(x => x.EmployeId == employeId && x.Annee == c.Year && x.Mois == c.Month);
+                if (!Close(c.Year, c.Month) && !await db.PeriodesPaie.AnyAsync(x => x.Annee == c.Year && x.Mois == c.Month && x.Statut == StatutPeriodePaie.Cloturee)
+                    && bc?.Statut != StatutBulletin.Valide) break;
+                cible = cible.AddMonths(1);
+            }
+            var rub = await db.RubriquesPaie.FirstOrDefaultAsync(r => r.Code == "RAPPEL");
+            if (rub == null)
+            {
+                rub = new RubriquePaie { Code = "RAPPEL", Libelle = "Rappel de salaire", Type = TypeRubrique.Gain, Ordre = 420, Exceptionnelle = true };
+                db.RubriquesPaie.Add(rub);
+                await db.SaveChangesAsync();
+            }
+            const string prefixe = "Rappel automatique";
+            var anciens = await db.ElementsVariablesPaie.Where(v => v.EmployeId == employeId && v.Annee == cible.Year && v.Mois == cible.Month && v.RubriqueId == rub.Id
+                && v.Note != null && v.Note.StartsWith(prefixe)).ToListAsync();
+            db.ElementsVariablesPaie.RemoveRange(anciens);
+            var periodeTxt = ecarts.Count == 1 ? $"{ecarts[0].Mois:00}/{ecarts[0].Annee}" : $"{ecarts[0].Mois:00}/{ecarts[0].Annee} à {ecarts[^1].Mois:00}/{ecarts[^1].Annee}";
+            db.ElementsVariablesPaie.Add(new ElementVariablePaie
+            {
+                EmployeId = employeId, Annee = cible.Year, Mois = cible.Month, RubriqueId = rub.Id, Montant = total, Utilisateur = login,
+                Note = $"{prefixe} : salaire du {dateEffet:dd/MM/yyyy}, mois {periodeTxt}",
+            });
+            await db.SaveChangesAsync();
+            message = $"Rappel de {total:0.000} sur la paie de {cible.Month:00}/{cible.Year} ({ecarts.Count} mois déjà validé(s)).";
+            if (await db.BulletinsPaie.AnyAsync(x => x.EmployeId == employeId && x.Annee == cible.Year && x.Mois == cible.Month && x.Statut == StatutBulletin.Brouillon))
+                await Calculer(cible.Year, cible.Month, [employeId], login);
+        }
+        else if (total != 0) message = $"Écart de {total:0.000} sur {ecarts.Count} mois validé(s), sans rappel généré.";
+        return new(recalcules, total, message, ecarts);
     }
 
     public async Task Cloturer(int annee, int mois, string login)

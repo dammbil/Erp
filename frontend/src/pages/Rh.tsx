@@ -18,6 +18,7 @@ export const STATUTS_PRESENCE: Record<string, string> = {
 };
 export const STATUTS_DEMANDE: Record<string, string> = { Demandee: "En attente", Approuvee: "Approuvée", Refusee: "Refusée", Annulee: "Annulée" };
 const SITUATIONS: Record<string, string> = { Celibataire: "Célibataire", Marie: "Marié(e)", Divorce: "Divorcé(e)", Veuf: "Veuf / veuve" };
+const TYPES_SALAIRE: [string, string][] = [["Mensuel", "Mensuel"], ["Horaire", "Horaire"], ["Journalier", "Journalier"], ["Piece", "À la pièce / rendement"], ["Commission", "Commission"]];
 const CDD = ["Cdd", "Sivp", "Karama", "Stage", "Saisonnier", "Interim", "Chantier"];
 export const nomJour = (i: number) => ["Dimanche", "Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi"][i];
 export const hm = (d?: string | null) => (d ? new Date(d).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "");
@@ -250,7 +251,7 @@ export function FicheEmploye() {
   const onglets: [string, string][] = [["identite", "Identité"], ["famille", "Famille"], ["contact", "Coordonnées"], ["emploi", "Emploi"], ["paie", "Paie & social"],
     ["profil", "Formation & santé"], ["pointage", "Planning & pointage"]];
   if (!nouveau) onglets.push(["contrats", `Contrats (${data?.contrats?.length ?? 0})`], ["conges", "Congés"], ["presence", "Présence"],
-    ...(listes?.parametres.paieActive ? [["paie", "Paie"] as [string, string]] : []), ["documents", "Documents"]);
+    ...(listes?.parametres.paieActive ? [["bulletins", "Paie"] as [string, string]] : []), ["documents", "Documents"]);
   const champs: Record<string, Champ[]> = {
     identite: [
       { k: "matricule", l: "Matricule", aide: "Proposé automatiquement (préfixe dans les paramètres RH)" },
@@ -280,8 +281,9 @@ export function FicheEmploye() {
     ],
     paie: [
       { k: "numeroCnss", l: "N° d'affiliation CNSS" }, { k: "dateAffiliationCnss", l: "Date d'affiliation CNSS", t: "date" },
-      { k: "typeSalaire", l: "Type de rémunération", t: "select", o: [["Mensuel", "Mensuel"], ["Horaire", "Horaire"], ["Journalier", "Journalier"], ["Piece", "À la pièce / rendement"], ["Commission", "Commission"]] },
-      { k: "salaireBase", l: "Salaire de base", t: "num" }, { k: "tauxHoraire", l: "Taux horaire", t: "num" },
+      ...(nouveau ? [
+        { k: "typeSalaire", l: "Type de rémunération", t: "select", o: TYPES_SALAIRE },
+        { k: "salaireBase", l: "Salaire de base", t: "num" }, { k: "tauxHoraire", l: "Taux horaire", t: "num" }] as Champ[] : []),
       { k: "modePaiementSalaire", l: "Mode de paiement du salaire", t: "select", o: [["Virement", "Virement"], ["Cheque", "Chèque"], ["Especes", "Espèces"], ["Mandat", "Mandat"]] },
       { k: "banqueId", l: "Banque", t: "selectNum", o: (listes?.banques ?? []).map((x: any) => [x.id, x.nom]) }, { k: "rib", l: "RIB (20 chiffres)" },
     ],
@@ -345,6 +347,7 @@ export function FicheEmploye() {
             </div>
           )}
           {onglet === "pointage" && !nouveau && <PlanningEmploye employeId={Number(id)} />}
+          {onglet === "paie" && !nouveau && <SalairesEmploye employeId={Number(id)} onChange={reload} />}
           {onglet === "contrats" && (
             <>
               <div className="filtres"><button className="btn primaire d-modifier" onClick={() => setContrat({ employeId: Number(id), type: "Cdi", dateDebut: e.dateEmbauche, salaireBase: e.salaireBase, heuresHebdomadaires: 48, serviceId: e.serviceId, fonctionId: e.fonctionId, categorie: e.categorie, echelon: e.echelon, lieuTravail: e.lieuTravail, preavisJours: 30 })}>+ Contrat</button></div>
@@ -353,7 +356,7 @@ export function FicheEmploye() {
           )}
           {onglet === "conges" && <CongesEmploye employeId={Number(id)} solde={data?.solde} />}
           {onglet === "presence" && <PresenceEmploye employeId={Number(id)} />}
-          {onglet === "paie" && <PaieEmploye employeId={Number(id)} />}
+          {onglet === "bulletins" && <PaieEmploye employeId={Number(id)} />}
           {onglet === "documents" && (
             <>
               <div className="filtres">
@@ -388,6 +391,67 @@ export function FicheEmploye() {
         </Modal>
       )}
     </>
+  );
+}
+
+/** Salaire en vigueur, changement daté (avec recalcul des bulletins et rappel) et historique des salaires. */
+function SalairesEmploye({ employeId, onChange }: { employeId: number; onChange: () => void }) {
+  const { data, reload } = useLoad<any[]>(`/rh/employes/${employeId}/salaires`, [employeId]);
+  const listes = useListes();
+  const [c, setC] = useState<any>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [msg, setMsg] = useState<string | null>(null);
+  const actuel = data?.find((h) => h.dateEffet <= today()) ?? data?.[data.length - 1];
+  const libType = (t: string) => TYPES_SALAIRE.find((x) => x[0] === t)?.[1] ?? t;
+  const debutMois = today().slice(0, 8) + "01";
+  async function enregistrer() {
+    setMsg(null);
+    const r = await action(() => api.post(`/rh/employes/${employeId}/salaires`, c), setErr);
+    if (!r) return;
+    const p = r.paie;
+    setMsg(["Salaire enregistré.", p?.recalcules ? `${p.recalcules} bulletin(s) en brouillon recalculé(s).` : "", p?.message ?? ""].filter(Boolean).join(" "));
+    setC(null); reload(); onChange();
+  }
+  return (
+    <div className="carte" style={{ marginTop: 14 }}>
+      <h2>Salaire{actuel && <> : {money(actuel.salaireBase)} <span className="aide">{libType(actuel.typeSalaire ?? "Mensuel")}{actuel.tauxHoraire ? ` · ${money(actuel.tauxHoraire)} / h` : ""} depuis le {date(actuel.dateEffet)}</span></>}
+        <button className="btn petit primaire d-modifier" style={{ marginInlineStart: 10 }} onClick={() => setC({ salaireBase: actuel?.salaireBase ?? 0, typeSalaire: actuel?.typeSalaire ?? "Mensuel",
+          tauxHoraire: actuel?.tauxHoraire ?? 0, dateEffet: debutMois, motif: "", rappel: true })}>Changer le salaire</button></h2>
+      <Erreur msg={err} />
+      {msg && <Info>{msg}</Info>}
+      <table className="table">
+        <thead><tr><th>Date d'effet</th><th>Type</th><th className="num">Salaire de base</th><th className="num">Taux horaire</th><th className="num">Variation</th><th>Motif</th><th>Saisi par</th><th></th></tr></thead>
+        <tbody>
+          {data?.map((h, i) => (
+            <tr key={h.id || i} className={h === actuel ? "ligne-ciblee" : ""}>
+              <td>{date(h.dateEffet)}{h.dateEffet > today() && <span className="aide"> (à venir)</span>}</td><td>{libType(h.typeSalaire ?? "Mensuel")}</td>
+              <td className="num"><b>{money(h.salaireBase)}</b></td><td className="num">{h.tauxHoraire ? money(h.tauxHoraire) : ""}</td>
+              <td className={`num${h.variation < 0 ? " rouge" : h.variation > 0 ? " vert" : ""}`}>{h.variation != null ? `${h.variation > 0 ? "+" : ""}${h.variation} %` : ""}</td>
+              <td>{h.motif}</td><td className="aide">{h.utilisateur}{h.creeLe ? ` · ${new Date(h.creeLe).toLocaleDateString()}` : ""}</td>
+              <td>{h.id > 0 && i < data.length - 1 && <button className="btn petit lien d-modifier" onClick={() => action(() => api.del(`/rh/salaires/${h.id}`), setErr,
+                "Supprimer ce changement de salaire ? Les bulletins en brouillon seront recalculés.").then((r) => { if (r) { setMsg(r.paie?.message ?? "Changement supprimé."); reload(); onChange(); } })}>✕</button>}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <div className="aide">Chaque bulletin garde le salaire de son calcul ; la paie applique jour par jour le salaire en vigueur (deux lignes si le changement tombe en cours de mois).</div>
+      {c && (
+        <Modal titre="Changer le salaire" onClose={() => setC(null)}>
+          <Erreur msg={err} />
+          <div className="form-grille">
+            <Field label="Type de rémunération"><select {...bind(c, setC).text("typeSalaire")}>{TYPES_SALAIRE.map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></Field>
+            <Field label={c.typeSalaire === "Journalier" ? "Salaire journalier" : "Nouveau salaire de base"}><input {...bind(c, setC).num("salaireBase")} autoFocus /></Field>
+            {c.typeSalaire === "Horaire" && <Field label="Taux horaire"><input {...bind(c, setC).num("tauxHoraire")} /></Field>}
+            <Field label="Date d'effet" aide="Peut être passée (rétroactive) ou future"><input {...bind(c, setC).date("dateEffet")} /></Field>
+            <Field label="Motif" large><input {...bind(c, setC).text("motif")} placeholder="Augmentation annuelle, promotion, accord salarial, avenant…" /></Field>
+            {listes?.parametres.paieActive && <Field label="Verser la différence des mois déjà validés en rappel" large aide="Sur le prochain mois de paie ouvert ; les bulletins en brouillon sont recalculés dans tous les cas">
+              <input {...bind(c, setC).check("rappel")} /></Field>}
+          </div>
+          {actuel && c.salaireBase > 0 && actuel.salaireBase > 0 && <div className="aide">Variation : {((c.salaireBase - actuel.salaireBase) / actuel.salaireBase * 100).toFixed(2)} % ({money(c.salaireBase - actuel.salaireBase)})</div>}
+          <div className="modal-actions"><button className="btn primaire" onClick={enregistrer}>Enregistrer</button></div>
+        </Modal>
+      )}
+    </div>
   );
 }
 

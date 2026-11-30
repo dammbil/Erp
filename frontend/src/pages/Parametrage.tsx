@@ -721,8 +721,8 @@ function lireImage(f: File | undefined, maxKo: number, ok: (url: string) => void
 }
 
 const THEMES: { code: string; nom: string; desc: string; c: Record<string, string> }[] = [
-  { code: "classique", nom: "Classique", desc: "Vert, clair — le thème d'origine",
-    c: { rail: "#082420", menu: "#0f3a33", trait: "#cfe3de", on: "#5fd3b3", fond: "#f4f5f7", carte: "#ffffff", bord: "#e3e6eb", btn: "#0f5c4d" } },
+  { code: "classique", nom: "Classique", desc: "Clair, menu bleu nuit et accent turquoise",
+    c: { rail: "#142334", menu: "#142334", trait: "#aebbcf", on: "#63d6ce", fond: "#f5f7fa", carte: "#ffffff", bord: "#e4e9f0", btn: "#087f8c" } },
   { code: "premium", nom: "Premium", desc: "Clair et sobre, menu ardoise, accent bleu ciel",
     c: { rail: "#020617", menu: "#0f172a", trait: "#94a3b8", on: "#38bdf8", fond: "#f8fafc", carte: "#ffffff", bord: "#e2e8f0", btn: "#0f172a" } },
   { code: "minuit", nom: "Minuit", desc: "Sombre bleu nuit, accents bleu et violet",
@@ -779,7 +779,6 @@ export function ParamApparence() {
             <button key={t.code} type="button" className={`theme-tuile${(o.theme || "classique") === t.code ? " choisi" : ""}`}
               onClick={() => { set({ theme: t.code }); apercuApparence({ theme: t.code }); }}>
               <div className="theme-mini" style={{ background: t.c.fond, border: `1px solid ${t.c.bord}` }}>
-                <div className="m-rail" style={{ background: t.c.rail }} />
                 <div className="m-menu" style={{ background: t.c.menu }}>
                   {[0, 1, 2, 3].map((i) => <i key={i} className={i === 1 ? "on" : ""} style={{ background: i === 1 ? t.c.on : t.c.trait }} />)}
                 </div>

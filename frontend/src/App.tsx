@@ -1,5 +1,5 @@
-import { createContext, useContext, useEffect, useState } from "react";
-import { NavLink, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
+import { Link, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { api } from "./api";
 import Login from "./pages/Login";
 import Dashboard from "./pages/Dashboard";
@@ -25,6 +25,7 @@ import { Caisses, CloturesCaisse, JournalCaisse, ParamCaisses, TransfertsTresore
 import { AnalyseCharges, ChargeForm, ChargesRecurrentes, EcheancierFournisseurs, ReleveFournisseur } from "./pages/Charges";
 import ChoixLangue from "./components/ChoixLangue";
 import Icone from "./components/Icone";
+import NavigationSearch, { type NavigationItem } from "./components/NavigationSearch";
 import { moduleDeRoute, styleDroits, type Droits, type DroitsModule } from "./droits";
 import { ContratForm, ContratView, ContratsList, LocationsAFacturer, MaterielChezClients } from "./pages/Locations";
 import PrintContrat from "./print/PrintContrat";
@@ -104,7 +105,7 @@ const MENU: ModuleMenu[] = [
     { titre: "Retenues à la source", liens: [["/reglements/retenues", "Retenues subies (clients)"], ["/achats/certificats", "Certificats de retenue"], ["/achats/tej", "Dépôts TEJ"], ["/achats/declaration-retenues", "Déclaration des retenues"]] }] },
   { id: "analyse", titre: "Analyse", icone: "analyse", sections: [{ liens: [["/marges", "Marges"]] }] },
   { id: "admin", titre: "Administration", icone: "admin", sections: [
-    { titre: "Paramétrage", liens: [["/parametrage", "Vue d'ensemble"], ["/parametrage/modules", "Modules"], ["/parametrage/societe", "Société"], ["/parametrage/generaux", "Paramètres généraux"], ["/parametrage/numerotation", "Numérotation et codification"]] },
+    { titre: "Paramétrage", liens: [["/parametrage", "Vue d'ensemble"], ["/parametrage/modules", "Modules"], ["/parametrage/societe", "Société"], ["/parametrage/apparence", "Apparence"], ["/parametrage/generaux", "Paramètres généraux"], ["/parametrage/numerotation", "Numérotation et codification"]] },
     { titre: "Utilisateurs", liens: [["/utilisateurs", "Utilisateurs et profils"]] }] },
 ];
 
@@ -129,6 +130,18 @@ function Layout({ children }: { children: React.ReactNode }) {
   const apparence = useApparence();
   const couleur = apparence.couleurMenu && apparence.couleurMenu.toLowerCase() !== COULEUR_MENU_DEFAUT ? apparence.couleurMenu : null;
   const nav = useNavigate();
+  const loc = useLocation();
+  const peut = usePeut();
+  const [modulePage, setModulePage] = useState<string | null>(null);
+  const moduleCourant = modulePage ?? moduleDeRoute(loc.pathname);
+  const [replie, setReplie] = useState(lireReplie);
+  const [mobileOuvert, setMobileOuvert] = useState(false);
+  const [recherche, setRecherche] = useState(false);
+  const [choisi, setChoisi] = useState<string | null>(null);
+  const [deconnexion, setDeconnexion] = useState(false);
+  const [erreur, setErreur] = useState<string | null>(null);
+  const navRef = useRef<HTMLElement>(null);
+  const menuRef = useRef<HTMLButtonElement>(null);
   const masque = (to: string) => (to === "/efactures" && listes && !listes.parametres.efactureActive)
     || (to === "/achats/tej" && listes && !listes.parametres.tejActif)
     || (to.startsWith("/caisse") && listes && !listes.parametres.caisseActive)
@@ -140,86 +153,126 @@ function Layout({ children }: { children: React.ReactNode }) {
     || (to.startsWith("/rh") && listes && !listes.parametres.rhActive)
     || (to.startsWith("/paie") && listes && !(listes.parametres.paieActive && listes.parametres.rhActive))
     || ((to.startsWith("/locations") || to.startsWith("/stock/bons/location-")) && listes && !listes.parametres.locationActive);
-  const loc = useLocation();
-  const peut = usePeut();
-  const [modulePage, setModulePage] = useState<string | null>(null);
-  const moduleCourant = modulePage ?? moduleDeRoute(loc.pathname);
-  const autorise = (to: string) => { const m = moduleDeRoute(to); return !m || peut(m, "lire"); };
-  const visible = (to: string) => autorise(to) && !masque(to);
-  const actif = (to: string) => {
-    const [p, q] = to.split("?");
-    return loc.pathname === p && (!q || loc.search === `?${q}`);
+  const visible = (to: string) => {
+    const module = moduleDeRoute(to);
+    return (!module || (peut(module, "lire") && (!to.endsWith("/nouveau") || peut(module, "creer")))) && !masque(to);
   };
-  // Modules actifs (au moins un écran visible) et leurs sections visibles
-  const modules = MENU.map((m) => ({ ...m, sections: m.sections.map((s) => ({ ...s, liens: s.liens.filter(([to]) => visible(to)) })).filter((s) => s.liens.length) }))
-    .filter((m) => m.sections.length);
-  const deRoute = moduleMenuDe(loc.pathname);
-  const [choisi, setChoisi] = useState<string | null>(null);
-  useEffect(() => setChoisi(null), [loc.pathname]);
-  const ouvert = modules.find((m) => m.id === (choisi ?? deRoute)) ?? modules[0];
-  const [replie, setReplie] = useState(lireReplie);
-  const basculer = () => setReplie((r) => { try { localStorage.setItem("erp.menu.replie", r ? "0" : "1"); } catch { /* stockage indisponible */ } return !r; });
-  // Petit écran : le menu des pages se referme après un choix
-  useEffect(() => { if (window.innerWidth < 900) setReplie(true); }, [loc.pathname]);
-  const ouvrirModule = (m: ModuleMenu) => {
-    const premier = m.sections[0].liens[0][0];
-    if (m.sections.length === 1 && m.sections[0].liens.length === 1) { nav(premier); return; }
-    if (m.id === deRoute && !choisi) { if (replie) basculer(); return; }
-    setChoisi(m.id);
-    if (replie) basculer();
-  };
+  const modules = MENU.map((m) => ({ ...m, sections: m.sections.map((section) => ({ ...section, liens: section.liens.filter(([to]) => visible(to)) })).filter((section) => section.liens.length) })).filter((m) => m.sections.length);
+  const entrees: NavigationItem[] = modules.flatMap((m) => m.sections.flatMap((section) => section.liens.map(([to, label]) => ({ to, label, module: m.titre, icon: m.icone }))));
+  // Un seul lien actif, y compris les vues distinguées par ?type= ou ?avoirs=.
+  const pageActive = entrees.map((item) => {
+    const [path, query] = item.to.split("?");
+    const matches = path === "/" ? loc.pathname === "/" : loc.pathname === path || loc.pathname.startsWith(path + "/");
+    const required = new URLSearchParams(query);
+    const current = new URLSearchParams(loc.search);
+    const queryMatches = [...required].every(([key, value]) => current.get(key) === value);
+    return { ...item, score: matches && queryMatches ? path.length * 100 + [...required].length : -1 };
+  }).filter((item) => item.score >= 0).sort((a, b) => b.score - a.score)[0];
+  const deRoute = moduleMenuDe(loc.pathname) ?? modules.find((m) => m.sections.some((section) => section.liens.some(([to]) => moduleDeRoute(to) === moduleCourant)))?.id;
+  const ouvert = choisi ?? deRoute;
+  const moduleActif = modules.find((m) => m.id === deRoute);
+  const initiales = (user?.nom || user?.login || "U").trim().split(/\s+/).map((part) => part[0]).slice(0, 2).join("").toUpperCase();
+
+  function basculer() {
+    setReplie((value) => { try { localStorage.setItem("erp.menu.replie", value ? "0" : "1"); } catch { /* stockage indisponible */ } return !value; });
+  }
+  function ouvrirModule(m: ModuleMenu) {
+    if (replie) {
+      setReplie(false);
+      try { localStorage.setItem("erp.menu.replie", "0"); } catch { /* stockage indisponible */ }
+      setChoisi(m.id);
+    } else setChoisi(ouvert === m.id ? "" : m.id);
+  }
+  async function quitter() {
+    if (deconnexion) return;
+    setDeconnexion(true); setErreur(null);
+    try { await api.post("/auth/logout"); setUser(null); nav("/connexion"); }
+    catch (error) { setErreur(error instanceof Error ? error.message : "La déconnexion a échoué. Réessayez."); }
+    finally { setDeconnexion(false); }
+  }
+  useEffect(() => { setChoisi(null); setMobileOuvert(false); setRecherche(false); }, [loc.pathname, loc.search]);
+  useEffect(() => {
+    const shortcut = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") { event.preventDefault(); setMobileOuvert(false); setRecherche((open) => !open); }
+    };
+    window.addEventListener("keydown", shortcut);
+    const desktop = window.matchMedia("(min-width: 1041px)");
+    const resized = () => { if (desktop.matches) setMobileOuvert(false); };
+    desktop.addEventListener("change", resized);
+    return () => { window.removeEventListener("keydown", shortcut); desktop.removeEventListener("change", resized); };
+  }, []);
+  useEffect(() => {
+    if (!mobileOuvert) return;
+    const before = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const focusable = () => Array.from(navRef.current?.querySelectorAll<HTMLElement>('a[href], button:not([disabled]), select') ?? []).filter((el) => el.getClientRects().length > 0);
+    const frame = requestAnimationFrame(() => focusable()[0]?.focus());
+    const handle = (event: KeyboardEvent) => {
+      if (event.key === "Escape") { event.preventDefault(); setMobileOuvert(false); }
+      if (event.key === "Tab") {
+        const elements = focusable(), first = elements[0], last = elements[elements.length - 1];
+        if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
+        else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
+      }
+    };
+    document.addEventListener("keydown", handle);
+    return () => { cancelAnimationFrame(frame); document.body.style.overflow = before; document.removeEventListener("keydown", handle); menuRef.current?.focus(); };
+  }, [mobileOuvert]);
 
   return (
-    <div className={`app${replie ? " menu-replie" : ""}`}>
-      <aside className="rail" style={couleur ? { background: couleur } : undefined}>
-        <div className="rail-logo" title={apparence.nomApplication}>
-          {apparence.iconeDansMenu && apparence.iconeBase64 ? <img src={apparence.iconeBase64} alt={apparence.nomApplication} /> : apparence.nomApplication}
+    <div className={`app workspace-shell${replie ? " is-collapsed" : ""}${mobileOuvert ? " nav-open" : ""}`}>
+      <a className="skip-link" href="#contenu-principal">Aller au contenu</a>
+      {mobileOuvert && <button type="button" className="workspace-backdrop" tabIndex={-1} aria-label="Fermer le menu" onClick={() => setMobileOuvert(false)} />}
+      <aside id="navigation-principale" ref={navRef} className="workspace-nav" style={couleur ? { background: couleur } : undefined} role={mobileOuvert ? "dialog" : undefined} aria-modal={mobileOuvert || undefined} aria-label="Menu principal">
+        <div className="workspace-brand">
+          <span className="workspace-brand-mark" aria-hidden="true">{apparence.iconeDansMenu && apparence.iconeBase64 ? <img src={apparence.iconeBase64} alt="" /> : <Icone nom="grille" />}</span>
+          <div className="workspace-brand-copy"><strong data-no-i18n>{apparence.nomApplication}</strong><span>{apparence.sousTitre || "Gestion d'entreprise"}</span></div>
+          <button type="button" className="icon-button workspace-mobile-close" onClick={() => setMobileOuvert(false)} aria-label="Fermer le menu"><Icone nom="fermer" /></button>
         </div>
-        <nav>
-          {modules.map((m) => (
-            <button key={m.id} className={`rail-btn${m.id === ouvert?.id ? " active" : ""}${m.id === deRoute ? " courant" : ""}`} title={m.titre} onClick={() => ouvrirModule(m)}>
-              <Icone nom={m.icone} /><span>{m.titre}</span>
-            </button>
-          ))}
+        <div className="workspace-nav-label">Espace de travail</div>
+        <nav className="workspace-nav-scroll" aria-label="Navigation principale">
+          {modules.map((m) => {
+            const single = m.sections.length === 1 && m.sections[0].liens.length === 1;
+            const selected = m.id === deRoute;
+            const expanded = ouvert === m.id;
+            return <div key={m.id} className={`workspace-nav-group${m.id === "admin" ? " workspace-nav-admin" : ""}`}>
+              {single ? <Link to={m.sections[0].liens[0][0]} onClick={() => setMobileOuvert(false)} className={`workspace-module${selected ? " current" : ""}`} aria-label={m.titre} title={replie ? m.titre : undefined} aria-current={selected ? "page" : undefined}>
+                <Icone nom={m.icone} /><span>{m.titre}</span>
+              </Link> : <button type="button" className={`workspace-module${selected ? " current" : ""}${expanded ? " expanded" : ""}`} onClick={() => ouvrirModule(m)} aria-expanded={expanded && (!replie || mobileOuvert)} aria-controls={`module-${m.id}`} title={replie ? m.titre : undefined} aria-label={m.titre}>
+                <Icone nom={m.icone} /><span>{m.id === "tresorerie" ? "Trésorerie" : m.titre}</span><span className="workspace-chevron"><Icone nom="chevron" /></span>
+              </button>}
+              {!single && expanded && (!replie || mobileOuvert) && <div id={`module-${m.id}`} className="workspace-subnav">
+                {m.sections.map((section, index) => <div key={section.titre ?? index}>
+                  {section.titre && <div className="workspace-section-label">{section.titre}</div>}
+                  {section.liens.map(([to, label]) => <Link key={to} to={to} onClick={() => setMobileOuvert(false)} className={pageActive?.to === to ? "active" : ""} aria-current={pageActive?.to === to ? "page" : undefined}>{label}</Link>)}
+                </div>)}
+              </div>}
+            </div>;
+          })}
         </nav>
-        {replie && (
-          <button className="rail-btn" title="Déconnexion" onClick={async () => { await api.post("/auth/logout"); setUser(null); nav("/connexion"); }}>
-            <Icone nom="sortie" />
-          </button>
-        )}
-        <button className="rail-btn rail-replier" title={replie ? "Afficher le menu" : "Masquer le menu"} onClick={basculer}>
-          <span className="rail-fleche"><Icone nom="replier" /></span>
-        </button>
+        <div className="workspace-nav-footer">
+          <div className="workspace-account"><span className="workspace-avatar" data-no-i18n aria-hidden="true">{initiales}</span><div className="workspace-account-copy"><strong data-no-i18n>{user?.nom || user?.login}</strong><small>{user?.profil || (user?.role === "Admin" ? "Administrateur" : user?.role)}</small></div><button type="button" className="icon-button workspace-logout" aria-label="Déconnexion" title="Déconnexion" disabled={deconnexion} onClick={quitter}><Icone nom="sortie" /></button></div>
+          <button type="button" className="workspace-collapse" title={replie ? "Développer le menu" : "Réduire le menu"} aria-label={replie ? "Développer le menu" : "Réduire le menu"} onClick={basculer}><Icone nom="replier" /><span>Réduire le menu</span></button>
+        </div>
       </aside>
-      {!replie && ouvert && (
-        <aside className="sidebar" style={couleur ? { background: `color-mix(in srgb, ${couleur} 82%, #ffffff)` } : undefined}>
-          <div className="logo">{ouvert.titre}<span>{[apparence.nomApplication, apparence.sousTitre].filter(Boolean).join(" ")}</span></div>
-          <nav>
-            {ouvert.sections.map((s, i) => (
-              <div key={s.titre ?? i} className="groupe">
-                {s.titre && <div className="groupe-titre">{s.titre}</div>}
-                {s.liens.map(([to, l]) => <NavLink key={to} to={to} end className={() => (actif(to) ? "active" : "")}>{l}</NavLink>)}
-              </div>
-            ))}
-          </nav>
-          <div className="user">
-            <div>{user?.nom}{user?.profil && <small> · {user.profil}</small>}</div>
-            <ChoixLangue />
-            <button className="btn lien" onClick={async () => { await api.post("/auth/logout"); setUser(null); nav("/connexion"); }}>
-              Déconnexion
-            </button>
-          </div>
-        </aside>
-      )}
-      <style>{styleDroits(user?.role === "Admin" ? undefined : user?.droits, moduleCourant)}</style>
-      <main className="contenu">
-        <ModulePageCtx.Provider value={setModulePage}>
-          {moduleCourant && !peut(moduleCourant, "lire")
-            ? moduleCourant === "tableau-de-bord" ? <div className="carte"><h2>Bienvenue {user?.nom}</h2><p>Choisissez un module dans le menu.</p></div>
-            : <div className="alerte erreur">Vous n'avez pas accès à ce module. Demandez à votre administrateur de l'ajouter à votre profil.</div>
-            : children}
-        </ModulePageCtx.Provider>
-      </main>
+      <div className="workspace-main" inert={mobileOuvert}>
+        <header className="workspace-topbar">
+          <button ref={menuRef} type="button" className="icon-button workspace-mobile-menu" onClick={() => setMobileOuvert(true)} aria-label="Ouvrir le menu" aria-controls="navigation-principale" aria-expanded={mobileOuvert}><Icone nom="menu" /></button>
+          <div className="workspace-context"><span data-no-i18n>{apparence.societe?.raisonSociale || apparence.nomApplication}</span><div className="workspace-breadcrumb"><span>{moduleActif?.titre || "Espace de travail"}</span>{pageActive && pageActive.label !== moduleActif?.titre && <><Icone nom="chevron" /><span>{pageActive.label}</span></>}</div></div>
+          <div className="workspace-top-actions"><button type="button" className="workspace-search-trigger" aria-label="Rechercher une page" title="Rechercher une page" onClick={() => setRecherche(true)}><Icone nom="recherche" /><span>Rechercher une page…</span><kbd>Ctrl K</kbd></button><ChoixLangue /><span className="workspace-avatar workspace-top-avatar" title={user?.nom || user?.login} data-no-i18n aria-label={user?.nom || user?.login}>{initiales}</span></div>
+        </header>
+        <style>{styleDroits(user?.role === "Admin" ? undefined : user?.droits, moduleCourant)}</style>
+        <main id="contenu-principal" className="contenu workspace-content" tabIndex={-1}>
+          {erreur && <div className="alerte erreur" role="alert">{erreur}</div>}
+          <ModulePageCtx.Provider value={setModulePage}>
+            {moduleCourant && !peut(moduleCourant, "lire")
+              ? moduleCourant === "tableau-de-bord" ? <section className="carte workspace-welcome"><span className="workspace-welcome-icon"><Icone nom="grille" /></span><h1><span>Bienvenue</span> <span data-no-i18n>{user?.nom}</span></h1><p>Choisissez un module dans le menu pour commencer.</p><button className="btn primaire" onClick={() => setRecherche(true)}><Icone nom="recherche" />Rechercher une page</button></section>
+              : <div className="alerte erreur" role="alert">Vous n'avez pas accès à ce module. Demandez à votre administrateur de l'ajouter à votre profil.</div>
+              : children}
+          </ModulePageCtx.Provider>
+        </main>
+      </div>
+      {recherche && <NavigationSearch items={entrees} onClose={() => setRecherche(false)} />}
     </div>
   );
 }
@@ -236,7 +289,7 @@ export default function App() {
     api.get<Utilisateur>("/auth/moi").then(setUser).catch(() => setUser(null)).finally(() => setPret(true));
   }, []);
 
-  if (!pret) return null;
+  if (!pret) return <div className="app-loading" role="status"><span className="app-loading-mark"><Icone nom="grille" /></span><span className="app-spinner" aria-hidden="true" /><span>Chargement de votre espace…</span></div>;
   if (!user && loc.pathname !== "/connexion") return <AuthCtx.Provider value={{ user, setUser }}><Navigate to="/connexion" replace /></AuthCtx.Provider>;
 
   return (
