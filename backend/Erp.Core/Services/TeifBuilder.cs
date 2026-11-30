@@ -53,6 +53,7 @@ public static partial class TeifBuilder
     /// </summary>
     public static string MatriculeTeif(string? s)
     {
+        if (Validateurs.MatriculeFiscalValide(s)) s = Validateurs.NormaliserMatriculeFiscal(s); // ordre TVA / catégorie rétabli
         var c = Regex.Replace((s ?? "").ToUpperInvariant(), @"[\s/\-\.]", "");
         if (Regex.IsMatch(c, @"^[0-9]{1,7}[A-Z]{3}$")) c += "000";
         var m = MfParties().Match(c);

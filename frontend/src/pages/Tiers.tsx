@@ -204,7 +204,7 @@ export function TierForm() {
             </select>
           </Field>
           {t.typeIdentifiant === "MatriculeFiscal" ? (
-            <Field label="Matricule fiscal" aide="Format : 1234567A/A/M/000"><input {...b.text("matriculeFiscal")} /></Field>
+            <Field label="Matricule fiscal" aide="7 chiffres + clé / code TVA / catégorie / établissement, ex. 1234567A/A/M/000 (avec ou sans barres)"><input {...b.text("matriculeFiscal")} /></Field>
           ) : (
             <Field label="N° d'identifiant"><input {...b.text("identifiant")} /></Field>
           )}

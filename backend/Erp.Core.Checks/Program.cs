@@ -26,9 +26,18 @@ Eq("Un million deux cents dinars", MontantEnLettres.Convertir(1_000_200m), "lett
 // Matricule fiscal / RIB / IBAN
 Eq(true, Validateurs.MatriculeFiscalValide("1234567A/A/M/000"), "MF complet");
 Eq(true, Validateurs.MatriculeFiscalValide("1234567a am 000"), "MF sans séparateurs");
-Eq(false, Validateurs.MatriculeFiscalValide("123456A/A/M/000"), "MF invalide");
+Eq(false, Validateurs.MatriculeFiscalValide("12345A/A/M/000"), "MF invalide (5 chiffres)");
 Eq("1234567A/A/M/000", Validateurs.NormaliserMatriculeFiscal("1234567AAM000"), "MF normalisé");
 Eq("1234567AAM000", Validateurs.MatriculeCompact("1234567A/A/M/000"), "MF compact");
+Eq("1850617R/A/M/000", Validateurs.NormaliserMatriculeFiscal("1850617R/MA/000"), "MF : code TVA et catégorie inversés rétablis");
+Eq("1850617R/A/M/000", Validateurs.NormaliserMatriculeFiscal("1850617/R/A/M/000"), "MF : barre entre identifiant et clé");
+Eq("1850617R/A/M/000", Validateurs.NormaliserMatriculeFiscal("1850617 r a m"), "MF : établissement absent = 000");
+Eq("0817570V/A/M/000", Validateurs.NormaliserMatriculeFiscal("817570/V/A/M/000"), "MF : identifiant à 6 chiffres complété");
+Eq("1850617R/N/N/000", Validateurs.NormaliserMatriculeFiscal("1850617R.N.N.000"), "MF : non assujetti, points");
+Eq("1850617R", Validateurs.NormaliserMatriculeFiscal("1850617R"), "MF : identifiant + clé seuls");
+Eq(false, Validateurs.MatriculeFiscalValide("1850617R/X/M/000"), "MF : code TVA inconnu refusé");
+Eq(true, Validateurs.ErreurMatriculeFiscal("1850617R/X/M/000")!.Contains("code TVA"), "MF : message explicite");
+Eq("1850617RAM000", TeifBuilder.MatriculeTeif("1850617R/M/A/000"), "TEIF : ordre rétabli");
 var rib18 = "080010000123456789";
 var rib = rib18 + Validateurs.CleRib(rib18).ToString("00");
 Eq(null, Validateurs.ErreurRib(rib, true), "RIB clé correcte");
