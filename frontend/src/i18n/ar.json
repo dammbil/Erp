@@ -2728,5 +2728,21 @@
   "Tickets POS": "تذاكر نقطة البيع",
   "RH : employés": "الموارد البشرية: الأعوان",
   "RH : présence": "الموارد البشرية: الحضور",
-  "RH : congés": "الموارد البشرية: العطل"
+  "RH : congés": "الموارد البشرية: العطل",
+  "Paie": "الأجور",
+  "Paie du mois et bulletins": "أجور الشهر وبطاقات الأجر",
+  "Avances et prêts": "التسبقات والقروض",
+  "États et déclarations": "الكشوفات والتصاريح",
+  "Paramètres, rubriques, simulateur": "الإعدادات، العناصر، المحاكي",
+  "Paramètres de paie": "إعدادات الأجور",
+  "États et déclarations de paie": "كشوفات وتصاريح الأجور",
+  "Avances et prêts au personnel": "تسبقات وقروض الأعوان",
+  "Calculer la paie": "احتساب الأجور",
+  "Bulletins": "بطاقات الأجر",
+  "Coût employeur": "كلفة المؤجر",
+  "Livre de paie": "دفتر الأجور",
+  "Déclaration CNSS trimestrielle": "التصريح الثلاثي للصندوق الوطني للضمان الاجتماعي",
+  "Ordre de virement": "أمر بالتحويل",
+  "Simulateur brut → net": "محاكي الخام → الصافي",
+  "Rubriques": "عناصر الأجر"
 }

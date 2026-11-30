@@ -46,7 +46,7 @@ public static class Modules
         PaiementsFournisseurs = "paiements-fournisseurs", Tej = "tej", Location = "location", Marges = "marges",
         Parametrage = "parametrage", Utilisateurs = "utilisateurs", Reprise = "reprise", Caisse = "caisse", Pos = "pos",
         Etiquettes = "etiquettes", DemandesTransfert = "demandes-transfert", BordereauxCheques = "bordereaux-cheques", BordereauxTraites = "bordereaux-traites", Banque = "banque", Fabrication = "fabrication",
-        Rh = "rh", RhPresence = "rh-presence", RhConges = "rh-conges";
+        Rh = "rh", RhPresence = "rh-presence", RhConges = "rh-conges", RhPaie = "rh-paie";
 
     /// <summary>Dans l'ordre et selon les groupes du menu principal.</summary>
     public static readonly ModuleErp[] Tous =
@@ -63,6 +63,7 @@ public static class Modules
         new(Rh, "RH : employés, contrats, services, fonctions, paramètres RH", "Ressources humaines", Tout, nameof(Parametres.RhActive)),
         new(RhPresence, "RH : plannings, pointeuses et pointages, présence (modification = corriger et valider la présence)", "Ressources humaines", Tout, nameof(Parametres.RhActive)),
         new(RhConges, "RH : congés et absences (modification = approuver / refuser)", "Ressources humaines", Tout, nameof(Parametres.RhActive)),
+        new(RhPaie, "RH : paie (bulletins, rubriques, prêts, déclarations ; modification = calculer et valider)", "Ressources humaines", Tout, nameof(Parametres.RhActive)),
         new(Commandes, "Commandes fournisseurs et réapprovisionnement", "Achats", Tout),
         new(Receptions, "Réceptions fournisseurs", "Achats", Tout),
         new(FacturesFournisseurs, "Factures et avoirs fournisseurs, charges", "Achats", Tout),
@@ -101,6 +102,7 @@ public static class Modules
         [Fabrication] = ["Ordres de fabrication, nomenclatures, postes, charge", "Créer OF, nomenclature, poste", "Confirmer, démarrer, pointer les temps, terminer (entrée en stock)", "Supprimer / annuler un OF non terminé"],
         [Rh] = ["Tableau de bord RH, fiches employés (salaire compris), contrats, alertes", "Créer employés, contrats, services, fonctions", "Modifier fiches, activer / renouveler / rompre un contrat, sortie, paramètres RH", "Supprimer un employé sans historique, un contrat en brouillon"],
         [RhPresence] = ["Planning, pointages, présence journalière et mensuelle, pointeuses", "Pointage manuel, import de fichier, horaires, plannings, pointeuses", "Modifier le planning, corriger, recalculer, valider la journée, clôturer le mois, envoyer / collecter", "Supprimer un pointage manuel, un horaire, une pointeuse"],
+        [RhPaie] = ["Bulletins, livre de paie, déclarations CNSS et retenues, virements", "Éléments variables, prêts et avances, rubriques", "Calculer, valider, payer, clôturer le mois, paramètres de paie", "Supprimer un bulletin en brouillon, un élément, un prêt sans retenue"],
         [RhConges] = ["Demandes de congé et d'absence, soldes, calendrier", "Saisir une demande, un ajustement de solde", "Approuver, refuser, annuler un congé", "Supprimer une demande non approuvée"],
         [Commandes] = ["Commandes fournisseurs, proposition de réapprovisionnement", "Créer une commande", "Valider, modifier, clôturer", "Supprimer / annuler une commande"],
         [Receptions] = ["Réceptions", "Réceptionner (entrée en stock)", "Modifier, valider", "Annuler une réception"],

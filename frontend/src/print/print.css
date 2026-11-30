@@ -153,3 +153,20 @@
 .rh-fiche { width: 100%; border-collapse: collapse; font-size: 12px; }
 .rh-fiche th { text-align: start; width: 50mm; background: #eef2f1; border: 1px solid #bbb; padding: 3px 6px; font-weight: 600; }
 .rh-fiche td { border: 1px solid #bbb; padding: 3px 6px; }
+
+/* ---------- Bulletin de paie ---------- */
+.bulletin-paie { font-size: 11px; }
+.bp-tete { display: flex; justify-content: space-between; align-items: flex-start; gap: 10mm; }
+.bp-tete .rh-entete { border: none; flex: 1; }
+.bp-titre { border: 1.5px solid #333; padding: 3mm 6mm; text-align: center; font-size: 13px; text-transform: capitalize; }
+.bp-identite, .bp-lignes, .bp-cumul { width: 100%; border-collapse: collapse; margin-top: 4mm; }
+.bp-identite th, .bp-identite td, .bp-lignes th, .bp-lignes td, .bp-cumul th, .bp-cumul td { border: 1px solid #999; padding: 2px 5px; }
+.bp-identite th { background: #eef2f1; text-align: start; font-weight: 600; width: 13%; }
+.bp-lignes thead th, .bp-cumul th { background: #eef2f1; }
+.bp-lignes td.num, .bp-cumul td { text-align: end; }
+.bp-lignes tbody td { border-top: none; border-bottom: none; }
+.bp-sous td { font-weight: 700; border-top: 1px solid #999 !important; border-bottom: 1px solid #999 !important; }
+.bp-lignes tfoot td { font-weight: 600; background: #f6f8f7; }
+.bp-net td { font-size: 14px; font-weight: 800; background: #e3efe9 !important; }
+.bp-lettres { margin: 3mm 0; }
+.bp-pied { margin-top: 6mm; color: #555; font-size: 10px; }
