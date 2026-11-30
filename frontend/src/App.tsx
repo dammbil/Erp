@@ -42,7 +42,7 @@ import PrintTraites from "./print/PrintTraites";
 import PrintCertificat from "./print/PrintCertificat";
 import PrintRh from "./print/PrintRh";
 import PrintPaie from "./print/PrintPaie";
-import { EtatsPaie, PaieMois, ParametresPaiePage, PretsSalaries } from "./pages/RhPaie";
+import { EtatsPaie, PaieMois, ParametresPaiePage, PretsSalaries, SimulateurPaie } from "./pages/RhPaie";
 import { Contrats, Employes, FicheEmploye, ParametresRh, TableauBordRh } from "./pages/Rh";
 import { HorairesRh, PlanningRh, Pointages, Pointeuses, PresenceJour, PresenceMois } from "./pages/RhPresence";
 import { Conges, SoldesConges } from "./pages/RhConges";
@@ -82,8 +82,11 @@ const MENU: ModuleMenu[] = [
     { titre: "Temps et présence", liens: [["/rh/presence/jour", "Présence journalière"], ["/rh/presence/mois", "Présence mensuelle et clôture"], ["/rh/presence/planning", "Planning"],
       ["/rh/presence/pointages", "Pointages"], ["/rh/presence/pointeuses", "Pointeuses"], ["/rh/presence/horaires", "Horaires, plannings types, fériés"]] },
     { titre: "Congés", liens: [["/rh/conges", "Congés et absences"], ["/rh/conges/soldes", "Soldes de congés"]] },
-    { titre: "Paie", liens: [["/rh/paie", "Paie du mois et bulletins"], ["/rh/paie/prets", "Avances et prêts"], ["/rh/paie/etats", "États et déclarations"], ["/rh/paie/parametres", "Paramètres, rubriques, simulateur"]] },
     { titre: "Paramètres", liens: [["/rh/parametres", "Fiche employeur et référentiels RH"]] }] },
+  { id: "paie", titre: "Paie", icone: "paie", sections: [
+    { titre: "Paie du mois", liens: [["/paie", "Bulletins du mois"], ["/paie/prets", "Avances et prêts"]] },
+    { titre: "Déclarations", liens: [["/paie/etats", "États et déclarations"]] },
+    { titre: "Outils et réglages", liens: [["/paie/simulateur", "Simulateur net ↔ brut"], ["/paie/parametres", "Taux, barème et rubriques"]] }] },
   { id: "achats", titre: "Achats", icone: "achats", sections: [
     { titre: "Approvisionnement", liens: [["/achats/proposition", "Réapprovisionnement"], ["/achats/commandes", "Bons de commande"], ["/achats/receptions", "Réceptions"], ["/achats/a-facturer", "Réceptions à facturer"]] },
     { titre: "Factures & charges", liens: [["/achats/factures", "Factures fournisseurs"], ["/achats/factures?avoirs=1", "Avoirs fournisseurs"], ["/achats/charges", "Charges récurrentes"], ["/achats/analyse-charges", "Analyse des charges"]] }] },
@@ -135,6 +138,7 @@ function Layout({ children }: { children: React.ReactNode }) {
     || (to.startsWith("/bordereaux/traites") && listes && !listes.parametres.bordereauTraitesActive)
     || (to.startsWith("/fabrication") && listes && !listes.parametres.fabricationActive)
     || (to.startsWith("/rh") && listes && !listes.parametres.rhActive)
+    || (to.startsWith("/paie") && listes && !(listes.parametres.paieActive && listes.parametres.rhActive))
     || ((to.startsWith("/locations") || to.startsWith("/stock/bons/location-")) && listes && !listes.parametres.locationActive);
   const loc = useLocation();
   const peut = usePeut();
@@ -358,10 +362,12 @@ export default function App() {
                 <Route path="/rh/presence/horaires" element={<HorairesRh />} />
                 <Route path="/rh/conges" element={<Conges />} />
                 <Route path="/rh/conges/soldes" element={<SoldesConges />} />
-                <Route path="/rh/paie" element={<PaieMois />} />
-                <Route path="/rh/paie/etats" element={<EtatsPaie />} />
-                <Route path="/rh/paie/prets" element={<PretsSalaries />} />
-                <Route path="/rh/paie/parametres" element={<ParametresPaiePage />} />
+                <Route path="/paie" element={<PaieMois />} />
+                <Route path="/paie/etats" element={<EtatsPaie />} />
+                <Route path="/paie/prets" element={<PretsSalaries />} />
+                <Route path="/paie/simulateur" element={<SimulateurPaie />} />
+                <Route path="/paie/parametres" element={<ParametresPaiePage />} />
+                <Route path="/rh/paie/*" element={<Navigate to="/paie" replace />} />
                 <Route path="/banque/releve" element={<ReleveBanque />} />
                 <Route path="/caisse/journal" element={<JournalCaisse />} />
                 <Route path="/caisse/transferts" element={<TransfertsTresorerie />} />

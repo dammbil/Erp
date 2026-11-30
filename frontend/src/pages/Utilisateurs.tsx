@@ -290,9 +290,9 @@ function ResumeAcces({ edit, profils, depots, caisses }: { edit: any; profils: a
   if (p.rhActive) {
     lignes.push(["RH : employés", droit("rh"), droit("rh") ? actions("rh", [["lire", "consulter les dossiers et salaires"], ["creer", "créer"], ["modifier", "modifier, contrats, sorties"], ["supprimer", "supprimer"]]) : "pas de droit « RH » dans le profil"]);
     lignes.push(["RH : présence", droit("rh-presence"), droit("rh-presence") ? actions("rh-presence", [["lire", "consulter"], ["creer", "pointages manuels, imports"], ["modifier", "planning, corrections, validation, clôture"], ["supprimer", "supprimer"]]) : "pas de droit « RH : présence » dans le profil"]);
-    lignes.push(["RH : paie", droit("rh-paie"), droit("rh-paie") ? actions("rh-paie", [["lire", "consulter les bulletins et états"], ["creer", "éléments variables, prêts"], ["modifier", "calculer, valider, payer, clôturer"], ["supprimer", "supprimer"]]) : "pas de droit « RH : paie » dans le profil"]);
     lignes.push(["RH : congés", droit("rh-conges"), droit("rh-conges") ? actions("rh-conges", [["lire", "consulter"], ["creer", "saisir des demandes"], ["modifier", "approuver / refuser"], ["supprimer", "supprimer"]]) : "pas de droit « RH : congés » dans le profil"]);
   }
+  if (p.paieActive) lignes.push(["Paie", droit("rh-paie"), droit("rh-paie") ? actions("rh-paie", [["lire", "consulter les bulletins et états"], ["creer", "éléments variables, prêts"], ["modifier", "calculer, valider, payer, clôturer"], ["supprimer", "supprimer"]]) : "pas de droit « Paie » dans le profil"]);
   lignes.push(["Banque", droit("banque"), droit("banque") ? actions("banque", [["lire", "soldes et relevés"], ["creer", "écritures et virements"], ["modifier", "pointage"], ["supprimer", "supprimer des écritures"]]) : "pas de droit « Banque » dans le profil"]);
   if (p.locationActive) lignes.push(["Location", droit("location"), droit("location") ? "accès" : "pas de droit dans le profil"]);
   if (p.efactureActive) lignes.push(["El Fatoora", droit("efacture"), droit("efacture") ? (peut("efacture", "modifier") ? "générer et déposer" : "consultation") : "pas de droit dans le profil"]);

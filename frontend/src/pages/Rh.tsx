@@ -249,7 +249,8 @@ export function FicheEmploye() {
   const fct: [number, string][] = fonctions.map((s) => [s.id, s.libelle]);
   const onglets: [string, string][] = [["identite", "Identité"], ["famille", "Famille"], ["contact", "Coordonnées"], ["emploi", "Emploi"], ["paie", "Paie & social"],
     ["profil", "Formation & santé"], ["pointage", "Planning & pointage"]];
-  if (!nouveau) onglets.push(["contrats", `Contrats (${data?.contrats?.length ?? 0})`], ["conges", "Congés"], ["presence", "Présence"], ["paie", "Paie"], ["documents", "Documents"]);
+  if (!nouveau) onglets.push(["contrats", `Contrats (${data?.contrats?.length ?? 0})`], ["conges", "Congés"], ["presence", "Présence"],
+    ...(listes?.parametres.paieActive ? [["paie", "Paie"] as [string, string]] : []), ["documents", "Documents"]);
   const champs: Record<string, Champ[]> = {
     identite: [
       { k: "matricule", l: "Matricule", aide: "Proposé automatiquement (préfixe dans les paramètres RH)" },

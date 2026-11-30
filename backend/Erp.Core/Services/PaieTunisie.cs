@@ -133,6 +133,27 @@ public static class PaieTunisie
         return new ResultatPaie(brut, baseCnss, cnss, brutImposable, frais, deductions, netImposable, A3(netTot), irpp, css, retenues, net, patronal, at, tfp, foprolos, cout, arrondi);
     }
 
+    /// <summary>
+    /// Calcul inverse net → brut : salaire de base brut tel que le net à payer atteigne <paramref name="netCible"/>,
+    /// les autres éléments (primes, indemnités non soumises, retenues) restant fixes. Recherche par dichotomie au millime.
+    /// </summary>
+    public static (decimal Base, ResultatPaie Resultat) BrutPourNet(ParametresPaie p, SituationPaie s, decimal netCible, IReadOnlyList<ElementCalcul> autres)
+    {
+        ResultatPaie R(decimal b) => Calculer(p, s, [new("SB", "Salaire de base", TypeRubrique.Gain, A3(b), true, true), .. autres]);
+        decimal bas = 0, haut = Math.Max(1000m, netCible * 3m);
+        while (R(haut).NetAPayer < netCible && haut < 100_000_000m) haut *= 2;
+        for (var i = 0; i < 80 && haut - bas > 0.0005m; i++)
+        {
+            var m = (bas + haut) / 2;
+            if (R(m).NetAPayer < netCible) bas = m; else haut = m;
+        }
+        // Plus petit brut au millime qui atteint le net demandé
+        var b = A3(haut);
+        while (b > 0.001m && R(b - 0.001m).NetAPayer >= netCible) b -= 0.001m;
+        while (R(b).NetAPayer < netCible) b += 0.001m;
+        return (b, R(b));
+    }
+
     /// <summary>Taux horaire de référence d'un salaire mensuel (heures hebdomadaires × 52 / 12).</summary>
     public static decimal TauxHoraireMensuel(decimal salaireMensuel, decimal heuresHebdo) =>
         heuresHebdo <= 0 ? 0 : salaireMensuel / (heuresHebdo * 52m / 12m);

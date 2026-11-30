@@ -179,6 +179,8 @@ public class Parametres : Entity
     public bool FabricationActive { get; set; }
     /// <summary>Module Ressources humaines : employés, contrats, plannings, pointeuses, présence, congés.</summary>
     public bool RhActive { get; set; }
+    /// <summary>Module Paie (paie tunisienne) : nécessite le module Ressources humaines (employés, contrats, présence).</summary>
+    public bool PaieActive { get; set; }
     /// <summary>Modules déjà pris en compte dans les profils types (les nouveaux modules d'une mise à jour y sont ajoutés une seule fois).</summary>
     public string? ModulesProfilsConnus { get; set; }
     /// <summary>Dépôt dont sort le stock vendu au POS (vide = dépôt par défaut).</summary>

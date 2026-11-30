@@ -63,7 +63,7 @@ public static class Modules
         new(Rh, "RH : employés, contrats, services, fonctions, paramètres RH", "Ressources humaines", Tout, nameof(Parametres.RhActive)),
         new(RhPresence, "RH : plannings, pointeuses et pointages, présence (modification = corriger et valider la présence)", "Ressources humaines", Tout, nameof(Parametres.RhActive)),
         new(RhConges, "RH : congés et absences (modification = approuver / refuser)", "Ressources humaines", Tout, nameof(Parametres.RhActive)),
-        new(RhPaie, "RH : paie (bulletins, rubriques, prêts, déclarations ; modification = calculer et valider)", "Ressources humaines", Tout, nameof(Parametres.RhActive)),
+        new(RhPaie, "Paie : bulletins, rubriques, prêts, déclarations (modification = calculer, valider, payer, clôturer)", "Paie", Tout, nameof(Parametres.PaieActive)),
         new(Commandes, "Commandes fournisseurs et réapprovisionnement", "Achats", Tout),
         new(Receptions, "Réceptions fournisseurs", "Achats", Tout),
         new(FacturesFournisseurs, "Factures et avoirs fournisseurs, charges", "Achats", Tout),

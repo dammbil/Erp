@@ -2744,5 +2744,14 @@
   "Déclaration CNSS trimestrielle": "التصريح الثلاثي للصندوق الوطني للضمان الاجتماعي",
   "Ordre de virement": "أمر بالتحويل",
   "Simulateur brut → net": "محاكي الخام → الصافي",
-  "Rubriques": "عناصر الأجر"
+  "Rubriques": "عناصر الأجر",
+  "Bulletins du mois": "بطاقات أجر الشهر",
+  "Simulateur net ↔ brut": "محاكي الصافي ↔ الخام",
+  "Taux, barème et rubriques": "النسب والجدول وعناصر الأجر",
+  "Simulateur de paie": "محاكي الأجور",
+  "Net → brut": "الصافي ← الخام",
+  "Brut → net": "الخام ← الصافي",
+  "Déclarations": "التصاريح",
+  "Outils et réglages": "الأدوات والإعدادات",
+  "Paie du mois": "أجور الشهر"
 }

@@ -10,7 +10,8 @@ namespace Erp.Api.Controllers;
 public record CalculPaie(int Annee, int Mois, List<int>? EmployeIds);
 public record ValidationPaie(int Annee, int Mois, List<int>? Ids);
 public record PaiementPaie(List<int> Ids, DateOnly Date, bool Paye = true);
-public record SimulationPaie(decimal Brut, bool ChefDeFamille, int Enfants, int Etudiants, int Handicapes, string? TypeContrat, decimal Primes, decimal PrimesNonSoumises);
+public record SimulationPaie(string? Sens, decimal Brut, decimal Net, bool ChefDeFamille, int Enfants, int Etudiants, int Handicapes, int Parents, string? TypeContrat,
+    decimal Primes, decimal PrimesNonSoumises, decimal PrimeExceptionnelle, decimal Retenues, decimal? TauxAccidentTravail, int HeuresHebdomadaires = 48);
 
 /// <summary>Paie tunisienne : paramètres, rubriques, éléments fixes et variables, prêts, bulletins, clôture, états et déclarations.</summary>
 [ApiController]
@@ -38,19 +39,41 @@ public class PaieController(ErpDbContext db, PaieService paie, RhService rh) : C
         return p;
     }
 
-    /// <summary>Simulation brut → net avec les paramètres en vigueur.</summary>
+    /// <summary>Simulation brut → net, ou net → brut (salaire de base brut nécessaire pour un net donné), avec tous les critères de paie.</summary>
     [HttpPost("simuler")]
-    public async Task<ResultatPaie> Simuler(SimulationPaie s)
+    public async Task<object> Simuler(SimulationPaie s)
     {
         var p = await paie.Parametres();
-        var enfants = Enumerable.Range(0, Math.Max(0, s.Enfants)).Select(_ => new EnfantCalcul())
-            .Concat(Enumerable.Range(0, Math.Max(0, s.Etudiants)).Select(_ => new EnfantCalcul(true)))
-            .Concat(Enumerable.Range(0, Math.Max(0, s.Handicapes)).Select(_ => new EnfantCalcul(false, true))).ToList();
+        var enfants = Enumerable.Range(0, Math.Clamp(s.Enfants, 0, 30)).Select(_ => new EnfantCalcul())
+            .Concat(Enumerable.Range(0, Math.Clamp(s.Etudiants, 0, 30)).Select(_ => new EnfantCalcul(true)))
+            .Concat(Enumerable.Range(0, Math.Clamp(s.Handicapes, 0, 30)).Select(_ => new EnfantCalcul(false, true))).ToList();
         var rhp = await rh.Parametres();
-        List<ElementCalcul> el = [new("SB", "Salaire", TypeRubrique.Gain, s.Brut, true, true)];
-        if (s.Primes != 0) el.Add(new("PR", "Primes", TypeRubrique.Gain, s.Primes, true, true));
-        if (s.PrimesNonSoumises != 0) el.Add(new("NS", "Non soumis", TypeRubrique.Gain, s.PrimesNonSoumises, false, false));
-        return PaieTunisie.Calculer(p, new SituationPaie(s.ChefDeFamille, enfants, 0, s.TypeContrat, rhp.TauxAccidentTravail), el);
+        var situation = new SituationPaie(s.ChefDeFamille, enfants, Math.Clamp(s.Parents, 0, 4), s.TypeContrat, s.TauxAccidentTravail ?? rhp.TauxAccidentTravail);
+        List<ElementCalcul> autres = [];
+        if (s.Primes != 0) autres.Add(new("PR", "Primes et indemnités soumises", TypeRubrique.Gain, s.Primes, true, true));
+        if (s.PrimeExceptionnelle != 0) autres.Add(new("EXC", "Prime exceptionnelle", TypeRubrique.Gain, s.PrimeExceptionnelle, true, true, Exceptionnelle: true));
+        if (s.PrimesNonSoumises != 0) autres.Add(new("NS", "Indemnités non soumises", TypeRubrique.Gain, s.PrimesNonSoumises, false, false));
+        if (s.Retenues != 0) autres.Add(new("RET", "Retenues sur le net", TypeRubrique.Retenue, s.Retenues, false, false));
+        decimal @base; ResultatPaie r;
+        if (s.Sens == "netVersBrut")
+        {
+            if (s.Net <= 0) throw new ErreurMetier("Indiquez le net à payer souhaité.");
+            if (s.Net > 10_000_000) throw new ErreurMetier("Net trop élevé.");
+            (@base, r) = PaieTunisie.BrutPourNet(p, situation, s.Net, autres);
+        }
+        else
+        {
+            @base = s.Brut;
+            r = PaieTunisie.Calculer(p, situation, [new("SB", "Salaire de base", TypeRubrique.Gain, s.Brut, true, true), .. autres]);
+        }
+        var smig = s.HeuresHebdomadaires < 48 ? p.SmigMensuel40 : p.SmigMensuel48;
+        var stage = s.TypeContrat is "Sivp" or "Stage" or "Apprentissage";
+        return new
+        {
+            SalaireBase = @base, Resultat = r, Smig = smig,
+            Alerte = !stage && @base < smig ? $"Salaire de base inférieur au SMIG ({smig:0.000} pour un régime de {s.HeuresHebdomadaires} h)." : null,
+            TauxPrelevement = r.Brut > 0 ? Math.Round((r.CnssSalarie + r.Irpp + r.Css) / r.Brut * 100, 2) : 0,
+        };
     }
 
     [HttpGet("rubriques"), LectureLibre]

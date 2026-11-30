@@ -42,7 +42,7 @@ export function PaieMois() {
   return (
     <>
       <PageHeader titre="Paie">
-        <Link className="btn" to="/rh/paie/etats">États et déclarations</Link>
+        <Link className="btn" to="/paie/etats">États et déclarations</Link>
         <button className="btn" onClick={exporter} disabled={!lignes.length}>Exporter (CSV)</button>
         {!cloturee && <button className="btn primaire d-modifier" onClick={() => faire("/rh/paie/calculer", { ...m, employeIds: ids ? lignes.filter((l) => sel.has(l.id)).map((l) => l.employeId) : null },
           "{n} bulletin(s) calculé(s) (les bulletins validés ne sont pas recalculés).")}>Calculer {ids ? `la sélection (${sel.size})` : "la paie"}</button>}
@@ -322,11 +322,10 @@ export function ParametresPaiePage() {
   return (
     <>
       <PageHeader titre="Paramètres de paie" />
-      <div className="onglets">{([["taux", "Taux et barème"], ["rubriques", "Rubriques"], ["simulateur", "Simulateur brut → net"]] as [string, string][]).map(([k, l]) =>
+      <div className="onglets">{([["taux", "Taux et barème"], ["rubriques", "Rubriques"]] as [string, string][]).map(([k, l]) =>
         <button key={k} className={onglet === k ? "actif" : ""} onClick={() => setOnglet(k)}>{l}</button>)}</div>
       {onglet === "taux" && <TauxPaie />}
       {onglet === "rubriques" && <Rubriques />}
-      {onglet === "simulateur" && <Simulateur />}
     </>
   );
 }
@@ -441,45 +440,79 @@ function Rubriques() {
   );
 }
 
-function Simulateur() {
-  const [s, setS] = useState<any>({ brut: 1500, primes: 0, primesNonSoumises: 0, chefDeFamille: false, enfants: 0, etudiants: 0, handicapes: 0, typeContrat: "Cdi" });
+/** Simulateur dans les deux sens : brut → net, ou net → brut (salaire de base à proposer pour un net garanti). */
+export function SimulateurPaie() {
+  const [s, setS] = useState<any>({ sens: "netVersBrut", brut: 1500, net: 1200, primes: 0, primeExceptionnelle: 0, primesNonSoumises: 0, retenues: 0, chefDeFamille: false,
+    enfants: 0, etudiants: 0, handicapes: 0, parents: 0, typeContrat: "Cdi", heuresHebdomadaires: 48, tauxAccidentTravail: null });
   const [r, setR] = useState<any>(null);
   const [err, setErr] = useState<string | null>(null);
   useEffect(() => {
-    const t = setTimeout(() => api.post("/rh/paie/simuler", s).then(setR).catch((e) => setErr(e.message)), 250);
+    const t = setTimeout(() => { setErr(null); api.post("/rh/paie/simuler", s).then(setR).catch((e) => { setErr(e.message); setR(null); }); }, 300);
     return () => clearTimeout(t);
   }, [s]);
   const b = bind(s, setS);
+  const x = r?.resultat;
+  const inverse = s.sens === "netVersBrut";
   return (
-    <div className="grille2">
-      <div className="form-grille">
-        <Field label="Salaire de base brut mensuel"><input {...b.num("brut")} /></Field>
-        <Field label="Primes soumises"><input {...b.num("primes")} /></Field>
-        <Field label="Indemnités non soumises"><input {...b.num("primesNonSoumises")} /></Field>
-        <Field label="Contrat"><select {...b.text("typeContrat")}>{Object.entries(TYPES_CONTRAT).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></Field>
-        <Field label="Chef de famille"><input {...b.check("chefDeFamille")} /></Field>
-        <Field label="Enfants à charge"><input {...b.num("enfants")} /></Field>
-        <Field label="Étudiants non boursiers"><input {...b.num("etudiants")} /></Field>
-        <Field label="Enfants handicapés"><input {...b.num("handicapes")} /></Field>
+    <>
+      <PageHeader titre="Simulateur de paie" />
+      <div className="onglets">
+        <button className={inverse ? "actif" : ""} onClick={() => setS({ ...s, sens: "netVersBrut", net: x?.netAPayer ?? s.net })}>Net → brut</button>
+        <button className={!inverse ? "actif" : ""} onClick={() => setS({ ...s, sens: "brutVersNet", brut: r?.salaireBase ?? s.brut })}>Brut → net</button>
       </div>
-      <div className="carte">
-        <Erreur msg={err} />
-        {r && <table className="table">
-          <tbody>
-            <tr><td>Salaire brut</td><td className="num">{m3(r.brut)}</td></tr>
-            <tr><td>CNSS salarié</td><td className="num">− {m3(r.cnssSalarie)}</td></tr>
-            <tr><td>Frais professionnels · déductions familiales (mois)</td><td className="num aide">{m3(r.fraisProfessionnels)} · {m3(r.deductions)}</td></tr>
-            <tr><td>Net imposable (mois) · annuel</td><td className="num aide">{m3(r.netImposable)} · {m3(r.netImposableAnnuel)}</td></tr>
-            <tr><td>IRPP</td><td className="num">− {m3(r.irpp)}</td></tr>
-            <tr><td>CSS</td><td className="num">− {m3(r.css)}</td></tr>
-            <tr className="net"><td><b>Net à payer</b></td><td className="num"><b>{m3(r.netAPayer)}</b></td></tr>
-            <tr><td>CNSS patronale · accident du travail</td><td className="num">{m3(r.cnssPatronal)} · {m3(r.accidentTravail)}</td></tr>
-            <tr><td>TFP · FOPROLOS</td><td className="num">{m3(r.tfp)} · {m3(r.foprolos)}</td></tr>
-            <tr><td><b>Coût employeur</b></td><td className="num"><b>{m3(r.coutEmployeur)}</b></td></tr>
-          </tbody>
-        </table>}
+      <Info>{inverse ? "Indiquez le net mensuel à garantir : le simulateur calcule le salaire de base brut nécessaire, compte tenu des primes, indemnités, situation familiale et contrat."
+        : "Indiquez le salaire de base brut : le simulateur calcule les cotisations, l'impôt, le net et le coût employeur."} Paramètres de paie en vigueur (Paie › Taux, barème et rubriques).</Info>
+      <div className="grille2">
+        <div>
+          <h3>Rémunération</h3>
+          <div className="form-grille">
+            {inverse ? <Field label="Net à payer souhaité (mensuel)"><input {...b.num("net")} autoFocus /></Field>
+              : <Field label="Salaire de base brut (mensuel)"><input {...b.num("brut")} autoFocus /></Field>}
+            <Field label="Primes et indemnités soumises" aide="Présence, transport, rendement… (fixes)"><input {...b.num("primes")} /></Field>
+            <Field label="Prime exceptionnelle du mois" aide="13e mois, bilan : imposée sans annualisation"><input {...b.num("primeExceptionnelle")} /></Field>
+            <Field label="Indemnités non soumises" aide="Remboursements de frais…"><input {...b.num("primesNonSoumises")} /></Field>
+            <Field label="Retenues sur le net" aide="Avance, prêt, opposition…"><input {...b.num("retenues")} /></Field>
+          </div>
+          <h3>Contrat</h3>
+          <div className="form-grille">
+            <Field label="Type de contrat" aide="SIVP, stage : sans CNSS ; Karama : sans part patronale (paramétrable)">
+              <select {...b.text("typeContrat")}>{Object.entries(TYPES_CONTRAT).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></Field>
+            <Field label="Régime horaire"><select value={s.heuresHebdomadaires} onChange={(e) => setS({ ...s, heuresHebdomadaires: Number(e.target.value) })}><option value={48}>48 h / semaine</option><option value={40}>40 h / semaine</option></select></Field>
+            <Field label="Taux accident du travail (%)" aide="Vide = taux de la fiche employeur"><input type="number" step="0.1" value={s.tauxAccidentTravail ?? ""} onChange={(e) => setS({ ...s, tauxAccidentTravail: e.target.value === "" ? null : Number(e.target.value) })} /></Field>
+          </div>
+          <h3>Situation familiale</h3>
+          <div className="form-grille">
+            <Field label="Chef de famille"><input {...b.check("chefDeFamille")} /></Field>
+            <Field label="Enfants à charge (moins de 20 ans)"><input {...b.num("enfants")} /></Field>
+            <Field label="Enfants étudiants non boursiers"><input {...b.num("etudiants")} /></Field>
+            <Field label="Enfants handicapés"><input {...b.num("handicapes")} /></Field>
+            <Field label="Parents à charge"><input {...b.num("parents")} /></Field>
+          </div>
+        </div>
+        <div className="carte">
+          <Erreur msg={err} />
+          {r?.alerte && <div className="rouge" style={{ marginBottom: 8 }}>⚠ {r.alerte}</div>}
+          {x && <table className="table">
+            <tbody>
+              <tr className={inverse ? "net" : ""}><td><b>Salaire de base brut{inverse ? " à proposer" : ""}</b></td><td className="num"><b>{m3(r.salaireBase)}</b></td></tr>
+              {x.brut !== r.salaireBase && <tr><td>Salaire brut total (primes comprises)</td><td className="num">{m3(x.brut)}</td></tr>}
+              <tr><td>CNSS salarié</td><td className="num">− {m3(x.cnssSalarie)}</td></tr>
+              <tr><td className="aide">Frais professionnels · déductions familiales (mois)</td><td className="num aide">{m3(x.fraisProfessionnels)} · {m3(x.deductions)}</td></tr>
+              <tr><td className="aide">Net imposable (mois) · base annuelle</td><td className="num aide">{m3(x.netImposable)} · {m3(x.netImposableAnnuel)}</td></tr>
+              <tr><td>IRPP</td><td className="num">− {m3(x.irpp)}</td></tr>
+              <tr><td>CSS</td><td className="num">− {m3(x.css)}</td></tr>
+              {x.autresRetenues > 0 && <tr><td>Retenues sur le net</td><td className="num">− {m3(x.autresRetenues)}</td></tr>}
+              <tr className={!inverse ? "net" : ""}><td><b>Net à payer</b></td><td className="num"><b>{m3(x.netAPayer)}</b></td></tr>
+              <tr><td className="aide">Taux de prélèvement salarié (CNSS + IRPP + CSS)</td><td className="num aide">{r.tauxPrelevement} %</td></tr>
+              <tr><td>CNSS patronale · accident du travail</td><td className="num">{m3(x.cnssPatronal)} · {m3(x.accidentTravail)}</td></tr>
+              <tr><td>TFP · FOPROLOS</td><td className="num">{m3(x.tfp)} · {m3(x.foprolos)}</td></tr>
+              <tr><td><b>Coût employeur mensuel</b></td><td className="num"><b>{m3(x.coutEmployeur)}</b></td></tr>
+              <tr><td className="aide">Coût employeur annuel (× 12, hors prime exceptionnelle)</td><td className="num aide">{m3((x.coutEmployeur - s.primeExceptionnelle * (1 + (x.cnssPatronal + x.accidentTravail + x.tfp + x.foprolos) / Math.max(1, x.brut))) * 12)}</td></tr>
+            </tbody>
+          </table>}
+        </div>
       </div>
-    </div>
+    </>
   );
 }
 
@@ -513,7 +546,7 @@ export function EtatsPaie() {
   return (
     <>
       <PageHeader titre="États et déclarations de paie">
-        <Link className="btn" to="/rh/paie">Paie du mois</Link>
+        <Link className="btn" to="/paie">Paie du mois</Link>
         <button className="btn" onClick={exporter} disabled={!data}>Exporter (CSV)</button>
         <button className="btn" onClick={() => window.print()}>Imprimer</button>
       </PageHeader>
