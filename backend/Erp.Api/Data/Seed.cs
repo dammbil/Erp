@@ -1,3 +1,4 @@
+using Erp.Core.Services;
 using Erp.Core.Domain;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -51,6 +52,28 @@ public static class Seed
             if (prJo.JoFotaraSeuilAcheteurNomme <= 0) prJo.JoFotaraSeuilAcheteurNomme = d.JoFotaraSeuilAcheteurNomme;
             await db.SaveChangesAsync();
         }
+        // Comptabilité générale : plan du pays de la société (Tunisie NC 01, Jordanie IFRS), journaux, exercice en cours
+        var paysCompta = await db.Societes.Select(x => x.Pays).FirstOrDefaultAsync() ?? "JO";
+        if (!await db.ComptesComptables.AnyAsync())
+        {
+            var plan = PlansComptables.Pour(paysCompta);
+            db.ComptesComptables.AddRange(plan.Select(c => new CompteComptable
+            {
+                Code = c.Code, Libelle = c.Libelle, LibelleArabe = c.Arabe, Nature = c.Nature, Rubrique = c.Rubrique, Lettrable = c.Lettrable, Titre = PlansComptables.EstTitre(c.Code, plan.Select(x => x.Code)),
+            }));
+            await db.SaveChangesAsync();
+        }
+        if (!await db.ParametresComptables.AnyAsync()) { var pc = PlansComptables.Parametres(paysCompta); pc.Id = 1; db.ParametresComptables.Add(pc); await db.SaveChangesAsync(); }
+        await Si(db.JournauxComptables,
+            new JournalComptable { Code = "VT", Libelle = "Ventes", Type = TypeJournal.Ventes },
+            new JournalComptable { Code = "AC", Libelle = "Achats", Type = TypeJournal.Achats },
+            new JournalComptable { Code = "BQ", Libelle = "Banque", Type = TypeJournal.Banque },
+            new JournalComptable { Code = "CA", Libelle = "Caisse", Type = TypeJournal.Caisse },
+            new JournalComptable { Code = "PA", Libelle = "Paie", Type = TypeJournal.Paie },
+            new JournalComptable { Code = "OD", Libelle = "Opérations diverses", Type = TypeJournal.OperationsDiverses },
+            new JournalComptable { Code = "AN", Libelle = "À-nouveaux", Type = TypeJournal.ANouveaux });
+        var anCompta = DateTime.Today.Year;
+        await Si(db.ExercicesComptables, new ExerciceComptable { Code = anCompta.ToString(), Debut = new DateOnly(anCompta, 1, 1), Fin = new DateOnly(anCompta, 12, 31) });
         if (!await db.RubriquesPaie.AnyAsync())
         {
             RubriquePaie R(string code, string lib, TypeRubrique t, int ordre, bool cnss = true, bool irpp = true, bool prorata = false, bool exc = false,
@@ -185,6 +208,7 @@ public static class Seed
             new Sequence { Code = "CHN", Libelle = "Chantiers BTP", Prefixe = "CH", RazAnnuelle = false },
             new Sequence { Code = "CSC", Libelle = "Consommations de chantier", Prefixe = "CCH", RazAnnuelle = false },
             new Sequence { Code = "ANA", Libelle = "Pièces analytiques", Prefixe = "AN", RazAnnuelle = false },
+            new Sequence { Code = "ECR", Libelle = "Écritures comptables", Prefixe = "EC" },
             new Sequence { Code = "SPS", Libelle = "Sessions de caisse (POS)", Prefixe = "SC" },
             new Sequence { Code = "DTR", Libelle = "Demandes de transfert", Prefixe = "DT" },
             new Sequence { Code = "BRQ", Libelle = "Bordereaux de remise de chèques", Prefixe = "BQ" },
@@ -389,7 +413,7 @@ public static class Seed
             Modules.RhPaie => "L",
             Modules.Utilisateurs or Modules.Reprise => "",
             Modules.Reglements or Modules.FacturesFournisseurs or Modules.PaiementsFournisseurs or Modules.Caisse or Modules.Banque
-                or Modules.BordereauxCheques or Modules.BordereauxTraites => "LCMS",
+                or Modules.BordereauxCheques or Modules.BordereauxTraites or Modules.Comptabilite => "LCMS",
             Modules.Tej => "LCM", Modules.Efacture or Modules.JoFotara => "LM", _ => "L",
         },
         "Consultation" => m.Groupe == "Administration" || m.Code == Modules.RhPaie ? "" : "L",
@@ -455,7 +479,7 @@ public static class Seed
     [
         ("Commercial", "Tiers, devis, factures, livraisons et encaissements"),
         ("Magasinier", "Stock, transferts, inventaires, réceptions et livraisons"),
-        ("Comptable", "Consultation de tout, règlements, banque, achats, retenues et facture électronique"),
+        ("Comptable", "Consultation de tout, comptabilité générale, règlements, banque, achats, retenues et facture électronique"),
         ("Consultation", "Lecture seule sur tous les modules sauf l'administration"),
         ("Responsable RH", "Employés, contrats, planning, pointeuses, présence, congés et paie"),
         ("Chef d'équipe (présence)", "Planning, pointages et présence de son équipe, saisie des demandes de congé"),
@@ -484,7 +508,7 @@ public static class Seed
         var tous = Modules.Tous.Select(m => m.Code).ToList();
         var premiere = !await db.Profils.AnyAsync();
         // Installations antérieures à ce suivi : les modules récents sont considérés comme nouveaux
-        string[] recents = [Modules.Banque, Modules.Fabrication, Modules.Rh, Modules.RhPresence, Modules.RhConges, Modules.RhPaie, Modules.Restauration, Modules.Cuisine, Modules.Btp, Modules.BtpTerrain, Modules.Analytique, Modules.AnalytiqueParametrage, Modules.Assistant];
+        string[] recents = [Modules.Banque, Modules.Fabrication, Modules.Rh, Modules.RhPresence, Modules.RhConges, Modules.RhPaie, Modules.Restauration, Modules.Cuisine, Modules.Btp, Modules.BtpTerrain, Modules.Analytique, Modules.AnalytiqueParametrage, Modules.Assistant, Modules.Comptabilite];
         var connus = p.ModulesProfilsConnus != null ? p.ModulesProfilsConnus.Split(',', StringSplitOptions.RemoveEmptyEntries).ToHashSet()
             : premiere ? [] : tous.Except(recents).ToHashSet();
         var nouveaux = Modules.Tous.Where(m => premiere || !connus.Contains(m.Code)).ToList();

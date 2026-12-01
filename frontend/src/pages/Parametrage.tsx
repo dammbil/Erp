@@ -477,6 +477,27 @@ const MODULES_ACTIVABLES: ModuleActivable[] = [
   { cle: "assistantActive", titre: "Assistant IA", icone: "analyse",
     resume: "Questions en langage naturel (français, anglais, arabe) sur tous les modules : ventes, impayés, stock, trésorerie, RH, paie, production, location, restauration, chantiers, analytique. Routage local d'abord, IA en dernier recours avec quota et budget.",
     reglages: (b, o) => <div className="form-grille"><AssistantReglages b={b} o={o} /></div> },
+  { cle: "comptabiliteActive", titre: "Comptabilité générale", icone: "analytique",
+    resume: "Plan comptable selon le pays de la société (Tunisie : système comptable des entreprises NC 01 ; Jordanie : IFRS), journaux, écritures en partie double, comptabilisation automatique des ventes, achats, règlements, paie et point de vente, grand livre, lettrage, balance, bilan, état de résultat, déclaration de taxe et clôture d'exercice.",
+    reglages: () => (
+      <div className="cartes-param">
+        <div className="carte">
+          <h2>Mise en route</h2>
+          <Link to="/comptabilite/plan">1. Vérifier le plan comptable, l'exercice et les comptes de comptabilisation</Link>
+          <Link to="/comptabilite">2. Comptabiliser les pièces de la période</Link>
+          <Link to="/comptabilite/ecritures?statut=Brouillard">3. Contrôler puis valider le brouillard</Link>
+          <Link to="/comptabilite/grand-livre">4. Lettrer les comptes de tiers</Link>
+          <Link to="/comptabilite/etats">5. Éditer la balance, le bilan et l'état de résultat</Link>
+        </div>
+        <div className="carte">
+          <h2>Règles</h2>
+          <p>Le plan est installé selon le pays de la société au premier démarrage : NC 01 (classes 1 à 7) pour la Tunisie, plan IFRS bilingue pour la Jordanie.</p>
+          <p>Une écriture validée reçoit un numéro définitif et ne se modifie plus : la correction passe par une contre-passation. Les périodes peuvent être verrouillées mois par mois.</p>
+          <p>Chaque pièce de l'ERP n'est comptabilisée qu'une fois ; supprimer son écriture en brouillard permet de la recomptabiliser.</p>
+          <Link to="/utilisateurs">Profil type : Comptable (lecture, saisie, validation, suppression)</Link>
+        </div>
+      </div>
+    ) },
   { cle: "analytiqueActive", titre: "Comptabilité analytique", icone: "analytique",
     resume: "Axes et centres par dépôt, comptes de charges (classe 6) et de produits (classe 7), ventilations, budgets et résultats analytiques. Journal traçable, périodes clôturées et corrections par extourne.",
     reglages: () => (

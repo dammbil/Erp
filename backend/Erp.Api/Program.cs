@@ -51,6 +51,7 @@ builder.Services.AddScoped<PosService>();
 builder.Services.AddScoped<RestaurationService>();
 builder.Services.AddScoped<BtpService>();
 builder.Services.AddScoped<AnalytiqueService>();
+builder.Services.AddScoped<ComptabiliteService>();
 builder.Services.AddMemoryCache();
 builder.Services.AddScoped<AssistantOutils>();
 builder.Services.AddScoped<AssistantService>();
