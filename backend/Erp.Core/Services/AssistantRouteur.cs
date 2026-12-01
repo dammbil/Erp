@@ -24,6 +24,9 @@ public static class AssistantRouteur
         new("ventes_ca", "factures", "Chiffre d'affaires (factures − avoirs) sur une période, nombre de factures, meilleurs clients",
             ["chiffre d affaire", "ca ", "ventes", "vente total", "revenue", "sales", "turnover", "المبيعات", "رقم المعاملات", "مبيعات"], "mois",
             "Quel est le chiffre d'affaires de ce mois ?"),
+        new("factures_liste", "factures", "Liste des factures et avoirs clients d'une période (numéro, client, montant, état de paiement)",
+            ["~facture", "~avoir", "factures du", "factures de", "factures pour", "liste des factures", "liste de factures", "dernieres factures", "invoices", "invoice list", "~invoice", "الفواتير", "~فاتورة"], "mois",
+            "Liste des factures de ce mois", "tiers"),
         new("impayes_clients", "factures", "Factures clients non soldées : reste à encaisser, échues, plus anciennes",
             ["impaye", "non paye", "non regle", "reste a encaisser", "encours client", "creance", "echu", "echeance depassee", "retard de paiement", "unpaid", "overdue", "receivable", "الذمم المدينة", "غير مدفوعة", "مستحقات"], "aucune",
             "Quelles factures clients sont impayées ?"),
@@ -46,7 +49,7 @@ public static class AssistantRouteur
             ["rupture", "stock minimum", "sous le minimum", "alerte stock", "reapprovision", "manque de stock", "out of stock", "low stock", "نفاد", "نقص المخزون"], "aucune",
             "Quels articles sont en rupture ?"),
         new("stock_article", "stock", "Stock d'un article par dépôt et sa valeur",
-            ["stock de", "stock du", "stock d ", "quantite en stock", "disponible", "inventaire de", "in stock", "مخزون", "الكمية"], "aucune",
+            ["stock de", "stock du", "stock d ", "quantite en stock", "disponible", "inventaire de", "in stock", "~stock", "مخزون", "الكمية"], "aucune",
             "Quel est le stock de l'article ciment ?", "article"),
         new("valeur_stock", "stock", "Valeur totale du stock au coût moyen, par dépôt",
             ["valeur du stock", "valeur stock", "valorisation", "stock value", "قيمة المخزون"], "aucune",
@@ -96,6 +99,46 @@ public static class AssistantRouteur
         new("efacture", "efacture", "Factures électroniques à déclarer, envoyées, acceptées ou refusées",
             ["facture electronique", "factures electroniques", "efacture", "e-facture", "el fatoora", "ttn", "jofotara", "e-invoice", "الفوترة الإلكترونية", "جوفوترة"], "mois",
             "Quelles factures électroniques sont refusées ?"),
+        // ---- Listes et comptages (« ~ » : mot générique de poids 1)
+        new("liste_clients", "tiers", "Clients : nombre, nouveaux clients du mois, liste",
+            ["liste des clients", "nombre de clients", "nouveaux clients", "nos clients", "mes clients", "~clients", "customers", "العملاء", "الزبائن"], "aucune",
+            "Combien de clients avons-nous ?"),
+        new("liste_fournisseurs", "tiers", "Fournisseurs : nombre et liste",
+            ["liste des fournisseurs", "nombre de fournisseurs", "nos fournisseurs", "~fournisseurs", "suppliers", "vendors", "الموردين", "الموردون"], "aucune",
+            "Liste des fournisseurs"),
+        new("liste_articles", "articles", "Articles : nombre d'articles actifs, derniers créés, recherche par nom",
+            ["liste des articles", "nombre d articles", "catalogue", "~articles", "~produits", "products", "items", "المنتجات", "الأصناف"], "aucune",
+            "Combien d'articles sont actifs ?"),
+        new("liste_employes", "rh", "Liste des employés actifs (matricule, service, fonction, embauche)",
+            ["liste des employes", "liste du personnel", "nos employes", "~employes", "employee list", "قائمة الموظفين"], "aucune",
+            "Liste des employés"),
+        new("paiements_fournisseurs", "paiements-fournisseurs", "Paiements aux fournisseurs d'une période, par mode",
+            ["paiement fournisseur", "paiements fournisseurs", "decaissement", "reglement fournisseur", "paye aux fournisseurs", "supplier payments", "المدفوعات للموردين"], "mois",
+            "Paiements fournisseurs du mois"),
+        new("receptions", "receptions", "Réceptions fournisseurs d'une période et réceptions non facturées",
+            ["reception", "bon de reception", "receptions a facturer", "livraison fournisseur", "goods received", "الاستلام"], "mois",
+            "Réceptions non facturées"),
+        new("mouvements_stock", "stock", "Mouvements de stock (entrées, sorties) d'une période par type",
+            ["mouvement", "entree de stock", "sortie de stock", "entrees en stock", "sorties de stock", "stock movements", "حركة المخزون"], "semaine",
+            "Mouvements de stock cette semaine"),
+        new("lots_expiration", "stock", "Lots qui expirent dans les 60 jours ou sont périmés",
+            ["expir", "perime", "peremption", "date limite", "dlc", "expiry", "expired", "انتهاء الصلاحية"], "aucune",
+            "Quels lots expirent bientôt ?"),
+        new("traites", "reglements", "Traites et effets en circulation et à échéance",
+            ["traite", "effet", "lettre de change", "kambiala", "bill of exchange", "كمبيالة", "الكمبيالات"], "aucune",
+            "Traites à échéance ce mois"),
+        new("contrats_echeance", "rh", "Contrats de travail arrivant à échéance et fins de période d'essai",
+            ["fin de contrat", "contrat qui expire", "contrats qui expirent", "periode d essai", "renouvellement", "contract end", "انتهاء العقد"], "aucune",
+            "Quels contrats arrivent à échéance ?"),
+        new("resume", "tableau-de-bord", "Synthèse : CA du mois et de l'année, encours clients, échus, dettes, devis, commandes",
+            ["resume", "synthese", "tableau de bord", "situation generale", "comment va", "bilan", "indicateurs", "kpi", "overview", "summary", "dashboard", "ملخص", "لوحة القيادة"], "aucune",
+            "Résumé de l'activité"),
+        // ---- Conversation : réponses locales, sans données ni IA
+        new("salutation", "", "Salutation", ["bonjour", "bonsoir", "salut", "hello", "hi ", "hey ", "salam", "marhaba", "مرحبا", "السلام عليكم", "أهلا", "صباح الخير"], "aucune", "Bonjour"),
+        new("merci", "", "Remerciement", ["merci", "thanks", "thank you", "parfait", "شكرا"], "aucune", "Merci"),
+        new("aide", "", "Ce que l'assistant sait faire",
+            ["aide", "help", "que peux tu", "que sais tu", "tu peux faire", "quelles questions", "comment ca marche", "exemples", "مساعدة", "ماذا يمكنك"], "aucune",
+            "Que peux-tu faire ?"),
     ];
 
     static readonly string[] MotsVides =
@@ -182,10 +225,23 @@ public static class AssistantRouteur
         return mots.Count == 0 ? null : string.Join(' ', mots);
     }
 
-    /// <summary>Mot-clé trouvé en début de mot ; une espace finale dans le mot-clé exige le mot entier (« ca »).</summary>
+    /// <summary>
+    /// Mot-clé trouvé en début de mot ; une espace finale exige le mot entier (« ca ») ; « ~ » en tête marque un mot générique
+    /// de poids 1 (« facture »), qui ne l'emporte que s'il est seul.
+    /// </summary>
+    /// <summary>Intentions de conversation (salutation, remerciement, aide) : réponses locales sans données.</summary>
+    public static bool Conversation(string? outil) => outil is "salutation" or "merci" or "aide";
+
+    /// <summary>
+    /// Question de suite (« et le mois dernier ? », « et pour le client Atlas ») : aucune intention propre mais une période ou une entité,
+    /// ou une question courte commençant par « et ». Elle reprend l'outil de l'échange précédent, sans IA.
+    /// </summary>
+    public static bool Suite(AnalyseQuestion a) =>
+        a.Outil == null && (a.PeriodeExplicite || a.Recherche != null || Regex.IsMatch(a.Normalisee, @"^(et|and|و)\b"));
+
     public static bool Trouve(string normalisee, string motCle)
     {
-        var c = Normaliser(motCle).Trim();
+        var c = Normaliser(motCle.TrimStart('~')).Trim();
         return c.Length > 0 && normalisee.Contains(" " + c + (motCle.EndsWith(' ') ? " " : ""));
     }
 
@@ -197,7 +253,9 @@ public static class AssistantRouteur
     {
         var n = Normaliser(question);
         var candidats = (autorises ?? Catalogue).Select(i => (i, Score: i.MotsCles.Where(k => Trouve(n, k))
-            .Sum(k => Math.Max(k.EndsWith(' ') ? 4 : 2, k.Trim().Length)))).Where(x => x.Score > 0).OrderByDescending(x => x.Score).ToList();
+            .Sum(k => k.StartsWith('~') ? 1 : Math.Max(k.EndsWith(' ') ? 4 : 2, k.Trim().Length)))).Where(x => x.Score > 0).OrderByDescending(x => x.Score).ToList();
+        // Une question qui contient aussi une demande de données (« bonjour, quel est le CA ? ») n'est pas traitée comme une simple politesse
+        if (candidats.Any(c => c.i.Module != "") && candidats.Any(c => c.i.Module == "")) candidats.RemoveAll(c => c.i.Module == "");
         var recherche = Recherche(question);
         // Une entité nommée (client X, article Y) oriente vers la fiche correspondante quand le score est proche
         if (recherche != null && candidats.Count > 0)
@@ -216,7 +274,8 @@ public static class AssistantRouteur
             return new(null, d0, a0, recherche, 0, false, n.Trim(), cle, e0);
         }
         var best = candidats[0];
-        var confiant = best.Score >= 4 && (candidats.Count == 1 || candidats[1].Score < best.Score || candidats[1].i.Outil == best.i.Outil);
+        // Confiant : meilleur score unique, suffisant ou seule intention reconnue (« facture » seul → liste des factures)
+        var confiant = (best.Score >= 4 || candidats.Count == 1) && (candidats.Count == 1 || candidats[1].Score < best.Score);
         var (du, au, exp) = Periode(n, auj, best.i.PeriodeDefaut);
         return new(best.i.Outil, du, au, recherche, best.Score, confiant, n.Trim(), cle, exp);
     }

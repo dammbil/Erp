@@ -3890,5 +3890,6 @@
   "Budget mensuel de jetons (0 = sans limite)": "الميزانية الشهرية للرموز (0 = بلا حد)",
   "Jetons générés au plus par appel": "الحد الأقصى للرموز المولّدة لكل طلب",
   "Cache des réponses (minutes, 0 = sans cache)": "مدة تخزين الإجابات (دقائق، 0 = بدون)",
-  "Adresse de l'API (facultative)": "عنوان API (اختياري)"
+  "Adresse de l'API (facultative)": "عنوان API (اختياري)",
+  "Nouvelle conversation": "محادثة جديدة"
 }
