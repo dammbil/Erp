@@ -77,6 +77,12 @@ public class ErpDbContext(DbContextOptions<ErpDbContext> options) : DbContext(op
     public DbSet<JournalAssistant> JournalAssistant => Set<JournalAssistant>();
     public DbSet<RaccourciAssistant> RaccourcisAssistant => Set<RaccourciAssistant>();
     public DbSet<MessageAssistant> MessagesAssistant => Set<MessageAssistant>();
+    public DbSet<CompteComptable> ComptesComptables => Set<CompteComptable>();
+    public DbSet<JournalComptable> JournauxComptables => Set<JournalComptable>();
+    public DbSet<ExerciceComptable> ExercicesComptables => Set<ExerciceComptable>();
+    public DbSet<EcritureComptable> Ecritures => Set<EcritureComptable>();
+    public DbSet<LigneEcriture> LignesEcriture => Set<LigneEcriture>();
+    public DbSet<ParametresComptables> ParametresComptables => Set<ParametresComptables>();
     public DbSet<LignePieceAnalytique> LignesPiecesAnalytiques => Set<LignePieceAnalytique>();
     public DbSet<BudgetAnalytique> BudgetsAnalytiques => Set<BudgetAnalytique>();
     public DbSet<ModeleEtiquette> ModelesEtiquette => Set<ModeleEtiquette>();
@@ -169,6 +175,24 @@ public class ErpDbContext(DbContextOptions<ErpDbContext> options) : DbContext(op
             e.HasIndex(x => new { x.Utilisateur, x.Date }); e.HasIndex(x => x.Date);
             e.Property(x => x.Question).HasMaxLength(500); e.Property(x => x.Utilisateur).HasMaxLength(100);
             e.Property(x => x.Outil).HasMaxLength(60); e.Property(x => x.Source).HasMaxLength(20); e.Property(x => x.Erreur).HasMaxLength(1000);
+        });
+        m.Entity<CompteComptable>(e => { e.HasIndex(x => x.Code).IsUnique(); e.Property(x => x.Code).HasMaxLength(20); e.Property(x => x.Libelle).HasMaxLength(200); });
+        m.Entity<JournalComptable>(e => { e.HasIndex(x => x.Code).IsUnique(); e.Property(x => x.Code).HasMaxLength(10); });
+        m.Entity<ExerciceComptable>(e => { e.HasIndex(x => x.Code).IsUnique(); e.Property(x => x.Code).HasMaxLength(20); });
+        m.Entity<EcritureComptable>(e =>
+        {
+            e.HasIndex(x => x.Numero).IsUnique(); e.HasIndex(x => x.CleSource).IsUnique(); e.HasIndex(x => new { x.ExerciceId, x.Date });
+            e.HasIndex(x => new { x.Source, x.SourceId });
+            e.Property(x => x.CleSource).HasMaxLength(80); e.Property(x => x.Libelle).HasMaxLength(250); e.Property(x => x.Source).HasMaxLength(30);
+            e.HasOne(x => x.Journal).WithMany().HasForeignKey(x => x.JournalId);
+            e.HasOne<ExerciceComptable>().WithMany().HasForeignKey(x => x.ExerciceId);
+            e.HasMany(x => x.Lignes).WithOne().HasForeignKey(x => x.EcritureId).OnDelete(DeleteBehavior.Cascade);
+        });
+        m.Entity<LigneEcriture>(e =>
+        {
+            e.HasIndex(x => new { x.CompteId, x.EcritureId }); e.HasIndex(x => x.Lettrage); e.HasIndex(x => x.TierId);
+            e.Property(x => x.Libelle).HasMaxLength(250); e.Property(x => x.CompteCode).HasMaxLength(20); e.Property(x => x.Lettrage).HasMaxLength(20);
+            e.HasOne<CompteComptable>().WithMany().HasForeignKey(x => x.CompteId);
         });
         m.Entity<MessageAssistant>(e =>
         {

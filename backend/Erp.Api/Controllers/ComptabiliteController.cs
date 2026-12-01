@@ -1,0 +1,72 @@
+using Erp.Api.Services;
+using Erp.Core.Domain;
+using Microsoft.AspNetCore.Mvc;
+
+namespace Erp.Api.Controllers;
+
+public record ValidationSaisie(List<int> Ids);
+public record ContrePassationSaisie(DateOnly? Date);
+public record VerrouillageSaisie(DateOnly Jusquau);
+public record PeriodeSaisie(DateOnly Du, DateOnly Au);
+
+[ApiController]
+[Route("api/comptabilite")]
+[Module(Modules.Comptabilite)]
+public class ComptabiliteController(ComptabiliteService service) : ControllerBase
+{
+    static DateOnly Debut(DateOnly? d) => d ?? new DateOnly(DateTime.Today.Year, 1, 1);
+    static DateOnly Fin(DateOnly? d) => d ?? DateOnly.FromDateTime(DateTime.Today);
+
+    [HttpGet("plan")] public Task<object> Plan() => service.Plan();
+    [HttpPost("plan")] public Task<CompteComptable> CreerCompte(CompteSaisie s) => service.EnregistrerCompte(null, s);
+    [HttpPut("plan/{id:int}")] public Task<CompteComptable> ModifierCompte(int id, CompteSaisie s) => service.EnregistrerCompte(id, s);
+
+    [HttpGet("journaux")] public Task<object> Journaux() => service.Journaux();
+    [HttpGet("exercices")] public Task<object> Exercices() => service.Exercices();
+    [HttpPost("exercices")] public Task<ExerciceComptable> CreerExercice(ExerciceSaisie s) => service.CreerExercice(s);
+    [Droit(ActionDroit.Modifier), HttpPost("exercices/{id:int}/verrouiller")]
+    public Task<ExerciceComptable> Verrouiller(int id, VerrouillageSaisie s) => service.Verrouiller(id, s.Jusquau);
+    [Droit(ActionDroit.Modifier), HttpPost("exercices/{id:int}/cloturer")]
+    public Task<object> Cloturer(int id) => service.Cloturer(id);
+
+    [HttpGet("ecritures")]
+    public Task<object> Ecritures(string? journal, DateOnly? du, DateOnly? au, string? compte, StatutEcriture? statut, string? q, int page = 1) =>
+        service.Ecritures(journal, du, au, compte, statut, q, page);
+    [HttpPost("ecritures")] public Task<EcritureComptable> Creer(EcritureSaisie s) => service.Saisir(null, s);
+    [HttpPut("ecritures/{id:int}")] public Task<EcritureComptable> Modifier(int id, EcritureSaisie s) => service.Saisir(id, s);
+    [HttpDelete("ecritures/{id:int}")] public async Task<IActionResult> Supprimer(int id) { await service.Supprimer(id); return NoContent(); }
+    [Droit(ActionDroit.Modifier), HttpPost("ecritures/valider")]
+    public async Task<object> Valider(ValidationSaisie s) => new { Validees = await service.Valider(s.Ids ?? []) };
+    [Droit(ActionDroit.Modifier), HttpPost("ecritures/{id:int}/contre-passer")]
+    public Task<EcritureComptable> ContrePasser(int id, ContrePassationSaisie s) => service.ContrePasser(id, s.Date);
+
+    [Droit(ActionDroit.Modifier), HttpPost("lettrage")]
+    public async Task<object> Lettrer(LettrageSaisie s) => new { Code = await service.Lettrer(s) };
+    [Droit(ActionDroit.Modifier), HttpDelete("lettrage/{code}")]
+    public async Task<IActionResult> Delettrer(string code) { await service.Delettrer(code); return NoContent(); }
+
+    [HttpGet("a-comptabiliser")]
+    public Task<object> AComptabiliser(DateOnly? du, DateOnly? au) => service.AComptabiliser(Debut(du), Fin(au));
+    [Droit(ActionDroit.Creer), HttpPost("comptabiliser")]
+    public Task<object> Comptabiliser(ComptabilisationSaisie s) => service.Comptabiliser(s);
+
+    [HttpGet("grand-livre")]
+    public Task<object> GrandLivre(string? compte, DateOnly? du, DateOnly? au, bool brouillard = false) => service.GrandLivre(compte ?? "", Debut(du), Fin(au), brouillard);
+    [HttpGet("balance")]
+    public Task<object> Balance(DateOnly? du, DateOnly? au, int? niveau, bool brouillard = false) => service.Balance(Debut(du), Fin(au), niveau, brouillard);
+    [HttpGet("bilan")]
+    public Task<object> Bilan(DateOnly? au, bool brouillard = false) => service.Bilan(Fin(au), brouillard);
+    [HttpGet("resultat")]
+    public Task<object> Resultat(DateOnly? du, DateOnly? au, bool brouillard = false) => service.Resultat(Debut(du), Fin(au), brouillard);
+    [HttpGet("tva")]
+    public Task<object> Tva(DateOnly? du, DateOnly? au, bool brouillard = false) => service.Tva(Debut(du), Fin(au), brouillard);
+    [Droit(ActionDroit.Creer), HttpPost("tva/liquider")]
+    public Task<EcritureComptable> LiquiderTva(PeriodeSaisie s) => service.LiquiderTva(s.Du, s.Au);
+
+    [HttpGet("export.csv")]
+    public async Task<IActionResult> Export(DateOnly? du, DateOnly? au) =>
+        File(await service.Export(Debut(du), Fin(au)), "text/csv; charset=utf-8", $"ecritures-{Debut(du):yyyyMMdd}-{Fin(au):yyyyMMdd}.csv");
+
+    [HttpGet("parametres")] public Task<ParametresComptables> Parametres() => service.LireParametres();
+    [Droit(ActionDroit.Modifier), HttpPut("parametres")] public Task<ParametresComptables> MajParametres(ParametresComptables s) => service.MajParametres(s);
+}

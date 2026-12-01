@@ -1,0 +1,21 @@
+.comptabilite .compta-norme { margin: -6px 0 10px; color: var(--doux); font-size: 12px; }
+.compta-nav { gap: 2px; }
+.compta-nav a { padding: 9px 14px; color: var(--doux); border-bottom: 2px solid transparent; text-decoration: none; }
+.compta-nav a.active { color: var(--primaire); border-bottom-color: var(--primaire); font-weight: 600; }
+.compta-barre { display: flex; align-items: center; gap: 10px; margin: 0 0 10px; justify-content: flex-start; }
+.compta-actions { white-space: nowrap; }
+.compta-detail > td { background: var(--surface-2); }
+.compta-brouillard td { color: var(--doux); font-style: italic; }
+.compta-rubrique td { font-weight: 600; cursor: pointer; }
+.compta-sous td:first-child { padding-inline-start: 28px; }
+.compta-colonnes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+.compta-colonnes .table { margin-bottom: 12px; }
+.compta-compte { margin-bottom: 14px; }
+.compta-compte h2 { font-size: 14px; margin: 0 0 8px; }
+.compta-verrou { display: inline-flex; gap: 6px; align-items: center; }
+.compta-sources { max-width: 520px; }
+.comptabilite .negatif { color: var(--rouge); }
+.comptabilite .positif { color: var(--vert); }
+.table.compacte td, .table.compacte th { padding: 6px 10px; }
+@media (max-width: 800px) { .compta-colonnes { grid-template-columns: 1fr; } }
+@media print { .compta-nav, .filtres, .page-header .actions { display: none; } }

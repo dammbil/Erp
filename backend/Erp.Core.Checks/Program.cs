@@ -564,5 +564,43 @@ Eq("JO-MN", JoFotaraBuilder.CodeGouvernorat("معان"), "gouvernorat en arabe")
     Eq(false, AssistantRouteur.Suite(AssistantRouteur.Analyser("raconte une blague", auj)), "Assistant : pas de suite sans période ni entité");
     Eq(AssistantRouteur.Analyser("CA de ce mois", auj).Cle, AssistantRouteur.Analyser("CA du mois dernier", auj).Cle, "Assistant : clé indépendante de la période");
 }
+
+// ---- Comptabilité générale
+foreach (var pays in new[] { "TN", "JO" })
+{
+    var plan = PlansComptables.Pour(pays);
+    var codes = plan.Select(c => c.Code).ToList();
+    Eq(codes.Count, codes.Distinct().Count(), $"Plan {pays} : codes uniques");
+    Eq(true, plan.All(c => c.Code.Length == 1 || codes.Contains(c.Code[..1])), $"Plan {pays} : chaque compte sous une classe");
+    var pc = PlansComptables.Parametres(pays);
+    foreach (var prop in typeof(ParametresComptables).GetProperties().Where(x => x.PropertyType == typeof(string) && x.Name != nameof(ParametresComptables.Plan)))
+    {
+        var v = (string)prop.GetValue(pc)!;
+        Eq(true, codes.Contains(v), $"Plan {pays} : compte {prop.Name} ({v}) présent");
+        Eq(false, PlansComptables.EstTitre(v, codes), $"Plan {pays} : compte {prop.Name} ({v}) imputable");
+    }
+    Eq(true, plan.Where(c => c.Code.StartsWith("6") || c.Code.StartsWith("7")).All(c => pays == "JO" || c.Nature is NatureCompte.Charge or NatureCompte.Produit), $"Plan {pays} : classes 6 et 7 de gestion");
+}
+Eq("JO", PlansComptables.Parametres("jo").Plan, "Plan jordanien choisi par le pays");
+Eq("411", PlansComptables.Parametres("TN").Clients, "Plan tunisien par défaut : clients 411");
+{
+    LigneEcriture L(decimal d, decimal c) => new() { CompteCode = "411", Debit = d, Credit = c };
+    Eq(null, ComptaCalculs.Erreur([L(10, 0), L(0, 10)]), "Écriture équilibrée acceptée");
+    Eq(true, ComptaCalculs.Erreur([L(10, 0), L(0, 9)])!.Contains("déséquilibrée"), "Écriture déséquilibrée refusée");
+    Eq(true, ComptaCalculs.Erreur([L(10, 0)]) != null, "Écriture d'une seule ligne refusée");
+    Eq(true, ComptaCalculs.Erreur([L(10, 10), L(0, 0)]) != null, "Ligne débit et crédit refusée");
+    Eq(true, ComptaCalculs.Erreur([L(1.0005m, 0), L(0, 1.0005m)]) != null, "Plus de trois décimales refusé");
+    var l = new List<LigneEcriture>();
+    ComptaCalculs.Ajouter(l, "411", 119m, "F1"); ComptaCalculs.Ajouter(l, "707", -100m, "F1"); ComptaCalculs.Ajouter(l, "43671", -19m, "F1"); ComptaCalculs.Ajouter(l, "437", 0m, "F1");
+    Eq(3, l.Count, "Ajouter ignore les montants nuls");
+    Eq(100m, l.Single(x => x.CompteCode == "707").Credit, "Montant négatif au crédit");
+    ComptaCalculs.Ajouter(l, "707", -1m, "F1");
+    var g = ComptaCalculs.Regrouper(l);
+    Eq(101m, g.Single(x => x.CompteCode == "707").Credit, "Regroupement par compte et sens");
+    Eq("411", g[0].CompteCode, "Débits en premier");
+    var r = ComptaCalculs.Repartir(100m, new Dictionary<string, decimal> { ["707"] = 1, ["705"] = 1, ["706"] = 1 });
+    Eq(100m, r.Values.Sum(), "Répartition sans écart d'arrondi");
+    Eq(5m, ComptaCalculs.SoldeNaturel(NatureCompte.Passif, 5, 10), "Solde naturel d'un passif créditeur");
+}
 Console.WriteLine(echecs == 0 ? "\nTous les contrôles passent." : $"\n{echecs} échec(s).");
 return echecs == 0 ? 0 : 1;
