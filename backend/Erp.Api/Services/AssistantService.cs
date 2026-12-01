@@ -9,16 +9,23 @@ using Microsoft.Extensions.Caching.Memory;
 
 namespace Erp.Api.Services;
 
-public record QuestionAssistant(string Question);
+public record EchangeAssistant(string Question, string? Reponse, string? Outil = null, string? Recherche = null);
+/// <summary>Question et, pour la conversation, les derniers échanges (4 au plus, tronqués côté serveur).</summary>
+public record QuestionAssistant(string Question, List<EchangeAssistant>? Historique = null);
 
 /// <summary>Réponse : texte, tableau, lien, outil utilisé, source (local, raccourci, cache, ia, aucun) et jetons consommés.</summary>
 public record ReponseAssistant(string Reponse, string? Titre, string[] Colonnes, List<object?[]> Lignes, string? Lien, string? Outil, string Source,
-    int Jetons, DateOnly? Du, DateOnly? Au, List<string>? Suggestions = null);
+    int Jetons, DateOnly? Du, DateOnly? Au, List<string>? Suggestions = null, string? Recherche = null);
 
-/// <summary>Appel minimal à un LLM : choix d'un outil (et rédaction facultative), sans historique ni données brutes.</summary>
+/// <summary>
+/// Appel au LLM en mode conversation : le modèle répond librement (salutations, aide sur l'ERP, reformulation) et n'appelle un
+/// outil de lecture que si la question porte sur les données. Aucune donnée de l'ERP n'est envoyée, seulement la question,
+/// les derniers échanges (texte court) et la liste des outils autorisés.
+/// </summary>
 public class AssistantLlm(HttpClient http)
 {
-    public record Choix(string? Outil, DateOnly? Du, DateOnly? Au, string? Recherche, int JetonsEntree, int JetonsSortie);
+    /// <summary>Outil choisi (et ses arguments), ou réponse libre du modèle (Texte) quand aucun outil n'est nécessaire.</summary>
+    public record Choix(string? Outil, DateOnly? Du, DateOnly? Au, string? Recherche, string? Texte, int JetonsEntree, int JetonsSortie);
 
     static JsonObject Schema() => new()
     {
@@ -31,19 +38,35 @@ public class AssistantLlm(HttpClient http)
         },
     };
 
-    static string Systeme(DateOnly auj) =>
-        $"Assistant d'un ERP. Aujourd'hui : {auj:yyyy-MM-dd}. Choisis l'unique outil qui répond à la question et ses arguments. Si aucun ne convient, appelle « aucun ».";
+    static string Systeme(DateOnly auj, string societe) =>
+        $"Tu es l'assistant de l'ERP de {societe}. Aujourd'hui : {auj:yyyy-MM-dd}. Pour toute question sur les données (ventes, factures, stock, "
+        + "trésorerie, RH, paie, production, chantiers…), appelle l'outil adapté au lieu d'inventer des chiffres. Sinon, réponds brièvement "
+        + "(3 phrases au plus), dans la langue de l'utilisateur, en restant sur l'usage de l'ERP et la gestion de l'entreprise.";
 
     static string Url(Parametres p, string defaut) => string.IsNullOrWhiteSpace(p.AssistantUrl) ? defaut : p.AssistantUrl.TrimEnd('/');
 
-    /// <summary>Un seul appel, sortie plafonnée : le modèle ne fait que choisir l'outil (≈ 30 jetons générés).</summary>
-    public async Task<Choix> Router(Parametres p, string cle, string question, IReadOnlyList<IntentionAssistant> outils, DateOnly auj, CancellationToken ct)
+    static string Court(string? t, int n) => string.IsNullOrEmpty(t) ? "" : t.Length <= n ? t : t[..n] + "…";
+
+    public async Task<Choix> Router(Parametres p, string cle, string question, IReadOnlyList<IntentionAssistant> outils, DateOnly auj,
+        IReadOnlyList<EchangeAssistant> historique, string societe, CancellationToken ct)
     {
-        var liste = outils.Select(o => (o.Outil, o.Description)).Append(("aucun", "La question ne porte pas sur les données de l'ERP")).ToList();
         var anthropic = p.AssistantFournisseur == "Anthropic";
-        JsonObject corps;
+        var echanges = historique.TakeLast(4).ToList();
+        JsonArray Messages(bool systemeDansMessages)
+        {
+            var m = new JsonArray();
+            if (systemeDansMessages) m.Add(new JsonObject { ["role"] = "system", ["content"] = Systeme(auj, societe) });
+            foreach (var e in echanges)
+            {
+                m.Add(new JsonObject { ["role"] = "user", ["content"] = Court(e.Question, 300) });
+                if (!string.IsNullOrWhiteSpace(e.Reponse)) m.Add(new JsonObject { ["role"] = "assistant", ["content"] = Court(e.Reponse, 300) });
+            }
+            m.Add(new JsonObject { ["role"] = "user", ["content"] = question });
+            return m;
+        }
         using var req = new HttpRequestMessage(HttpMethod.Post, anthropic ? Url(p, "https://api.anthropic.com/v1") + "/messages"
             : Url(p, p.AssistantFournisseur == "Ollama" ? "http://localhost:11434/v1" : "https://api.openai.com/v1") + "/chat/completions");
+        JsonObject corps;
         if (anthropic)
         {
             req.Headers.Add("x-api-key", cle);
@@ -52,10 +75,10 @@ public class AssistantLlm(HttpClient http)
             {
                 ["model"] = p.AssistantModele ?? "claude-haiku-5-5",
                 ["max_tokens"] = Math.Clamp(p.AssistantMaxJetons, 50, 2000),
-                ["system"] = Systeme(auj),
-                ["tool_choice"] = new JsonObject { ["type"] = "any" },
-                ["tools"] = new JsonArray(liste.Select(o => (JsonNode)new JsonObject { ["name"] = o.Item1, ["description"] = o.Item2, ["input_schema"] = Schema() }).ToArray()),
-                ["messages"] = new JsonArray(new JsonObject { ["role"] = "user", ["content"] = question }),
+                ["system"] = Systeme(auj, societe),
+                ["tool_choice"] = new JsonObject { ["type"] = "auto" },
+                ["tools"] = new JsonArray(outils.Select(o => (JsonNode)new JsonObject { ["name"] = o.Outil, ["description"] = o.Description, ["input_schema"] = Schema() }).ToArray()),
+                ["messages"] = Messages(false),
             };
         }
         else
@@ -65,39 +88,56 @@ public class AssistantLlm(HttpClient http)
             {
                 ["model"] = p.AssistantModele ?? (p.AssistantFournisseur == "Ollama" ? "llama3.2" : "gpt-4o-mini"),
                 ["max_tokens"] = Math.Clamp(p.AssistantMaxJetons, 50, 2000),
-                ["temperature"] = 0,
-                ["tool_choice"] = p.AssistantFournisseur == "Ollama" ? "auto" : "required",
-                ["tools"] = new JsonArray(liste.Select(o => (JsonNode)new JsonObject
+                ["temperature"] = 0.2,
+                ["tool_choice"] = "auto",
+                ["tools"] = new JsonArray(outils.Select(o => (JsonNode)new JsonObject
                 {
                     ["type"] = "function",
-                    ["function"] = new JsonObject { ["name"] = o.Item1, ["description"] = o.Item2, ["parameters"] = Schema() },
+                    ["function"] = new JsonObject { ["name"] = o.Outil, ["description"] = o.Description, ["parameters"] = Schema() },
                 }).ToArray()),
-                ["messages"] = new JsonArray(new JsonObject { ["role"] = "system", ["content"] = Systeme(auj) }, new JsonObject { ["role"] = "user", ["content"] = question }),
+                ["messages"] = Messages(true),
             };
         }
         req.Content = new StringContent(corps.ToJsonString(), System.Text.Encoding.UTF8, "application/json");
         using var res = await http.SendAsync(req, ct);
         var texte = await res.Content.ReadAsStringAsync(ct);
-        if (!res.IsSuccessStatusCode) throw new ErreurMetier($"Le service d'IA a répondu {(int)res.StatusCode}" + (texte.Length > 0 ? " : " + texte[..Math.Min(200, texte.Length)] : "."));
+        if (!res.IsSuccessStatusCode)
+        {
+            // Groq et d'autres renvoient 400 « tool_use_failed » quand le modèle répond en texte : on garde ce texte comme réponse
+            try
+            {
+                var err = JsonNode.Parse(texte)?["error"];
+                var gen = err?["failed_generation"]?.GetValue<string>();
+                if (err?["code"]?.GetValue<string>() == "tool_use_failed" && !string.IsNullOrWhiteSpace(gen) && !gen.TrimStart().StartsWith('<'))
+                    return new(null, null, null, null, gen.Trim(), 0, 0);
+            }
+            catch (JsonException) { }
+            throw new ErreurMetier($"Le service d'IA a répondu {(int)res.StatusCode}" + (texte.Length > 0 ? " : " + texte[..Math.Min(200, texte.Length)] : "."));
+        }
         var j = JsonNode.Parse(texte)!;
-        string? nom; JsonNode? args; int entree, sortie;
+        string? nom; JsonNode? args; string? libre; int entree, sortie;
         if (anthropic)
         {
-            var bloc = j["content"]?.AsArray().FirstOrDefault(b => b?["type"]?.GetValue<string>() == "tool_use");
+            var blocs = j["content"]?.AsArray() ?? new JsonArray();
+            var bloc = blocs.FirstOrDefault(b => b?["type"]?.GetValue<string>() == "tool_use");
             nom = bloc?["name"]?.GetValue<string>(); args = bloc?["input"];
+            libre = string.Join("\n", blocs.Where(b => b?["type"]?.GetValue<string>() == "text").Select(b => b!["text"]?.GetValue<string>()));
             entree = j["usage"]?["input_tokens"]?.GetValue<int>() ?? 0; sortie = j["usage"]?["output_tokens"]?.GetValue<int>() ?? 0;
         }
         else
         {
-            var f = j["choices"]?[0]?["message"]?["tool_calls"]?[0]?["function"];
+            var msg = j["choices"]?[0]?["message"];
+            var f = msg?["tool_calls"]?[0]?["function"];
             nom = f?["name"]?.GetValue<string>();
             var a = f?["arguments"];
             args = a is JsonValue v && v.TryGetValue<string>(out var s) ? JsonNode.Parse(string.IsNullOrWhiteSpace(s) ? "{}" : s) : a;
+            libre = msg?["content"] is JsonValue c && c.TryGetValue<string>(out var t) ? t : null;
             entree = j["usage"]?["prompt_tokens"]?.GetValue<int>() ?? 0; sortie = j["usage"]?["completion_tokens"]?.GetValue<int>() ?? 0;
         }
-        DateOnly? D(string k) => DateOnly.TryParse(args?[k]?.GetValue<string>(), out var d) ? d : null;
-        var rech = args?["recherche"]?.GetValue<string>();
-        return new(nom == "aucun" ? null : nom, D("du"), D("au"), string.IsNullOrWhiteSpace(rech) ? null : rech.Trim(), entree, sortie);
+        string? A(string k) => args?[k] is JsonValue x && x.TryGetValue<string>(out var y) ? y : null;
+        DateOnly? D(string k) => DateOnly.TryParse(A(k), out var d) ? d : null;
+        var rech = A("recherche");
+        return new(nom, D("du"), D("au"), string.IsNullOrWhiteSpace(rech) ? null : rech.Trim(), string.IsNullOrWhiteSpace(libre) ? null : libre.Trim(), entree, sortie);
     }
 
     /// <summary>Rédaction facultative (deuxième appel) à partir du seul résumé et de 8 lignes au plus.</summary>
@@ -161,7 +201,7 @@ public class AssistantService(ErpDbContext db, Droits droits, AccesDepots acces,
         foreach (var i in AssistantRouteur.Catalogue)
         {
             var m = Modules.Tous.FirstOrDefault(x => x.Code == i.Module);
-            if (m == null) continue;
+            if (m == null) continue;   // intentions de conversation (module vide) : traitées à part
             if (m.Activation != null && typeof(Parametres).GetProperty(m.Activation)?.GetValue(p) is false) continue;
             if (i.Module == Modules.RhPaie && !p.RhActive) continue;
             if (await droits.Peut(i.Module, ActionDroit.Lire)) res.Add(i);
@@ -197,10 +237,10 @@ public class AssistantService(ErpDbContext db, Droits droits, AccesDepots acces,
     async Task<ReponseAssistant> Executer(string outil, DateOnly du, DateOnly au, string? recherche, string source, int jetons)
     {
         var r = await outils.Executer(outil, new ArgsOutil(du, au, recherche));
-        return new(r.Reponse, r.Titre, r.Colonnes, r.Lignes, r.Lien, outil, source, jetons, du.Year <= 2000 ? null : du, au);
+        return new(r.Reponse, r.Titre, r.Colonnes, r.Lignes, r.Lien, outil, source, jetons, du.Year <= 2000 ? null : du, au, null, recherche);
     }
 
-    public async Task<ReponseAssistant> Demander(string question, CancellationToken ct = default)
+    public async Task<ReponseAssistant> Demander(string question, IReadOnlyList<EchangeAssistant>? historique = null, CancellationToken ct = default)
     {
         var sw = Stopwatch.StartNew();
         var p = await Actif();
@@ -209,7 +249,8 @@ public class AssistantService(ErpDbContext db, Droits droits, AccesDepots acces,
         var auj = DateOnly.FromDateTime(DateTime.Today);
         var autorisees = await Autorisees(p);
         var noms = autorisees.Select(i => i.Outil).ToHashSet();
-        var analyse = AssistantRouteur.Analyser(question, auj, autorisees);
+        var conversation = AssistantRouteur.Catalogue.Where(i => i.Module == "").ToList();
+        var analyse = AssistantRouteur.Analyser(question, auj, autorisees.Concat(conversation));
         var login = acces.Login ?? "";
 
         // 1. Cache : même utilisateur, même question normalisée, même jour
@@ -225,7 +266,33 @@ public class AssistantService(ErpDbContext db, Droits droits, AccesDepots acces,
             return r;
         }
 
-        // 2. Routage local
+        // 2a. Conversation simple (bonjour, merci, aide) : réponse locale
+        if (AssistantRouteur.Conversation(analyse.Outil))
+        {
+            var exemples = autorisees.Take(8).Select(i => i.Exemple).ToList();
+            var accueil = analyse.Outil switch
+            {
+                "salutation" => "Bonjour ! Je réponds à vos questions sur les données de l'ERP. Par exemple :",
+                "merci" => "Avec plaisir. Autre chose ?",
+                _ => $"Je peux répondre à {autorisees.Count} types de questions sur vos modules : " + string.Join(", ", autorisees.Select(i => i.Description.Split(':')[0].ToLowerInvariant()).Take(12))
+                     + ". Précisez une période (aujourd'hui, ce mois, mars 2026, T2…) ou un nom (client, article, chantier). Exemples :",
+            };
+            await Journaliser(question, analyse.Outil, "local", 0, 0, sw);
+            return new(accueil, null, [], [], null, analyse.Outil, "local", 0, null, null, analyse.Outil == "merci" ? null : exemples);
+        }
+
+        // 2b. Question de suite (« et le mois dernier ? ») : même outil que l'échange précédent, nouvelle période ou entité
+        var precedent = historique?.LastOrDefault(h => h.Outil != null && !AssistantRouteur.Conversation(h.Outil));
+        if (AssistantRouteur.Suite(analyse) && precedent?.Outil is { } outilPrec && noms.Contains(outilPrec))
+        {
+            var def = autorisees.First(i => i.Outil == outilPrec);
+            var (du, au, _) = AssistantRouteur.Periode(analyse.Normalisee, auj, def.PeriodeDefaut);
+            var r = await Executer(outilPrec, du, au, analyse.Recherche ?? precedent.Recherche, "local", 0);
+            await Journaliser(question, outilPrec, "local", 0, 0, sw);
+            return r;
+        }
+
+        // 2c. Routage local
         if (analyse.Outil != null && analyse.Confiant)
         {
             var r = await Executer(analyse.Outil, analyse.Du, analyse.Au, analyse.Recherche, "local", 0);
@@ -283,18 +350,23 @@ public class AssistantService(ErpDbContext db, Droits droits, AccesDepots acces,
         var cle = secrets.Dechiffrer(p.AssistantCle) ?? "";
         if (p.AssistantFournisseur != "Ollama" && cle.Length == 0) throw new ErreurMetier("Clé d'API de l'assistant manquante (Administration › Modules › Assistant IA).");
         AssistantLlm.Choix choix;
-        try { choix = await llm.Router(p, cle, question, autorisees, auj, ct); }
-        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or JsonException)
+        var societe = await db.Societes.AsNoTracking().Select(x => x.RaisonSociale).FirstOrDefaultAsync(ct) ?? "la société";
+        try { choix = await llm.Router(p, cle, question, autorisees, auj, historique ?? [], societe, ct); }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or JsonException or ErreurMetier)
         {
             log.LogWarning(e, "Assistant : appel IA impossible");
             await Journaliser(question, null, "erreur", 0, 0, sw, e.Message);
-            return new(Refus("Le service d'IA est injoignable. Essayez par exemple :"), null, [], [], null, null, "aucun", 0, null, null, suggestions);
+            var motif = e is ErreurMetier ? "Le service d'IA a refusé la demande (vérifiez le modèle et la clé dans les réglages)."
+                : "Le service d'IA est injoignable.";
+            return new(Refus(motif + " Essayez par exemple :"), null, [], [], null, null, "aucun", 0, null, null, suggestions);
         }
         var jetons = choix.JetonsEntree + choix.JetonsSortie;
         if (choix.Outil == null || !noms.Contains(choix.Outil))
         {
+            // Conversation : réponse libre du modèle (non mise en cache, elle dépend des échanges précédents)
             await Journaliser(question, null, "ia", choix.JetonsEntree, choix.JetonsSortie, sw);
-            return new("Cette question ne porte pas sur des données accessibles à votre profil. Exemples :", null, [], [], null, null, "ia", jetons, null, null, suggestions);
+            return new(choix.Texte ?? "Je n'ai pas compris la demande. Exemples de questions :", null, [], [], null, null, "ia", jetons, null, null,
+                choix.Texte == null ? suggestions : null);
         }
         var defo = autorisees.First(i => i.Outil == choix.Outil);
         var periode = AssistantRouteur.Periode(analyse.Normalisee, auj, defo.PeriodeDefaut);
@@ -308,7 +380,7 @@ public class AssistantService(ErpDbContext db, Droits droits, AccesDepots acces,
             db.RaccourcisAssistant.Add(new RaccourciAssistant { Cle = analyse.Cle, Outil = choix.Outil, Recherche = choix.Recherche?.Length > 120 ? null : choix.Recherche });
         await Journaliser(question, choix.Outil, "ia", choix.JetonsEntree + e2, choix.JetonsSortie + s2, sw);
         return Memoriser(new(texte, resultat.Titre, resultat.Colonnes, resultat.Lignes, resultat.Lien, choix.Outil, "ia", jetons + e2 + s2,
-            duF.Year <= 2000 ? null : duF, auF));
+            duF.Year <= 2000 ? null : duF, auF, null, choix.Recherche ?? analyse.Recherche));
     }
 
     /// <summary>Statistiques du mois pour l'administrateur : questions, part résolue sans IA, jetons.</summary>

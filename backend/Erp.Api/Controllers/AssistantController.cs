@@ -14,7 +14,7 @@ public class AssistantController(AssistantService service) : ControllerBase
     public Task<object> Capacites() => service.Capacites();
 
     [Droit(ActionDroit.Lire), HttpPost("question")]
-    public Task<ReponseAssistant> Question(QuestionAssistant q, CancellationToken ct) => service.Demander(q.Question, ct);
+    public Task<ReponseAssistant> Question(QuestionAssistant q, CancellationToken ct) => service.Demander(q.Question, q.Historique, ct);
 
     [ModuleDynamique, HttpGet("statistiques")]
     public Task<object> Statistiques() => service.Statistiques();

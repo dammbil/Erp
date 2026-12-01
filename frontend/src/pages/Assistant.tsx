@@ -7,7 +7,7 @@ import "./assistant.css";
 
 type Reponse = {
   reponse: string; titre?: string | null; colonnes: string[]; lignes: unknown[][]; lien?: string | null; outil?: string | null;
-  source: "local" | "raccourci" | "cache" | "ia" | "aucun"; jetons: number; du?: string | null; au?: string | null; suggestions?: string[] | null;
+  source: "local" | "raccourci" | "cache" | "ia" | "aucun"; jetons: number; du?: string | null; au?: string | null; suggestions?: string[] | null; recherche?: string | null;
 };
 type Message = { id: number; question: string; reponse?: Reponse; erreur?: string };
 
@@ -15,7 +15,7 @@ const SOURCES: Record<string, [string, string]> = {
   local: ["Sans IA", "Reconnue localement : aucun jeton consommé."],
   raccourci: ["Sans IA (appris)", "Question déjà apprise : résolue localement, aucun jeton."],
   cache: ["Cache", "Même réponse réutilisée : aucun jeton."],
-  ia: ["IA", "Le modèle a choisi l'outil ; les données ont été lues dans l'ERP."],
+  ia: ["IA", "Réponse du modèle d'IA (les chiffres éventuels viennent de l'ERP)."],
   aucun: ["—", ""],
 };
 
@@ -49,7 +49,11 @@ export default function Assistant() {
     const id = ++seq.current;
     setMessages((m) => [...m, { id, question }]); setTexte(""); setEnvoi(true);
     try {
-      const r = await api.post<Reponse>("/assistant/question", { question });
+      // Contexte de conversation : 4 derniers échanges (texte court, outil et entité) pour les questions de suite et le mode chatbot
+      const historique = messages.filter((x) => x.reponse).slice(-4).map((x) => ({
+        question: x.question, reponse: x.reponse!.reponse.slice(0, 300), outil: x.reponse!.outil ?? null, recherche: x.reponse!.recherche ?? null,
+      }));
+      const r = await api.post<Reponse>("/assistant/question", { question, historique });
       setMessages((m) => m.map((x) => x.id === id ? { ...x, reponse: r } : x));
       if (r.source === "ia") setAppels((a) => (a ?? 0) + 1);
     } catch (e) {
@@ -80,7 +84,7 @@ export default function Assistant() {
               <Erreur msg={m.erreur ?? null} />
               {m.reponse && <>
                 {m.reponse.titre && <h4>{m.reponse.titre}</h4>}
-                <p>{m.reponse.reponse}</p>
+                <p style={{ whiteSpace: "pre-wrap" }}>{m.reponse.reponse}</p>
                 {m.reponse.colonnes.length > 0 && m.reponse.lignes.length > 0 && (
                   <div className="assistant-table"><table className="table"><thead><tr>{m.reponse.colonnes.map((c) => <th key={c}>{c}</th>)}</tr></thead>
                     <tbody>{m.reponse.lignes.map((ligne, i) => <tr key={i}>{ligne.map((v, j) => <td key={j} className={typeof v === "number" ? "num" : ""}><Cellule v={v} montant={/\(/.test(m.reponse!.colonnes[j] ?? "")} /></td>)}</tr>)}</tbody></table></div>
@@ -99,9 +103,10 @@ export default function Assistant() {
         <div ref={fin} />
       </div>
       <form className="assistant-saisie" onSubmit={(e) => { e.preventDefault(); poser(texte); }}>
-        <input value={texte} maxLength={500} autoFocus disabled={envoi} placeholder="Ex. : impayés du client Dupont, stock de l'article ciment, CA du mois dernier…"
+        <input value={texte} maxLength={500} autoFocus disabled={envoi} placeholder="Ex. : factures du client Dupont, stock de l'article ciment, CA du mois dernier… puis « et le mois précédent ? »"
           onChange={(e) => setTexte(e.target.value)} aria-label="Question à l'assistant" />
         <button className="btn primaire" disabled={envoi || texte.trim().length < 2}>Envoyer</button>
+        {messages.length > 0 && <button type="button" className="btn" disabled={envoi} onClick={() => setMessages([])}>Nouvelle conversation</button>}
       </form>
     </div>
   );
