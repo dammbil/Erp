@@ -47,7 +47,8 @@ public static class Modules
         Parametrage = "parametrage", Utilisateurs = "utilisateurs", Reprise = "reprise", Caisse = "caisse", Pos = "pos",
         Etiquettes = "etiquettes", DemandesTransfert = "demandes-transfert", BordereauxCheques = "bordereaux-cheques", BordereauxTraites = "bordereaux-traites", Banque = "banque", Fabrication = "fabrication",
         Rh = "rh", RhPresence = "rh-presence", RhConges = "rh-conges", RhPaie = "rh-paie",
-        Restauration = "restauration", Cuisine = "restauration-cuisine";
+        Restauration = "restauration", Cuisine = "restauration-cuisine",
+        Btp = "btp", BtpTerrain = "btp-terrain";
 
     /// <summary>Dans l'ordre et selon les groupes du menu principal.</summary>
     public static readonly ModuleErp[] Tous =
@@ -74,6 +75,8 @@ public static class Modules
         new(Pos, "Point de vente (POS) : vendre (création), modifier un ticket (modification), annuler un ticket (suppression)", "Ventes", Tout, nameof(Parametres.PosActive)),
         new(Restauration, "Restauration, café et traiteur : salle, carte, commandes et événements", "Restauration", Tout, nameof(Parametres.RestaurationActive)),
         new(Cuisine, "Cuisine : bons de préparation et avancement des commandes", "Restauration", [ActionDroit.Lire, ActionDroit.Modifier], nameof(Parametres.RestaurationActive)),
+        new(Btp, "BTP et gestion de chantiers : dossiers, budgets, coûts, matériaux et pièces", "BTP et chantiers", Tout, nameof(Parametres.BtpActive)),
+        new(BtpTerrain, "Suivi de chantier : planning, avancement et journal de terrain", "BTP et chantiers", [ActionDroit.Lire, ActionDroit.Creer, ActionDroit.Modifier], nameof(Parametres.BtpActive)),
         new(Efacture, "Facture électronique (El Fatoora)", "Ventes", [ActionDroit.Lire, ActionDroit.Modifier], nameof(Parametres.EfactureActive)),
         new(Location, "Location : contrats, bons, facturation", "Location", Tout, nameof(Parametres.LocationActive)),
         new(Reglements, "Règlements, traites et retenues subies", "Encaissement & décaissement", Tout),
@@ -116,6 +119,8 @@ public static class Modules
         [Pos] = ["Tickets, sessions, rapport du point de vente", "Vendre (ouvrir une session, encaisser)", "Modifier un ticket sans l'annuler (même session clôturée, différence rendue depuis une caisse ouverte)", "Annuler un ticket"],
         [Restauration] = ["Plan de salle, carte, commandes, événements traiteur et besoins en ingrédients", "Créer tables, carte, commandes et événements", "Modifier les brouillons, envoyer en cuisine, suivre le service et encaisser avec le droit POS : création", "Annuler une commande non encaissée, supprimer ou désactiver une table ou un article de la carte"],
         [Cuisine] = ["Bons à préparer dans les dépôts autorisés, sans prix ni paiements", "", "Démarrer la préparation et marquer une commande prête", ""],
+        [Btp] = ["Chantiers, budgets, coûts validés, consommations et pièces autorisées", "Créer chantiers, lots, tâches, dépenses et consommations", "Modifier, valider les dépenses et consommations, suivre les états du chantier", "Annuler les pièces et supprimer les éléments sans historique"],
+        [BtpTerrain] = ["Planning et journal des chantiers autorisés, sans données financières", "Rédiger le journal de chantier", "Mettre à jour l'avancement et le journal de terrain", ""],
         [Efacture] = ["Factures électroniques El Fatoora", "", "Générer, signer, déposer sur TTN", ""],
         [Location] = ["Contrats et bons de location", "Créer contrat / bon", "Modifier, facturer, restituer", "Annuler"],
         [Reglements] = ["Règlements, traites, retenues subies", "Encaisser (espèces, chèque, virement, traite et échéances)", "Modifier un règlement, une traite ; émettre, encaisser, rejeter", "Supprimer un règlement, une traite"],

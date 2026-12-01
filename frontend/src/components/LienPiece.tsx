@@ -7,6 +7,7 @@ import { Link } from "react-router-dom";
  */
 export function cheminPiece(x: any): { to: string; onglet?: boolean; titre: string } | null {
   if (!x) return null;
+  if (x.consommationChantierId && x.chantierId) return { to: `/btp/chantiers/${x.chantierId}?onglet=materiaux`, titre: "Consommation de chantier" };
   if (x.bonStockId) return { to: `/stock/bons/voir/${x.bonStockId}`, titre: "Bon de stock" };
   if (x.ordreFabricationId) return { to: `/fabrication/ordres/${x.ordreFabricationId}`, titre: "Ordre de fabrication" };
   if (x.receptionId) return { to: `/achats/receptions/${x.receptionId}`, titre: "Réception" };

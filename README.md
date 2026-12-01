@@ -60,6 +60,15 @@ et les préparations réutilisent les nomenclatures et ordres de fabrication exi
 
 Voir le [guide d'activation et d'utilisation](docs/RESTAURATION.md) et les [contrôles automatisés](docs/RESTAURATION_TESTS.md).
 
+## BTP et gestion de chantiers (activable)
+
+Module activable avec dossiers de chantier par client et dépôt, lots et budgets HT, planning, avancement,
+journal de terrain, dépenses et consommations de matériaux. Les matériaux passent par le moteur de stock
+existant ; les devis, factures et commandes peuvent être rattachés au dossier. Un profil terrain permet
+le suivi opérationnel sans accès aux données financières.
+
+Voir le [guide d'activation et d'utilisation](docs/BTP.md) et les [contrôles automatisés](docs/BTP_TESTS.md).
+
 ## Démarrage avec Docker
 
 ```bash
