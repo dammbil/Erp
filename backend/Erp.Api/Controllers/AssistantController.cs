@@ -4,7 +4,10 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace Erp.Api.Controllers;
 
-/// <summary>Assistant IA : questions sur les données (lecture seule, droits du profil). Les POST ne modifient rien : droit de lecture.</summary>
+/// <summary>
+/// Assistant IA : questions sur les données (lecture seule, droits du profil) et conversation conservée par utilisateur.
+/// Les POST et DELETE ne touchent que la conversation de l'utilisateur : droit de lecture.
+/// </summary>
 [ApiController]
 [Route("api/assistant")]
 [Module(Modules.Assistant)]
@@ -14,7 +17,13 @@ public class AssistantController(AssistantService service) : ControllerBase
     public Task<object> Capacites() => service.Capacites();
 
     [Droit(ActionDroit.Lire), HttpPost("question")]
-    public Task<ReponseAssistant> Question(QuestionAssistant q, CancellationToken ct) => service.Demander(q.Question, q.Historique, ct);
+    public Task<object> Question(QuestionAssistant q, CancellationToken ct) => service.Converser(q.Question, ct);
+
+    [HttpGet("historique")]
+    public Task<object> Historique() => service.Historique();
+
+    [Droit(ActionDroit.Lire), HttpDelete("historique")]
+    public Task<object> Effacer() => service.Effacer();
 
     [ModuleDynamique, HttpGet("statistiques")]
     public Task<object> Statistiques() => service.Statistiques();

@@ -76,6 +76,7 @@ public class ErpDbContext(DbContextOptions<ErpDbContext> options) : DbContext(op
     public DbSet<PieceAnalytique> PiecesAnalytiques => Set<PieceAnalytique>();
     public DbSet<JournalAssistant> JournalAssistant => Set<JournalAssistant>();
     public DbSet<RaccourciAssistant> RaccourcisAssistant => Set<RaccourciAssistant>();
+    public DbSet<MessageAssistant> MessagesAssistant => Set<MessageAssistant>();
     public DbSet<LignePieceAnalytique> LignesPiecesAnalytiques => Set<LignePieceAnalytique>();
     public DbSet<BudgetAnalytique> BudgetsAnalytiques => Set<BudgetAnalytique>();
     public DbSet<ModeleEtiquette> ModelesEtiquette => Set<ModeleEtiquette>();
@@ -168,6 +169,11 @@ public class ErpDbContext(DbContextOptions<ErpDbContext> options) : DbContext(op
             e.HasIndex(x => new { x.Utilisateur, x.Date }); e.HasIndex(x => x.Date);
             e.Property(x => x.Question).HasMaxLength(500); e.Property(x => x.Utilisateur).HasMaxLength(100);
             e.Property(x => x.Outil).HasMaxLength(60); e.Property(x => x.Source).HasMaxLength(20); e.Property(x => x.Erreur).HasMaxLength(1000);
+        });
+        m.Entity<MessageAssistant>(e =>
+        {
+            e.HasIndex(x => new { x.Utilisateur, x.Id }); e.Property(x => x.Utilisateur).HasMaxLength(100);
+            e.Property(x => x.Question).HasMaxLength(500); e.Property(x => x.Outil).HasMaxLength(60); e.Property(x => x.Recherche).HasMaxLength(120);
         });
         m.Entity<RaccourciAssistant>(e =>
         {

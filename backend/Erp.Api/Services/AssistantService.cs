@@ -383,6 +383,52 @@ public class AssistantService(ErpDbContext db, Droits droits, AccesDepots acces,
             duF.Year <= 2000 ? null : duF, auF, null, choix.Recherche ?? analyse.Recherche));
     }
 
+    static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+
+    /// <summary>
+    /// Conversation conservée : le contexte (4 derniers échanges) est relu en base, la question et sa réponse y sont enregistrées.
+    /// L'historique reste disponible sur tous les appareils jusqu'à ce que l'utilisateur l'efface.
+    /// </summary>
+    public async Task<object> Converser(string question, CancellationToken ct)
+    {
+        await Actif();
+        var login = acces.Login ?? "";
+        var derniers = await db.MessagesAssistant.AsNoTracking().Where(m => m.Utilisateur == login).OrderByDescending(m => m.Id).Take(4).ToListAsync(ct);
+        var contexte = derniers.OrderBy(m => m.Id).Select(m => new EchangeAssistant(m.Question, Texte(m.Reponse), m.Outil, m.Recherche)).ToList();
+        var r = await Demander(question, contexte, ct);
+        var msg = new MessageAssistant
+        {
+            Utilisateur = login, Question = question.Trim().Length > 500 ? question.Trim()[..500] : question.Trim(), Reponse = JsonSerializer.Serialize(r, Json),
+            Outil = r.Outil, Recherche = r.Recherche?.Length > 120 ? null : r.Recherche,
+        };
+        db.MessagesAssistant.Add(msg);
+        await db.SaveChangesAsync(ct);
+        return new { msg.Id, msg.Date, msg.Question, Reponse = r };
+    }
+
+    static string? Texte(string json)
+    {
+        try { return JsonNode.Parse(json)?["reponse"]?.GetValue<string>(); } catch (JsonException) { return null; }
+    }
+
+    /// <summary>Historique de l'utilisateur (200 derniers échanges), du plus ancien au plus récent.</summary>
+    public async Task<object> Historique()
+    {
+        await Actif();
+        var login = acces.Login ?? "";
+        var l = await db.MessagesAssistant.AsNoTracking().Where(m => m.Utilisateur == login).OrderByDescending(m => m.Id).Take(200).ToListAsync();
+        return l.OrderBy(m => m.Id).Select(m => new { m.Id, m.Date, m.Question, Reponse = JsonNode.Parse(m.Reponse) });
+    }
+
+    /// <summary>Efface la conversation de l'utilisateur (à sa demande seulement).</summary>
+    public async Task<object> Effacer()
+    {
+        await Actif();
+        var login = acces.Login ?? "";
+        var n = await db.MessagesAssistant.Where(m => m.Utilisateur == login).ExecuteDeleteAsync();
+        return new { Supprimes = n };
+    }
+
     /// <summary>Statistiques du mois pour l'administrateur : questions, part résolue sans IA, jetons.</summary>
     public async Task<object> Statistiques()
     {
