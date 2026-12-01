@@ -3891,5 +3891,8 @@
   "Jetons générés au plus par appel": "الحد الأقصى للرموز المولّدة لكل طلب",
   "Cache des réponses (minutes, 0 = sans cache)": "مدة تخزين الإجابات (دقائق، 0 = بدون)",
   "Adresse de l'API (facultative)": "عنوان API (اختياري)",
-  "Nouvelle conversation": "محادثة جديدة"
+  "Nouvelle conversation": "محادثة جديدة",
+  "Effacer la conversation": "مسح المحادثة",
+  "Bonjour, que voulez-vous savoir ?": "مرحباً، ماذا تريد أن تعرف؟",
+  "Votre question…": "سؤالك…"
 }

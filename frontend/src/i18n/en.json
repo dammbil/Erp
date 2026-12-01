@@ -3891,5 +3891,8 @@
   "Jetons générés au plus par appel": "Max generated tokens per call",
   "Cache des réponses (minutes, 0 = sans cache)": "Answer cache (minutes, 0 = none)",
   "Adresse de l'API (facultative)": "API URL (optional)",
-  "Nouvelle conversation": "New conversation"
+  "Nouvelle conversation": "New conversation",
+  "Effacer la conversation": "Clear conversation",
+  "Bonjour, que voulez-vous savoir ?": "Hello, what would you like to know?",
+  "Votre question…": "Your question…"
 }

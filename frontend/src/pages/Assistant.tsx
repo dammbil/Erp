@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { api } from "../api";
+import { useAuth, usePeut } from "../App";
 import { date, money } from "../format";
 import { Erreur, Field, Info, PageHeader, useListes, useLoad } from "../ui";
 import "./assistant.css";
@@ -9,7 +10,7 @@ type Reponse = {
   reponse: string; titre?: string | null; colonnes: string[]; lignes: unknown[][]; lien?: string | null; outil?: string | null;
   source: "local" | "raccourci" | "cache" | "ia" | "aucun"; jetons: number; du?: string | null; au?: string | null; suggestions?: string[] | null; recherche?: string | null;
 };
-type Message = { id: number; question: string; reponse?: Reponse; erreur?: string };
+type Message = { cle: string; id?: number; date?: string; question: string; reponse?: Reponse; erreur?: string };
 
 const SOURCES: Record<string, [string, string]> = {
   local: ["Sans IA", "Reconnue localement : aucun jeton consommé."],
@@ -27,74 +28,93 @@ function Cellule({ v, montant }: { v: unknown; montant: boolean }) {
   return <>{String(v)}</>;
 }
 
-/** Assistant : questions en langage naturel sur les données des modules autorisés (lecture seule). */
-export default function Assistant() {
-  const l = useListes();
-  const { data: cap } = useLoad<any>(l?.parametres?.assistantActive ? "/assistant/capacites" : null, [l?.parametres?.assistantActive]);
+/** Signal entre la page et la bulle : la conversation a changé, l'autre vue la recharge. */
+const EVENEMENT = "assistant:conversation";
+
+/**
+ * Conversation avec l'assistant, conservée côté serveur par utilisateur (tous appareils) jusqu'à ce qu'il l'efface.
+ * Utilisée par la page « Assistant IA » et par la bulle flottante (compact).
+ */
+export function ConversationAssistant({ compact = false, onLien }: { compact?: boolean; onLien?: () => void }) {
+  const { data: cap } = useLoad<any>("/assistant/capacites");
   const [messages, setMessages] = useState<Message[]>([]);
+  const [charge, setCharge] = useState(false);
   const [texte, setTexte] = useState("");
   const [envoi, setEnvoi] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
   const [appels, setAppels] = useState<number | null>(null);
   const fin = useRef<HTMLDivElement>(null);
   const seq = useRef(0);
-  useEffect(() => { fin.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [messages]);
-  useEffect(() => { if (cap) setAppels(cap.appelsAujourdhui); }, [cap]);
+  const moi = useRef(Math.random().toString(36));
 
-  if (l && !l.parametres.assistantActive)
-    return (<><PageHeader titre="Assistant IA" /><Info>L'assistant est désactivé. Activez-le dans <Link to="/parametrage/modules">Administration › Modules</Link>.</Info></>);
+  const charger = () => api.get<any[]>("/assistant/historique")
+    .then((l) => { setMessages(l.map((m) => ({ cle: `h${m.id}`, id: m.id, date: m.date, question: m.question, reponse: m.reponse }))); setCharge(true); })
+    .catch((e) => { setErr(e.message); setCharge(true); });
+  useEffect(() => {
+    charger();
+    const maj = (e: Event) => { if ((e as CustomEvent).detail !== moi.current) charger(); };
+    window.addEventListener(EVENEMENT, maj);
+    return () => window.removeEventListener(EVENEMENT, maj);
+  }, []);
+  useEffect(() => { fin.current?.scrollIntoView({ block: "end" }); }, [messages, charge]);
+  useEffect(() => { if (cap) setAppels(cap.appelsAujourdhui); }, [cap]);
 
   async function poser(q: string) {
     const question = q.trim();
-    if (!question || envoi) return;
-    const id = ++seq.current;
-    setMessages((m) => [...m, { id, question }]); setTexte(""); setEnvoi(true);
+    if (question.length < 2 || envoi) return;
+    const cle = `n${++seq.current}`;
+    setMessages((m) => [...m, { cle, question }]); setTexte(""); setEnvoi(true); setErr(null);
     try {
-      // Contexte de conversation : 4 derniers échanges (texte court, outil et entité) pour les questions de suite et le mode chatbot
-      const historique = messages.filter((x) => x.reponse).slice(-4).map((x) => ({
-        question: x.question, reponse: x.reponse!.reponse.slice(0, 300), outil: x.reponse!.outil ?? null, recherche: x.reponse!.recherche ?? null,
-      }));
-      const r = await api.post<Reponse>("/assistant/question", { question, historique });
-      setMessages((m) => m.map((x) => x.id === id ? { ...x, reponse: r } : x));
-      if (r.source === "ia") setAppels((a) => (a ?? 0) + 1);
+      const r = await api.post<any>("/assistant/question", { question });
+      setMessages((m) => m.map((x) => x.cle === cle ? { ...x, id: r.id, date: r.date, reponse: r.reponse } : x));
+      if (r.reponse?.source === "ia") setAppels((a) => (a ?? 0) + 1);
+      window.dispatchEvent(new CustomEvent(EVENEMENT, { detail: moi.current }));
     } catch (e) {
-      setMessages((m) => m.map((x) => x.id === id ? { ...x, erreur: e instanceof Error ? e.message : "Erreur" } : x));
+      setMessages((m) => m.map((x) => x.cle === cle ? { ...x, erreur: e instanceof Error ? e.message : "Erreur" } : x));
     } finally { setEnvoi(false); }
   }
 
+  async function effacer() {
+    if (!window.confirm("Effacer toute la conversation avec l'assistant ? Elle ne pourra pas être récupérée.")) return;
+    try { await api.del("/assistant/historique"); setMessages([]); window.dispatchEvent(new CustomEvent(EVENEMENT, { detail: moi.current })); }
+    catch (e) { setErr(e instanceof Error ? e.message : "Erreur"); }
+  }
+
   return (
-    <div className="assistant">
-      <PageHeader titre="Assistant IA" />
-      <p className="aide">Posez une question sur vos données : ventes, impayés, stock, trésorerie, RH, paie, production, chantiers… Les réponses respectent vos droits et vos dépôts.
-        {cap && (cap.ia ? ` Les questions reconnues localement ne consomment aucun jeton ; l'IA n'intervient qu'en dernier recours (${appels ?? 0} / ${cap.quotaJour} aujourd'hui).`
-          : " Mode local : aucune IA externe n'est appelée.")}</p>
+    <div className={`assistant-conversation${compact ? " compact" : ""}`}>
+      {!compact && cap && <p className="aide">Posez une question sur vos données : ventes, impayés, stock, trésorerie, RH, paie, production, chantiers… Les réponses respectent vos droits et vos dépôts.
+        {cap.ia ? ` Les questions reconnues localement ne consomment aucun jeton ; l'IA n'intervient qu'en dernier recours (${appels ?? 0} / ${cap.quotaJour} aujourd'hui).`
+          : " Mode local : aucune IA externe n'est appelée."} La conversation est conservée jusqu'à ce que vous l'effaciez.</p>}
+      <Erreur msg={err} />
       <div className="assistant-fil" aria-live="polite">
-        {messages.length === 0 && cap && (
+        {charge && messages.length === 0 && cap && (
           <div className="assistant-accueil">
-            <h3>Exemples de questions</h3>
+            <h3>{compact ? "Bonjour, que voulez-vous savoir ?" : "Exemples de questions"}</h3>
             <div className="assistant-puces">
-              {cap.capacites.map((c: any) => <button key={c.outil} className="assistant-puce" title={c.description} onClick={() => poser(c.exemple)}>{c.exemple}</button>)}
+              {cap.capacites.slice(0, compact ? 6 : 40).map((c: any) => <button key={c.outil} className="assistant-puce" title={c.description} onClick={() => poser(c.exemple)}>{c.exemple}</button>)}
             </div>
           </div>
         )}
         {messages.map((m) => (
-          <div key={m.id} className="assistant-echange">
+          <div key={m.cle} className="assistant-echange">
             <div className="assistant-question">{m.question}</div>
             <div className="assistant-reponse">
-              {!m.reponse && !m.erreur && <span className="aide">Recherche…</span>}
+              {!m.reponse && !m.erreur && <span className="aide assistant-attente">Recherche…</span>}
               <Erreur msg={m.erreur ?? null} />
               {m.reponse && <>
                 {m.reponse.titre && <h4>{m.reponse.titre}</h4>}
                 <p style={{ whiteSpace: "pre-wrap" }}>{m.reponse.reponse}</p>
-                {m.reponse.colonnes.length > 0 && m.reponse.lignes.length > 0 && (
+                {m.reponse.colonnes?.length > 0 && m.reponse.lignes?.length > 0 && (
                   <div className="assistant-table"><table className="table"><thead><tr>{m.reponse.colonnes.map((c) => <th key={c}>{c}</th>)}</tr></thead>
-                    <tbody>{m.reponse.lignes.map((ligne, i) => <tr key={i}>{ligne.map((v, j) => <td key={j} className={typeof v === "number" ? "num" : ""}><Cellule v={v} montant={/\(/.test(m.reponse!.colonnes[j] ?? "")} /></td>)}</tr>)}</tbody></table></div>
+                    <tbody>{m.reponse.lignes.map((ligne, i) => <tr key={i}>{ligne.map((v, j) => <td key={j} className={typeof v === "number" ? "num" : ""}>
+                      <Cellule v={v} montant={/\(/.test(m.reponse!.colonnes[j] ?? "")} /></td>)}</tr>)}</tbody></table></div>
                 )}
                 {m.reponse.suggestions && <div className="assistant-puces">{m.reponse.suggestions.map((s) => <button key={s} className="assistant-puce" onClick={() => poser(s)}>{s}</button>)}</div>}
                 <div className="assistant-pied">
                   {m.reponse.source !== "aucun" && <span className={`assistant-source ${m.reponse.source}`} title={SOURCES[m.reponse.source]?.[1]}>
                     {SOURCES[m.reponse.source]?.[0]}{m.reponse.jetons > 0 ? ` · ${m.reponse.jetons} jetons` : ""}</span>}
-                  {m.reponse.du && m.reponse.au && <span className="aide">Période : {date(m.reponse.du)} → {date(m.reponse.au)}</span>}
-                  {m.reponse.lien && <Link className="btn petit" to={m.reponse.lien}>Ouvrir l'écran</Link>}
+                  {m.reponse.du && m.reponse.au && <span className="aide">{date(m.reponse.du)} → {date(m.reponse.au)}</span>}
+                  {m.reponse.lien && <Link className="btn petit" to={m.reponse.lien} onClick={onLien}>Ouvrir l'écran</Link>}
                 </div>
               </>}
             </div>
@@ -103,12 +123,61 @@ export default function Assistant() {
         <div ref={fin} />
       </div>
       <form className="assistant-saisie" onSubmit={(e) => { e.preventDefault(); poser(texte); }}>
-        <input value={texte} maxLength={500} autoFocus disabled={envoi} placeholder="Ex. : factures du client Dupont, stock de l'article ciment, CA du mois dernier… puis « et le mois précédent ? »"
-          onChange={(e) => setTexte(e.target.value)} aria-label="Question à l'assistant" />
-        <button className="btn primaire" disabled={envoi || texte.trim().length < 2}>Envoyer</button>
-        {messages.length > 0 && <button type="button" className="btn" disabled={envoi} onClick={() => setMessages([])}>Nouvelle conversation</button>}
+        <input value={texte} maxLength={500} autoFocus disabled={envoi} aria-label="Question à l'assistant"
+          placeholder={compact ? "Votre question…" : "Ex. : factures du client Dupont, stock de l'article ciment, CA du mois dernier… puis « et le mois précédent ? »"}
+          onChange={(e) => setTexte(e.target.value)} />
+        <button className="btn primaire" disabled={envoi || texte.trim().length < 2} aria-label="Envoyer">{compact ? "➤" : "Envoyer"}</button>
+        {!compact && messages.length > 0 && <button type="button" className="btn" disabled={envoi} onClick={effacer}>Effacer la conversation</button>}
       </form>
+      {compact && messages.length > 0 && <button type="button" className="assistant-effacer" disabled={envoi} onClick={effacer}>Effacer la conversation</button>}
     </div>
+  );
+}
+
+/** Page « Assistant IA » (Analyse) : la même conversation en plein écran. */
+export default function Assistant() {
+  const l = useListes();
+  if (l && !l.parametres.assistantActive)
+    return (<><PageHeader titre="Assistant IA" /><Info>L'assistant est désactivé. Activez-le dans <Link to="/parametrage/modules">Administration › Modules</Link>.</Info></>);
+  return <div className="assistant"><PageHeader titre="Assistant IA" />{l && <ConversationAssistant />}</div>;
+}
+
+/** Bulle flottante présente sur tous les écrans : ouvre la conversation dans un panneau, sans quitter la page. */
+export function BulleAssistant() {
+  const l = useListes();
+  const { user } = useAuth();
+  const peut = usePeut();
+  const loc = useLocation();
+  const [ouvert, setOuvert] = useState(() => { try { return sessionStorage.getItem("assistant-ouvert") === "1"; } catch { return false; } });
+  useEffect(() => { try { sessionStorage.setItem("assistant-ouvert", ouvert ? "1" : "0"); } catch { /* stockage indisponible */ } }, [ouvert]);
+  useEffect(() => {
+    const touche = (e: KeyboardEvent) => { if (e.key === "Escape") setOuvert(false); };
+    window.addEventListener("keydown", touche);
+    return () => window.removeEventListener("keydown", touche);
+  }, []);
+  if (!user || !l?.parametres?.assistantActive || !peut("assistant") || loc.pathname.startsWith("/assistant")) return null;
+  return (
+    <>
+      {ouvert && (
+        <section className="assistant-bulle-panneau" role="dialog" aria-label="Assistant IA">
+          <header>
+            <strong>Assistant IA</strong>
+            <span style={{ flex: 1 }} />
+            <Link to="/assistant" className="assistant-bulle-action" title="Ouvrir en plein écran" onClick={() => setOuvert(false)}>⤢</Link>
+            <button className="assistant-bulle-action" title="Réduire" aria-label="Réduire" onClick={() => setOuvert(false)}>✕</button>
+          </header>
+          <ConversationAssistant compact />
+        </section>
+      )}
+      <button className={`assistant-bulle${ouvert ? " ouverte" : ""}`} aria-label={ouvert ? "Fermer l'assistant" : "Ouvrir l'assistant IA"} title="Assistant IA"
+        onClick={() => setOuvert((o) => !o)}>
+        {ouvert ? "✕" : (
+          <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M21 12a8 8 0 0 1-11.8 7L4 20l1.1-4.6A8 8 0 1 1 21 12z" /><path d="M8.5 11h.01M12 11h.01M15.5 11h.01" />
+          </svg>
+        )}
+      </button>
+    </>
   );
 }
 
