@@ -11,6 +11,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Erp.Core.Checks", "Erp.Core
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Erp.Signature", "Erp.Signature\Erp.Signature.csproj", "{6F1D2A10-1C4B-4E0A-9C2E-0A1B2C3D4E04}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Erp.Restauration.Checks", "Erp.Restauration.Checks\Erp.Restauration.Checks.csproj", "{6F1D2A10-1C4B-4E0A-9C2E-0A1B2C3D4E05}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -33,5 +35,9 @@ Global
 		{6F1D2A10-1C4B-4E0A-9C2E-0A1B2C3D4E04}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{6F1D2A10-1C4B-4E0A-9C2E-0A1B2C3D4E04}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{6F1D2A10-1C4B-4E0A-9C2E-0A1B2C3D4E04}.Release|Any CPU.Build.0 = Release|Any CPU
+		{6F1D2A10-1C4B-4E0A-9C2E-0A1B2C3D4E05}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{6F1D2A10-1C4B-4E0A-9C2E-0A1B2C3D4E05}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{6F1D2A10-1C4B-4E0A-9C2E-0A1B2C3D4E05}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{6F1D2A10-1C4B-4E0A-9C2E-0A1B2C3D4E05}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 EndGlobal

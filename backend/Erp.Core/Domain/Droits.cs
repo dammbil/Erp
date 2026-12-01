@@ -46,7 +46,8 @@ public static class Modules
         PaiementsFournisseurs = "paiements-fournisseurs", Tej = "tej", Location = "location", Marges = "marges",
         Parametrage = "parametrage", Utilisateurs = "utilisateurs", Reprise = "reprise", Caisse = "caisse", Pos = "pos",
         Etiquettes = "etiquettes", DemandesTransfert = "demandes-transfert", BordereauxCheques = "bordereaux-cheques", BordereauxTraites = "bordereaux-traites", Banque = "banque", Fabrication = "fabrication",
-        Rh = "rh", RhPresence = "rh-presence", RhConges = "rh-conges", RhPaie = "rh-paie";
+        Rh = "rh", RhPresence = "rh-presence", RhConges = "rh-conges", RhPaie = "rh-paie",
+        Restauration = "restauration", Cuisine = "restauration-cuisine";
 
     /// <summary>Dans l'ordre et selon les groupes du menu principal.</summary>
     public static readonly ModuleErp[] Tous =
@@ -71,6 +72,8 @@ public static class Modules
         new(Factures, "Factures et avoirs", "Ventes", Tout),
         new(Livraisons, "Bons de livraison et retours clients", "Ventes", Tout),
         new(Pos, "Point de vente (POS) : vendre (création), modifier un ticket (modification), annuler un ticket (suppression)", "Ventes", Tout, nameof(Parametres.PosActive)),
+        new(Restauration, "Restauration, café et traiteur : salle, carte, commandes et événements", "Restauration", Tout, nameof(Parametres.RestaurationActive)),
+        new(Cuisine, "Cuisine : bons de préparation et avancement des commandes", "Restauration", [ActionDroit.Lire, ActionDroit.Modifier], nameof(Parametres.RestaurationActive)),
         new(Efacture, "Facture électronique (El Fatoora)", "Ventes", [ActionDroit.Lire, ActionDroit.Modifier], nameof(Parametres.EfactureActive)),
         new(Location, "Location : contrats, bons, facturation", "Location", Tout, nameof(Parametres.LocationActive)),
         new(Reglements, "Règlements, traites et retenues subies", "Encaissement & décaissement", Tout),
@@ -111,6 +114,8 @@ public static class Modules
         [Factures] = ["Factures et avoirs clients", "Créer une facture, un avoir", "Modifier un brouillon, valider", "Annuler une facture"],
         [Livraisons] = ["Bons de livraison, retours clients", "Créer un bon", "Valider, modifier", "Annuler un bon"],
         [Pos] = ["Tickets, sessions, rapport du point de vente", "Vendre (ouvrir une session, encaisser)", "Modifier un ticket sans l'annuler (même session clôturée, différence rendue depuis une caisse ouverte)", "Annuler un ticket"],
+        [Restauration] = ["Plan de salle, carte, commandes, événements traiteur et besoins en ingrédients", "Créer tables, carte, commandes et événements", "Modifier les brouillons, envoyer en cuisine, suivre le service et encaisser avec le droit POS : création", "Annuler une commande non encaissée, supprimer ou désactiver une table ou un article de la carte"],
+        [Cuisine] = ["Bons à préparer dans les dépôts autorisés, sans prix ni paiements", "", "Démarrer la préparation et marquer une commande prête", ""],
         [Efacture] = ["Factures électroniques El Fatoora", "", "Générer, signer, déposer sur TTN", ""],
         [Location] = ["Contrats et bons de location", "Créer contrat / bon", "Modifier, facturer, restituer", "Annuler"],
         [Reglements] = ["Règlements, traites, retenues subies", "Encaisser (espèces, chèque, virement, traite et échéances)", "Modifier un règlement, une traite ; émettre, encaisser, rejeter", "Supprimer un règlement, une traite"],
