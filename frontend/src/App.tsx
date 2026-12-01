@@ -22,6 +22,7 @@ import { ComptesBancaires, ReleveBanque } from "./pages/Banque";
 import { ChargePostes, Nomenclatures, NomenclatureForm, NouvelOrdre, OrdreFabrication, OrdresFabrication, PostesTravail } from "./pages/Fabrication";
 import { RestaurationSalle, RestaurationCommandes, RestaurationCommande, RestaurationCarte, RestaurationCuisine, RestaurationTraiteur, RestaurationBesoins } from "./pages/Restauration";
 import { BtpTableauDeBord, BtpChantiers, BtpChantier, BtpPlanning, BtpTerrain } from "./pages/Btp";
+import Assistant from "./pages/Assistant";
 import { AnalytiqueTableauDeBord, AnalytiqueConfiguration, AnalytiqueJournal, AnalytiqueBudgets, AnalytiqueRapports } from "./pages/Analytique";
 import { COULEUR_MENU_DEFAUT, useApparence } from "./apparence";
 import { Caisses, CloturesCaisse, JournalCaisse, ParamCaisses, TransfertsTresorerie } from "./pages/Caisse";
@@ -116,7 +117,7 @@ const MENU: ModuleMenu[] = [
   { id: "analytique", titre: "Comptabilité analytique", icone: "analytique", sections: [
     { titre: "Pilotage analytique", liens: [["/analytique", "Tableau de bord analytique"], ["/analytique/journal", "Journal analytique"], ["/analytique/budgets", "Budgets analytiques"], ["/analytique/rapports", "Résultats par centre"]] },
     { titre: "Organisation comptable", liens: [["/analytique/configuration", "Axes, centres et périodes"]] }] },
-  { id: "analyse", titre: "Analyse", icone: "analyse", sections: [{ liens: [["/marges", "Marges"]] }] },
+  { id: "analyse", titre: "Analyse", icone: "analyse", sections: [{ liens: [["/assistant", "Assistant IA"], ["/marges", "Marges"]] }] },
   { id: "admin", titre: "Administration", icone: "admin", sections: [
     { titre: "Paramétrage", liens: [["/parametrage", "Vue d'ensemble"], ["/parametrage/modules", "Modules"], ["/parametrage/societe", "Société"], ["/parametrage/apparence", "Apparence"], ["/parametrage/generaux", "Paramètres généraux"], ["/parametrage/numerotation", "Numérotation et codification"]] },
     { titre: "Utilisateurs", liens: [["/utilisateurs", "Utilisateurs et profils"]] }] },
@@ -166,6 +167,7 @@ function Layout({ children }: { children: React.ReactNode }) {
     || (to.startsWith("/restauration") && listes && !listes.parametres.restaurationActive)
     || (to.startsWith("/btp") && listes && !listes.parametres.btpActive)
     || (to.startsWith("/analytique") && listes && !listes.parametres.analytiqueActive)
+    || (to.startsWith("/assistant") && listes && !listes.parametres.assistantActive)
     || (to.startsWith("/rh") && listes && !listes.parametres.rhActive)
     || (to.startsWith("/paie") && listes && !(listes.parametres.paieActive && listes.parametres.rhActive))
     || ((to.startsWith("/locations") || to.startsWith("/stock/bons/location-")) && listes && !listes.parametres.locationActive);
@@ -356,6 +358,7 @@ export default function App() {
                 <Route path="/btp/chantiers/:id" element={<BtpChantier />} />
                 <Route path="/btp/planning" element={<BtpPlanning />} />
                 <Route path="/btp/terrain" element={<BtpTerrain />} />
+                <Route path="/assistant" element={<Assistant />} />
                 <Route path="/analytique" element={<AnalytiqueTableauDeBord />} />
                 <Route path="/analytique/configuration" element={<AnalytiqueConfiguration />} />
                 <Route path="/analytique/journal" element={<AnalytiqueJournal />} />

@@ -328,7 +328,8 @@ public static class Seed
     { Module = m, Lire = droits.Contains('L'), Creer = droits.Contains('C'), Modifier = droits.Contains('M'), Supprimer = droits.Contains('S') };
 
     /// <summary>Droits par défaut d'un module pour chaque profil type (vide = aucun).</summary>
-    static string DroitsTypes(string profil, ModuleErp m) => profil switch
+    // L'assistant ne montre que les données des modules déjà autorisés au profil : lecture accordée à tous les profils types
+    static string DroitsTypes(string profil, ModuleErp m) => m.Code == Modules.Assistant ? "L" : profil switch
     {
         "Commercial" => m.Code switch
         {
@@ -441,7 +442,7 @@ public static class Seed
         var tous = Modules.Tous.Select(m => m.Code).ToList();
         var premiere = !await db.Profils.AnyAsync();
         // Installations antérieures à ce suivi : les modules récents sont considérés comme nouveaux
-        string[] recents = [Modules.Banque, Modules.Fabrication, Modules.Rh, Modules.RhPresence, Modules.RhConges, Modules.RhPaie, Modules.Restauration, Modules.Cuisine, Modules.Btp, Modules.BtpTerrain, Modules.Analytique, Modules.AnalytiqueParametrage];
+        string[] recents = [Modules.Banque, Modules.Fabrication, Modules.Rh, Modules.RhPresence, Modules.RhConges, Modules.RhPaie, Modules.Restauration, Modules.Cuisine, Modules.Btp, Modules.BtpTerrain, Modules.Analytique, Modules.AnalytiqueParametrage, Modules.Assistant];
         var connus = p.ModulesProfilsConnus != null ? p.ModulesProfilsConnus.Split(',', StringSplitOptions.RemoveEmptyEntries).ToHashSet()
             : premiere ? [] : tous.Except(recents).ToHashSet();
         var nouveaux = Modules.Tous.Where(m => premiere || !connus.Contains(m.Code)).ToList();

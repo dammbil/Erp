@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { AssistantReglages } from "./Assistant";
 import { Link, useParams } from "react-router-dom";
 import { api } from "../api";
 import { Badge, Erreur, Field, Info, Modal, Options, PageHeader, action, bind, invaliderListes, useListes, useLoad } from "../ui";
@@ -463,6 +464,9 @@ function LiensBordereaux({ cheques }: { cheques?: boolean }) {
 }
 
 const MODULES_ACTIVABLES: ModuleActivable[] = [
+  { cle: "assistantActive", titre: "Assistant IA", icone: "analyse",
+    resume: "Questions en langage naturel (français, anglais, arabe) sur tous les modules : ventes, impayés, stock, trésorerie, RH, paie, production, location, restauration, chantiers, analytique. Routage local d'abord, IA en dernier recours avec quota et budget.",
+    reglages: (b, o) => <div className="form-grille"><AssistantReglages b={b} o={o} /></div> },
   { cle: "analytiqueActive", titre: "Comptabilité analytique", icone: "analytique",
     resume: "Axes et centres par dépôt, comptes de charges et de produits tunisiens, ventilations, budgets et résultats analytiques. Journal traçable, périodes clôturées et corrections par extourne.",
     reglages: () => (
