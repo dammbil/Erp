@@ -529,6 +529,15 @@ Eq("JO-MN", JoFotaraBuilder.CodeGouvernorat("معان"), "gouvernorat en arabe")
     foreach (var (q, outil) in new[]
     {
         ("Quel est le chiffre d'affaires de ce mois ?", "ventes_ca"), ("CA du mois dernier", "ventes_ca"), ("sales this year", "ventes_ca"),
+        ("liste de factures", "factures_liste"), ("facture", "factures_liste"), ("factures du client Dupont", "factures_liste"),
+        ("factures", "factures_liste"), ("avoirs du mois dernier", "factures_liste"), ("invoices", "factures_liste"),
+        ("liste des clients", "liste_clients"), ("clients", "liste_clients"), ("nouveaux clients", "liste_clients"), ("fournisseurs", "liste_fournisseurs"),
+        ("liste des articles", "liste_articles"), ("produits", "liste_articles"), ("liste des employés", "liste_employes"),
+        ("paiements fournisseurs du mois", "paiements_fournisseurs"), ("réceptions non facturées", "receptions"), ("mouvements de stock cette semaine", "mouvements_stock"),
+        ("lots périmés", "lots_expiration"), ("quels produits expirent bientôt", "lots_expiration"), ("traites à échéance", "traites"),
+        ("contrats qui expirent", "contrats_echeance"), ("fin de période d'essai", "contrats_echeance"), ("résumé de l'activité", "resume"), ("tableau de bord", "resume"),
+        ("bonjour", "salutation"), ("merci beaucoup", "merci"), ("que peux-tu faire ?", "aide"), ("مرحبا", "salutation"),
+        ("bonjour, quel est le chiffre d'affaires ?", "ventes_ca"), ("stock", "stock_article"),
         ("Quelles factures clients sont impayées ?", "impayes_clients"), ("factures échues", "impayes_clients"), ("ما هي الفواتير غير مدفوعة", "impayes_clients"),
         ("Situation du client Dupont", "tiers_fiche"), ("fiche fournisseur Alpha", "tiers_fiche"),
         ("Combien doit-on aux fournisseurs ?", "dettes_fournisseurs"), ("reste à payer", "dettes_fournisseurs"),
@@ -551,6 +560,8 @@ Eq("JO-MN", JoFotaraBuilder.CodeGouvernorat("معان"), "gouvernorat en arabe")
     Eq("dupont", AssistantRouteur.Analyser("Situation du client Dupont ce mois", auj).Recherche, "Assistant : entité extraite sans la période");
     Eq("ciment", AssistantRouteur.Analyser("Quel est le stock de l'article ciment ?", auj).Recherche, "Assistant : article extrait");
     Eq(null, AssistantRouteur.Analyser("raconte une blague", auj).Outil, "Assistant : question hors ERP non routée");
+    Eq(true, AssistantRouteur.Suite(AssistantRouteur.Analyser("et le mois dernier ?", auj)), "Assistant : question de suite (période seule)");
+    Eq(false, AssistantRouteur.Suite(AssistantRouteur.Analyser("raconte une blague", auj)), "Assistant : pas de suite sans période ni entité");
     Eq(AssistantRouteur.Analyser("CA de ce mois", auj).Cle, AssistantRouteur.Analyser("CA du mois dernier", auj).Cle, "Assistant : clé indépendante de la période");
 }
 Console.WriteLine(echecs == 0 ? "\nTous les contrôles passent." : $"\n{echecs} échec(s).");
