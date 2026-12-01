@@ -52,6 +52,36 @@ ERP de gestion commerciale pour la Tunisie. Premier module : **facturation**, en
 | **Paiements & retenues** | Paiement multi-factures, **retenue à la source opérée** selon le taux du fournisseur (seuil sur le TTC de la facture, base TTC/HT/TVA, prorata en paiement partiel, dispense possible) · **certificat de retenue** numéroté, imprimé en 2 exemplaires · état mensuel par nature/taux pour la **déclaration**, export CSV · balance âgée des dettes fournisseurs |
 | **Paramétrage** | Société, TVA, retenues, régimes fiscaux, modes et conditions de paiement, banques, règles de remise, familles, unités, formes juridiques, numérotation, timbre, traites, facture électronique |
 
+## Restauration, café et traiteur (activable)
+
+Module activable avec plan de salle par dépôt, carte reliée aux articles, commandes sur place et à emporter,
+écran cuisine, événements traiteur et besoins prévisionnels en ingrédients. L'encaissement réutilise le POS
+et les préparations réutilisent les nomenclatures et ordres de fabrication existants.
+
+Voir le [guide d'activation et d'utilisation](docs/RESTAURATION.md) et les [contrôles automatisés](docs/RESTAURATION_TESTS.md).
+
+## BTP et gestion de chantiers (activable)
+
+Module activable avec dossiers de chantier par client et dépôt, lots et budgets HT, planning, avancement,
+journal de terrain, dépenses et consommations de matériaux. Les matériaux passent par le moteur de stock
+existant ; les devis, factures et commandes peuvent être rattachés au dossier. Un profil terrain permet
+le suivi opérationnel sans accès aux données financières.
+
+Voir le [guide d'activation et d'utilisation](docs/BTP.md) et les [contrôles automatisés](docs/BTP_TESTS.md).
+
+## Comptabilité analytique — Tunisie (activable)
+
+Axes et centres par dépôt, comptes de charges et de produits de référence tunisienne, clés de ventilation,
+journal avec validation et extourne, périodes clôturées, budgets et résultats par centre. Les imports reprennent
+les factures/avoirs clients, les factures/avoirs fournisseurs entièrement hors stock et les consommations BTP
+validées. Les totaux sont conservés au millime, avec droits par dépôt et contrôle des doublons par source/axe.
+
+Le module fournit une analyse de gestion traçable ; les livres légaux, états financiers et déclarations
+fiscales restent du ressort de la comptabilité générale.
+
+Voir le [guide, le périmètre et les références tunisiennes](docs/ANALYTIQUE.md)
+et les [contrôles automatisés](docs/ANALYTIQUE_TESTS.md).
+
 ## Démarrage avec Docker
 
 ```bash
@@ -191,3 +221,11 @@ Cette branche adapte l'ERP à la réglementation jordanienne. La législation tu
   - Devise JOD (fils) et montants en lettres en français, anglais et arabe.
   - Pas de timbre fiscal.
 - **Identifiants** : numéro fiscal (TIN) contrôlé (6 à 15 chiffres), numéro de taxe sur les ventes, numéro national de l'établissement, licence professionnelle, n° de chambre de commerce, numéro national (NIN) des personnes et IBAN JO à 30 caractères.
+
+## Assistant IA (module activable)
+
+Questions en langage naturel (français, anglais, arabe) sur les données de tous les modules, en lecture seule, limitées aux droits du profil et aux dépôts de l'utilisateur (Analyse › Assistant IA).
+
+- **Économe en jetons** : chaque question passe d'abord par le routage local (`AssistantRouteur` : mots-clés et périodes, sans IA), puis par le cache et les questions déjà apprises. Le LLM n'est appelé qu'en dernier recours, une seule fois, pour choisir l'outil ; il ne reçoit que la question et la liste des outils autorisés, jamais les données de l'ERP. La rédaction de la réponse par l'IA est facultative.
+- **Outils** (`AssistantOutils`, 25 requêtes agrégées côté serveur) : CA, impayés, fiche tiers, dettes fournisseurs, achats, commandes, devis, alertes et valeur du stock, stock d'un article, meilleures ventes, marges, trésorerie, encaissements, POS, effectif, absences, présence, masse salariale, fabrication, location, restauration, chantiers BTP, analytique, facture électronique.
+- **Réglages** (Administration › Modules › Assistant IA) : fournisseur (Aucun = local seul, Anthropic, API compatible OpenAI, Ollama local), modèle, adresse, clé chiffrée, jetons par appel, quota quotidien par utilisateur, budget mensuel, cache, apprentissage, rédaction par l'IA. Journal et statistiques mensuelles (part des questions résolues sans IA, jetons).

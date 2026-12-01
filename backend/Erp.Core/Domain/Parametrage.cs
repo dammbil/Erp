@@ -206,6 +206,33 @@ public class Parametres : Entity
     public bool BordereauTraitesActive { get; set; }
     // Point de vente (POS) et reçu de caisse
     public bool PosActive { get; set; }
+    /// <summary>Module Restauration, café et traiteur : salle, carte, commandes, cuisine et événements.</summary>
+    public bool RestaurationActive { get; set; }
+    /// <summary>Module BTP : chantiers, lots, budgets, planning, suivi terrain et consommations.</summary>
+    public bool BtpActive { get; set; }
+    /// <summary>Gestion analytique par axes, centres, périodes et budgets.</summary>
+    public bool AnalytiqueActive { get; set; }
+    // Assistant IA : questions en langage naturel sur les données, routage local d'abord, LLM en dernier recours
+    public bool AssistantActive { get; set; }
+    /// <summary>Aucun (routage local seul, zéro jeton) | Anthropic | OpenAI (API compatible : OpenAI, Mistral, Groq, OpenRouter…) | Ollama (local).</summary>
+    public string AssistantFournisseur { get; set; } = "Aucun";
+    public string? AssistantModele { get; set; }
+    /// <summary>Adresse de l'API (vide = adresse officielle du fournisseur ; Ollama : http://localhost:11434/v1).</summary>
+    public string? AssistantUrl { get; set; }
+    /// <summary>Clé d'API, chiffrée (Data Protection).</summary>
+    public string? AssistantCle { get; set; }
+    /// <summary>Plafond de jetons générés par appel (routage : quelques dizaines suffisent).</summary>
+    public int AssistantMaxJetons { get; set; } = 300;
+    /// <summary>Appels au LLM autorisés par utilisateur et par jour (0 = aucun appel).</summary>
+    public int AssistantQuotaJour { get; set; } = 20;
+    /// <summary>Budget mensuel de jetons pour toute la société (0 = sans limite).</summary>
+    public int AssistantBudgetJetonsMois { get; set; } = 200000;
+    /// <summary>Durée de réutilisation d'une même réponse (minutes, 0 = sans cache).</summary>
+    public int AssistantCacheMinutes { get; set; } = 10;
+    /// <summary>Faire rédiger la réponse par le LLM (deuxième appel) au lieu de la mise en forme locale.</summary>
+    public bool AssistantSynthese { get; set; }
+    /// <summary>Mémoriser les questions routées par le LLM pour les résoudre localement ensuite.</summary>
+    public bool AssistantApprentissage { get; set; } = true;
     /// <summary>Module Fabrication : nomenclatures, postes de travail, ordres de fabrication.</summary>
     public bool FabricationActive { get; set; }
     /// <summary>Module Ressources humaines : employés, contrats, plannings, pointeuses, présence, congés.</summary>

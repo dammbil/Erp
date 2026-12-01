@@ -90,6 +90,7 @@ public class ParametrageController(ErpDbContext db, Erp.Api.Services.AccesDepots
         if (!string.IsNullOrEmpty(p.EfactureP12MotDePasse)) p.EfactureP12MotDePasse = Masque;
         if (!string.IsNullOrEmpty(p.EfactureP12)) p.EfactureP12 = Masque;
         if (!string.IsNullOrEmpty(p.JoFotaraSecretKey)) p.JoFotaraSecretKey = Masque;
+        if (!string.IsNullOrEmpty(p.AssistantCle)) p.AssistantCle = Masque;
         return p;
     }
 
@@ -107,6 +108,12 @@ public class ParametrageController(ErpDbContext db, Erp.Api.Services.AccesDepots
         // Le compteur ICV ne recule jamais (il peut être avancé pour reprendre la numérotation d'un autre logiciel)
         p.JoFotaraProchainIcv = Math.Max(ex.JoFotaraProchainIcv, p.JoFotaraProchainIcv);
         if (string.IsNullOrWhiteSpace(p.JoFotaraUrl)) p.JoFotaraUrl = new Parametres().JoFotaraUrl;
+        p.AssistantCle = string.IsNullOrEmpty(p.AssistantCle) || p.AssistantCle == Masque ? ex.AssistantCle : secrets.Chiffrer(p.AssistantCle.Trim());
+        if (p.AssistantFournisseur is not ("Aucun" or "Anthropic" or "OpenAI" or "Ollama")) p.AssistantFournisseur = "Aucun";
+        p.AssistantMaxJetons = Math.Clamp(p.AssistantMaxJetons, 50, 2000);
+        p.AssistantQuotaJour = Math.Clamp(p.AssistantQuotaJour, 0, 1000);
+        p.AssistantCacheMinutes = Math.Clamp(p.AssistantCacheMinutes, 0, 1440);
+        p.AssistantBudgetJetonsMois = Math.Max(0, p.AssistantBudgetJetonsMois);
         if (p.PaieActive && !p.RhActive)
             throw new ErreurMetier(ex.RhActive ? "Le module Paie utilise les employés du module Ressources humaines : désactivez d'abord la Paie."
                 : "Le module Paie utilise les employés, contrats et la présence du module Ressources humaines : activez d'abord Ressources humaines.");
