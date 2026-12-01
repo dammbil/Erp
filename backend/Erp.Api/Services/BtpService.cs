@@ -552,6 +552,11 @@ public class BtpService(ErpDbContext db, AccesDepots acces, Droits droits, Seque
         var motif = Obligatoire(s.Motif, 1000, "Le motif d'annulation");
         if (d.Statut == StatutCoutChantier.Validee)
         {
+            // Le chantier est déjà verrouillé, comme lors de l'import/validation analytique.
+            // Ce contrôle reste actif même si le module analytique a été désactivé.
+            if (await db.PiecesAnalytiques.AnyAsync(p => p.TypeSource == TypeSourceAnalytique.ConsommationBtp && p.SourceId == id
+                && p.Statut == StatutPieceAnalytique.Validee && p.ExtourneeParId == null && p.ExtourneDeId == null))
+                throw new ErreurMetier("Cette consommation possède une imputation analytique validée. Extournez ses pièces analytiques avant de l'annuler.");
             var mouvements = await db.Mouvements.AsNoTracking().Include(m => m.NumeroSerie).Where(m => m.ConsommationChantierId == id
                 && m.Type == TypeMouvement.ConsommationChantier && m.Quantite < 0).OrderBy(m => m.ArticleId).ThenBy(m => m.Id).ToListAsync();
             if (mouvements.Count == 0) throw new ErreurMetier("Les mouvements d'origine sont introuvables : aucune restitution n'a été effectuée.");
