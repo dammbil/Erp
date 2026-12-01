@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import SelectGouvernorat from "../components/SelectGouvernorat";
 import { Link, useParams } from "react-router-dom";
 import { api } from "../api";
 import { Badge, Erreur, Field, Info, Modal, Options, PageHeader, action, bind, invaliderListes, useListes, useLoad } from "../ui";
@@ -15,14 +16,18 @@ type Champ = { k: string; l: string; t?: "text" | "num" | "bool" | "date" | "sel
 type Table = { titre: string; url: string; champs: Champ[]; aide?: string; groupe: string; seq?: string };
 
 const TABLES: Record<string, Table> = {
-  tva: { groupe: "Fiscalité", seq: "TVA", titre: "Taux de TVA", url: "/param/tva", champs: [
-    { k: "code", l: "Code" }, { k: "libelle", l: "Libellé" }, { k: "taux", l: "Taux %", t: "num" }, { k: "parDefaut", l: "Par défaut", t: "bool" }, { k: "actif", l: "Actif", t: "bool" }] },
+  tva: { groupe: "Fiscalité", seq: "TVA", titre: "Taux de taxe sur les ventes (GST)", url: "/param/tva",
+    aide: "Jordanie : taxe générale sur les ventes 16 % (taux général), taux réduits ; JoFotara accepte 0, 1, 2, 3, 4, 5, 7, 8, 10 et 16 %. Catégorie : S taxable, Z exonéré, O taux zéro (export, zones franches).",
+    champs: [
+    { k: "code", l: "Code" }, { k: "libelle", l: "Libellé" }, { k: "taux", l: "Taux %", t: "num" },
+    { k: "categorieTaxe", l: "Catégorie JoFotara", t: "select", opts: [["S", "S — taxable"], ["Z", "Z — exonéré"], ["O", "O — taux zéro"]] },
+    { k: "parDefaut", l: "Par défaut", t: "bool" }, { k: "actif", l: "Actif", t: "bool" }] },
   retenues: { groupe: "Fiscalité", seq: "RAS", titre: "Retenues à la source", url: "/param/retenues",
-    aide: "Le seuil s'apprécie sur le TTC de la facture ou sur le total du paiement quand plusieurs factures sont réglées ensemble (0 = toujours). La base indique sur quoi s'applique le taux. Le code TEJ (ex. RS1_000001) est celui de la nomenclature des opérations du cahier des charges TEJ : obligatoire pour l'export.",
+    aide: "Jordanie (loi 34/2014, art. 12) : retenue de 5 % sur commissions et services, 10 % sur les paiements aux non-résidents, versée à l'ISTD dans les 30 jours. Le seuil s'apprécie sur le TTC de la facture ou sur le total du paiement (0 = toujours). Le code TEJ ne concerne que la Tunisie.",
     champs: [{ k: "code", l: "Code" }, { k: "libelle", l: "Libellé" }, { k: "taux", l: "Taux %", t: "num" }, { k: "seuil", l: "Seuil TTC", t: "num" },
       { k: "base", l: "Base", t: "select", opts: [["TTC", "TTC"], ["HT", "HT"], ["TVA", "Montant de TVA"]] }, { k: "codeTej", l: "Code opération TEJ" }, { k: "actif", l: "Actif", t: "bool" }] },
   "regimes-fiscaux": { groupe: "Fiscalité", seq: "RFI", titre: "Régimes fiscaux", url: "/param/regimes-fiscaux", champs: [
-    { k: "code", l: "Code" }, { k: "libelle", l: "Libellé" }, { k: "exonereTva", l: "Exonéré / suspendu TVA", t: "bool" },
+    { k: "code", l: "Code" }, { k: "libelle", l: "Libellé" }, { k: "exonereTva", l: "Exonéré / taux zéro de taxe sur les ventes", t: "bool" },
     { k: "exonereTimbre", l: "Exonéré du timbre", t: "bool" }, { k: "mentionFacture", l: "Mention sur facture" }, { k: "actif", l: "Actif", t: "bool" }] },
   "modes-paiement": { groupe: "Paiement", seq: "MPA", titre: "Modes de paiement", url: "/param/modes-paiement", champs: [
     { k: "code", l: "Code" }, { k: "libelle", l: "Libellé" }, { k: "genereTraite", l: "Génère des traites", t: "bool" },
@@ -31,13 +36,13 @@ const TABLES: Record<string, Table> = {
   "comptes-banque": { groupe: "Paiement", titre: "Comptes bancaires de la société", url: "/param/comptes-banque",
     aide: "Comptes de la société : versements d'espèces, retraits alimentant une caisse, remises de chèques et de traites. Le solde initial est le solde du compte à la date d'ouverture (report du relevé de la banque) ; les écritures se consultent dans Encaissement & décaissement › Comptes bancaires.", champs: [
     { k: "code", l: "Code" }, { k: "libelle", l: "Libellé" }, { k: "banqueId", l: "Banque", t: "select", ref: "banques", refLabel: "nom" },
-    { k: "agence", l: "Agence" }, { k: "rib", l: "RIB" }, { k: "iban", l: "IBAN" },
+    { k: "agence", l: "Agence" }, { k: "rib", l: "N° de compte" }, { k: "iban", l: "IBAN (JO, 30 caractères)" },
     { k: "soldeOuverture", l: "Solde initial", t: "num" }, { k: "dateOuverture", l: "Date du solde initial", t: "date" },
     { k: "decouvert", l: "Découvert autorisé", t: "num" }, { k: "actif", l: "Actif", t: "bool" }] },
   "conditions-paiement": { groupe: "Paiement", seq: "CPA", titre: "Conditions de paiement", url: "/param/conditions-paiement", champs: [
     { k: "code", l: "Code" }, { k: "libelle", l: "Libellé" }, { k: "jours", l: "Jours", t: "num" }, { k: "finDeMois", l: "Fin de mois", t: "bool" }, { k: "actif", l: "Actif", t: "bool" }] },
-  banques: { groupe: "Paiement", titre: "Banques", url: "/param/banques", aide: "Le code correspond aux 2 premiers chiffres du RIB.", champs: [
-    { k: "code", l: "Code RIB" }, { k: "nom", l: "Nom" }, { k: "sigle", l: "Sigle" }, { k: "bic", l: "BIC" }, { k: "actif", l: "Actif", t: "bool" }] },
+  banques: { groupe: "Paiement", titre: "Banques", url: "/param/banques", aide: "Jordanie : le code correspond aux 4 lettres de la banque dans l'IBAN (JOkk ARAB …) ; la fiche tiers retrouve la banque depuis l'IBAN.", champs: [
+    { k: "code", l: "Code IBAN" }, { k: "nom", l: "Nom" }, { k: "sigle", l: "Sigle" }, { k: "bic", l: "BIC" }, { k: "actif", l: "Actif", t: "bool" }] },
   "regles-remise": { groupe: "Ventes", titre: "Règles de remise", url: "/param/regles-remise",
     aide: "Appliquées automatiquement à la saisie des lignes. Non cumulable : la plus forte des remises l'emporte. Cumulable : appliquée en cascade après la remise client.",
     champs: [{ k: "libelle", l: "Libellé" }, { k: "cible", l: "Cible", t: "select", opts: [["Tous", "Tous"], ["Tier", "Un client"], ["Famille", "Une famille"], ["Article", "Un article"]] },
@@ -203,19 +208,24 @@ export function ParamSociete() {
         <Field label="Raison sociale" large><input {...b.text("raisonSociale")} /></Field>
         <Field label="Forme juridique"><input {...b.text("formeJuridique")} /></Field>
         <Field label="Capital"><input {...b.text("capital")} /></Field>
-        <Field label="Matricule fiscal" aide="7 chiffres + clé / code TVA / catégorie / établissement, ex. 1234567A/A/M/000 (avec ou sans barres) — obligatoire pour la facture électronique"><input {...b.text("matriculeFiscal")} /></Field>
+        <Field label={o.pays === "TN" ? "Matricule fiscal" : "Numéro fiscal (TIN)"} aide={o.pays === "TN" ? "7 chiffres + clé / code TVA / catégorie / établissement, ex. 1234567A/A/M/000" : "Numéro fiscal de l'ISTD (chiffres seulement) — obligatoire pour JoFotara"}><input {...b.text("matriculeFiscal")} /></Field>
+        <Field label="N° de taxe générale sur les ventes" aide="Numéro d'enregistrement GST ; vide = non enregistré (JoFotara : régime « revenu »)"><input {...b.text("numeroTaxeVentes")} /></Field>
+        <Field label="N° national de l'établissement" aide="Ministère de l'Industrie et du Commerce — « الرقم الوطني للمنشأة »"><input {...b.text("numeroEtablissementNational")} /></Field>
         <Field label="Registre de commerce"><input {...b.text("registreCommerce")} /></Field>
+        <Field label="Licence professionnelle" aide="Délivrée par la municipalité — « رخصة المهن »"><input {...b.text("licenceProfessionnelle")} /></Field>
+        <Field label="Chambre de commerce / d'industrie (n°)"><input {...b.text("chambreCommerce")} /></Field>
         <Field label="Adresse" large><input {...b.text("adresse")} /></Field>
         <Field label="Code postal"><input {...b.text("codePostal")} /></Field>
         <Field label="Ville"><input {...b.text("ville")} /></Field>
-        <Field label="Pays (ISO)"><input {...b.text("pays")} maxLength={2} /></Field>
+        <Field label="Gouvernorat"><SelectGouvernorat value={o.gouvernorat} onChange={(v) => set({ ...o, gouvernorat: v })} /></Field>
+        <Field label="Pays (ISO)" aide="JO Jordanie, TN Tunisie"><input {...b.text("pays")} maxLength={2} /></Field>
         <Field label="Téléphone"><input {...b.text("telephone")} /></Field>
         <Field label="E-mail"><input {...b.text("email")} /></Field>
         <Field label="Site web"><input {...b.text("siteWeb")} /></Field>
         <Field label="Banque"><input {...b.text("banque")} /></Field>
-        <Field label="RIB"><input {...b.text("rib")} /></Field>
+        <Field label="N° de compte"><input {...b.text("rib")} /></Field>
         <Field label="IBAN"><input {...b.text("iban")} /></Field>
-        <Field label="Devise"><input {...b.text("devise")} maxLength={3} /></Field>
+        <Field label="Devise" aide="JOD — dinar jordanien (1 000 fils)"><input {...b.text("devise")} maxLength={3} /></Field>
         <Field label="Pied de page des documents" large><textarea {...b.text("piedDePage")} /></Field>
         <Field label="Logo (PNG/JPG, ≤ 300 Ko)" large>
           <input type="file" accept="image/*" onChange={(e) => {
@@ -236,8 +246,8 @@ export function ParamGeneraux() {
   return (
     <FormeUnique url="/param/generaux" titre="Paramètres généraux" champs={(b, o, set) => (
       <>
-        <h3 className="large">Timbre fiscal</h3>
-        <div className="field checks"><span>Timbre</span><label><input {...b.check("timbreActif")} /> Appliquer le timbre fiscal</label></div>
+        <h3 className="large">Timbre fiscal (Tunisie)</h3>
+        <div className="field checks"><span>Timbre</span><label><input {...b.check("timbreActif")} /> Appliquer le timbre fiscal — sans objet en Jordanie</label></div>
         <Field label="Montant du timbre"><input {...b.num("timbreMontant")} /></Field>
         <h3 className="large">Remises</h3>
         <Field label="Remise ligne max. (%)"><input {...b.num("remiseMaxLigne")} /></Field>
@@ -464,22 +474,22 @@ function LiensBordereaux({ cheques }: { cheques?: boolean }) {
 
 const MODULES_ACTIVABLES: ModuleActivable[] = [
   { cle: "paieActive", titre: "Paie", icone: "paie",
-    resume: "Paie tunisienne : CNSS, IRPP, CSS, TFP, FOPROLOS, rubriques, avances et prêts, bulletins, déclarations CNSS et retenues à la source, virements, simulateur net ↔ brut. Nécessite le module Ressources humaines (employés, contrats, présence).",
+    resume: "Paie jordanienne : sécurité sociale (SSC 7,5 % / 14,25 %, plafond), impôt sur le revenu (5 → 30 %, exonérations 9 000 + 9 000), contribution nationale, salaire minimum, rubriques, avances et prêts, bulletins, déclarations, virements, simulateur net ↔ brut. Nécessite le module Ressources humaines.",
     reglages: () => (
       <div className="cartes-param">
         <div className="carte">
           <h2>Mise en route</h2>
-          <Link to="/paie/parametres">1. Taux, barème IRPP, CSS, déductions, SMIG et rubriques</Link>
+          <Link to="/paie/parametres">1. Taux SSC et plafond, barème de l'impôt, exonérations, salaire minimum et rubriques</Link>
           <Link to="/rh/employes">2. Fiches employés : salaire, type de rémunération, RIB, situation familiale, ayants droit, onglet Paie</Link>
           <Link to="/paie">3. Paie du mois : calculer, contrôler, valider, payer, clôturer</Link>
-          <Link to="/paie/etats">4. États : livre de paie, CNSS trimestrielle, retenues à la source, certificats</Link>
+          <Link to="/paie/etats">4. États : livre de paie, déclaration SSC, retenues à la source, certificats</Link>
           <Link to="/paie/simulateur">Simulateur net ↔ brut</Link>
           <Link to="/utilisateurs">Droits : module « Paie » dans les profils</Link>
         </div>
       </div>
     ) },
   { cle: "rhActive", titre: "Ressources humaines", icone: "rh",
-    resume: "Dossiers des employés, contrats (CDI, CDD, SIVP, Karama, stage…), plannings fixes et dynamiques, pointeuses (ZKTeco, Hikvision, API, fichier), présence par service et par employé, validation journalière et clôture mensuelle, congés et absences.",
+    resume: "Dossiers des employés, contrats (durée indéterminée, déterminée, stage…), plannings fixes et dynamiques, pointeuses (ZKTeco, Hikvision, API, fichier), présence par service et par employé, validation journalière et clôture mensuelle, congés et absences.",
     reglages: () => (
       <div className="cartes-param">
         <div className="carte">
@@ -508,7 +518,10 @@ const MODULES_ACTIVABLES: ModuleActivable[] = [
         </div>
       </div>
     ) },
-  { cle: "efactureActive", titre: "Facture électronique — El Fatoora (TTN)", icone: "efacture",
+  { cle: "joFotaraActive", titre: "Facture électronique — JoFotara (Jordanie)", icone: "efacture",
+    resume: "Système national de facturation de l'ISTD : XML UBL 2.1 (factures 388, avoirs 381), compteur ICV, envoi par l'API JoFotara, QR code imprimé sur la facture.",
+    reglages: (b, o) => <div className="form-grille"><JoFotaraReglages b={b} o={o} /></div> },
+  { cle: "efactureActive", titre: "Facture électronique — El Fatoora (TTN, Tunisie)", icone: "efacture",
     resume: "Génération TEIF, signature, envoi et suivi des factures sur la plateforme TTN, QR code sur les impressions.",
     reglages: (b, o, set) => <div className="form-grille"><EfactureReglages b={b} o={o} set={set} /></div> },
   { cle: "caisseActive", titre: "Caisse", icone: "caisse",
@@ -538,7 +551,7 @@ const MODULES_ACTIVABLES: ModuleActivable[] = [
   { cle: "locationActive", titre: "Location de matériel", icone: "location",
     resume: "Contrats de location, bons de sortie et de retour, matériel chez les clients, facturation par période.",
     reglages: (b) => <ReglagesLocation b={b} /> },
-  { cle: "tejActif", titre: "Certificats de retenue — plateforme TEJ", icone: "envoi",
+  { cle: "tejActif", titre: "Certificats de retenue — plateforme TEJ (Tunisie)", icone: "envoi",
     resume: "Export XML des certificats de retenue à la source et suivi des dépôts sur la plateforme TEJ.",
     reglages: (b) => (
       <div className="form-grille">
@@ -614,6 +627,36 @@ function Radio({ o, set, k, v, titre, aide }: { o: any; set: (x: any) => void; k
       <input type="radio" checked={o[k] === v} onChange={() => set({ ...o, [k]: v })} /> <b>{titre}</b>
       {aide && <small>{aide}</small>}
     </label>
+  );
+}
+
+/** Réglages JoFotara : appareil lié (Client-Id, Secret-Key), source de revenu, régime, compteur ICV. */
+function JoFotaraReglages({ b, o }: { b: ReturnType<typeof bind>; o: any }) {
+  return (
+    <div className="large efacture-reglages">
+      <Info>Dans le portail JoFotara (portal.jofotara.gov.jo) : <b>Liaison d'appareil › Nouvelle liaison</b>, choisissez la source de revenu,
+        puis recopiez ici le Client-Id et la Secret-Key. Le numéro fiscal (TIN) et le n° de taxe sur les ventes se règlent dans la fiche Société.</Info>
+      <div className="form-grille">
+        <Field label="Régime de déclaration">
+          <select {...b.select("joFotaraRegime", false)}>
+            <option value="Ventes">Ventes générales — enregistré à la taxe sur les ventes (012 / 022)</option>
+            <option value="Revenu">Revenu — non enregistré à la taxe sur les ventes (011 / 021)</option>
+            <option value="Special">Ventes spéciales — taxe spéciale (013 / 023)</option>
+          </select>
+        </Field>
+        <Field label="Séquence de la source de revenu" aide="Affichée dans le portail JoFotara — « تسلسل مصدر الدخل »"><input {...b.text("joFotaraSequenceRevenu")} /></Field>
+        <Field label="Client-Id"><input {...b.text("joFotaraClientId")} autoComplete="off" /></Field>
+        <Field label="Secret-Key" aide="laisser « •••• » pour la conserver ; enregistrée chiffrée"><input type="password" autoComplete="new-password" {...b.text("joFotaraSecretKey")} /></Field>
+        <Field label="Adresse de l'API" large><input {...b.text("joFotaraUrl")} /></Field>
+        <Field label="Prochain compteur ICV" aide="ne recule jamais ; à avancer si un autre logiciel a déjà déclaré"><input {...b.num("joFotaraProchainIcv")} /></Field>
+        <Field label="Seuil acheteur nommé (JOD)" aide="au-delà, nom de l'acheteur obligatoire même au comptant"><input {...b.num("joFotaraSeuilAcheteurNomme")} /></Field>
+        <div className="field checks"><span>Envoi automatique</span><label><input {...b.check("joFotaraAutomatique")} /> Envoyer à JoFotara à la validation de chaque facture et avoir</label></div>
+        <div className="field checks"><span>QR code sur la facture</span><label><input {...b.check("efactureQrImpression")} /> Imprimer le QR code JoFotara des factures acceptées</label></div>
+        <Field label="Taille du QR code (mm)"><input {...b.num("efactureQrTailleMm")} /></Field>
+      </div>
+      <p className="aide">JoFotara n'a pas d'environnement de test : envoyez d'abord une facture de faible montant. Une réponse non concluante (délai, erreur réseau)
+        laisse la pièce « envoyée » : vérifiez sur le portail puis renvoyez le même XML (même UUID, même ICV) ou constatez l'acceptation.</p>
+    </div>
   );
 }
 

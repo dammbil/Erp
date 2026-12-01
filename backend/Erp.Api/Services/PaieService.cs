@@ -109,8 +109,10 @@ public class PaieService(ErpDbContext db, PresenceService presence)
                     .Select(a => new EnfantCalcul(a.Scolarise && Age(a.DateNaissance, au) >= 20, a.Handicape)).ToList()
                 : Enumerable.Range(0, Math.Max(0, e.EnfantsACharge)).Select(_ => new EnfantCalcul()).ToList();
             var parents = mesAyants.Count(a => a.Lien == "Parent");
-            var chef = e.ChefDeFamille || (e.SituationFamiliale == SituationFamiliale.Marie && e.Sexe == Sexe.Homme);
-            var res = PaieTunisie.Calculer(p, new SituationPaie(chef, enfants, parents, contrat?.Type.ToString(), rh.TauxAccidentTravail), elements);
+            // Jordanie : le conjoint est une personne à charge quel que soit le sexe du salarié (exonération « personnes à charge » unique)
+            var chef = e.ChefDeFamille || (e.SituationFamiliale == SituationFamiliale.Marie && (MoteurPaie.Jordanie(p) ? !e.ConjointSalarie : e.Sexe == Sexe.Homme));
+            var res = MoteurPaie.Calculer(p, new SituationPaie(chef, enfants, parents, contrat?.Type.ToString(), rh.TauxAccidentTravail,
+                ExonerationsSupplementaires: e.ExonerationsSupplementaires), elements);
 
             if (b == null)
             {
@@ -134,7 +136,7 @@ public class PaieService(ErpDbContext db, PresenceService presence)
             var smig = heuresHebdo < 48 ? p.SmigMensuel40 : p.SmigMensuel48;
             var stage = contrat?.Type is TypeContrat.Sivp or TypeContrat.Stage or TypeContrat.Apprentissage;
             b.Note = enVigueur.Type == "Mensuel" && !stage && enVigueur.Salaire < smig
-                ? $"Salaire de base inférieur au SMIG ({smig:0.000} pour {heuresHebdo:0} h / semaine)." : null;
+                ? (MoteurPaie.Jordanie(p) ? $"Salaire de base inférieur au salaire minimum ({smig:0.000} JOD)." : $"Salaire de base inférieur au SMIG ({smig:0.000} pour {heuresHebdo:0} h / semaine).") : null;
             b.Lignes = Lignes(elements, res, p, rh.TauxAccidentTravail);
             n++;
         }
@@ -289,11 +291,22 @@ public class PaieService(ErpDbContext db, PresenceService presence)
             if (ret == 0 && pat == 0) return;
             l.Add(new LigneBulletin { Ordre = ordre, Code = code, Libelle = lib, Type = TypeRubrique.Cotisation, Base = @base, Taux = taux, Retenue = ret, Patronal = pat });
         }
-        C(600, "CNSS", "Cotisation CNSS (y compris perte d'emploi)", r.BaseCnss, r.CnssSalarie > 0 ? p.TauxCnssSalarie + p.TauxPerteEmploiSalarie : null, r.CnssSalarie,
-            r.CnssPatronal);
-        C(610, "AT", "Accident du travail", r.BaseCnss, tauxAt, 0, r.AccidentTravail);
-        C(650, "IRPP", "Retenue à la source IRPP", r.NetImposable, null, r.Irpp, 0);
-        C(660, "CSS", "Contribution sociale de solidarité", r.NetImposable, p.TauxCss, r.Css, 0);
+        if (MoteurPaie.Jordanie(p))
+        {
+            C(600, "SSC", "Sécurité sociale (SSC) — vieillesse, chômage / employeur : + accident du travail, maternité", r.BaseCnss,
+                r.CnssSalarie > 0 ? p.TauxCnssSalarie + p.TauxPerteEmploiSalarie : null, r.CnssSalarie, r.CnssPatronal);
+            C(610, "AT", "Accident du travail (taux complémentaire)", r.BaseCnss, tauxAt, 0, r.AccidentTravail);
+            C(650, "IR", "Impôt sur le revenu (retenue mensuelle ISTD)", r.NetImposable, null, r.Irpp, 0);
+            C(660, "CN", "Contribution nationale (1 % au-delà de 200 000 JOD / an)", r.NetImposable, p.TauxCss, r.Css, 0);
+        }
+        else
+        {
+            C(600, "CNSS", "Cotisation CNSS (y compris perte d'emploi)", r.BaseCnss, r.CnssSalarie > 0 ? p.TauxCnssSalarie + p.TauxPerteEmploiSalarie : null, r.CnssSalarie,
+                r.CnssPatronal);
+            C(610, "AT", "Accident du travail", r.BaseCnss, tauxAt, 0, r.AccidentTravail);
+            C(650, "IRPP", "Retenue à la source IRPP", r.NetImposable, null, r.Irpp, 0);
+            C(660, "CSS", "Contribution sociale de solidarité", r.NetImposable, p.TauxCss, r.Css, 0);
+        }
         C(700, "TFP", "Taxe de formation professionnelle", r.Brut, p.TauxTfp, 0, r.Tfp);
         C(710, "FOPROLOS", "FOPROLOS", r.Brut, p.TauxFoprolos, 0, r.Foprolos);
         if (r.Arrondi != 0) l.Add(new LigneBulletin { Ordre = 900, Code = "ARR", Libelle = "Arrondi du net", Type = TypeRubrique.Retenue, Retenue = -r.Arrondi });

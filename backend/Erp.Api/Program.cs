@@ -29,6 +29,8 @@ builder.Services.AddHttpClient<Erp.Api.Services.Reprise.OdooClient>();
 builder.Services.AddSingleton<Erp.Api.Services.Reprise.MoteurReprise>();
 builder.Services.AddScoped<ReglementService>();
 builder.Services.AddScoped<EfactureService>();
+builder.Services.AddScoped<JoFotaraService>();
+builder.Services.AddHttpClient<JoFotaraClient>(c => c.Timeout = TimeSpan.FromSeconds(30));
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<AccesDepots>();
 builder.Services.AddScoped<StockService>();

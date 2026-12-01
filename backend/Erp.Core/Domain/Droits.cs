@@ -46,7 +46,7 @@ public static class Modules
         PaiementsFournisseurs = "paiements-fournisseurs", Tej = "tej", Location = "location", Marges = "marges",
         Parametrage = "parametrage", Utilisateurs = "utilisateurs", Reprise = "reprise", Caisse = "caisse", Pos = "pos",
         Etiquettes = "etiquettes", DemandesTransfert = "demandes-transfert", BordereauxCheques = "bordereaux-cheques", BordereauxTraites = "bordereaux-traites", Banque = "banque", Fabrication = "fabrication",
-        Rh = "rh", RhPresence = "rh-presence", RhConges = "rh-conges", RhPaie = "rh-paie";
+        Rh = "rh", RhPresence = "rh-presence", RhConges = "rh-conges", RhPaie = "rh-paie", JoFotara = "jofotara";
 
     /// <summary>Dans l'ordre et selon les groupes du menu principal.</summary>
     public static readonly ModuleErp[] Tous =
@@ -72,6 +72,7 @@ public static class Modules
         new(Livraisons, "Bons de livraison et retours clients", "Ventes", Tout),
         new(Pos, "Point de vente (POS) : vendre (création), modifier un ticket (modification), annuler un ticket (suppression)", "Ventes", Tout, nameof(Parametres.PosActive)),
         new(Efacture, "Facture électronique (El Fatoora)", "Ventes", [ActionDroit.Lire, ActionDroit.Modifier], nameof(Parametres.EfactureActive)),
+        new(JoFotara, "Facture électronique JoFotara (Jordanie)", "Ventes", [ActionDroit.Lire, ActionDroit.Modifier], nameof(Parametres.JoFotaraActive)),
         new(Location, "Location : contrats, bons, facturation", "Location", Tout, nameof(Parametres.LocationActive)),
         new(Reglements, "Règlements, traites et retenues subies", "Encaissement & décaissement", Tout),
         new(BordereauxCheques, "Bordereaux de remise de chèques", "Encaissement & décaissement", Tout, nameof(Parametres.BordereauChequesActive)),
@@ -112,6 +113,7 @@ public static class Modules
         [Livraisons] = ["Bons de livraison, retours clients", "Créer un bon", "Valider, modifier", "Annuler un bon"],
         [Pos] = ["Tickets, sessions, rapport du point de vente", "Vendre (ouvrir une session, encaisser)", "Modifier un ticket sans l'annuler (même session clôturée, différence rendue depuis une caisse ouverte)", "Annuler un ticket"],
         [Efacture] = ["Factures électroniques El Fatoora", "", "Générer, signer, déposer sur TTN", ""],
+        [JoFotara] = ["Factures électroniques JoFotara, XML UBL et QR codes", "", "Générer le XML, envoyer à JoFotara, constater une acceptation", ""],
         [Location] = ["Contrats et bons de location", "Créer contrat / bon", "Modifier, facturer, restituer", "Annuler"],
         [Reglements] = ["Règlements, traites, retenues subies", "Encaisser (espèces, chèque, virement, traite et échéances)", "Modifier un règlement, une traite ; émettre, encaisser, rejeter", "Supprimer un règlement, une traite"],
         [BordereauxCheques] = ["Bordereaux de chèques", "Créer un bordereau", "Remettre en banque, créditer", "Supprimer un bordereau"],

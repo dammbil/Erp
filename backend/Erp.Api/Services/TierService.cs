@@ -28,23 +28,33 @@ public class TierService(ErpDbContext db, SequenceService sequences)
             throw new ErreurMetier("La raison sociale / le nom est obligatoire.");
         if (t.TypeIdentifiant == TypeIdentifiant.MatriculeFiscal && !string.IsNullOrWhiteSpace(t.MatriculeFiscal))
         {
-            if (Validateurs.ErreurMatriculeFiscal(t.MatriculeFiscal) is { } erreurMf) throw new ErreurMetier(erreurMf);
-            t.MatriculeFiscal = Validateurs.NormaliserMatriculeFiscal(t.MatriculeFiscal);
+            if (Validateurs.ErreurIdentifiantFiscal(t.MatriculeFiscal, t.Pays) is { } erreurMf) throw new ErreurMetier(erreurMf);
+            t.MatriculeFiscal = Validateurs.NormaliserIdentifiantFiscal(t.MatriculeFiscal, t.Pays);
             if (await db.Tiers.AsNoTracking().FirstOrDefaultAsync(x => x.Id != t.Id && x.MatriculeFiscal == t.MatriculeFiscal) is { } d)
-                throw new ErreurMetier($"Ce matricule fiscal est déjà celui de {d.Code} — {d.NomComplet} ({Roles(d)}). Un même tiers ne se crée qu'une fois : ouvrez sa fiche et cochez le rôle voulu (client, fournisseur, prospect).");
+                throw new ErreurMetier($"Ce numéro fiscal est déjà celui de {d.Code} — {d.NomComplet} ({Roles(d)}). Un même tiers ne se crée qu'une fois : ouvrez sa fiche et cochez le rôle voulu (client, fournisseur, prospect).");
         }
         if (t.FormeJuridiqueId != null && !t.EstProspect && t.TypeIdentifiant == TypeIdentifiant.MatriculeFiscal
             && string.IsNullOrWhiteSpace(t.MatriculeFiscal))
         {
             var fj = await db.FormesJuridiques.FindAsync(t.FormeJuridiqueId);
             if (fj?.TypePersonne == TypePersonne.Morale)
-                throw new ErreurMetier("Le matricule fiscal est obligatoire pour une personne morale.");
+                throw new ErreurMetier(Validateurs.Tunisie(t.Pays) ? "Le matricule fiscal est obligatoire pour une personne morale." : "Le numéro fiscal (TIN) est obligatoire pour une personne morale.");
         }
         if (t.SoumisRetenue && t.TauxRetenueId == null)
             throw new ErreurMetier("Choisissez le taux de retenue à la source pratiqué par ce client.");
         foreach (var c in t.Comptes)
         {
             c.Rib = (c.Rib ?? "").Replace(" ", "");
+            c.Iban = string.IsNullOrWhiteSpace(c.Iban) ? c.Iban : c.Iban.Replace(" ", "").ToUpperInvariant();
+            if (!Validateurs.Tunisie(t.Pays))
+            {
+                // Jordanie : n° de compte libre, IBAN JO de 30 caractères dont la banque (4 lettres) suit la clé
+                if (c.Iban is { Length: >= 8 } ib && ib.StartsWith("JO"))
+                    c.BanqueId ??= (await db.Banques.FirstOrDefaultAsync(b => b.Code == ib.Substring(4, 4)))?.Id;
+                if (c.Iban is { } j && j.StartsWith("JO") && j.Length != 30) throw new ErreurMetier($"IBAN {c.Iban} : un IBAN jordanien comporte 30 caractères.");
+                if (!string.IsNullOrWhiteSpace(c.Iban) && !Validateurs.IbanValide(c.Iban)) throw new ErreurMetier($"IBAN {c.Iban} invalide.");
+                continue;
+            }
             var err = Validateurs.ErreurRib(c.Rib, p.VerifierCleRib);
             if (err != null) throw new ErreurMetier($"RIB {c.Rib} : {err}");
             if (c.Rib.Length == 20)
@@ -65,8 +75,8 @@ public class TierService(ErpDbContext db, SequenceService sequences)
     /// <summary>Tiers existants ayant le même identifiant (matricule fiscal, CIN…) : un même tiers ne se crée qu'une fois, on lui ajoute des rôles.</summary>
     public async Task<List<Tier>> Doublons(Tier t)
     {
-        var mf = t.TypeIdentifiant == TypeIdentifiant.MatriculeFiscal && !string.IsNullOrWhiteSpace(t.MatriculeFiscal) && Validateurs.MatriculeFiscalValide(t.MatriculeFiscal)
-            ? Validateurs.NormaliserMatriculeFiscal(t.MatriculeFiscal) : null;
+        var mf = t.TypeIdentifiant == TypeIdentifiant.MatriculeFiscal && Validateurs.IdentifiantFiscalValide(t.MatriculeFiscal, t.Pays)
+            ? Validateurs.NormaliserIdentifiantFiscal(t.MatriculeFiscal, t.Pays) : null;
         var ident = t.TypeIdentifiant != TypeIdentifiant.MatriculeFiscal && !string.IsNullOrWhiteSpace(t.Identifiant) ? t.Identifiant.Trim() : null;
         if (mf == null && ident == null) return new();
         return await db.Tiers.AsNoTracking().Where(x => x.Id != t.Id

@@ -24,7 +24,7 @@ public class Tier : Entity
     public string? Ville { get; set; }
     public string? CodePostal { get; set; }
     public string? Gouvernorat { get; set; }
-    public string Pays { get; set; } = "TN";
+    public string Pays { get; set; } = "JO";
     public string? Telephone { get; set; }
     public string? Mobile { get; set; }
     public string? Email { get; set; }
