@@ -154,7 +154,7 @@ public enum TypeMouvement
 {
     Reception, Vente, RetourClient, RetourFournisseur, TransfertSortie, TransfertEntree,
     AjustementEntree, AjustementSortie, Inventaire, StockInitial, LocationSortie, LocationRetour,
-    ConsommationFabrication, ProductionFabrication
+    ConsommationFabrication, ProductionFabrication, ConsommationChantier, RetourChantier
 }
 
 public class MouvementStock : Entity
@@ -183,6 +183,7 @@ public class MouvementStock : Entity
     public int? BonStockId { get; set; }
     public int? TicketPosId { get; set; }
     public int? OrdreFabricationId { get; set; }
+    public int? ConsommationChantierId { get; set; }
     public string? Utilisateur { get; set; }
 }
 

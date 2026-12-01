@@ -21,6 +21,7 @@ import PrintTicket, { PrintRapportPos } from "./print/PrintTicket";
 import { ComptesBancaires, ReleveBanque } from "./pages/Banque";
 import { ChargePostes, Nomenclatures, NomenclatureForm, NouvelOrdre, OrdreFabrication, OrdresFabrication, PostesTravail } from "./pages/Fabrication";
 import { RestaurationSalle, RestaurationCommandes, RestaurationCommande, RestaurationCarte, RestaurationCuisine, RestaurationTraiteur, RestaurationBesoins } from "./pages/Restauration";
+import { BtpTableauDeBord, BtpChantiers, BtpChantier, BtpPlanning, BtpTerrain } from "./pages/Btp";
 import { COULEUR_MENU_DEFAUT, useApparence } from "./apparence";
 import { Caisses, CloturesCaisse, JournalCaisse, ParamCaisses, TransfertsTresorerie } from "./pages/Caisse";
 import { AnalyseCharges, ChargeForm, ChargesRecurrentes, EcheancierFournisseurs, ReleveFournisseur } from "./pages/Charges";
@@ -100,6 +101,9 @@ const MENU: ModuleMenu[] = [
     { titre: "Service", liens: [["/restauration/salle", "Plan de salle"], ["/restauration/commandes", "Commandes restauration"], ["/restauration/cuisine", "Écran cuisine"]] },
     { titre: "Traiteur", liens: [["/restauration/traiteur", "Événements traiteur"], ["/restauration/besoins", "Besoins en ingrédients"]] },
     { titre: "Carte du restaurant", liens: [["/restauration/carte", "Carte et recettes"]] }] },
+  { id: "btp", titre: "BTP et gestion de chantiers", icone: "btp", sections: [
+    { titre: "Pilotage des chantiers", liens: [["/btp", "Tableau de bord BTP"], ["/btp/chantiers", "Chantiers"], ["/btp/chantiers/nouveau", "Nouveau chantier"]] },
+    { titre: "Organisation et terrain", liens: [["/btp/planning", "Planning des chantiers"], ["/btp/terrain", "Suivi terrain"]] }] },
   { id: "location", titre: "Location", icone: "location", sections: [{ liens: [["/locations", "Contrats de location"], ["/stock/bons/location-sorties", "Bons de location"], ["/stock/bons/location-retours", "Retours de location"],
     ["/locations/a-facturer", "Locations à facturer"], ["/locations/chez-clients", "Matériel chez les clients"]] }] },
   { id: "tresorerie", titre: "Encaissement & décaissement", icone: "encaissements", sections: [
@@ -156,6 +160,7 @@ function Layout({ children }: { children: React.ReactNode }) {
     || (to.startsWith("/bordereaux/traites") && listes && !listes.parametres.bordereauTraitesActive)
     || (to.startsWith("/fabrication") && listes && !listes.parametres.fabricationActive)
     || (to.startsWith("/restauration") && listes && !listes.parametres.restaurationActive)
+    || (to.startsWith("/btp") && listes && !listes.parametres.btpActive)
     || (to.startsWith("/rh") && listes && !listes.parametres.rhActive)
     || (to.startsWith("/paie") && listes && !(listes.parametres.paieActive && listes.parametres.rhActive))
     || ((to.startsWith("/locations") || to.startsWith("/stock/bons/location-")) && listes && !listes.parametres.locationActive);
@@ -340,6 +345,12 @@ export default function App() {
                 <Route path="/restauration/cuisine" element={<RestaurationCuisine />} />
                 <Route path="/restauration/traiteur" element={<RestaurationTraiteur />} />
                 <Route path="/restauration/besoins" element={<RestaurationBesoins />} />
+                <Route path="/btp" element={<BtpTableauDeBord />} />
+                <Route path="/btp/chantiers" element={<BtpChantiers />} />
+                <Route path="/btp/chantiers/nouveau" element={<BtpChantier />} />
+                <Route path="/btp/chantiers/:id" element={<BtpChantier />} />
+                <Route path="/btp/planning" element={<BtpPlanning />} />
+                <Route path="/btp/terrain" element={<BtpTerrain />} />
                 <Route path="/locations" element={<ContratsList />} />
                 <Route path="/locations/nouveau" element={<ContratForm />} />
                 <Route path="/locations/modifier/:id" element={<ContratForm />} />
