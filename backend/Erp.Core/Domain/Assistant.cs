@@ -28,3 +28,15 @@ public class RaccourciAssistant : Entity
     public DateTime CreeLe { get; set; } = DateTime.UtcNow;
     public DateTime? DerniereUtilisation { get; set; }
 }
+
+/// <summary>Conversation de l'assistant, conservée par utilisateur jusqu'à ce qu'il l'efface : question et réponse (JSON).</summary>
+public class MessageAssistant : Entity
+{
+    public string Utilisateur { get; set; } = "";
+    public DateTime Date { get; set; } = DateTime.UtcNow;
+    public string Question { get; set; } = "";
+    /// <summary>Réponse complète sérialisée (texte, tableau, lien, source) pour réafficher la conversation telle quelle.</summary>
+    public string Reponse { get; set; } = "";
+    public string? Outil { get; set; }
+    public string? Recherche { get; set; }
+}
