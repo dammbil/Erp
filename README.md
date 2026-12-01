@@ -52,6 +52,14 @@ ERP de gestion commerciale pour la Tunisie. Premier module : **facturation**, en
 | **Paiements & retenues** | Paiement multi-factures, **retenue à la source opérée** selon le taux du fournisseur (seuil sur le TTC de la facture, base TTC/HT/TVA, prorata en paiement partiel, dispense possible) · **certificat de retenue** numéroté, imprimé en 2 exemplaires · état mensuel par nature/taux pour la **déclaration**, export CSV · balance âgée des dettes fournisseurs |
 | **Paramétrage** | Société, TVA, retenues, régimes fiscaux, modes et conditions de paiement, banques, règles de remise, familles, unités, formes juridiques, numérotation, timbre, traites, facture électronique |
 
+## Restauration, café et traiteur (activable)
+
+Module activable avec plan de salle par dépôt, carte reliée aux articles, commandes sur place et à emporter,
+écran cuisine, événements traiteur et besoins prévisionnels en ingrédients. L'encaissement réutilise le POS
+et les préparations réutilisent les nomenclatures et ordres de fabrication existants.
+
+Voir le [guide d'activation et d'utilisation](docs/RESTAURATION.md) et les [contrôles automatisés](docs/RESTAURATION_TESTS.md).
+
 ## Démarrage avec Docker
 
 ```bash
