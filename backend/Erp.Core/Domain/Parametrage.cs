@@ -181,6 +181,8 @@ public class Parametres : Entity
     public bool BtpActive { get; set; }
     /// <summary>Gestion analytique par axes, centres, périodes et budgets.</summary>
     public bool AnalytiqueActive { get; set; }
+    /// <summary>Comptabilité générale : plan comptable, journaux, écritures, états financiers, déclaration de TVA.</summary>
+    public bool ComptabiliteActive { get; set; }
     // Assistant IA : questions en langage naturel sur les données, routage local d'abord, LLM en dernier recours
     public bool AssistantActive { get; set; }
     /// <summary>Aucun (routage local seul, zéro jeton) | Anthropic | OpenAI (API compatible : OpenAI, Mistral, Groq, OpenRouter…) | Ollama (local).</summary>

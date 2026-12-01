@@ -69,6 +69,17 @@ le suivi opérationnel sans accès aux données financières.
 
 Voir le [guide d'activation et d'utilisation](docs/BTP.md) et les [contrôles automatisés](docs/BTP_TESTS.md).
 
+## Comptabilité générale — Tunisie NC 01 / Jordanie IFRS (activable)
+
+Module `comptabilite` (Administration › Modules › Comptabilité générale), API `api/comptabilite`.
+
+- **Plan comptable selon le pays de la société** : système comptable des entreprises tunisien (NC 01, classes 1 à 7, rubriques du bilan et de l'état de résultat) ; plan IFRS jordanien bilingue (rubriques IAS 1). Un sous-compte créé reprend la nature et la rubrique de son parent.
+- **Journaux** VT, AC, BQ, CA, PA, OD, AN ; **exercices** avec verrouillage mensuel et clôture (détermination du résultat vers 131/135 ou 35, à-nouveaux sur l'exercice suivant).
+- **Écritures** en partie double : brouillard modifiable, validation (numéro définitif, séquence ECR), correction par contre-passation, lettrage des comptes de tiers.
+- **Comptabilisation automatique**, une seule fois par pièce (clé de source) : factures et avoirs clients (411 / 707-705 / 43671 / 437), factures fournisseurs (607-606 ou compte de la catégorie de charge / 43666 / 6654 / 401), règlements (banque, caisse ou valeurs à l'encaissement, retenue subie 4341), paiements fournisseurs (retenue opérée 432), paie mensuelle (640, 647, 661 / 425, 45311, 432, 437, 421), point de vente par jour et dépôt.
+- **États** : journal, grand livre, balance (par niveau), bilan, état de résultat, déclaration de TVA (Tunisie) ou de taxe générale sur les ventes (Jordanie) avec écriture de liquidation, export CSV des écritures.
+- Comptes de comptabilisation modifiables (Comptabilité › Plan, exercices, paramètres) ; profil type Comptable : lecture, saisie, validation et suppression du brouillard.
+
 ## Comptabilité analytique — Tunisie (activable)
 
 Axes et centres par dépôt, comptes de charges et de produits de référence tunisienne, clés de ventilation,

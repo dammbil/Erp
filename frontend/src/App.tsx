@@ -23,6 +23,7 @@ import { ChargePostes, Nomenclatures, NomenclatureForm, NouvelOrdre, OrdreFabric
 import { RestaurationSalle, RestaurationCommandes, RestaurationCommande, RestaurationCarte, RestaurationCuisine, RestaurationTraiteur, RestaurationBesoins } from "./pages/Restauration";
 import { BtpTableauDeBord, BtpChantiers, BtpChantier, BtpPlanning, BtpTerrain } from "./pages/Btp";
 import Assistant, { BulleAssistant } from "./pages/Assistant";
+import { ComptaTableau, ComptaEcritures, ComptaGrandLivre, ComptaBalance, ComptaEtats, ComptaTva, ComptaPlan } from "./pages/Comptabilite";
 import { AnalytiqueTableauDeBord, AnalytiqueConfiguration, AnalytiqueJournal, AnalytiqueBudgets, AnalytiqueRapports } from "./pages/Analytique";
 import { COULEUR_MENU_DEFAUT, useApparence } from "./apparence";
 import { Caisses, CloturesCaisse, JournalCaisse, ParamCaisses, TransfertsTresorerie } from "./pages/Caisse";
@@ -114,6 +115,10 @@ const MENU: ModuleMenu[] = [
     { titre: "Caisse", liens: [["/caisse", "Caisses et soldes"], ["/caisse/sessions-pos", "Sessions POS à réceptionner"], ["/caisse/journal", "Journal de caisse"], ["/caisse/transferts", "Transferts caisse / banque"], ["/caisse/clotures", "Clôtures de caisse"]] },
     { titre: "Banque", liens: [["/banque", "Comptes bancaires et soldes"], ["/banque/releve", "Relevé bancaire"]] },
     { titre: "Retenues à la source", liens: [["/reglements/retenues", "Retenues subies (clients)"], ["/achats/certificats", "Certificats de retenue"], ["/achats/tej", "Dépôts TEJ"], ["/achats/declaration-retenues", "Déclaration des retenues"]] }] },
+  { id: "comptabilite", titre: "Comptabilité générale", icone: "analytique", sections: [
+    { titre: "Tenue des comptes", liens: [["/comptabilite", "Tableau de bord et comptabilisation"], ["/comptabilite/ecritures", "Écritures et journaux"], ["/comptabilite/grand-livre", "Grand livre et lettrage"]] },
+    { titre: "États et déclarations", liens: [["/comptabilite/balance", "Balance générale"], ["/comptabilite/etats", "Bilan et état de résultat"], ["/comptabilite/tva", "Déclaration de taxe"]] },
+    { titre: "Organisation", liens: [["/comptabilite/plan", "Plan comptable, exercices, paramètres"]] }] },
   { id: "analytique", titre: "Comptabilité analytique", icone: "analytique", sections: [
     { titre: "Pilotage analytique", liens: [["/analytique", "Tableau de bord analytique"], ["/analytique/journal", "Journal analytique"], ["/analytique/budgets", "Budgets analytiques"], ["/analytique/rapports", "Résultats par centre"]] },
     { titre: "Organisation comptable", liens: [["/analytique/configuration", "Axes, centres et périodes"]] }] },
@@ -167,6 +172,7 @@ function Layout({ children }: { children: React.ReactNode }) {
     || (to.startsWith("/restauration") && listes && !listes.parametres.restaurationActive)
     || (to.startsWith("/btp") && listes && !listes.parametres.btpActive)
     || (to.startsWith("/analytique") && listes && !listes.parametres.analytiqueActive)
+    || (to.startsWith("/comptabilite") && listes && !listes.parametres.comptabiliteActive)
     || (to.startsWith("/assistant") && listes && !listes.parametres.assistantActive)
     || (to.startsWith("/rh") && listes && !listes.parametres.rhActive)
     || (to.startsWith("/paie") && listes && !(listes.parametres.paieActive && listes.parametres.rhActive))
@@ -360,6 +366,13 @@ export default function App() {
                 <Route path="/btp/planning" element={<BtpPlanning />} />
                 <Route path="/btp/terrain" element={<BtpTerrain />} />
                 <Route path="/assistant" element={<Assistant />} />
+                <Route path="/comptabilite" element={<ComptaTableau />} />
+                <Route path="/comptabilite/ecritures" element={<ComptaEcritures />} />
+                <Route path="/comptabilite/grand-livre" element={<ComptaGrandLivre />} />
+                <Route path="/comptabilite/balance" element={<ComptaBalance />} />
+                <Route path="/comptabilite/etats" element={<ComptaEtats />} />
+                <Route path="/comptabilite/tva" element={<ComptaTva />} />
+                <Route path="/comptabilite/plan" element={<ComptaPlan />} />
                 <Route path="/analytique" element={<AnalytiqueTableauDeBord />} />
                 <Route path="/analytique/configuration" element={<AnalytiqueConfiguration />} />
                 <Route path="/analytique/journal" element={<AnalytiqueJournal />} />

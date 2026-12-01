@@ -1,0 +1,588 @@
+import { useMemo, useState, type ReactNode } from "react";
+import { Link, NavLink, useSearchParams } from "react-router-dom";
+import { api, qs } from "../api";
+import { date, money, r3, today } from "../format";
+import { usePeut } from "../App";
+import "./comptabilite.css";
+import { Erreur, Field, Info, Modal, PageHeader, Pagination, action, bind, useListes, useLoad } from "../ui";
+
+type Nature = "Actif" | "Passif" | "CapitauxPropres" | "Charge" | "Produit";
+type Compte = { id: number; code: string; libelle: string; libelleArabe: string | null; nature: Nature; rubrique: string; lettrable: boolean; titre: boolean; actif: boolean };
+type Journal = { id: number; code: string; libelle: string; type: string };
+type Exercice = { id: number; code: string; debut: string; fin: string; statut: "Ouvert" | "Cloture"; verrouilleJusquau: string | null; clotureLe: string | null; cloturePar: string | null };
+type LigneListe = { id: number; compteCode: string; libelle: string; debit: number; credit: number; tierId: number | null; lettrage: string | null };
+type Ecriture = { id: number; numero: string | null; journal: string; date: string; libelle: string; reference: string | null; statut: "Brouillard" | "Validee"; source: string; sourceId: number | null; totalDebit: number; totalCredit: number; lignes: LigneListe[] };
+
+export const NATURES: Record<Nature, string> = { Actif: "Actif", Passif: "Passif", CapitauxPropres: "Capitaux propres", Charge: "Charge", Produit: "Produit" };
+const SOURCES: Record<string, string> = {
+  Manuelle: "Saisie", FactureVente: "Facture client", FactureAchat: "Facture fournisseur", Reglement: "Règlement client", PaiementFournisseur: "Paiement fournisseur",
+  Paie: "Paie", Pos: "Point de vente", ContrePassation: "Contre-passation", LiquidationTva: "Liquidation TVA", Cloture: "Clôture", ANouveaux: "À-nouveaux",
+};
+const LIENS_SOURCE: Record<string, (id: number) => string> = {
+  FactureVente: (id) => `/documents/voir/${id}`, FactureAchat: (id) => `/achats/factures/${id}`, Reglement: (id) => `/reglements/${id}`,
+};
+const debutAnnee = () => `${new Date().getFullYear()}-01-01`;
+
+/** Libellés selon le plan : TVA (Tunisie) ou taxe générale sur les ventes (Jordanie). */
+function usePlan() {
+  const l = useListes();
+  const { data } = useLoad<{ plan: string }>("/comptabilite/parametres");
+  const jo = (data?.plan ?? l?.parametres?.pays) === "JO";
+  return {
+    jo, taxe: jo ? "Taxe générale sur les ventes" : "TVA", norme: jo ? "IFRS (Jordanie)" : "Système comptable des entreprises — NC 01 (Tunisie)",
+    devise: jo ? "JOD" : "TND",
+  };
+}
+
+function Navigation() {
+  const peut = usePeut();
+  return (
+    <div className="onglets compta-nav">
+      <NavLink to="/comptabilite" end>Tableau de bord</NavLink>
+      <NavLink to="/comptabilite/ecritures">Écritures</NavLink>
+      <NavLink to="/comptabilite/grand-livre">Grand livre</NavLink>
+      <NavLink to="/comptabilite/balance">Balance</NavLink>
+      <NavLink to="/comptabilite/etats">Bilan et résultat</NavLink>
+      <NavLink to="/comptabilite/tva">Déclaration de taxe</NavLink>
+      {peut("comptabilite", "modifier") && <NavLink to="/comptabilite/plan">Plan, exercices, paramètres</NavLink>}
+    </div>
+  );
+}
+
+function Entete({ titre, children }: { titre: string; children?: ReactNode }) {
+  const p = usePlan();
+  return <><PageHeader titre={titre}>{children}</PageHeader><p className="compta-norme">{p.norme}</p><Navigation /></>;
+}
+
+function Periode({ f, setF, au = true, children }: { f: any; setF: (v: any) => void; au?: boolean; children?: ReactNode }) {
+  const b = bind(f, setF);
+  return (
+    <div className="filtres">
+      {"du" in f && <label>Du <input {...b.date("du")} /></label>}
+      {au && <label>Au <input {...b.date("au")} /></label>}
+      {"brouillard" in f && <label><input {...b.check("brouillard")} /> Inclure le brouillard</label>}
+      {children}
+    </div>
+  );
+}
+
+const M = ({ v }: { v: number }) => <>{v ? money(v) : ""}</>;
+
+// ------------------------------------------------------------------ Tableau de bord et comptabilisation
+export function ComptaTableau() {
+  const [f, setF] = useState<any>({ du: debutAnnee(), au: today() });
+  const { data, error, reload } = useLoad<any>(`/comptabilite/a-comptabiliser${qs(f)}`);
+  const { data: res } = useLoad<any>(`/comptabilite/resultat${qs({ ...f, brouillard: true })}`);
+  const [err, setErr] = useState<string | null>(null);
+  const [bilan, setBilan] = useState<{ creees: number; erreurs: string[] } | null>(null);
+  const [encours, setEncours] = useState(false);
+  const p = usePlan();
+  const total = data ? data.ventes + data.achats + data.reglements + data.paiements + data.paie + data.pos : 0;
+  const comptabiliser = async () => {
+    setEncours(true);
+    const r = await action(() => api.post("/comptabilite/comptabiliser", { du: f.du, au: f.au }), setErr);
+    setEncours(false);
+    if (r) { setBilan(r); reload(); }
+  };
+  return (
+    <div className="comptabilite">
+      <Entete titre="Comptabilité générale" />
+      <Periode f={f} setF={setF} />
+      <Erreur msg={error ?? err} />
+      <div className="kpis">
+        <div className="kpi"><span>Pièces à comptabiliser</span><b>{data ? total : "…"}</b></div>
+        <div className="kpi"><span>Écritures en brouillard</span><b>{data?.brouillards ?? "…"}</b></div>
+        <div className="kpi"><span>Produits de la période</span><b>{res ? money(res.produits) : "…"}</b></div>
+        <div className="kpi"><span>Charges de la période</span><b>{res ? money(res.charges) : "…"}</b></div>
+        <div className="kpi"><span>Résultat (brouillard inclus)</span><b className={res?.resultat < 0 ? "negatif" : ""}>{res ? `${money(res.resultat)} ${p.devise}` : "…"}</b></div>
+      </div>
+      <div className="carte">
+        <h2>Comptabilisation automatique</h2>
+        <p className="doux">Les pièces validées de l'ERP génèrent des écritures en brouillard, une seule fois par pièce. Vérifiez-les, puis validez-les dans « Écritures ».</p>
+        {data && (
+          <table className="table compta-sources">
+            <tbody>
+              <tr><td>Factures et avoirs clients (journal VT)</td><td className="num">{data.ventes}</td></tr>
+              <tr><td>Factures et avoirs fournisseurs (AC)</td><td className="num">{data.achats}</td></tr>
+              <tr><td>Règlements clients (BQ / CA)</td><td className="num">{data.reglements}</td></tr>
+              <tr><td>Paiements fournisseurs (BQ / CA)</td><td className="num">{data.paiements}</td></tr>
+              <tr><td>Paie : mois aux bulletins validés (PA)</td><td className="num">{data.paie}</td></tr>
+              <tr><td>Point de vente : journées par dépôt</td><td className="num">{data.pos}</td></tr>
+            </tbody>
+          </table>
+        )}
+        <div className="actions"><button className="btn primaire d-creer" disabled={encours || total === 0} onClick={comptabiliser}>{encours ? "Comptabilisation…" : `Comptabiliser ${total} pièce(s)`}</button></div>
+        {bilan && (
+          <div className={`alerte ${bilan.erreurs.length ? "attention" : "succes"}`}>
+            {bilan.creees} écriture(s) créée(s) en brouillard. <Link to="/comptabilite/ecritures?statut=Brouillard">Les vérifier</Link>
+            {bilan.erreurs.length > 0 && <ul>{bilan.erreurs.map((e, i) => <li key={i}>{e}</li>)}</ul>}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ Écritures
+export function ComptaEcritures() {
+  const [sp] = useSearchParams();
+  const [f, setF] = useState<any>({ q: "", journal: "", du: "", au: "", statut: sp.get("statut") ?? "", compte: sp.get("compte") ?? "" });
+  const [page, setPage] = useState(1);
+  const { data, error, reload } = useLoad<{ total: number; items: Ecriture[] }>(`/comptabilite/ecritures${qs({ ...f, page })}`);
+  const { data: journaux } = useLoad<Journal[]>("/comptabilite/journaux");
+  const [err, setErr] = useState<string | null>(null);
+  const [sel, setSel] = useState<Set<number>>(new Set());
+  const [edition, setEdition] = useState<Ecriture | "nouvelle" | null>(null);
+  const [ouverte, setOuverte] = useState<number | null>(null);
+  const b = bind(f, (v) => { setF(v); setPage(1); });
+  const brouillards = (data?.items ?? []).filter((e) => e.statut === "Brouillard");
+  const basculer = (id: number) => setSel((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  const valider = async (ids: number[]) => {
+    const r = await action(() => api.post("/comptabilite/ecritures/valider", { ids }), setErr, `Valider ${ids.length} écriture(s) ? Elles recevront un numéro définitif et ne pourront plus être modifiées.`);
+    if (r) { setSel(new Set()); reload(); }
+  };
+  return (
+    <div className="comptabilite">
+      <Entete titre="Écritures comptables">
+        <a className="btn" href={`/api/comptabilite/export.csv${qs({ du: f.du || debutAnnee(), au: f.au || today() })}`}>Exporter (CSV)</a>
+        <button className="btn primaire d-creer" onClick={() => setEdition("nouvelle")}>+ Écriture</button>
+      </Entete>
+      <div className="filtres">
+        <input placeholder="Libellé, n°, référence…" {...b.text("q")} />
+        <select {...b.select("journal", false)}><option value="">Tous les journaux</option>{journaux?.map((j) => <option key={j.id} value={j.code}>{j.code} — {j.libelle}</option>)}</select>
+        <select {...b.select("statut", false)}><option value="">Tous les statuts</option><option value="Brouillard">Brouillard</option><option value="Validee">Validées</option></select>
+        <input placeholder="Compte (préfixe)" style={{ maxWidth: 140 }} {...b.text("compte")} />
+        <label>Du <input {...b.date("du")} /></label><label>Au <input {...b.date("au")} /></label>
+      </div>
+      <Erreur msg={error ?? err} />
+      {brouillards.length > 0 && (
+        <div className="actions compta-barre">
+          <button className="btn d-modifier" disabled={sel.size === 0} onClick={() => valider([...sel])}>Valider la sélection ({sel.size})</button>
+          <button className="btn d-modifier" onClick={() => valider(brouillards.map((e) => e.id))}>Valider les {brouillards.length} brouillards de la page</button>
+        </div>
+      )}
+      <table className="table">
+        <thead><tr><th></th><th>N°</th><th>Jnl</th><th>Date</th><th>Libellé</th><th>Origine</th><th className="num">Débit</th><th className="num">Crédit</th><th>Statut</th><th></th></tr></thead>
+        <tbody>
+          {data?.items.map((e) => (
+            <EcritureLigne key={e.id} e={e} ouverte={ouverte === e.id} onOuvrir={() => setOuverte(ouverte === e.id ? null : e.id)}
+              coche={sel.has(e.id)} onCocher={() => basculer(e.id)} onModifier={() => setEdition(e)} setErr={setErr} reload={reload} />
+          ))}
+          {data?.items.length === 0 && <tr><td colSpan={10} className="doux">Aucune écriture. Comptabilisez les pièces depuis le tableau de bord ou saisissez une écriture.</td></tr>}
+        </tbody>
+      </table>
+      {data && <Pagination page={page} total={data.total} taille={50} onPage={setPage} />}
+      {edition && <SaisieEcriture ecriture={edition === "nouvelle" ? null : edition} journaux={journaux ?? []} onClose={() => setEdition(null)} onSaved={() => { setEdition(null); reload(); }} />}
+    </div>
+  );
+}
+
+function EcritureLigne({ e, ouverte, onOuvrir, coche, onCocher, onModifier, setErr, reload }: {
+  e: Ecriture; ouverte: boolean; onOuvrir: () => void; coche: boolean; onCocher: () => void; onModifier: () => void; setErr: (m: string | null) => void; reload: () => void;
+}) {
+  const lien = e.sourceId && LIENS_SOURCE[e.source]?.(e.sourceId);
+  return (
+    <>
+      <tr className={ouverte ? "selection" : ""}>
+        <td>{e.statut === "Brouillard" && <input type="checkbox" checked={coche} onChange={onCocher} aria-label="Sélectionner" />}</td>
+        <td><button className="btn lien" onClick={onOuvrir}>{e.numero ?? `#${e.id}`}</button></td>
+        <td>{e.journal}</td><td>{date(e.date)}</td><td>{e.libelle}</td>
+        <td>{lien ? <Link to={lien}>{SOURCES[e.source] ?? e.source}</Link> : SOURCES[e.source] ?? e.source}</td>
+        <td className="num">{money(e.totalDebit)}</td><td className="num">{money(e.totalCredit)}</td>
+        <td><span className={`badge ${e.statut === "Validee" ? "vert" : "orange"}`}>{e.statut === "Validee" ? "Validée" : "Brouillard"}</span></td>
+        <td className="compta-actions">
+          {e.statut === "Brouillard" && e.source === "Manuelle" && <button className="btn lien d-modifier" title="Modifier" onClick={onModifier}>✎</button>}
+          {e.statut === "Brouillard" && <button className="btn lien d-supprimer" title="Supprimer" onClick={async () => {
+            if (await action(() => api.del(`/comptabilite/ecritures/${e.id}`).then(() => true), setErr, "Supprimer cette écriture en brouillard ? Une pièce de l'ERP pourra être recomptabilisée.")) reload();
+          }}>✕</button>}
+          {e.statut === "Validee" && e.source !== "ContrePassation" && <button className="btn lien d-modifier" title="Contre-passer" onClick={async () => {
+            if (await action(() => api.post(`/comptabilite/ecritures/${e.id}/contre-passer`, { date: today() }), setErr, "Contre-passer cette écriture (écriture inverse datée d'aujourd'hui) ?")) reload();
+          }}>↺</button>}
+        </td>
+      </tr>
+      {ouverte && (
+        <tr className="compta-detail"><td></td><td colSpan={9}>
+          <table className="table compacte">
+            <thead><tr><th>Compte</th><th>Libellé</th><th className="num">Débit</th><th className="num">Crédit</th><th>Lettrage</th></tr></thead>
+            <tbody>{e.lignes.map((l) => (
+              <tr key={l.id}><td><Link to={`/comptabilite/grand-livre?compte=${l.compteCode}`}>{l.compteCode}</Link></td><td>{l.libelle}</td><td className="num"><M v={l.debit} /></td><td className="num"><M v={l.credit} /></td><td>{l.lettrage}</td></tr>
+            ))}</tbody>
+          </table>
+          {e.reference && <p className="doux">Référence : {e.reference}</p>}
+        </td></tr>
+      )}
+    </>
+  );
+}
+
+type LigneSaisie = { compte: string; libelle: string; debit: number; credit: number };
+
+function SaisieEcriture({ ecriture, journaux, onClose, onSaved }: { ecriture: Ecriture | null; journaux: Journal[]; onClose: () => void; onSaved: () => void }) {
+  const { data: plan } = useLoad<Compte[]>("/comptabilite/plan");
+  const [e, setE] = useState({ journal: ecriture?.journal ?? "OD", date: ecriture?.date ?? today(), libelle: ecriture?.libelle ?? "", reference: ecriture?.reference ?? "" });
+  const [lignes, setLignes] = useState<LigneSaisie[]>(ecriture?.lignes.map((l) => ({ compte: l.compteCode, libelle: l.libelle, debit: l.debit, credit: l.credit }))
+    ?? [{ compte: "", libelle: "", debit: 0, credit: 0 }, { compte: "", libelle: "", debit: 0, credit: 0 }]);
+  const [err, setErr] = useState<string | null>(null);
+  const b = bind(e, setE);
+  const td = r3(lignes.reduce((s, l) => s + (l.debit || 0), 0)), tc = r3(lignes.reduce((s, l) => s + (l.credit || 0), 0));
+  const ecart = r3(td - tc);
+  const imputables = useMemo(() => (plan ?? []).filter((c) => !c.titre && c.actif), [plan]);
+  const maj = (i: number, v: Partial<LigneSaisie>) => setLignes(lignes.map((l, j) => j === i ? { ...l, ...v } : l));
+  const equilibrer = (i: number) => {
+    const autre = r3(lignes.filter((_, j) => j !== i).reduce((s, l) => s + (l.debit || 0) - (l.credit || 0), 0));
+    maj(i, autre > 0 ? { debit: 0, credit: autre } : { debit: -autre, credit: 0 });
+  };
+  const enregistrer = async () => {
+    const corps = { ...e, reference: e.reference || null, lignes: lignes.filter((l) => l.compte || l.debit || l.credit).map((l) => ({ ...l, libelle: l.libelle || null })) };
+    const r = await action(() => ecriture ? api.put(`/comptabilite/ecritures/${ecriture.id}`, corps) : api.post("/comptabilite/ecritures", corps), setErr);
+    if (r) onSaved();
+  };
+  return (
+    <Modal titre={ecriture ? "Modifier l'écriture" : "Nouvelle écriture"} onClose={onClose} large>
+      <div className="form-grille">
+        <Field label="Journal"><select {...b.select("journal", false)}>{journaux.map((j) => <option key={j.id} value={j.code}>{j.code} — {j.libelle}</option>)}</select></Field>
+        <Field label="Date"><input {...b.date("date")} /></Field>
+        <Field label="Libellé" large><input {...b.text("libelle")} /></Field>
+        <Field label="Référence (pièce)"><input {...b.text("reference")} /></Field>
+      </div>
+      <datalist id="comptes-imputables">{imputables.map((c) => <option key={c.id} value={c.code}>{c.libelle}</option>)}</datalist>
+      <table className="table edit">
+        <thead><tr><th>Compte</th><th>Libellé de ligne</th><th className="num">Débit</th><th className="num">Crédit</th><th></th></tr></thead>
+        <tbody>{lignes.map((l, i) => (
+          <tr key={i}>
+            <td><input list="comptes-imputables" value={l.compte} onChange={(ev) => maj(i, { compte: ev.target.value.trim() })} />
+              <small className="doux">{plan?.find((c) => c.code === l.compte)?.libelle}</small></td>
+            <td><input value={l.libelle} placeholder={e.libelle} onChange={(ev) => maj(i, { libelle: ev.target.value })} /></td>
+            <td><input type="number" step="0.001" min="0" value={l.debit || ""} onChange={(ev) => maj(i, { debit: Number(ev.target.value) || 0, credit: 0 })} /></td>
+            <td><input type="number" step="0.001" min="0" value={l.credit || ""} onChange={(ev) => maj(i, { credit: Number(ev.target.value) || 0, debit: 0 })} /></td>
+            <td><button className="btn lien" title="Solder sur cette ligne" onClick={() => equilibrer(i)}>=</button>
+              <button className="btn lien" title="Retirer" disabled={lignes.length <= 2} onClick={() => setLignes(lignes.filter((_, j) => j !== i))}>✕</button></td>
+          </tr>
+        ))}</tbody>
+        <tfoot><tr><td><button className="btn lien" onClick={() => setLignes([...lignes, { compte: "", libelle: "", debit: 0, credit: 0 }])}>+ Ligne</button></td>
+          <td className={ecart ? "negatif" : "positif"}>{ecart ? `Écart : ${money(ecart)}` : "Écriture équilibrée"}</td><td className="num"><b>{money(td)}</b></td><td className="num"><b>{money(tc)}</b></td><td></td></tr></tfoot>
+      </table>
+      <Erreur msg={err} />
+      <div className="actions"><button className="btn" onClick={onClose}>Annuler</button><button className="btn primaire" disabled={ecart !== 0 || td === 0 || !e.libelle.trim()} onClick={enregistrer}>Enregistrer en brouillard</button></div>
+    </Modal>
+  );
+}
+
+// ------------------------------------------------------------------ Grand livre et lettrage
+export function ComptaGrandLivre() {
+  const [sp] = useSearchParams();
+  const [f, setF] = useState<any>({ compte: sp.get("compte") ?? "411", du: debutAnnee(), au: today(), brouillard: false });
+  const { data, error, reload } = useLoad<any>(f.compte ? `/comptabilite/grand-livre${qs(f)}` : null);
+  const [sel, setSel] = useState<Set<number>>(new Set());
+  const [err, setErr] = useState<string | null>(null);
+  const b = bind(f, setF);
+  const lignesSel = (data?.comptes ?? []).flatMap((c: any) => c.lignes).filter((l: any) => sel.has(l.id));
+  const ecartSel = r3(lignesSel.reduce((s: number, l: any) => s + l.debit - l.credit, 0));
+  const lettrer = async () => {
+    if (await action(() => api.post("/comptabilite/lettrage", { lignes: [...sel] }), setErr)) { setSel(new Set()); reload(); }
+  };
+  return (
+    <div className="comptabilite">
+      <Entete titre="Grand livre" />
+      <Periode f={f} setF={setF}><label>Compte <input style={{ maxWidth: 120 }} {...b.text("compte")} /></label></Periode>
+      <Erreur msg={error ?? err} />
+      {sel.size > 0 && (
+        <div className="actions compta-barre">
+          <span>{sel.size} ligne(s) — écart {money(ecartSel)}</span>
+          <button className="btn primaire d-modifier" disabled={ecartSel !== 0 || sel.size < 2} onClick={lettrer}>Lettrer</button>
+          <button className="btn" onClick={() => setSel(new Set())}>Désélectionner</button>
+        </div>
+      )}
+      {data && (data.reportDebit || data.reportCredit) ? <Info>Report au {date(f.du)} : débit {money(data.reportDebit)}, crédit {money(data.reportCredit)}, solde {money(data.reportDebit - data.reportCredit)}.</Info> : null}
+      {data?.comptes.map((c: any) => (
+        <div key={c.compte} className="carte compta-compte">
+          <h2>{c.compte} — {c.libelle}</h2>
+          <table className="table compacte">
+            <thead><tr><th></th><th>Date</th><th>Jnl</th><th>N°</th><th>Libellé</th><th className="num">Débit</th><th className="num">Crédit</th><th className="num">Solde</th><th>Let.</th></tr></thead>
+            <tbody>{c.lignes.map((l: any) => (
+              <tr key={l.id} className={l.statut === "Brouillard" ? "compta-brouillard" : ""}>
+                <td>{!l.lettrage && <input type="checkbox" checked={sel.has(l.id)} aria-label="Sélectionner pour le lettrage"
+                  onChange={() => setSel((s) => { const n = new Set(s); if (n.has(l.id)) n.delete(l.id); else n.add(l.id); return n; })} />}</td>
+                <td>{date(l.date)}</td><td>{l.journal}</td><td>{l.numero ?? "brouillard"}</td><td>{l.libelle}</td>
+                <td className="num"><M v={l.debit} /></td><td className="num"><M v={l.credit} /></td><td className="num">{money(l.solde)}</td>
+                <td>{l.lettrage && <button className="btn lien d-modifier" title="Délettrer" onClick={async () => {
+                  if (await action(() => api.del(`/comptabilite/lettrage/${encodeURIComponent(l.lettrage)}`).then(() => true), setErr, `Délettrer ${l.lettrage} ?`)) reload();
+                }}>{l.lettrage}</button>}</td>
+              </tr>
+            ))}</tbody>
+            <tfoot><tr><td colSpan={5}>Total {c.compte}</td><td className="num"><b>{money(c.debit)}</b></td><td className="num"><b>{money(c.credit)}</b></td><td className="num"><b>{money(c.debit - c.credit)}</b></td><td></td></tr></tfoot>
+          </table>
+        </div>
+      ))}
+      {data?.comptes.length === 0 && <p className="doux">Aucun mouvement sur ce compte pour la période.</p>}
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ Balance
+export function ComptaBalance() {
+  const [f, setF] = useState<any>({ du: debutAnnee(), au: today(), niveau: "", brouillard: false });
+  const { data, error } = useLoad<any>(`/comptabilite/balance${qs(f)}`);
+  const b = bind(f, setF);
+  return (
+    <div className="comptabilite">
+      <Entete titre="Balance générale" />
+      <Periode f={f} setF={setF}>
+        <label>Niveau <select {...b.select("niveau")}><option value="">Comptes détaillés</option><option value="1">Classes</option><option value="2">2 chiffres</option><option value="3">3 chiffres</option></select></label>
+      </Periode>
+      <Erreur msg={error} />
+      {data && !data.equilibree && <div className="alerte erreur">Balance déséquilibrée : vérifiez les écritures.</div>}
+      <table className="table">
+        <thead><tr><th>Compte</th><th>Libellé</th><th className="num">Mouvements débit</th><th className="num">Mouvements crédit</th><th className="num">Solde débiteur</th><th className="num">Solde créditeur</th></tr></thead>
+        <tbody>{data?.lignes.map((l: any) => (
+          <tr key={l.code}><td><Link to={`/comptabilite/grand-livre?compte=${l.code}`}>{l.code}</Link></td><td>{l.libelle}</td>
+            <td className="num"><M v={l.debit} /></td><td className="num"><M v={l.credit} /></td><td className="num"><M v={l.soldeDebiteur} /></td><td className="num"><M v={l.soldeCrediteur} /></td></tr>
+        ))}</tbody>
+        {data && <tfoot><tr><td colSpan={2}><b>Totaux</b></td><td className="num"><b>{money(data.totaux.debit)}</b></td><td className="num"><b>{money(data.totaux.credit)}</b></td>
+          <td className="num"><b>{money(data.totaux.soldeDebiteur)}</b></td><td className="num"><b>{money(data.totaux.soldeCrediteur)}</b></td></tr></tfoot>}
+      </table>
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ Bilan et état de résultat
+function Rubriques({ titre, rubriques, total }: { titre: string; rubriques: any[]; total: number }) {
+  return (
+    <table className="table compacte compta-etat">
+      <thead><tr><th>{titre}</th><th className="num">Montant</th></tr></thead>
+      <tbody>{rubriques.map((r) => (
+        <RubriqueLignes key={r.rubrique} r={r} />
+      ))}</tbody>
+      <tfoot><tr><td><b>Total {titre.toLowerCase()}</b></td><td className="num"><b>{money(total)}</b></td></tr></tfoot>
+    </table>
+  );
+}
+
+function RubriqueLignes({ r }: { r: any }) {
+  const [ouvert, setOuvert] = useState(false);
+  return (
+    <>
+      <tr className="compta-rubrique" onClick={() => setOuvert(!ouvert)}><td>{ouvert ? "▾" : "▸"} {r.rubrique}</td><td className="num">{money(r.montant)}</td></tr>
+      {ouvert && r.comptes.map((c: any, i: number) => (
+        <tr key={i} className="compta-sous"><td>{c.code ? <Link to={`/comptabilite/grand-livre?compte=${c.code}`}>{c.code}</Link> : null} {c.libelle}</td><td className="num">{money(c.montant)}</td></tr>
+      ))}
+    </>
+  );
+}
+
+export function ComptaEtats() {
+  const [onglet, setOnglet] = useState<"bilan" | "resultat">("bilan");
+  const [f, setF] = useState<any>({ du: debutAnnee(), au: today(), brouillard: false });
+  const { data: bilan, error: e1 } = useLoad<any>(onglet === "bilan" ? `/comptabilite/bilan${qs({ au: f.au, brouillard: f.brouillard })}` : null);
+  const { data: res, error: e2 } = useLoad<any>(onglet === "resultat" ? `/comptabilite/resultat${qs(f)}` : null);
+  const p = usePlan();
+  return (
+    <div className="comptabilite">
+      <Entete titre={p.jo ? "États financiers (IAS 1)" : "États financiers (NC 01)"}><button className="btn" onClick={() => window.print()}>Imprimer</button></Entete>
+      <div className="onglets">
+        <button className={onglet === "bilan" ? "actif" : ""} onClick={() => setOnglet("bilan")}>{p.jo ? "État de la situation financière" : "Bilan"}</button>
+        <button className={onglet === "resultat" ? "actif" : ""} onClick={() => setOnglet("resultat")}>{p.jo ? "État du résultat" : "État de résultat"}</button>
+      </div>
+      {onglet === "bilan" ? <Periode f={{ au: f.au, brouillard: f.brouillard }} setF={(v) => setF({ ...f, ...v })} /> : <Periode f={f} setF={setF} />}
+      <Erreur msg={e1 ?? e2} />
+      {onglet === "bilan" && bilan && (
+        <>
+          {!bilan.equilibre && <div className="alerte attention">Le bilan n'est pas équilibré : actif {money(bilan.totalActif)}, capitaux propres et passifs {money(bilan.totalCapitauxEtPassif)}. Vérifiez les à-nouveaux et les comptes de tiers.</div>}
+          <div className="compta-colonnes">
+            <Rubriques titre="Actifs" rubriques={bilan.actif} total={bilan.totalActif} />
+            <div>
+              <Rubriques titre="Capitaux propres" rubriques={bilan.capitauxPropres} total={bilan.totalCapitauxPropres} />
+              <Rubriques titre="Passifs" rubriques={bilan.passif} total={bilan.totalPassif} />
+              <div className="kpi"><span>Total capitaux propres et passifs</span><b>{money(bilan.totalCapitauxEtPassif)} {p.devise}</b></div>
+            </div>
+          </div>
+        </>
+      )}
+      {onglet === "resultat" && res && (
+        <>
+          <table className="table compacte compta-etat">
+            <thead><tr><th>Rubrique</th><th className="num">Montant</th></tr></thead>
+            <tbody>{res.rubriques.map((r: any) => <RubriqueLignes key={r.rubrique} r={r} />)}</tbody>
+            <tfoot>
+              <tr><td>Total des produits</td><td className="num">{money(res.produits)}</td></tr>
+              <tr><td>Total des charges</td><td className="num">{money(-res.charges)}</td></tr>
+              <tr><td><b>{res.resultat >= 0 ? "Résultat net : bénéfice" : "Résultat net : perte"}</b></td><td className={`num ${res.resultat < 0 ? "negatif" : "positif"}`}><b>{money(res.resultat)} {p.devise}</b></td></tr>
+            </tfoot>
+          </table>
+          <p className="doux">Charges en négatif, produits en positif, par rubrique de l'état de résultat.</p>
+        </>
+      )}
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ Déclaration de taxe (TVA / GST)
+export function ComptaTva() {
+  const d = new Date();
+  const debutMois = new Date(d.getFullYear(), d.getMonth() - 1, 1);
+  const finMois = new Date(d.getFullYear(), d.getMonth(), 0);
+  const iso = (x: Date) => `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`;
+  const [f, setF] = useState<any>({ du: iso(debutMois), au: iso(finMois), brouillard: false });
+  const { data, error, reload } = useLoad<any>(`/comptabilite/tva${qs(f)}`);
+  const [err, setErr] = useState<string | null>(null);
+  const p = usePlan();
+  return (
+    <div className="comptabilite">
+      <Entete titre={p.jo ? "Déclaration de la taxe générale sur les ventes" : "Déclaration de TVA"} />
+      <Periode f={f} setF={setF} />
+      <Erreur msg={error ?? err} />
+      {data && (
+        <div className="carte">
+          <table className="table compacte compta-etat">
+            <tbody>
+              <tr><td>Chiffre d'affaires HT (ventes et point de vente)</td><td className="num">{money(data.chiffreAffairesHt)}</td></tr>
+              <tr><td>{p.taxe} collectée (compte {data.compteCollectee})</td><td className="num">{money(data.collectee)}</td></tr>
+              <tr><td>{p.taxe} déductible (compte {data.compteDeductible})</td><td className="num">{money(-data.deductible)}</td></tr>
+              {data.aPayer > 0 && <tr><td><b>{p.taxe} à payer</b></td><td className="num negatif"><b>{money(data.aPayer)} {p.devise}</b></td></tr>}
+              {data.credit > 0 && <tr><td><b>Crédit de {p.taxe} reportable</b></td><td className="num positif"><b>{money(data.credit)} {p.devise}</b></td></tr>}
+            </tbody>
+          </table>
+          <p className="doux">{p.jo
+            ? "Déclaration bimestrielle auprès de l'ISTD (taux général 16 %). Les montants proviennent des écritures des comptes de taxe."
+            : "Déclaration mensuelle auprès de la recette des finances (taux 19 %, 13 %, 7 %). Les montants proviennent des écritures des comptes 4367x."}</p>
+          <div className="actions"><button className="btn primaire d-creer" onClick={async () => {
+            if (await action(() => api.post("/comptabilite/tva/liquider", { du: f.du, au: f.au }), setErr, `Passer l'écriture de liquidation (journal OD au ${date(f.au)}) ?`)) reload();
+          }}>Passer l'écriture de liquidation</button></div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ Plan comptable, exercices, paramètres
+export function ComptaPlan() {
+  const [onglet, setOnglet] = useState<"plan" | "exercices" | "parametres">("plan");
+  return (
+    <div className="comptabilite">
+      <Entete titre="Plan comptable et organisation" />
+      <div className="onglets">
+        <button className={onglet === "plan" ? "actif" : ""} onClick={() => setOnglet("plan")}>Plan comptable</button>
+        <button className={onglet === "exercices" ? "actif" : ""} onClick={() => setOnglet("exercices")}>Exercices et clôture</button>
+        <button className={onglet === "parametres" ? "actif" : ""} onClick={() => setOnglet("parametres")}>Comptes de comptabilisation</button>
+      </div>
+      {onglet === "plan" ? <PlanComptable /> : onglet === "exercices" ? <Exercices /> : <ParametresComptes />}
+    </div>
+  );
+}
+
+function PlanComptable() {
+  const { data, error, reload } = useLoad<Compte[]>("/comptabilite/plan");
+  const [q, setQ] = useState("");
+  const [edit, setEdit] = useState<Partial<Compte> | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const liste = (data ?? []).filter((c) => !q || c.code.startsWith(q) || c.libelle.toLowerCase().includes(q.toLowerCase()));
+  const b = bind<any>(edit ?? {}, setEdit as any);
+  const enregistrer = async () => {
+    const corps = { code: edit!.code, libelle: edit!.libelle, libelleArabe: edit!.libelleArabe || null, nature: edit!.nature || null, rubrique: edit!.rubrique || null, lettrable: !!edit!.lettrable, actif: edit!.actif !== false };
+    if (await action(() => edit!.id ? api.put(`/comptabilite/plan/${edit!.id}`, corps) : api.post("/comptabilite/plan", corps), setErr)) { setEdit(null); reload(); }
+  };
+  return (
+    <>
+      <div className="filtres"><input placeholder="Code ou libellé…" value={q} onChange={(e) => setQ(e.target.value)} />
+        <button className="btn primaire d-creer" onClick={() => setEdit({ actif: true })}>+ Compte</button></div>
+      <Erreur msg={error} />
+      <table className="table compacte">
+        <thead><tr><th>Code</th><th>Libellé</th><th>Nature</th><th>Rubrique</th><th>Lettrable</th><th></th></tr></thead>
+        <tbody>{liste.map((c) => (
+          <tr key={c.id} className={c.titre ? "compta-rubrique" : ""}>
+            <td style={{ paddingInlineStart: 8 + (c.code.length - 1) * 10 }}>{c.code}</td>
+            <td>{c.libelle}{c.libelleArabe && <small className="doux" dir="rtl"> — {c.libelleArabe}</small>}{!c.actif && <span className="badge"> inactif</span>}</td>
+            <td>{NATURES[c.nature]}</td><td className="doux">{c.rubrique}</td><td>{c.lettrable ? "oui" : ""}</td>
+            <td><button className="btn lien d-modifier" onClick={() => setEdit(c)}>✎</button></td>
+          </tr>
+        ))}</tbody>
+      </table>
+      {edit && (
+        <Modal titre={edit.id ? `Compte ${edit.code}` : "Nouveau compte"} onClose={() => setEdit(null)}>
+          <div className="form-grille">
+            <Field label="Code" aide="Sous-compte : la nature et la rubrique du compte parent sont reprises si vous les laissez vides."><input {...b.text("code")} /></Field>
+            <Field label="Libellé" large><input {...b.text("libelle")} /></Field>
+            <Field label="Libellé arabe"><input dir="rtl" {...b.text("libelleArabe")} /></Field>
+            <Field label="Nature"><select {...b.select("nature", false)}><option value="">(celle du parent)</option>{Object.entries(NATURES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></Field>
+            <Field label="Rubrique des états" large><input placeholder="(celle du parent)" {...b.text("rubrique")} /></Field>
+            <Field label="Options"><label><input {...b.check("lettrable")} /> Lettrable (tiers)</label><label><input type="checkbox" checked={edit.actif !== false} onChange={(e) => setEdit({ ...edit, actif: e.target.checked })} /> Actif</label></Field>
+          </div>
+          <Erreur msg={err} />
+          <div className="actions"><button className="btn" onClick={() => setEdit(null)}>Annuler</button><button className="btn primaire" onClick={enregistrer}>Enregistrer</button></div>
+        </Modal>
+      )}
+    </>
+  );
+}
+
+function Exercices() {
+  const { data, error, reload } = useLoad<Exercice[]>("/comptabilite/exercices");
+  const [err, setErr] = useState<string | null>(null);
+  const [verrou, setVerrou] = useState<Record<number, string>>({});
+  const dernier = data?.[0];
+  const creerSuivant = async () => {
+    const iso = (x: Date) => `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`;
+    const debut = dernier ? new Date(dernier.fin + "T00:00:00") : new Date(new Date().getFullYear() - 1, 11, 31);
+    debut.setDate(debut.getDate() + 1);
+    const fin = new Date(debut.getFullYear() + 1, debut.getMonth(), debut.getDate() - 1);
+    if (await action(() => api.post("/comptabilite/exercices", { code: "", debut: iso(debut), fin: iso(fin) }), setErr)) reload();
+  };
+  return (
+    <>
+      <Info>Clôture : les écritures en brouillard doivent être validées. Le résultat est viré au compte de résultat de l'exercice et les comptes de bilan sont reportés en à-nouveaux sur l'exercice suivant, qui doit exister.</Info>
+      <Erreur msg={error ?? err} />
+      <div className="actions"><button className="btn d-creer" onClick={creerSuivant}>+ Exercice suivant</button></div>
+      <table className="table">
+        <thead><tr><th>Exercice</th><th>Du</th><th>Au</th><th>Statut</th><th>Verrouillé jusqu'au</th><th></th></tr></thead>
+        <tbody>{data?.map((e) => (
+          <tr key={e.id}>
+            <td>{e.code}</td><td>{date(e.debut)}</td><td>{date(e.fin)}</td>
+            <td>{e.statut === "Cloture" ? <span className="badge vert">Clôturé le {date(e.clotureLe?.slice(0, 10))}</span> : <span className="badge orange">Ouvert</span>}</td>
+            <td>{e.statut === "Ouvert" ? <span className="compta-verrou"><input type="date" min={e.debut} max={e.fin} value={verrou[e.id] ?? e.verrouilleJusquau ?? ""} onChange={(ev) => setVerrou({ ...verrou, [e.id]: ev.target.value })} />
+              <button className="btn petit d-modifier" disabled={!verrou[e.id]} onClick={async () => {
+                if (await action(() => api.post(`/comptabilite/exercices/${e.id}/verrouiller`, { jusquau: verrou[e.id] }), setErr)) reload();
+              }}>Verrouiller</button></span> : date(e.verrouilleJusquau)}</td>
+            <td>{e.statut === "Ouvert" && <button className="btn d-modifier" onClick={async () => {
+              const r: any = await action(() => api.post(`/comptabilite/exercices/${e.id}/cloturer`), setErr, `Clôturer définitivement l'exercice ${e.code} ? Cette opération est irréversible.`);
+              if (r) { window.alert(`Exercice clôturé. Résultat ${money(r.resultat)} viré au compte ${r.compte} ; ${r.comptesReportes} compte(s) reporté(s) en à-nouveaux.`); reload(); }
+            }}>Clôturer</button>}</td>
+          </tr>
+        ))}</tbody>
+      </table>
+    </>
+  );
+}
+
+const LIBELLES_PARAM: [string, string][] = [
+  ["clients", "Clients"], ["fournisseurs", "Fournisseurs"], ["ventesMarchandises", "Ventes de marchandises"], ["ventesServices", "Prestations de services"],
+  ["achats", "Achats de marchandises (stockés)"], ["achatsNonStockes", "Achats non stockés (par défaut)"], ["tvaCollectee", "Taxe collectée"], ["tvaDeductible", "Taxe déductible"],
+  ["tvaAPayer", "Taxe à payer"], ["creditTva", "Crédit de taxe"], ["timbreVentes", "Timbre fiscal sur ventes"], ["timbreAchats", "Timbre fiscal sur achats"],
+  ["retenueSubie", "Retenues à la source subies"], ["retenueOperee", "Retenues à la source opérées"], ["banque", "Banque"], ["caisse", "Caisse"],
+  ["valeursEncaissement", "Chèques et effets à encaisser"], ["salaires", "Salaires bruts"], ["chargesSociales", "Charges sociales patronales"], ["taxesSalaires", "Taxes sur salaires (charge)"],
+  ["personnelRemunerations", "Personnel : rémunérations dues"], ["personnelAvances", "Personnel : avances et retenues"], ["organismesSociaux", "Organismes sociaux"],
+  ["impotsRetenusSalaires", "Impôt retenu sur salaires"], ["taxesSalairesAPayer", "Taxes sur salaires à payer"], ["resultatBeneficiaire", "Résultat bénéficiaire"],
+  ["resultatDeficitaire", "Résultat déficitaire"], ["resultatsReportes", "Résultats reportés"],
+];
+
+function ParametresComptes() {
+  const { data, error, setData } = useLoad<any>("/comptabilite/parametres");
+  const [err, setErr] = useState<string | null>(null);
+  const [ok, setOk] = useState(false);
+  if (!data) return <Erreur msg={error} />;
+  const b = bind(data, setData);
+  return (
+    <div className="carte">
+      <p className="doux">Plan {data.plan === "JO" ? "jordanien (IFRS)" : "tunisien (NC 01)"}. Les catégories de charges des factures fournisseurs gardent leur propre compte lorsqu'il appartient au plan.</p>
+      <div className="form-grille">
+        {LIBELLES_PARAM.map(([k, l]) => <Field key={k} label={l}><input {...b.text(k)} /></Field>)}
+      </div>
+      <Erreur msg={err} />
+      {ok && <div className="alerte succes">Paramètres enregistrés.</div>}
+      <div className="actions"><button className="btn primaire d-modifier" onClick={async () => {
+        setOk(false);
+        const r = await action(() => api.put("/comptabilite/parametres", data), setErr);
+        if (r) { setData(r); setOk(true); }
+      }}>Enregistrer</button></div>
+    </div>
+  );
+}
