@@ -47,6 +47,7 @@ builder.Services.AddHostedService<CollectePointeusesJob>();
 builder.Services.AddScoped<CaisseService>();
 builder.Services.AddScoped<PosService>();
 builder.Services.AddScoped<RestaurationService>();
+builder.Services.AddScoped<BtpService>();
 builder.Services.AddScoped<TejService>();
 builder.Services.AddSingleton<Secrets>();
 builder.Services.AddHttpClient<TtnClient>(c => c.Timeout = TimeSpan.FromSeconds(60));
@@ -89,8 +90,10 @@ app.UseExceptionHandler(e => e.Run(async ctx =>
     {
         ErreurMetier m => (400, m.Message),
         Erp.Core.Services.ErreurRestauration r => (400, r.Message),
+        Erp.Core.Services.ErreurBtp b => (400, b.Message),
         ErreurDroit d => (403, d.Message),
         ConflitRestauration c => (409, c.Message),
+        ConflitBtp b => (409, b.Message),
         DbUpdateConcurrencyException => (409, "Cet élément a été modifié entre-temps. Actualisez avant de recommencer."),
         DbUpdateException { InnerException: Npgsql.PostgresException { SqlState: "23505", ConstraintName: "UX_Restauration_TableOccupee" } } =>
             (409, "Cette table est déjà occupée. Actualisez le plan de salle."),

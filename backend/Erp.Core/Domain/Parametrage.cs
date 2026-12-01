@@ -177,6 +177,8 @@ public class Parametres : Entity
     public bool PosActive { get; set; }
     /// <summary>Module Restauration, café et traiteur : salle, carte, commandes, cuisine et événements.</summary>
     public bool RestaurationActive { get; set; }
+    /// <summary>Module BTP : chantiers, lots, budgets, planning, suivi terrain et consommations.</summary>
+    public bool BtpActive { get; set; }
     /// <summary>Module Fabrication : nomenclatures, postes de travail, ordres de fabrication.</summary>
     public bool FabricationActive { get; set; }
     /// <summary>Module Ressources humaines : employés, contrats, plannings, pointeuses, présence, congés.</summary>

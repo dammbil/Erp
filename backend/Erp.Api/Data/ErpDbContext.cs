@@ -59,6 +59,14 @@ public class ErpDbContext(DbContextOptions<ErpDbContext> options) : DbContext(op
     public DbSet<CarteRestauration> CarteRestauration => Set<CarteRestauration>();
     public DbSet<CommandeRestauration> CommandesRestauration => Set<CommandeRestauration>();
     public DbSet<LigneCommandeRestauration> LignesCommandesRestauration => Set<LigneCommandeRestauration>();
+    public DbSet<Chantier> Chantiers => Set<Chantier>();
+    public DbSet<LotChantier> LotsChantier => Set<LotChantier>();
+    public DbSet<TacheChantier> TachesChantier => Set<TacheChantier>();
+    public DbSet<JournalChantier> JournalChantier => Set<JournalChantier>();
+    public DbSet<DepenseChantier> DepensesChantier => Set<DepenseChantier>();
+    public DbSet<ConsommationChantier> ConsommationsChantier => Set<ConsommationChantier>();
+    public DbSet<LigneConsommationChantier> LignesConsommationChantier => Set<LigneConsommationChantier>();
+    public DbSet<PieceChantier> PiecesChantier => Set<PieceChantier>();
     public DbSet<ModeleEtiquette> ModelesEtiquette => Set<ModeleEtiquette>();
     public DbSet<CaisseUtilisateur> CaissesUtilisateurs => Set<CaisseUtilisateur>();
     public DbSet<CompteBanque> ComptesBanque => Set<CompteBanque>();
@@ -144,6 +152,66 @@ public class ErpDbContext(DbContextOptions<ErpDbContext> options) : DbContext(op
 
     protected override void OnModelCreating(ModelBuilder m)
     {
+        m.Entity<Chantier>(e =>
+        {
+            e.HasIndex(x => x.Numero).IsUnique(); e.HasIndex(x => new { x.DepotId, x.Statut });
+            e.HasOne<Tier>().WithMany().HasForeignKey(x => x.ClientId);
+            e.HasOne<Depot>().WithMany().HasForeignKey(x => x.DepotId);
+            e.Property(x => x.Version).IsConcurrencyToken();
+        });
+        m.Entity<LotChantier>(e =>
+        {
+            e.HasIndex(x => new { x.ChantierId, x.Code }).IsUnique();
+            e.HasOne<Chantier>().WithMany().HasForeignKey(x => x.ChantierId);
+            e.Property(x => x.Version).IsConcurrencyToken();
+        });
+        m.Entity<TacheChantier>(e =>
+        {
+            e.HasIndex(x => new { x.ChantierId, x.DateDebut });
+            e.HasOne<Chantier>().WithMany().HasForeignKey(x => x.ChantierId);
+            e.HasOne<LotChantier>().WithMany().HasForeignKey(x => x.LotId);
+            e.Property(x => x.Version).IsConcurrencyToken();
+        });
+        m.Entity<JournalChantier>(e =>
+        {
+            e.HasIndex(x => new { x.ChantierId, x.Date });
+            e.HasOne<Chantier>().WithMany().HasForeignKey(x => x.ChantierId);
+            e.HasOne<LotChantier>().WithMany().HasForeignKey(x => x.LotId);
+            e.Property(x => x.Version).IsConcurrencyToken();
+        });
+        m.Entity<DepenseChantier>(e =>
+        {
+            e.HasIndex(x => new { x.ChantierId, x.Statut });
+            e.HasOne<Chantier>().WithMany().HasForeignKey(x => x.ChantierId);
+            e.HasOne<LotChantier>().WithMany().HasForeignKey(x => x.LotId);
+            e.HasOne<Tier>().WithMany().HasForeignKey(x => x.FournisseurId);
+            e.Property(x => x.Version).IsConcurrencyToken();
+        });
+        m.Entity<ConsommationChantier>(e =>
+        {
+            e.HasIndex(x => x.Numero).IsUnique(); e.HasIndex(x => new { x.ChantierId, x.Statut });
+            e.HasOne<Chantier>().WithMany().HasForeignKey(x => x.ChantierId);
+            e.HasOne<Depot>().WithMany().HasForeignKey(x => x.DepotId);
+            e.HasOne<LotChantier>().WithMany().HasForeignKey(x => x.LotId);
+            e.HasMany(x => x.Lignes).WithOne().HasForeignKey(x => x.ConsommationId);
+            e.Property(x => x.Version).IsConcurrencyToken();
+        });
+        m.Entity<LigneConsommationChantier>(e =>
+        {
+            e.HasOne<Article>().WithMany().HasForeignKey(x => x.ArticleId);
+            e.HasOne<Lot>().WithMany().HasForeignKey(x => x.LotStockId);
+            e.HasOne<Zone>().WithMany().HasForeignKey(x => x.ZoneId);
+        });
+        m.Entity<MouvementStock>().HasOne<ConsommationChantier>().WithMany().HasForeignKey(x => x.ConsommationChantierId);
+        m.Entity<PieceChantier>(e =>
+        {
+            e.HasIndex(x => x.DocumentId).IsUnique(); e.HasIndex(x => x.FactureAchatId).IsUnique(); e.HasIndex(x => x.BonCommandeId).IsUnique();
+            e.HasOne<Chantier>().WithMany().HasForeignKey(x => x.ChantierId);
+            e.HasOne<Document>().WithMany().HasForeignKey(x => x.DocumentId);
+            e.HasOne<FactureAchat>().WithMany().HasForeignKey(x => x.FactureAchatId);
+            e.HasOne<BonCommande>().WithMany().HasForeignKey(x => x.BonCommandeId);
+            e.Property(x => x.Version).IsConcurrencyToken();
+        });
         m.Entity<Sequence>().HasIndex(x => x.Code).IsUnique();
         m.Entity<TauxTva>().HasIndex(x => x.Code).IsUnique();
         m.Entity<ModePaiement>().HasIndex(x => x.Code).IsUnique();
@@ -466,6 +534,7 @@ public class ErpDbContext(DbContextOptions<ErpDbContext> options) : DbContext(op
         {
             var cascade = compositions.Contains(fk.DeclaringEntityType.ClrType)
                 || (fk.DeclaringEntityType.ClrType == typeof(LigneCommandeRestauration) && fk.PrincipalEntityType.ClrType == typeof(CommandeRestauration))
+                || (fk.DeclaringEntityType.ClrType == typeof(LigneConsommationChantier) && fk.PrincipalEntityType.ClrType == typeof(ConsommationChantier))
                 || (fk.DeclaringEntityType.ClrType == typeof(Imputation) && fk.PrincipalEntityType.ClrType == typeof(Reglement))
                 || (fk.DeclaringEntityType.ClrType == typeof(ImputationAchat) && fk.PrincipalEntityType.ClrType == typeof(PaiementFournisseur));
             fk.DeleteBehavior = cascade ? DeleteBehavior.Cascade : DeleteBehavior.Restrict;

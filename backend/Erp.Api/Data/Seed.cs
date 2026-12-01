@@ -138,6 +138,8 @@ public static class Seed
             new Sequence { Code = "MVC", Libelle = "Pièces de caisse", Prefixe = "PC" },
             new Sequence { Code = "TCK", Libelle = "Tickets de caisse (POS)", Prefixe = "TK" },
             new Sequence { Code = "RST", Libelle = "Commandes restauration et traiteur", Prefixe = "RS", RazAnnuelle = false },
+            new Sequence { Code = "CHN", Libelle = "Chantiers BTP", Prefixe = "CH", RazAnnuelle = false },
+            new Sequence { Code = "CSC", Libelle = "Consommations de chantier", Prefixe = "CCH", RazAnnuelle = false },
             new Sequence { Code = "SPS", Libelle = "Sessions de caisse (POS)", Prefixe = "SC" },
             new Sequence { Code = "DTR", Libelle = "Demandes de transfert", Prefixe = "DT" },
             new Sequence { Code = "BRQ", Libelle = "Bordereaux de remise de chèques", Prefixe = "BQ" },
@@ -361,6 +363,18 @@ public static class Seed
             Modules.Banque or Modules.Caisse or Modules.Reglements or Modules.BordereauxCheques or Modules.BordereauxTraites or Modules.PaiementsFournisseurs => "LCMS",
             Modules.TableauDeBord or Modules.Tiers or Modules.Factures or Modules.FacturesFournisseurs => "L", _ => "",
         },
+        "Responsable BTP" => m.Code switch
+        {
+            Modules.Btp => "LCMS", Modules.BtpTerrain => "LCM",
+            Modules.Tiers or Modules.Articles or Modules.Stock or Modules.Depots or Modules.Devis or Modules.Factures
+                or Modules.Commandes or Modules.FacturesFournisseurs => "L", _ => "",
+        },
+        "Conducteur de travaux" => m.Code switch
+        {
+            Modules.Btp or Modules.BtpTerrain => "LCM",
+            Modules.Tiers or Modules.Articles or Modules.Stock or Modules.Depots => "L", _ => "",
+        },
+        "Chef de chantier" => m.Code == Modules.BtpTerrain ? "LCM" : "",
         _ => "",
     };
 
@@ -378,6 +392,9 @@ public static class Seed
         ("Cuisine", "Bons de préparation et avancement en cuisine, sans prix ni encaissement"),
         ("Caissier restauration", "Consultation des commandes et encaissement dans une session POS"),
         ("Trésorier", "Banque, caisse, règlements, bordereaux, paiements fournisseurs"),
+        ("Responsable BTP", "Dossiers de chantier, budgets, coûts, consommations, suivi terrain et consultation des pièces commerciales"),
+        ("Conducteur de travaux", "Organisation des chantiers, lots, planning, suivi des coûts, dépenses et matériaux"),
+        ("Chef de chantier", "Planning, avancement et journal de terrain, sans budgets ni données financières"),
     ];
 
     /// <summary>
@@ -391,7 +408,7 @@ public static class Seed
         var tous = Modules.Tous.Select(m => m.Code).ToList();
         var premiere = !await db.Profils.AnyAsync();
         // Installations antérieures à ce suivi : les modules récents sont considérés comme nouveaux
-        string[] recents = [Modules.Banque, Modules.Fabrication, Modules.Rh, Modules.RhPresence, Modules.RhConges, Modules.RhPaie, Modules.Restauration, Modules.Cuisine];
+        string[] recents = [Modules.Banque, Modules.Fabrication, Modules.Rh, Modules.RhPresence, Modules.RhConges, Modules.RhPaie, Modules.Restauration, Modules.Cuisine, Modules.Btp, Modules.BtpTerrain];
         var connus = p.ModulesProfilsConnus != null ? p.ModulesProfilsConnus.Split(',', StringSplitOptions.RemoveEmptyEntries).ToHashSet()
             : premiere ? [] : tous.Except(recents).ToHashSet();
         var nouveaux = Modules.Tous.Where(m => premiere || !connus.Contains(m.Code)).ToList();

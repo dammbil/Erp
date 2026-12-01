@@ -463,6 +463,28 @@ function LiensBordereaux({ cheques }: { cheques?: boolean }) {
 }
 
 const MODULES_ACTIVABLES: ModuleActivable[] = [
+  { cle: "btpActive", titre: "BTP et gestion de chantiers", icone: "btp",
+    resume: "Chantiers par client et dépôt, lots et budgets HT, planning, journal de terrain, dépenses et consommations de matériaux. Pièces commerciales rattachées et stock partagé avec l'ERP.",
+    reglages: () => (
+      <div className="cartes-param">
+        <div className="carte">
+          <h2>Mise en route</h2>
+          <Link to="/btp/chantiers/nouveau">1. Créer un chantier avec son client et son dépôt</Link>
+          <Link to="/btp/chantiers">2. Définir les lots, les budgets et les tâches</Link>
+          <Link to="/btp/planning">3. Organiser le planning des chantiers</Link>
+          <Link to="/btp/terrain">4. Suivre l'avancement et le journal de terrain</Link>
+          <Link to="/btp">5. Contrôler les coûts validés et les alertes</Link>
+        </div>
+        <div className="carte">
+          <h2>Stock, pièces et accès</h2>
+          <p>Les consommations validées sortent les matériaux du dépôt du chantier. Leur annulation restitue les mêmes quantités, lots et séries.</p>
+          <p>Les devis, factures et commandes rattachés sont informatifs. Les coûts réels additionnent les dépenses et les consommations validées, sans compter une seconde fois les pièces liées.</p>
+          <p>Le profil Chef de chantier accède au planning, à l'avancement et au journal sans données financières.</p>
+          <Link to="/parametrage/numerotation">Numérotation des chantiers (CH) et consommations (CCH)</Link>
+          <Link to="/utilisateurs">Profils : Responsable BTP, Conducteur de travaux, Chef de chantier</Link>
+        </div>
+      </div>
+    ) },
   { cle: "restaurationActive", titre: "Restauration, café et traiteur", icone: "restauration",
     resume: "Plan de salle, carte par dépôt, commandes sur place et à emporter, suivi en cuisine, événements traiteur et besoins en ingrédients. Encaissement et tickets via le POS existant.",
     reglages: () => (

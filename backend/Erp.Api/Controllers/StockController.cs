@@ -10,7 +10,7 @@ namespace Erp.Api.Controllers;
 [ApiController]
 [Route("api/stock")]
 [Module(Modules.Stock)]
-public class StockController(ErpDbContext db, AccesDepots acces) : ControllerBase
+public class StockController(ErpDbContext db, AccesDepots acces, Droits droits) : ControllerBase
 {
     /// <param name="alerte">sousMin | surMax | negatif | rupture</param>
     [HttpGet("etat")]
@@ -94,6 +94,8 @@ public class StockController(ErpDbContext db, AccesDepots acces) : ControllerBas
     public async Task<object> Mouvements(int? articleId, int? depotId, TypeMouvement? type, DateOnly? du, DateOnly? au, string? q, int page = 1, int taille = 100)
     {
         var autorises = await acces.Depots();
+        var voirChantier = await droits.Peut(Modules.Btp, ActionDroit.Lire)
+            && await db.Parametres.AsNoTracking().Select(p => p.BtpActive).FirstAsync();
         var r = db.Mouvements.AsNoTracking().Where(m => autorises == null || autorises.Contains(m.DepotId));
         if (articleId != null) r = r.Where(m => m.ArticleId == articleId);
         if (depotId != null) r = r.Where(m => m.DepotId == depotId);
@@ -112,7 +114,10 @@ public class StockController(ErpDbContext db, AccesDepots acces) : ControllerBas
             Zone = db.Zones.Where(z => z.Id == m.ZoneId).Select(z => z.Code).FirstOrDefault(),
             Lot = m.Lot != null ? m.Lot.Numero : null, Serie = m.NumeroSerie != null ? m.NumeroSerie.Numero : null,
             m.Quantite, m.CoutUnitaire, m.CoutMoyenApres, m.Reference, m.Motif, m.Utilisateur, m.DocumentId, m.BonStockId,
-            m.ReceptionId, m.InventaireId, m.TicketPosId, m.OrdreFabricationId
+            m.ReceptionId, m.InventaireId, m.TicketPosId, m.OrdreFabricationId, m.ConsommationChantierId,
+            ChantierId = voirChantier && m.ConsommationChantierId != null
+                ? db.ConsommationsChantier.Where(c => c.Id == m.ConsommationChantierId).Select(c => (int?)c.ChantierId).FirstOrDefault()
+                : null
         }).ToListAsync();
         return new { total, items };
     }
