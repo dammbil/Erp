@@ -199,4 +199,10 @@ public class FactureElectronique : Entity
     public DateTime GenereLe { get; set; } = DateTime.UtcNow;
     public DateTime? EnvoyeLe { get; set; }
     public DateTime? SigneLe { get; set; }
+    /// <summary>Plateforme : « TTN » (El Fatoora, Tunisie) ou « JoFotara » (Jordanie).</summary>
+    public string Plateforme { get; set; } = "TTN";
+    /// <summary>JoFotara : UUID du document (clé avec le numéro), conservé pour tout renvoi.</summary>
+    public string? Uuid { get; set; }
+    /// <summary>JoFotara : compteur de facture (ICV).</summary>
+    public int? Icv { get; set; }
 }

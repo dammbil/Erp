@@ -296,6 +296,7 @@ function ResumeAcces({ edit, profils, depots, caisses }: { edit: any; profils: a
   lignes.push(["Banque", droit("banque"), droit("banque") ? actions("banque", [["lire", "soldes et relevés"], ["creer", "écritures et virements"], ["modifier", "pointage"], ["supprimer", "supprimer des écritures"]]) : "pas de droit « Banque » dans le profil"]);
   if (p.locationActive) lignes.push(["Location", droit("location"), droit("location") ? "accès" : "pas de droit dans le profil"]);
   if (p.efactureActive) lignes.push(["El Fatoora", droit("efacture"), droit("efacture") ? (peut("efacture", "modifier") ? "générer et déposer" : "consultation") : "pas de droit dans le profil"]);
+  if (p.joFotaraActive) lignes.push(["JoFotara", droit("jofotara"), droit("jofotara") ? (peut("jofotara", "modifier") ? "générer et envoyer" : "consultation") : "pas de droit dans le profil"]);
   if (p.tejActif) lignes.push(["TEJ", droit("tej"), droit("tej") ? "accès" : "pas de droit dans le profil"]);
   lignes.push(["Demandes de transfert", droit("demandes-transfert"), droit("demandes-transfert") ? "peut demander vers ses dépôts" + (admin || profil?.droits.find((d: any) => d.module === "demandes-transfert" && d.modifier) ? " et accepter / refuser pour ses dépôts" : "") : "pas de droit dans le profil"]);
   return (

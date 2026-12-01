@@ -30,7 +30,7 @@ export default function PrintPaie() {
     <header className="rh-entete">
       {soc.logoBase64 && <img className="logo" src={soc.logoBase64} alt="" />}
       <div><b>{soc.raisonSociale}</b><br />{soc.adresse} {soc.codePostal} {soc.ville}<br />
-        {soc.matriculeFiscal && <>MF : {soc.matriculeFiscal}<br /></>}{rh.numeroCnssEmployeur && <>N° employeur CNSS : {rh.numeroCnssEmployeur}</>}</div>
+        {soc.matriculeFiscal && <>N° fiscal : {soc.matriculeFiscal}<br /></>}{rh.numeroCnssEmployeur && <>N° établissement SSC : {rh.numeroCnssEmployeur}</>}</div>
     </header>
   );
   if (type === "retenue") {
@@ -42,19 +42,19 @@ export default function PrintPaie() {
         <h1 className="rh-titre">CERTIFICAT DE RETENUE D'IMPÔT<small>sur traitements et salaires — année {annee}</small></h1>
         {!l ? <p>Aucun bulletin pour ce salarié en {annee}.</p> : <>
           <table className="rh-fiche"><tbody>
-            <tr><th>Bénéficiaire</th><td>{e.civilite} {e.prenom} {e.nom} — CIN {e.cin ?? "……"}</td></tr>
+            <tr><th>Bénéficiaire</th><td>{e.civilite} {e.prenom} {e.nom} — N° national {e.cin ?? "……"}</td></tr>
             <tr><th>Adresse</th><td>{e.adresse} {e.codePostal} {e.ville}</td></tr>
             <tr><th>Situation familiale</th><td>{l.situationFamiliale} — {l.enfantsACharge} enfant(s) à charge{l.chefDeFamille ? " — chef de famille" : ""}</td></tr>
             <tr><th>Période</th><td>de {MOIS[l.duMois]} à {MOIS[l.auMois]} {annee}</td></tr>
           </tbody></table>
           <table className="rh-fiche" style={{ marginTop: "6mm" }}><tbody>
             <tr><th>Salaire brut</th><td className="num">{m3(l.brut)}</td></tr>
-            <tr><th>Cotisations sociales (CNSS)</th><td className="num">{m3(l.cnss)}</td></tr>
+            <tr><th>Cotisations sociales (SSC)</th><td className="num">{m3(l.cnss)}</td></tr>
             <tr><th>Revenu brut imposable</th><td className="num">{m3(l.imposable)}</td></tr>
             <tr><th>Frais professionnels</th><td className="num">{m3(l.frais)}</td></tr>
             <tr><th>Déductions pour charges de famille</th><td className="num">{m3(l.deductions)}</td></tr>
             <tr><th>Revenu net imposable</th><td className="num">{m3(l.netImposable)}</td></tr>
-            <tr><th>Impôt retenu à la source (IRPP)</th><td className="num"><b>{m3(l.irpp)}</b></td></tr>
+            <tr><th>Impôt sur le revenu retenu à la source</th><td className="num"><b>{m3(l.irpp)}</b></td></tr>
             <tr><th>Contribution sociale de solidarité</th><td className="num"><b>{m3(l.css)}</b></td></tr>
             <tr><th>Net servi</th><td className="num">{m3(l.net)}</td></tr>
           </tbody></table>
@@ -76,7 +76,7 @@ export default function PrintPaie() {
       </div>
       <table className="bp-identite"><tbody>
         <tr><th>Matricule</th><td>{b.matricule}</td><th>Nom et prénom</th><td colSpan={3}><b>{b.nomComplet}</b></td></tr>
-        <tr><th>CIN</th><td>{b.cin}</td><th>N° CNSS</th><td>{b.numeroCnss}</td><th>Embauche</th><td>{date(b.dateEmbauche)}</td></tr>
+        <tr><th>N° national</th><td>{b.cin}</td><th>N° SSC</th><td>{b.numeroCnss}</td><th>Embauche</th><td>{date(b.dateEmbauche)}</td></tr>
         <tr><th>Fonction</th><td>{b.fonction}</td><th>Service</th><td>{b.service}</td><th>Contrat</th><td>{TYPES_CONTRAT[b.typeContrat] ?? ""}</td></tr>
         <tr><th>Catégorie / échelon</th><td>{b.categorie} {b.echelon}</td><th>Situation</th><td>{b.situationFamiliale}{b.chefDeFamille ? ", chef de famille" : ""}, {b.enfantsACharge} enf.</td><th>Jours / heures</th><td>{b.joursTravailles} j{b.heuresSup ? ` · ${b.heuresSup} h sup.` : ""}</td></tr>
       </tbody></table>
@@ -96,7 +96,7 @@ export default function PrintPaie() {
         </tfoot>
       </table>
       <p className="bp-lettres">Arrêté le présent bulletin à la somme nette de : <b>{enLettres(b.netAPayer)}</b></p>
-      {d.cumul && <table className="bp-cumul"><thead><tr><th>Cumuls {b.annee}</th><th>Brut</th><th>CNSS</th><th>Net imposable</th><th>IRPP</th><th>CSS</th><th>Net</th><th>Congés</th></tr></thead>
+      {d.cumul && <table className="bp-cumul"><thead><tr><th>Cumuls {b.annee}</th><th>Brut</th><th>SSC</th><th>Net imposable</th><th>Impôt</th><th>Contrib. nat.</th><th>Net</th><th>Congés</th></tr></thead>
         <tbody><tr><td></td><td>{m3(d.cumul.brut)}</td><td>{m3(d.cumul.cnss)}</td><td>{m3(d.cumul.imposable)}</td><td>{m3(d.cumul.irpp)}</td><td>{m3(d.cumul.css)}</td><td>{m3(d.cumul.net)}</td>
           <td>{d.soldeConges != null ? `${Number(d.soldeConges).toFixed(2)} j` : ""}</td></tr></tbody></table>}
       <div className="bp-pied">Coût employeur du mois : {m3(b.coutEmployeur)} — Document à conserver sans limitation de durée.</div>
