@@ -19,8 +19,11 @@ public static class Seed
         await Si(db.Apparences, new Apparence { Id = 1 });
         await Si(db.ParametresRh, new ParametresRh { Id = 1 });
         await Si(db.ParametresPaie, new ParametresPaie { Id = 1 });
-        // Base existante (édition tunisienne) mise à jour par rattrapage : colonnes ajoutées vides → législation tunisienne conservée
-        if (await db.ParametresPaie.FirstOrDefaultAsync(x => x.Pays == null || x.Pays == "") is { } ppTn) { ppTn.Pays = "TN"; await db.SaveChangesAsync(); }
+        // Base tunisienne mise à jour par rattrapage : la colonne Pays reçoit la valeur de l'initialiseur (« JO ») alors que les taux
+        // déjà enregistrés sont tunisiens (CNSS 9,18 %) et la société en « TN » : on conserve la législation tunisienne.
+        if (await db.ParametresPaie.FirstOrDefaultAsync() is { } ppTn && ppTn.Pays != "TN"
+            && (string.IsNullOrEmpty(ppTn.Pays) || (ppTn.TauxCnssSalarie == 9.18m && await db.Societes.AnyAsync(x => x.Pays == "TN"))))
+        { ppTn.Pays = "TN"; await db.SaveChangesAsync(); }
         if (await db.Parametres.FirstOrDefaultAsync() is { } prJo && (prJo.JoFotaraProchainIcv <= 0 || string.IsNullOrEmpty(prJo.JoFotaraUrl) || prJo.JoFotaraSeuilAcheteurNomme <= 0))
         {
             var d = new Parametres();
