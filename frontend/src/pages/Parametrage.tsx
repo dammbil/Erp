@@ -473,6 +473,74 @@ function LiensBordereaux({ cheques }: { cheques?: boolean }) {
 }
 
 const MODULES_ACTIVABLES: ModuleActivable[] = [
+  { cle: "analytiqueActive", titre: "Comptabilité analytique", icone: "analytique",
+    resume: "Axes et centres par dépôt, comptes de charges et de produits tunisiens, ventilations, budgets et résultats analytiques. Journal traçable, périodes clôturées et corrections par extourne.",
+    reglages: () => (
+      <div className="cartes-param">
+        <div className="carte">
+          <h2>Mise en route</h2>
+          <Link to="/analytique/configuration">1. Configurer les axes, centres, comptes et périodes</Link>
+          <Link to="/analytique/journal">2. Saisir ou importer les pièces et les ventiler</Link>
+          <Link to="/analytique/budgets">3. Préparer les budgets par centre</Link>
+          <Link to="/analytique/rapports">4. Comparer le réalisé au budget</Link>
+          <Link to="/analytique/configuration">5. Contrôler et clôturer les périodes</Link>
+        </div>
+        <div className="carte">
+          <h2>Règles et accès</h2>
+          <p>Chaque pièce est ventilée sur un seul axe. Les états présentent un axe à la fois pour éviter de cumuler plusieurs vues d'une même opération.</p>
+          <p>Les montants HT des sources sont conservés au millime. Une pièce validée reste figée ; sa correction passe par une extourne datée dans une période ouverte.</p>
+          <p>Les imports couvrent les factures et avoirs clients, les factures et avoirs fournisseurs entièrement hors stock et les consommations BTP validées.</p>
+          <p>La nomenclature et la traçabilité s'appuient sur le système comptable tunisien. Les états analytiques servent au pilotage interne ; les livres légaux et déclarations restent à établir dans la comptabilité générale.</p>
+          <Link to="/utilisateurs">Profils : Responsable analytique, Comptable analytique, Consultation analytique</Link>
+        </div>
+      </div>
+    ) },
+  { cle: "btpActive", titre: "BTP et gestion de chantiers", icone: "btp",
+    resume: "Chantiers par client et dépôt, lots et budgets HT, planning, journal de terrain, dépenses et consommations de matériaux. Pièces commerciales rattachées et stock partagé avec l'ERP.",
+    reglages: () => (
+      <div className="cartes-param">
+        <div className="carte">
+          <h2>Mise en route</h2>
+          <Link to="/btp/chantiers/nouveau">1. Créer un chantier avec son client et son dépôt</Link>
+          <Link to="/btp/chantiers">2. Définir les lots, les budgets et les tâches</Link>
+          <Link to="/btp/planning">3. Organiser le planning des chantiers</Link>
+          <Link to="/btp/terrain">4. Suivre l'avancement et le journal de terrain</Link>
+          <Link to="/btp">5. Contrôler les coûts validés et les alertes</Link>
+        </div>
+        <div className="carte">
+          <h2>Stock, pièces et accès</h2>
+          <p>Les consommations validées sortent les matériaux du dépôt du chantier. Leur annulation restitue les mêmes quantités, lots et séries.</p>
+          <p>Les devis, factures et commandes rattachés sont informatifs. Les coûts réels additionnent les dépenses et les consommations validées, sans compter une seconde fois les pièces liées.</p>
+          <p>Le profil Chef de chantier accède au planning, à l'avancement et au journal sans données financières.</p>
+          <Link to="/parametrage/numerotation">Numérotation des chantiers (CH) et consommations (CCH)</Link>
+          <Link to="/utilisateurs">Profils : Responsable BTP, Conducteur de travaux, Chef de chantier</Link>
+        </div>
+      </div>
+    ) },
+  { cle: "restaurationActive", titre: "Restauration, café et traiteur", icone: "restauration",
+    resume: "Plan de salle, carte par dépôt, commandes sur place et à emporter, suivi en cuisine, événements traiteur et besoins en ingrédients. Encaissement et tickets via le POS existant.",
+    reglages: () => (
+      <div className="cartes-param">
+        <div className="carte">
+          <h2>Mise en route</h2>
+          <Link to="/restauration/salle">1. Configurer les salles et les tables par dépôt</Link>
+          <Link to="/restauration/carte">2. Composer la carte avec les articles et recettes existants</Link>
+          <Link to="/restauration/commandes">3. Prendre une commande et l'envoyer en cuisine</Link>
+          <Link to="/restauration/cuisine">4. Suivre la préparation et le service</Link>
+          <Link to="/restauration/traiteur">5. Planifier les événements traiteur</Link>
+          <Link to="/restauration/besoins">6. Consulter les besoins en ingrédients</Link>
+        </div>
+        <div className="carte">
+          <h2>Encaissement et préparation</h2>
+          <p>Activez le Point de vente (POS) et ouvrez une session pour encaisser les commandes prêtes ou servies.</p>
+          <p>Les recettes réutilisent les nomenclatures du module Fabrication. Les besoins sont prévisionnels : préparez les produits avec les ordres de fabrication, puis le POS sort les produits vendus du stock.</p>
+          <Link to="/pos">Ouvrir le point de vente</Link>
+          <Link to="/fabrication/nomenclatures">Configurer les recettes dans Fabrication</Link>
+          <Link to="/parametrage/numerotation">Numérotation des commandes restauration (RS)</Link>
+          <Link to="/utilisateurs">Profils : Responsable restauration, Service en salle, Cuisine, Caissier restauration</Link>
+        </div>
+      </div>
+    ) },
   { cle: "paieActive", titre: "Paie", icone: "paie",
     resume: "Paie jordanienne : sécurité sociale (SSC 7,5 % / 14,25 %, plafond), impôt sur le revenu (5 → 30 %, exonérations 9 000 + 9 000), contribution nationale, salaire minimum, rubriques, avances et prêts, bulletins, déclarations, virements, simulateur net ↔ brut. Nécessite le module Ressources humaines.",
     reglages: () => (

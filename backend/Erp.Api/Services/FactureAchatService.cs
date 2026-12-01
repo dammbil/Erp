@@ -186,12 +186,20 @@ public class FactureAchatService(ErpDbContext db, SequenceService sequences, Acc
 
     public async Task<FactureAchat> Annuler(int id)
     {
-        var f = await db.FacturesAchat.FindAsync(id) ?? throw new ErreurMetier("Facture introuvable.");
+        // Même verrou que la validation analytique : la source ne peut pas être annulée
+        // entre son contrôle et l'enregistrement d'une imputation définitive.
+        await using var tx = await db.Database.BeginTransactionAsync();
+        var f = (await db.FacturesAchat.FromSqlInterpolated($"SELECT * FROM \"FacturesAchat\" WHERE \"Id\" = {id} FOR UPDATE").ToListAsync())
+            .FirstOrDefault() ?? throw new ErreurMetier("Facture introuvable.");
         if (!f.EstComptable) throw new ErreurMetier("Seule une facture validée s'annule.");
         if (f.MontantRegle != 0) throw new ErreurMetier("Facture déjà (partiellement) réglée : supprimez d'abord les paiements ou imputations.");
+        if (await db.PiecesAnalytiques.AnyAsync(p => p.TypeSource == TypeSourceAnalytique.FactureAchat && p.SourceId == id
+            && p.Statut == StatutPieceAnalytique.Validee && p.ExtourneeParId == null && p.ExtourneDeId == null))
+            throw new ErreurMetier("Cette facture possède une imputation analytique validée. Extournez ses pièces analytiques avant de l'annuler.");
         f.Statut = StatutFactureAchat.Annulee;
         await db.Receptions.Where(r => r.FactureAchatId == id).ExecuteUpdateAsync(x => x.SetProperty(p => p.FactureAchatId, (int?)null));
         await db.SaveChangesAsync();
+        await tx.CommitAsync();
         return f;
     }
 
