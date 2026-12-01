@@ -53,19 +53,31 @@ public class PosService(ErpDbContext db, SequenceService sequences, StockService
         return depots.FirstOrDefault(d => d.Id == p.PosDepotId)?.Id ?? depots[0].Id;
     }
 
-    public async Task<TicketPos> Valider(TicketSaisie s)
+    public Task<TicketPos> Valider(TicketSaisie s) => Valider(s, null);
+
+    // Les instantanés sont fournis exclusivement par le service de restauration, jamais par le DTO HTTP du POS.
+    internal async Task<TicketPos> Valider(TicketSaisie s, IReadOnlyList<LigneTicket>? lignesFigees)
     {
         var p = await VerifierActif();
-        var session = await SessionOuverte() ?? throw new ErreurMetier("Ouvrez votre session de caisse avant de vendre.");
+        await using var tx = db.Database.CurrentTransaction == null ? await db.Database.BeginTransactionAsync() : null;
         TicketPos? ancien = null;
         if (s.RemplaceTicketId != null)
         {
             if (!await droits.Peut(Modules.Pos, ActionDroit.Modifier)) throw new ErreurDroit("Modifier un ticket demande le privilège « modification » du point de vente.");
+            await RefuserModificationRestauration(s.RemplaceTicketId.Value);
             ancien = await db.TicketsPos.AsNoTracking().FirstOrDefaultAsync(x => x.Id == s.RemplaceTicketId) ?? throw new ErreurMetier("Ticket à modifier introuvable.");
+        }
+        var session = (await db.SessionsPos.FromSqlInterpolated($"SELECT * FROM \"SessionsPos\" WHERE \"UtilisateurId\" = {UtilisateurId} AND \"Statut\" = {(int)StatutSessionPos.Ouverte} ORDER BY \"Id\" LIMIT 1 FOR UPDATE")
+            .AsNoTracking().ToListAsync()).FirstOrDefault() ?? throw new ErreurMetier("Ouvrez votre session de caisse avant de vendre.");
+        if (ancien?.SessionPosId != null && ancien.SessionPosId != session.Id)
+            throw new ErreurDroit("Ce ticket se corrige depuis la session du caissier qui l'a encaissé.");
+        if (ancien != null)
+        {
+            ancien = (await db.TicketsPos.FromSqlInterpolated($"SELECT * FROM \"TicketsPos\" WHERE \"Id\" = {ancien.Id} FOR UPDATE").AsNoTracking().ToListAsync()).Single();
             await ControlerCorrection(ancien);
         }
         var depot = await Depot(p, s.DepotId);
-        var (lignesT, articles) = await ConstruireLignes(p, s.Lignes, s.RemiseGlobalePct);
+        var (lignesT, articles) = await ConstruireLignes(p, s.Lignes, s.RemiseGlobalePct, lignesFigees);
 
         // Client : fiche choisie, client comptant du paramétrage, ou « Client comptant »
         var tierId = s.TierId ?? p.PosClientId;
@@ -86,7 +98,6 @@ public class PosService(ErpDbContext db, SequenceService sequences, StockService
         t.Paiements = paiements;
         // Les espèces restent dans la session du caissier : elles entrent en caisse à la réception de la session
 
-        await using var tx = await db.Database.BeginTransactionAsync();
         if (ancien != null) await Annuler(ancien.Id, "Ticket modifié", transaction: false);
         t.Numero = await sequences.Suivant("TCK", t.Date);
         db.TicketsPos.Add(t);
@@ -100,17 +111,19 @@ public class PosService(ErpDbContext db, SequenceService sequences, StockService
         }
         if (ancien != null) await db.TicketsPos.Where(x => x.Id == ancien.Id).ExecuteUpdateAsync(x => x.SetProperty(y => y.RemplaceParId, t.Id));
         await db.SaveChangesAsync();
-        await tx.CommitAsync();
+        if (tx != null) await tx.CommitAsync();
         return t;
     }
 
     /// <summary>Lignes d'un ticket contrôlées (article actif, prix, remises, n° de série) depuis la saisie.</summary>
-    async Task<(List<LigneTicket> Lignes, Dictionary<int, Article> Articles)> ConstruireLignes(Parametres p, List<LigneTicketSaisie> saisie, decimal remiseGlobalePct)
+    async Task<(List<LigneTicket> Lignes, Dictionary<int, Article> Articles)> ConstruireLignes(Parametres p, List<LigneTicketSaisie> saisie, decimal remiseGlobalePct,
+        IReadOnlyList<LigneTicket>? figees = null)
     {
         if (remiseGlobalePct < 0 || remiseGlobalePct > 100) throw new ErreurMetier("Remise globale invalide.");
         if (remiseGlobalePct > 0 && !p.PosRemise) throw new ErreurMetier("Les remises ne sont pas autorisées au point de vente.");
         if (remiseGlobalePct > p.RemiseMaxLigne) throw new ErreurMetier($"Remise globale supérieure au maximum autorisé ({p.RemiseMaxLigne:0.##} %).");
         var lignes = saisie.Where(l => l.Quantite != 0).ToList();
+        if (figees != null && (figees.Count != lignes.Count || remiseGlobalePct != 0)) throw new ErreurMetier("Les lignes de la commande sont figées.");
         if (lignes.Count == 0) throw new ErreurMetier("Le ticket est vide.");
         if (lignes.Any(l => l.Quantite < 0)) throw new ErreurMetier("Quantité négative : retirez l'article du ticket.");
         var ids = lignes.Select(l => l.ArticleId).Distinct().ToList();
@@ -120,10 +133,13 @@ public class PosService(ErpDbContext db, SequenceService sequences, StockService
         foreach (var l in lignes)
         {
             if (!articles.TryGetValue(l.ArticleId, out var a) || !a.Actif || a.EstModele) throw new ErreurMetier("Article introuvable ou inactif.");
-            var taux = a.TauxTva?.Taux ?? 0;
+            var figee = figees?[ordre];
+            if (figee != null && (figee.ArticleId != l.ArticleId || figee.Quantite != l.Quantite || figee.PrixUnitaireTtc != l.PrixUnitaireTtc || l.RemisePct != 0 || l.NumerosSerie != null))
+                throw new ErreurMetier("Les lignes de la commande sont figées.");
+            var taux = figee?.TauxTva ?? a.TauxTva?.Taux ?? 0;
             var catalogue = PosCalculs.PrixTtc(a, taux);
-            var pu = l.PrixUnitaireTtc ?? catalogue;
-            if (Math.Abs(pu - catalogue) > 0.0005m && !p.PosModifierPrix)
+            var pu = figee?.PrixUnitaireTtc ?? l.PrixUnitaireTtc ?? catalogue;
+            if (figee == null && Math.Abs(pu - catalogue) > 0.0005m && !p.PosModifierPrix)
                 throw new ErreurMetier($"{a.Code} : le prix de vente ne se modifie pas au point de vente ({catalogue:0.000}).");
             if (pu < 0) throw new ErreurMetier("Prix négatif.");
             if (l.RemisePct < 0 || l.RemisePct > 100) throw new ErreurMetier("Remise invalide.");
@@ -133,7 +149,7 @@ public class PosService(ErpDbContext db, SequenceService sequences, StockService
                 throw new ErreurMetier($"{a.Code} : saisissez {l.Quantite:0.###} n° de série.");
             res.Add(new LigneTicket
             {
-                Ordre = ++ordre, ArticleId = a.Id, Code = a.Code, Designation = a.Designation, Quantite = l.Quantite, PrixUnitaireTtc = Montant.A3(pu),
+                Ordre = ++ordre, ArticleId = a.Id, Code = figee?.Code ?? a.Code, Designation = figee?.Designation ?? a.Designation, Quantite = l.Quantite, PrixUnitaireTtc = Montant.A3(pu),
                 RemisePct = l.RemisePct, TauxTva = taux, NumerosSerie = string.IsNullOrWhiteSpace(l.NumerosSerie) ? null : string.Join(",", StockCalculs.DecouperSeries(l.NumerosSerie))
             });
         }
@@ -205,6 +221,7 @@ public class PosService(ErpDbContext db, SequenceService sequences, StockService
     {
         var p = await VerifierActif();
         if (!await droits.Peut(Modules.Pos, ActionDroit.Modifier)) throw new ErreurDroit("Modifier un ticket demande le privilège « modification » du point de vente.");
+        await RefuserModificationRestauration(id);
         var t = await db.TicketsPos.Include(x => x.Lignes).Include(x => x.Paiements).FirstOrDefaultAsync(x => x.Id == id) ?? throw new ErreurMetier("Ticket introuvable.");
         if (t.Statut == StatutTicket.Annule) throw new ErreurMetier("Ticket annulé : il ne se modifie plus.");
         var sessionTicket = t.SessionPosId == null ? null : await db.SessionsPos.AsNoTracking().FirstOrDefaultAsync(x => x.Id == t.SessionPosId);
@@ -331,6 +348,12 @@ public class PosService(ErpDbContext db, SequenceService sequences, StockService
             throw new ErreurMetier("La session de caisse de ce ticket est clôturée : il ne se modifie ni ne s'annule plus.");
     }
 
+    async Task RefuserModificationRestauration(int ticketId)
+    {
+        if (await db.CommandesRestauration.AnyAsync(c => c.TicketPosId == ticketId))
+            throw new ErreurMetier("Ce ticket est lié à une commande de restauration : son contenu est figé. Annulez le ticket si nécessaire, puis créez une nouvelle commande.");
+    }
+
     // ------------------------------------------------------------------ Sessions de caisse
     public Task<SessionPos?> SessionOuverte() =>
         db.SessionsPos.Include(x => x.Modes).FirstOrDefaultAsync(x => x.UtilisateurId == UtilisateurId && x.Statut == StatutSessionPos.Ouverte);
@@ -376,7 +399,11 @@ public class PosService(ErpDbContext db, SequenceService sequences, StockService
 
     public async Task<SessionPos> Cloturer(int id, ClotureSession s)
     {
-        var session = await db.SessionsPos.Include(x => x.Modes).FirstOrDefaultAsync(x => x.Id == id) ?? throw new ErreurMetier("Session introuvable.");
+        await using var tx = await db.Database.BeginTransactionAsync();
+        var session = (await db.SessionsPos.FromSqlInterpolated($"SELECT * FROM \"SessionsPos\" WHERE \"Id\" = {id} FOR UPDATE").ToListAsync())
+            .FirstOrDefault() ?? throw new ErreurMetier("Session introuvable.");
+        await db.Entry(session).ReloadAsync();
+        await db.Entry(session).Collection(x => x.Modes).LoadAsync();
         if (session.UtilisateurId != UtilisateurId && !acces.EstAdmin) throw new ErreurDroit("Seul le caissier clôture sa session.");
         if (session.Statut != StatutSessionPos.Ouverte) throw new ErreurMetier("Session déjà clôturée.");
         var attendus = await Attendus(session);
@@ -395,6 +422,7 @@ public class PosService(ErpDbContext db, SequenceService sequences, StockService
         session.Fermeture = DateTime.UtcNow;
         session.NotesCloture = s.Notes;
         await db.SaveChangesAsync();
+        await tx.CommitAsync();
         return session;
     }
 
@@ -458,10 +486,28 @@ public class PosService(ErpDbContext db, SequenceService sequences, StockService
     public async Task<TicketPos> Annuler(int id, string? motif, bool transaction = true)
     {
         await VerifierActif();
-        var t = await db.TicketsPos.FirstOrDefaultAsync(x => x.Id == id) ?? throw new ErreurMetier("Ticket introuvable.");
+        if (!transaction && db.Database.CurrentTransaction == null) throw new InvalidOperationException("Une transaction partagée est requise.");
+        await using var tx = transaction && db.Database.CurrentTransaction == null ? await db.Database.BeginTransactionAsync() : null;
+        var commandeId = await db.CommandesRestauration.AsNoTracking().Where(c => c.TicketPosId == id).Select(c => (int?)c.Id).FirstOrDefaultAsync();
+        CommandeRestauration? commande = null;
+        if (commandeId != null)
+        {
+            commande = (await db.CommandesRestauration.FromSqlInterpolated($"SELECT * FROM \"CommandesRestauration\" WHERE \"Id\" = {commandeId.Value} FOR UPDATE").ToListAsync()).Single();
+            var depots = await acces.Depots();
+            if (depots != null && !depots.Contains(commande.DepotId)) throw new ErreurDroit("Ce dépôt ne vous est pas affecté.");
+        }
+        var sessionId = await db.TicketsPos.AsNoTracking().Where(t => t.Id == id).Select(t => t.SessionPosId).FirstOrDefaultAsync();
+        if (sessionId != null)
+        {
+            var session = (await db.SessionsPos.FromSqlInterpolated($"SELECT * FROM \"SessionsPos\" WHERE \"Id\" = {sessionId.Value} FOR UPDATE")
+                .AsNoTracking().ToListAsync()).FirstOrDefault();
+            if (session?.Statut != StatutSessionPos.Ouverte) throw new ErreurMetier("La session de caisse de ce ticket est clôturée.");
+        }
+        var t = (await db.TicketsPos.FromSqlInterpolated($"SELECT * FROM \"TicketsPos\" WHERE \"Id\" = {id} FOR UPDATE").ToListAsync())
+            .FirstOrDefault() ?? throw new ErreurMetier("Ticket introuvable.");
+        await db.Entry(t).ReloadAsync();
         await ControlerCorrection(t);
         var nettes = await SortiesNettes(id);
-        var tx = transaction ? await db.Database.BeginTransactionAsync() : null;
         var lib = $"Annulation du ticket {t.Numero}" + (string.IsNullOrWhiteSpace(motif) ? "" : $" : {motif}");
         foreach (var m in nettes)
             await stock.Entrer(new EntreeStock(m.ArticleId, m.DepotId, m.ZoneId, m.Quantite, m.Cout, m.LotId, Series: m.Serie != null ? new[] { m.Serie } : null),
@@ -470,8 +516,15 @@ public class PosService(ErpDbContext db, SequenceService sequences, StockService
         t.Statut = StatutTicket.Annule;
         t.AnnuleLe = DateTime.UtcNow;
         t.MotifAnnulation = motif;
+        if (commande != null)
+        {
+            // Le lien est conservé pour la traçabilité ; la commande annulée ne peut pas être réencaissée.
+            commande.Statut = StatutCommandeRestauration.Annulee; commande.AnnuleeLe = t.AnnuleLe;
+            commande.MotifAnnulation = motif ?? $"Annulation du ticket {t.Numero}";
+            commande.ModifieLe = DateTime.UtcNow; commande.Version++;
+        }
         await db.SaveChangesAsync();
-        if (tx != null) { await tx.CommitAsync(); await tx.DisposeAsync(); }
+        if (tx != null) await tx.CommitAsync();
         return t;
     }
 

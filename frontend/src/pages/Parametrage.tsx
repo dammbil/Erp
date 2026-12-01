@@ -463,6 +463,30 @@ function LiensBordereaux({ cheques }: { cheques?: boolean }) {
 }
 
 const MODULES_ACTIVABLES: ModuleActivable[] = [
+  { cle: "restaurationActive", titre: "Restauration, café et traiteur", icone: "restauration",
+    resume: "Plan de salle, carte par dépôt, commandes sur place et à emporter, suivi en cuisine, événements traiteur et besoins en ingrédients. Encaissement et tickets via le POS existant.",
+    reglages: () => (
+      <div className="cartes-param">
+        <div className="carte">
+          <h2>Mise en route</h2>
+          <Link to="/restauration/salle">1. Configurer les salles et les tables par dépôt</Link>
+          <Link to="/restauration/carte">2. Composer la carte avec les articles et recettes existants</Link>
+          <Link to="/restauration/commandes">3. Prendre une commande et l'envoyer en cuisine</Link>
+          <Link to="/restauration/cuisine">4. Suivre la préparation et le service</Link>
+          <Link to="/restauration/traiteur">5. Planifier les événements traiteur</Link>
+          <Link to="/restauration/besoins">6. Consulter les besoins en ingrédients</Link>
+        </div>
+        <div className="carte">
+          <h2>Encaissement et préparation</h2>
+          <p>Activez le Point de vente (POS) et ouvrez une session pour encaisser les commandes prêtes ou servies.</p>
+          <p>Les recettes réutilisent les nomenclatures du module Fabrication. Les besoins sont prévisionnels : préparez les produits avec les ordres de fabrication, puis le POS sort les produits vendus du stock.</p>
+          <Link to="/pos">Ouvrir le point de vente</Link>
+          <Link to="/fabrication/nomenclatures">Configurer les recettes dans Fabrication</Link>
+          <Link to="/parametrage/numerotation">Numérotation des commandes restauration (RS)</Link>
+          <Link to="/utilisateurs">Profils : Responsable restauration, Service en salle, Cuisine, Caissier restauration</Link>
+        </div>
+      </div>
+    ) },
   { cle: "paieActive", titre: "Paie", icone: "paie",
     resume: "Paie tunisienne : CNSS, IRPP, CSS, TFP, FOPROLOS, rubriques, avances et prêts, bulletins, déclarations CNSS et retenues à la source, virements, simulateur net ↔ brut. Nécessite le module Ressources humaines (employés, contrats, présence).",
     reglages: () => (

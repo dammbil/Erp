@@ -21,13 +21,27 @@ export function useLoad<T = any>(url: string | null, deps: unknown[] = []) {
 }
 
 let listesCache: Promise<any> | null = null;
-export function invaliderListes() { listesCache = null; }
+const abonnesListes = new Set<() => void>();
+export function invaliderListes() {
+  listesCache = null;
+  for (const recharger of abonnesListes) recharger();
+}
 /** Listes de référence (TVA, modes de paiement, banques…) mises en cache. */
 export function useListes() {
   const [l, setL] = useState<any>(null);
   useEffect(() => {
-    listesCache ??= api.get("/param/listes");
-    listesCache.then(setL).catch(() => { listesCache = null; });
+    let actif = true;
+    let revision = 0;
+    const recharger = () => {
+      const courant = ++revision;
+      const demande = listesCache ??= api.get("/param/listes");
+      demande.then((valeur) => {
+        if (actif && courant === revision && listesCache === demande) setL(valeur);
+      }).catch(() => { if (listesCache === demande) listesCache = null; });
+    };
+    abonnesListes.add(recharger);
+    recharger();
+    return () => { actif = false; abonnesListes.delete(recharger); };
   }, []);
   return l;
 }

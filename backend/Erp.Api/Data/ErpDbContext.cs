@@ -55,6 +55,10 @@ public class ErpDbContext(DbContextOptions<ErpDbContext> options) : DbContext(op
     public DbSet<SessionPosMode> SessionsPosModes => Set<SessionPosMode>();
     public DbSet<LigneTicket> LignesTicket => Set<LigneTicket>();
     public DbSet<PaiementTicket> PaiementsTicket => Set<PaiementTicket>();
+    public DbSet<TableRestauration> TablesRestauration => Set<TableRestauration>();
+    public DbSet<CarteRestauration> CarteRestauration => Set<CarteRestauration>();
+    public DbSet<CommandeRestauration> CommandesRestauration => Set<CommandeRestauration>();
+    public DbSet<LigneCommandeRestauration> LignesCommandesRestauration => Set<LigneCommandeRestauration>();
     public DbSet<ModeleEtiquette> ModelesEtiquette => Set<ModeleEtiquette>();
     public DbSet<CaisseUtilisateur> CaissesUtilisateurs => Set<CaisseUtilisateur>();
     public DbSet<CompteBanque> ComptesBanque => Set<CompteBanque>();
@@ -206,6 +210,44 @@ public class ErpDbContext(DbContextOptions<ErpDbContext> options) : DbContext(op
             e.HasMany(x => x.Paiements).WithOne().HasForeignKey(x => x.TicketId);
         });
         m.Entity<LigneTicket>().HasOne<Article>().WithMany().HasForeignKey(x => x.ArticleId);
+        m.Entity<TableRestauration>(e =>
+        {
+            e.HasIndex(x => new { x.DepotId, x.Code }).IsUnique();
+            e.Property(x => x.Version).IsConcurrencyToken();
+            e.HasOne<Depot>().WithMany().HasForeignKey(x => x.DepotId).OnDelete(DeleteBehavior.Restrict);
+            e.Property(x => x.Code).HasMaxLength(40); e.Property(x => x.Libelle).HasMaxLength(120); e.Property(x => x.Salle).HasMaxLength(100);
+        });
+        m.Entity<CarteRestauration>(e =>
+        {
+            e.HasIndex(x => new { x.DepotId, x.ArticleId }).IsUnique();
+            e.Property(x => x.Version).IsConcurrencyToken();
+            e.HasOne(x => x.Article).WithMany().HasForeignKey(x => x.ArticleId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Depot>().WithMany().HasForeignKey(x => x.DepotId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Nomenclature>().WithMany().HasForeignKey(x => x.NomenclatureId).OnDelete(DeleteBehavior.Restrict);
+            e.Property(x => x.Categorie).HasMaxLength(100); e.Property(x => x.Allergenes).HasMaxLength(1000);
+        });
+        m.Entity<CommandeRestauration>(e =>
+        {
+            e.HasIndex(x => x.Numero).IsUnique();
+            e.HasIndex(x => new { x.DepotId, x.Statut });
+            e.HasIndex(x => x.DateEvenement);
+            e.HasIndex(x => x.TableId).IsUnique().HasDatabaseName("UX_Restauration_TableOccupee")
+                .HasFilter("\"TableId\" IS NOT NULL AND \"Statut\" IN (0, 1, 2, 3, 4)");
+            e.HasIndex(x => x.TicketPosId).IsUnique();
+            e.Property(x => x.Version).IsConcurrencyToken();
+            e.Property(x => x.DateEvenement).HasColumnType("timestamp without time zone");
+            e.HasOne(x => x.Table).WithMany().HasForeignKey(x => x.TableId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.TicketPos).WithMany().HasForeignKey(x => x.TicketPosId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Depot>().WithMany().HasForeignKey(x => x.DepotId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Tier>().WithMany().HasForeignKey(x => x.TierId).OnDelete(DeleteBehavior.Restrict);
+            e.HasMany(x => x.Lignes).WithOne().HasForeignKey(x => x.CommandeId).OnDelete(DeleteBehavior.Cascade);
+        });
+        m.Entity<LigneCommandeRestauration>(e =>
+        {
+            e.HasOne<CarteRestauration>().WithMany().HasForeignKey(x => x.CarteId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Article>().WithMany().HasForeignKey(x => x.ArticleId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Nomenclature>().WithMany().HasForeignKey(x => x.NomenclatureId).OnDelete(DeleteBehavior.Restrict);
+        });
         m.Entity<MouvementCaisse>().HasIndex(x => x.TicketPosId);
         m.Entity<ModificationTicket>().HasIndex(x => x.TicketId);
         m.Entity<PosteTravail>().HasIndex(x => x.Code).IsUnique();
@@ -423,6 +465,7 @@ public class ErpDbContext(DbContextOptions<ErpDbContext> options) : DbContext(op
         foreach (var fk in m.Model.GetEntityTypes().SelectMany(e => e.GetForeignKeys()))
         {
             var cascade = compositions.Contains(fk.DeclaringEntityType.ClrType)
+                || (fk.DeclaringEntityType.ClrType == typeof(LigneCommandeRestauration) && fk.PrincipalEntityType.ClrType == typeof(CommandeRestauration))
                 || (fk.DeclaringEntityType.ClrType == typeof(Imputation) && fk.PrincipalEntityType.ClrType == typeof(Reglement))
                 || (fk.DeclaringEntityType.ClrType == typeof(ImputationAchat) && fk.PrincipalEntityType.ClrType == typeof(PaiementFournisseur));
             fk.DeleteBehavior = cascade ? DeleteBehavior.Cascade : DeleteBehavior.Restrict;

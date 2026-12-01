@@ -5,7 +5,9 @@ import { date, money, qte, r3, today } from "../format";
 import { locale } from "../i18n";
 import { Badge, Erreur, Field, Info, Modal, Options, PageHeader, action, useListes, useLoad, useLigneCiblee } from "../ui";
 import TierPicker from "../components/TierPicker";
-import { useAuth } from "../App";
+import { useAuth, usePeut } from "../App";
+import type { CommandeRestaurant } from "./Restauration";
+import "./restauration.css";
 
 type Ligne = { cle: number; articleId: number; code: string; designation: string; quantite: number; prixUnitaireTtc: number; prixCatalogue: number;
   remisePct: number; tva: number; numerosSerie?: string; suivi: string; stock: number; stockable: boolean };
@@ -21,8 +23,76 @@ function imprimerTicket(id: number) {
   setTimeout(() => f.remove(), 60000);
 }
 
-/** Écran de vente au comptoir : recherche / douchette, tuiles par famille, panier, paiement multiple, reçu. */
 export default function PointDeVente() {
+  const [sp] = useSearchParams();
+  const commandeId = sp.get("commandeRestaurant");
+  // Le parcours lié à une commande n'instancie jamais le panier libre ni son mode de modification.
+  return commandeId !== null ? <EncaissementRestaurant key={commandeId} commandeId={commandeId} /> : <PointDeVenteLibre />;
+}
+
+/** Encaissement d'une commande figée : le serveur reprend ses lignes et effectue la transaction POS. */
+function EncaissementRestaurant({ commandeId }: { commandeId: string }) {
+  const { user } = useAuth(); const peut = usePeut(); const nav = useNavigate();
+  const autorise = peut("restauration") && peut("restauration", "modifier") && peut("pos", "creer");
+  const [ctx, setCtx] = useState<any>(null);
+  const [commande, setCommande] = useState<CommandeRestaurant | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [chargement, setChargement] = useState(true);
+  const [revision, setRevision] = useState(0);
+  const [payer, setPayer] = useState(false);
+  const [envoi, setEnvoi] = useState(false);
+  const [fini, setFini] = useState<any>(null);
+  const verrou = useRef(false);
+  const id = Number(commandeId);
+  const retour = Number.isInteger(id) && id > 0 ? `/restauration/commandes/${id}` : "/restauration/commandes";
+  useEffect(() => {
+    let actif = true;
+    if (!autorise) { setChargement(false); return; }
+    if (!Number.isInteger(id) || id <= 0) { setErr("Identifiant de commande invalide."); setChargement(false); return; }
+    setChargement(true); setErr(null);
+    Promise.all([api.get("/pos/contexte"), api.get<CommandeRestaurant>(`/restauration/commandes/${id}`)])
+      .then(([contexte, detail]) => { if (actif) { setCtx(contexte); setCommande(detail); } })
+      .catch((e) => { if (actif) setErr(e.message); })
+      .finally(() => { if (actif) setChargement(false); });
+    return () => { actif = false; };
+  }, [id, autorise, revision]);
+  const encaissable = !!commande && (commande.statut === "Prete" || commande.statut === "Servie") && !!ctx?.session && !chargement && !err;
+  useEffect(() => {
+    const touche = (e: KeyboardEvent) => { if (e.key === "F9" && encaissable && !payer && !envoi) { e.preventDefault(); setPayer(true); } };
+    window.addEventListener("keydown", touche);
+    return () => window.removeEventListener("keydown", touche);
+  }, [encaissable, payer, envoi]);
+  async function encaisser(paiements: any[]) {
+    if (verrou.current || !commande) return;
+    verrou.current = true; setEnvoi(true); setErr(null);
+    try {
+      const r = await api.post<any>(`/restauration/commandes/${commande.id}/encaisser`, { version: commande.version, paiements });
+      setFini(r); setPayer(false);
+      setCommande((c) => c ? { ...c, statut: "Encaissee", version: r.commandeVersion, ticketPosId: r.id, ticketNumero: r.numero } : c);
+      api.get("/pos/session").then((session) => setCtx((c: any) => ({ ...c, session }))).catch(() => setErr("Ticket enregistré. Actualisez pour mettre à jour le résumé de la session."));
+      if (ctx.ticketImpressionAuto && !r.dejaEncaissee) imprimerTicket(r.id);
+    } finally { verrou.current = false; setEnvoi(false); }
+  }
+  if (!autorise) return <div className="pos-ecran"><div className="pos-vide"><Erreur msg="L’encaissement nécessite les droits de modification en restauration et de création au point de vente." /><Link className="btn" to={retour}>Retour à la commande</Link></div></div>;
+  if (!ctx || !commande) return <div className="pos-ecran"><div className="pos-vide"><div role="alert"><Erreur msg={err} /></div>{chargement ? "Chargement de la commande…" : <><button className="btn" onClick={() => setRevision((r) => r + 1)}>Réessayer</button> <Link className="btn" to={retour}>Retour à la commande</Link></>}</div></div>;
+  const dejaPayee = commande.statut === "Encaissee";
+  return <div className="pos-ecran pos-resto-locked">
+    <header className="pos-entete"><Link className="btn" to={retour}>← Commande</Link><b>Encaissement restauration</b><span className="aide">{ctx.depots.find((d: any) => d.id === commande.depotId)?.libelle ?? "—"}</span><span style={{ flex: 1 }} /><span className="aide">{user?.nom}</span><Link className="btn" to="/pos/tickets">Tickets</Link></header>
+    <div className="pos-resto-banner"><span>Commande {commande.numero} · panier et prix confirmés</span><button className="btn petit" disabled={envoi || chargement || payer} onClick={() => setRevision((r) => r + 1)}>Actualiser la commande</button></div>
+    <div className="pos-corps"><section className="pos-catalogue"><div role="alert"><Erreur msg={err} /></div><div className="pos-resto-summary"><h2>{commande.numero}</h2><p>Le paiement reprend les articles, les quantités et les prix de cette commande. Pour toute modification autorisée, retournez à sa fiche.</p>
+      <dl className="resto-facts"><div><dt>Service</dt><dd>{commande.mode === "SurPlace" ? "Sur place" : commande.mode === "Traiteur" ? "Traiteur" : "À emporter"}</dd></div>{commande.tableCode && <div><dt>Table</dt><dd>{commande.salle} · {commande.tableCode}</dd></div>}<div><dt>Couverts</dt><dd>{commande.couverts}</dd></div><div><dt>Client</dt><dd>{commande.clientNom || "Client comptant"}</dd></div>{commande.dateEvenement && <div><dt>Événement</dt><dd>{new Date(commande.dateEvenement).toLocaleString(locale)}</dd></div>}{commande.lieuEvenement && <div><dt>Lieu</dt><dd>{commande.lieuEvenement}</dd></div>}<div><dt>Session de caisse</dt><dd>{ctx.session?.numero ?? "À ouvrir"}</dd></div></dl>
+      {commande.notes && <p className="resto-note">{commande.notes}</p>}
+      {dejaPayee ? <Info>Cette commande est déjà encaissée. Son reçu reste disponible.</Info> : commande.statut !== "Prete" && commande.statut !== "Servie" ? <Erreur msg="La commande doit être prête ou servie avant son encaissement." /> : <Info>Les paiements et le reçu sont enregistrés dans votre session POS.</Info>}
+      <div className="actions"><Link className="btn" to={retour}>Retour à la commande</Link>{commande.ticketPosId && <button className="btn" onClick={() => imprimerTicket(commande.ticketPosId!)}>Imprimer le reçu</button>}</div>
+    </div></section><aside className="pos-panier"><div className="pos-client"><strong>{commande.clientNom || "Client comptant"}</strong><span className="aide">Commande {commande.numero}</span></div><div className="pos-lignes">{commande.lignes.map((l) => <article key={l.id} className="pos-ligne"><div className="haut"><span className="des">{l.designation}</span><b>{money(l.montantTtc)}</b></div><div className="bas"><span>{qte(l.quantite)} × {money(l.prixUnitaireTtc)}</span><span>{l.poste}</span></div>{l.notes && <p className="resto-note">{l.notes}</p>}</article>)}</div><div className="pos-total"><div><span>Total TTC</span><b>{money(commande.totalTtc)}</b></div><span className="aide">HT {money(commande.totalHt)} · TVA {money(commande.totalTva)}</span><div className="actions"><button className="btn primaire pos-payer" disabled={!encaissable || payer || envoi} onClick={() => setPayer(true)}>{dejaPayee ? "Commande encaissée" : "Payer (F9)"}</button></div></div></aside></div>
+    {payer && <Paiement ctx={ctx} total={commande.totalTtc} titre={`Encaisser ${commande.numero}`} libelle="Encaisser la commande" onClose={() => { if (!envoi) setPayer(false); }} onValider={encaisser} />}
+    {!ctx.session && !dejaPayee && (commande.statut === "Prete" || commande.statut === "Servie") && <OuvertureSession ctx={ctx} onOuverte={(session) => setCtx((c: any) => ({ ...c, session }))} />}
+    {fini && <Modal titre={`Ticket ${fini.numero}`} onClose={() => setFini(null)}><div className="pos-fini"><div>Total <b>{money(fini.totalTtc)}</b></div>{fini.montantRendu > 0 && <div className="rendu">Rendu <b>{money(fini.montantRendu)}</b></div>}</div>{fini.dejaEncaissee && <Info>Le paiement était déjà enregistré. Aucun nouveau ticket n’a été créé.</Info>}<div className="actions"><button className="btn" onClick={() => imprimerTicket(fini.id)}>Imprimer le reçu</button><button className="btn primaire" onClick={() => nav(retour)}>Retour à la commande</button></div></Modal>}
+  </div>;
+}
+
+/** Écran de vente au comptoir : recherche / douchette, tuiles par famille, panier, paiement multiple, reçu. */
+function PointDeVenteLibre() {
   const { user } = useAuth();
   const nav = useNavigate();
   const [ctx, setCtx] = useState<any>(null);
@@ -296,21 +366,27 @@ function OuvertureSession({ ctx, onOuverte }: { ctx: any; onOuverte: (s: any) =>
   const [fond, setFond] = useState(0);
   const [caisseFondId, setCaisseFondId] = useState<number | null>(ctx.caisseDefaut ?? null);
   const [err, setErr] = useState<string | null>(null);
+  const [envoi, setEnvoi] = useState(false);
+  const verrouOuverture = useRef(false);
   return (
-    <Modal titre="Ouvrir ma session de caisse" onClose={() => nav("/")}>
+    <Modal titre="Ouvrir ma session de caisse" onClose={() => { if (!verrouOuverture.current) nav("/"); }}>
       <Erreur msg={err} />
       <p className="aide">La session est personnelle : vos ventes y sont rattachées jusqu'à sa clôture, où vous comptez chaque mode de paiement puis la remettez à une caisse.</p>
       <div className="form-grille">
-        <Field label="Fond de caisse (espèces)"><input type="number" step="any" min={0} value={fond} autoFocus onChange={(e) => setFond(Number(e.target.value))} /></Field>
+        <Field label="Fond de caisse (espèces)"><input type="number" step="any" min={0} value={fond} disabled={envoi} autoFocus onChange={(e) => setFond(Number(e.target.value))} /></Field>
         {ctx.caisseActive && fond > 0 && <Field label="Prélevé sur la caisse" aide="Vide = fond apporté hors caisse">
-          <select value={caisseFondId ?? ""} onChange={(e) => setCaisseFondId(e.target.value ? Number(e.target.value) : null)}><Options items={ctx.caisses} vide="(aucune)" /></select></Field>}
+          <select disabled={envoi} value={caisseFondId ?? ""} onChange={(e) => setCaisseFondId(e.target.value ? Number(e.target.value) : null)}><Options items={ctx.caisses} vide="(aucune)" /></select></Field>}
       </div>
       <div className="actions" style={{ marginTop: 14 }}>
         <span style={{ flex: 1 }} />
-        <button className="btn" onClick={() => nav("/")}>Retour</button>
-        <button className="btn primaire" onClick={async () => {
-          const s = await action(() => api.post("/pos/session/ouvrir", { fondInitial: fond, caisseFondId: fond > 0 ? caisseFondId : null }), setErr);
-          if (s) onOuverte(s);
+        <button className="btn" disabled={envoi} onClick={() => nav("/")}>Retour</button>
+        <button className="btn primaire" disabled={envoi} onClick={async () => {
+          if (verrouOuverture.current) return;
+          verrouOuverture.current = true; setEnvoi(true);
+          try {
+            const s = await action(() => api.post("/pos/session/ouvrir", { fondInitial: fond, caisseFondId: fond > 0 ? caisseFondId : null }), setErr);
+            if (s) onOuverte(s);
+          } finally { verrouOuverture.current = false; setEnvoi(false); }
         }}>Ouvrir la session</button>
       </div>
     </Modal>
@@ -457,6 +533,8 @@ function Paiement({ ctx, total, onClose, onValider, titre, libelle }: { ctx: any
   const manque = ctx.modes.find((m: any) => (montants[m.id] ?? 0) > 0 && (
     (m.cheque && (!refs[m.id] || !banques[m.id])) || ((m.carte || m.necessiteReference) && !refs[m.id])));
   const [envoi, setEnvoi] = useState(false);
+  const verrouPaiement = useRef(false);
+  const [erreurValidation, setErreurValidation] = useState<string | null>(null);
   const paye = r3(Object.values(montants).reduce((s, v) => s + (v || 0), 0));
   const esp = especes ? montants[especes.id] || 0 : 0;
   const rendu = r3(Math.max(0, paye - total));
@@ -471,7 +549,9 @@ function Paiement({ ctx, total, onClose, onValider, titre, libelle }: { ctx: any
     setMontants({ ...montants, [id]: r3(Math.max(0, total - autres)) });
   };
   return (
-    <Modal titre={titre ?? "Paiement"} onClose={onClose}>
+    <Modal titre={titre ?? "Paiement"} onClose={() => { if (!verrouPaiement.current) onClose(); }}>
+      <fieldset disabled={envoi} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
+      <div role="alert"><Erreur msg={erreurValidation} /></div>
       <div className="pos-a-payer">À payer <b>{money(total)}</b></div>
       <div className="pos-modes">
         {ctx.modes.map((m: any) => (
@@ -505,14 +585,18 @@ function Paiement({ ctx, total, onClose, onValider, titre, libelle }: { ctx: any
         <button className="btn" onClick={onClose}>Retour</button>
         {manque && <span className="rouge">{manque.cheque ? "Chèque : banque et n° obligatoires" : manque.carte ? "Carte : n° d'autorisation obligatoire" : `${manque.libelle} : référence obligatoire`}</span>}
         <button className="btn primaire" disabled={!!erreur || !!manque || envoi} onClick={async () => {
-          setEnvoi(true);
-          await onValider(Object.entries(montants).filter(([, v]) => v > 0).map(([k, v]) => {
-            const id = Number(k);
-            return { modePaiementId: id, montant: v, reference: refs[id] || null, banqueId: banques[id] ?? null, tireur: tireurs[id] || null, dateEcheance: echeances[id] || null };
-          }));
-          setEnvoi(false);
+          if (verrouPaiement.current) return;
+          verrouPaiement.current = true; setEnvoi(true); setErreurValidation(null);
+          try {
+            await onValider(Object.entries(montants).filter(([, v]) => v > 0).map(([k, v]) => {
+              const id = Number(k);
+              return { modePaiementId: id, montant: v, reference: refs[id] || null, banqueId: banques[id] ?? null, tireur: tireurs[id] || null, dateEcheance: echeances[id] || null };
+            }));
+          } catch (e) { setErreurValidation(e instanceof Error ? e.message : "Le paiement a échoué. Réessayez."); }
+          finally { verrouPaiement.current = false; setEnvoi(false); }
         }}>{libelle ?? "Valider le ticket"}</button>
       </div>
+      </fieldset>
     </Modal>
   );
 }
