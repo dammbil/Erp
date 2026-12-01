@@ -293,6 +293,18 @@ function ResumeAcces({ edit, profils, depots, caisses }: { edit: any; profils: a
     lignes.push(["RH : congés", droit("rh-conges"), droit("rh-conges") ? actions("rh-conges", [["lire", "consulter"], ["creer", "saisir des demandes"], ["modifier", "approuver / refuser"], ["supprimer", "supprimer"]]) : "pas de droit « RH : congés » dans le profil"]);
   }
   if (p.paieActive) lignes.push(["Paie", droit("rh-paie"), droit("rh-paie") ? actions("rh-paie", [["lire", "consulter les bulletins et états"], ["creer", "éléments variables, prêts"], ["modifier", "calculer, valider, payer, clôturer"], ["supprimer", "supprimer"]]) : "pas de droit « Paie » dans le profil"]);
+  if (p.restaurationActive) {
+    lignes.push(["Restauration", droit("restauration"), droit("restauration") ? actions("restauration", [["lire", "salle, carte, commandes"], ["creer", "prendre des commandes"], ["modifier", "envoyer en cuisine, servir, encaisser (avec POS : création)"], ["supprimer", "annuler une commande"]]) : "pas de droit « Restauration » dans le profil"]);
+    lignes.push(["Cuisine", droit("restauration-cuisine"), droit("restauration-cuisine") ? actions("restauration-cuisine", [["lire", "bons à préparer"], ["modifier", "démarrer, marquer prête"]]) : "pas de droit « Cuisine » dans le profil"]);
+  }
+  if (p.btpActive) {
+    lignes.push(["BTP", droit("btp"), droit("btp") ? actions("btp", [["lire", "chantiers, budgets, coûts"], ["creer", "chantiers, lots, dépenses, consommations"], ["modifier", "valider, suivre les états"], ["supprimer", "annuler"]]) : "pas de droit « BTP » dans le profil"]);
+    lignes.push(["Suivi de chantier", droit("btp-terrain"), droit("btp-terrain") ? actions("btp-terrain", [["lire", "planning et journal"], ["creer", "rédiger le journal"], ["modifier", "avancement"]]) : "pas de droit « Suivi de chantier » dans le profil"]);
+  }
+  if (p.analytiqueActive) {
+    lignes.push(["Analytique", droit("analytique"), droit("analytique") ? actions("analytique", [["lire", "journal, budgets, rapports"], ["creer", "saisir, importer"], ["modifier", "modifier, valider"], ["supprimer", "supprimer, extourner"]]) : "pas de droit « Analytique » dans le profil"]);
+    lignes.push(["Analytique : paramétrage", droit("analytique-parametrage"), droit("analytique-parametrage") ? actions("analytique-parametrage", [["lire", "consulter"], ["creer", "créer les référentiels"], ["modifier", "modifier, clôturer les périodes"]]) : "pas de droit dans le profil"]);
+  }
   lignes.push(["Banque", droit("banque"), droit("banque") ? actions("banque", [["lire", "soldes et relevés"], ["creer", "écritures et virements"], ["modifier", "pointage"], ["supprimer", "supprimer des écritures"]]) : "pas de droit « Banque » dans le profil"]);
   if (p.locationActive) lignes.push(["Location", droit("location"), droit("location") ? "accès" : "pas de droit dans le profil"]);
   if (p.efactureActive) lignes.push(["El Fatoora", droit("efacture"), droit("efacture") ? (peut("efacture", "modifier") ? "générer et déposer" : "consultation") : "pas de droit dans le profil"]);

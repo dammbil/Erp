@@ -72,13 +72,13 @@ public class RestaurationService(ErpDbContext db, AccesDepots acces, Droits droi
         if (du != null)
         {
             var local = du.Value.ToDateTime(TimeOnly.MinValue);
-            var utc = DateTime.SpecifyKind(local, DateTimeKind.Utc);
+            var utc = DateTime.SpecifyKind(local, DateTimeKind.Local).ToUniversalTime(); // CreeLe est en UTC : borne du jour local
             q = q.Where(c => c.DateEvenement != null ? c.DateEvenement >= local : c.CreeLe >= utc);
         }
         if (au != null && au.Value < DateOnly.MaxValue)
         {
             var local = au.Value.AddDays(1).ToDateTime(TimeOnly.MinValue);
-            var utc = DateTime.SpecifyKind(local, DateTimeKind.Utc);
+            var utc = DateTime.SpecifyKind(local, DateTimeKind.Local).ToUniversalTime(); // CreeLe est en UTC : borne du jour local
             q = q.Where(c => c.DateEvenement != null ? c.DateEvenement < local : c.CreeLe < utc);
         }
         return q;
