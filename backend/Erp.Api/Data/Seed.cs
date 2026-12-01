@@ -16,6 +16,24 @@ public static class Seed
 
         await Si(db.Societes, new Societe { Id = 1 });
         await Si(db.Parametres, new Parametres { Id = 1 });
+        await Si(db.AxesAnalytiques,
+            new AxeAnalytique { Code = "ACTIVITE", Libelle = "Activités" },
+            new AxeAnalytique { Code = "PROJET", Libelle = "Projets et chantiers" });
+        // Extrait configurable de la nomenclature NC 01, sans prétendre créer un grand livre comptable.
+        await Si(db.ComptesAnalytiques,
+            new CompteAnalytique { Code = "601", Libelle = "Achats stockés — matières premières et fournitures liées", Nature = NatureAnalytique.Charge },
+            new CompteAnalytique { Code = "604", Libelle = "Achats d'études et de prestations de services", Nature = NatureAnalytique.Charge },
+            new CompteAnalytique { Code = "606", Libelle = "Achats non stockés de matières et fournitures", Nature = NatureAnalytique.Charge },
+            new CompteAnalytique { Code = "611", Libelle = "Sous-traitance générale", Nature = NatureAnalytique.Charge },
+            new CompteAnalytique { Code = "613", Libelle = "Locations", Nature = NatureAnalytique.Charge },
+            new CompteAnalytique { Code = "615", Libelle = "Entretien et réparations", Nature = NatureAnalytique.Charge },
+            new CompteAnalytique { Code = "622", Libelle = "Rémunérations d'intermédiaires et honoraires", Nature = NatureAnalytique.Charge },
+            new CompteAnalytique { Code = "64", Libelle = "Charges de personnel", Nature = NatureAnalytique.Charge },
+            new CompteAnalytique { Code = "681", Libelle = "Dotations aux amortissements et aux provisions — charges ordinaires", Nature = NatureAnalytique.Charge },
+            new CompteAnalytique { Code = "701", Libelle = "Ventes de produits finis", Nature = NatureAnalytique.Produit },
+            new CompteAnalytique { Code = "704", Libelle = "Travaux", Nature = NatureAnalytique.Produit },
+            new CompteAnalytique { Code = "705", Libelle = "Études et prestations de services", Nature = NatureAnalytique.Produit },
+            new CompteAnalytique { Code = "707", Libelle = "Ventes de marchandises", Nature = NatureAnalytique.Produit });
         await Si(db.Apparences, new Apparence { Id = 1 });
         await Si(db.ParametresRh, new ParametresRh { Id = 1 });
         await Si(db.ParametresPaie, new ParametresPaie { Id = 1 });
@@ -163,6 +181,10 @@ public static class Seed
             new Sequence { Code = "CRS", Libelle = "Certificats de retenue à la source", Prefixe = "CR" },
             new Sequence { Code = "MVC", Libelle = "Pièces de caisse", Prefixe = "PC" },
             new Sequence { Code = "TCK", Libelle = "Tickets de caisse (POS)", Prefixe = "TK" },
+            new Sequence { Code = "RST", Libelle = "Commandes restauration et traiteur", Prefixe = "RS", RazAnnuelle = false },
+            new Sequence { Code = "CHN", Libelle = "Chantiers BTP", Prefixe = "CH", RazAnnuelle = false },
+            new Sequence { Code = "CSC", Libelle = "Consommations de chantier", Prefixe = "CCH", RazAnnuelle = false },
+            new Sequence { Code = "ANA", Libelle = "Pièces analytiques", Prefixe = "AN", RazAnnuelle = false },
             new Sequence { Code = "SPS", Libelle = "Sessions de caisse (POS)", Prefixe = "SC" },
             new Sequence { Code = "DTR", Libelle = "Demandes de transfert", Prefixe = "DT" },
             new Sequence { Code = "BRQ", Libelle = "Bordereaux de remise de chèques", Prefixe = "BQ" },
@@ -383,11 +405,48 @@ public static class Seed
             Modules.Fabrication => "LCMS", Modules.Stock or Modules.DemandesTransfert => "LCM",
             Modules.Articles or Modules.Depots or Modules.Commandes or Modules.TableauDeBord => "L", _ => "",
         },
+        "Responsable restauration" => m.Code switch
+        {
+            Modules.Restauration or Modules.Pos => "LCMS", Modules.Cuisine => "LM", Modules.Tiers => "LCM",
+            Modules.Articles or Modules.Stock or Modules.Depots or Modules.Fabrication or Modules.TableauDeBord => "L", _ => "",
+        },
+        "Service en salle" => m.Code switch
+        {
+            Modules.Restauration => "LCM", Modules.Tiers => "L", _ => "",
+        },
+        "Cuisine" => m.Code == Modules.Cuisine ? "LM" : "",
+        "Caissier restauration" => m.Code switch
+        {
+            Modules.Restauration => "LM", Modules.Pos => "LC", Modules.Tiers => "L", _ => "",
+        },
         "Trésorier" => m.Code switch
         {
             Modules.Banque or Modules.Caisse or Modules.Reglements or Modules.BordereauxCheques or Modules.BordereauxTraites or Modules.PaiementsFournisseurs => "LCMS",
             Modules.TableauDeBord or Modules.Tiers or Modules.Factures or Modules.FacturesFournisseurs => "L", _ => "",
         },
+        "Responsable BTP" => m.Code switch
+        {
+            Modules.Btp => "LCMS", Modules.BtpTerrain => "LCM",
+            Modules.Tiers or Modules.Articles or Modules.Stock or Modules.Depots or Modules.Devis or Modules.Factures
+                or Modules.Commandes or Modules.FacturesFournisseurs => "L", _ => "",
+        },
+        "Conducteur de travaux" => m.Code switch
+        {
+            Modules.Btp or Modules.BtpTerrain => "LCM",
+            Modules.Tiers or Modules.Articles or Modules.Stock or Modules.Depots => "L", _ => "",
+        },
+        "Chef de chantier" => m.Code == Modules.BtpTerrain ? "LCM" : "",
+        "Responsable analytique" => m.Code switch
+        {
+            Modules.Analytique => "LCMS", Modules.AnalytiqueParametrage => "LCM",
+            Modules.Factures or Modules.FacturesFournisseurs or Modules.Btp or Modules.Depots => "L", _ => "",
+        },
+        "Comptable analytique" => m.Code switch
+        {
+            Modules.Analytique => "LCM", Modules.AnalytiqueParametrage => "L",
+            Modules.Factures or Modules.FacturesFournisseurs or Modules.Btp or Modules.Depots => "L", _ => "",
+        },
+        "Consultation analytique" => m.Code is Modules.Analytique or Modules.AnalytiqueParametrage ? "L" : "",
         _ => "",
     };
 
@@ -400,7 +459,17 @@ public static class Seed
         ("Responsable RH", "Employés, contrats, planning, pointeuses, présence, congés et paie"),
         ("Chef d'équipe (présence)", "Planning, pointages et présence de son équipe, saisie des demandes de congé"),
         ("Responsable production", "Ordres de fabrication, nomenclatures, postes, consommations de stock"),
+        ("Responsable restauration", "Salle, carte, commandes, cuisine, événements traiteur et encaissement POS"),
+        ("Service en salle", "Tables, carte et commandes, envoi en cuisine et suivi du service"),
+        ("Cuisine", "Bons de préparation et avancement en cuisine, sans prix ni encaissement"),
+        ("Caissier restauration", "Consultation des commandes et encaissement dans une session POS"),
         ("Trésorier", "Banque, caisse, règlements, bordereaux, paiements fournisseurs"),
+        ("Responsable BTP", "Dossiers de chantier, budgets, coûts, consommations, suivi terrain et consultation des pièces commerciales"),
+        ("Conducteur de travaux", "Organisation des chantiers, lots, planning, suivi des coûts, dépenses et matériaux"),
+        ("Chef de chantier", "Planning, avancement et journal de terrain, sans budgets ni données financières"),
+        ("Responsable analytique", "Configuration analytique (tous dépôts), journal, validations, extournes, budgets et rapports"),
+        ("Comptable analytique", "Saisie et import des pièces, ventilation, validation, budgets et rapports des dépôts affectés"),
+        ("Consultation analytique", "Lecture du journal, des référentiels, des budgets et des rapports analytiques des dépôts affectés"),
     ];
 
     /// <summary>
@@ -414,7 +483,7 @@ public static class Seed
         var tous = Modules.Tous.Select(m => m.Code).ToList();
         var premiere = !await db.Profils.AnyAsync();
         // Installations antérieures à ce suivi : les modules récents sont considérés comme nouveaux
-        string[] recents = [Modules.Banque, Modules.Fabrication, Modules.Rh, Modules.RhPresence, Modules.RhConges, Modules.RhPaie];
+        string[] recents = [Modules.Banque, Modules.Fabrication, Modules.Rh, Modules.RhPresence, Modules.RhConges, Modules.RhPaie, Modules.Restauration, Modules.Cuisine, Modules.Btp, Modules.BtpTerrain, Modules.Analytique, Modules.AnalytiqueParametrage];
         var connus = p.ModulesProfilsConnus != null ? p.ModulesProfilsConnus.Split(',', StringSplitOptions.RemoveEmptyEntries).ToHashSet()
             : premiere ? [] : tous.Except(recents).ToHashSet();
         var nouveaux = Modules.Tous.Where(m => premiere || !connus.Contains(m.Code)).ToList();
