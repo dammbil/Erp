@@ -22,7 +22,7 @@ import { ComptesBancaires, ReleveBanque } from "./pages/Banque";
 import { ChargePostes, Nomenclatures, NomenclatureForm, NouvelOrdre, OrdreFabrication, OrdresFabrication, PostesTravail } from "./pages/Fabrication";
 import { RestaurationSalle, RestaurationCommandes, RestaurationCommande, RestaurationCarte, RestaurationCuisine, RestaurationTraiteur, RestaurationBesoins } from "./pages/Restauration";
 import { BtpTableauDeBord, BtpChantiers, BtpChantier, BtpPlanning, BtpTerrain } from "./pages/Btp";
-import Assistant from "./pages/Assistant";
+import Assistant, { BulleAssistant } from "./pages/Assistant";
 import { AnalytiqueTableauDeBord, AnalytiqueConfiguration, AnalytiqueJournal, AnalytiqueBudgets, AnalytiqueRapports } from "./pages/Analytique";
 import { COULEUR_MENU_DEFAUT, useApparence } from "./apparence";
 import { Caisses, CloturesCaisse, JournalCaisse, ParamCaisses, TransfertsTresorerie } from "./pages/Caisse";
@@ -293,6 +293,7 @@ function Layout({ children }: { children: React.ReactNode }) {
         </main>
       </div>
       {recherche && <NavigationSearch items={entrees} onClose={() => setRecherche(false)} />}
+      <BulleAssistant />
     </div>
   );
 }
