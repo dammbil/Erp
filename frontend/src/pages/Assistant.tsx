@@ -1,0 +1,143 @@
+import { useEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
+import { api } from "../api";
+import { date, money } from "../format";
+import { Erreur, Field, Info, PageHeader, useListes, useLoad } from "../ui";
+import "./assistant.css";
+
+type Reponse = {
+  reponse: string; titre?: string | null; colonnes: string[]; lignes: unknown[][]; lien?: string | null; outil?: string | null;
+  source: "local" | "raccourci" | "cache" | "ia" | "aucun"; jetons: number; du?: string | null; au?: string | null; suggestions?: string[] | null;
+};
+type Message = { id: number; question: string; reponse?: Reponse; erreur?: string };
+
+const SOURCES: Record<string, [string, string]> = {
+  local: ["Sans IA", "Reconnue localement : aucun jeton consommé."],
+  raccourci: ["Sans IA (appris)", "Question déjà apprise : résolue localement, aucun jeton."],
+  cache: ["Cache", "Même réponse réutilisée : aucun jeton."],
+  ia: ["IA", "Le modèle a choisi l'outil ; les données ont été lues dans l'ERP."],
+  aucun: ["—", ""],
+};
+
+/** Les colonnes de montant portent la devise entre parenthèses : formatées en monnaie ; les autres nombres restent bruts. */
+function Cellule({ v, montant }: { v: unknown; montant: boolean }) {
+  if (v === null || v === undefined) return <>—</>;
+  if (typeof v === "number") return <>{montant ? money(v) : Number.isInteger(v) ? v : v.toLocaleString(undefined, { maximumFractionDigits: 3 })}</>;
+  if (typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v)) return <>{date(v)}</>;
+  return <>{String(v)}</>;
+}
+
+/** Assistant : questions en langage naturel sur les données des modules autorisés (lecture seule). */
+export default function Assistant() {
+  const l = useListes();
+  const { data: cap } = useLoad<any>(l?.parametres?.assistantActive ? "/assistant/capacites" : null, [l?.parametres?.assistantActive]);
+  const [messages, setMessages] = useState<Message[]>([]);
+  const [texte, setTexte] = useState("");
+  const [envoi, setEnvoi] = useState(false);
+  const [appels, setAppels] = useState<number | null>(null);
+  const fin = useRef<HTMLDivElement>(null);
+  const seq = useRef(0);
+  useEffect(() => { fin.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [messages]);
+  useEffect(() => { if (cap) setAppels(cap.appelsAujourdhui); }, [cap]);
+
+  if (l && !l.parametres.assistantActive)
+    return (<><PageHeader titre="Assistant IA" /><Info>L'assistant est désactivé. Activez-le dans <Link to="/parametrage/modules">Administration › Modules</Link>.</Info></>);
+
+  async function poser(q: string) {
+    const question = q.trim();
+    if (!question || envoi) return;
+    const id = ++seq.current;
+    setMessages((m) => [...m, { id, question }]); setTexte(""); setEnvoi(true);
+    try {
+      const r = await api.post<Reponse>("/assistant/question", { question });
+      setMessages((m) => m.map((x) => x.id === id ? { ...x, reponse: r } : x));
+      if (r.source === "ia") setAppels((a) => (a ?? 0) + 1);
+    } catch (e) {
+      setMessages((m) => m.map((x) => x.id === id ? { ...x, erreur: e instanceof Error ? e.message : "Erreur" } : x));
+    } finally { setEnvoi(false); }
+  }
+
+  return (
+    <div className="assistant">
+      <PageHeader titre="Assistant IA" />
+      <p className="aide">Posez une question sur vos données : ventes, impayés, stock, trésorerie, RH, paie, production, chantiers… Les réponses respectent vos droits et vos dépôts.
+        {cap && (cap.ia ? ` Les questions reconnues localement ne consomment aucun jeton ; l'IA n'intervient qu'en dernier recours (${appels ?? 0} / ${cap.quotaJour} aujourd'hui).`
+          : " Mode local : aucune IA externe n'est appelée.")}</p>
+      <div className="assistant-fil" aria-live="polite">
+        {messages.length === 0 && cap && (
+          <div className="assistant-accueil">
+            <h3>Exemples de questions</h3>
+            <div className="assistant-puces">
+              {cap.capacites.map((c: any) => <button key={c.outil} className="assistant-puce" title={c.description} onClick={() => poser(c.exemple)}>{c.exemple}</button>)}
+            </div>
+          </div>
+        )}
+        {messages.map((m) => (
+          <div key={m.id} className="assistant-echange">
+            <div className="assistant-question">{m.question}</div>
+            <div className="assistant-reponse">
+              {!m.reponse && !m.erreur && <span className="aide">Recherche…</span>}
+              <Erreur msg={m.erreur ?? null} />
+              {m.reponse && <>
+                {m.reponse.titre && <h4>{m.reponse.titre}</h4>}
+                <p>{m.reponse.reponse}</p>
+                {m.reponse.colonnes.length > 0 && m.reponse.lignes.length > 0 && (
+                  <div className="assistant-table"><table className="table"><thead><tr>{m.reponse.colonnes.map((c) => <th key={c}>{c}</th>)}</tr></thead>
+                    <tbody>{m.reponse.lignes.map((ligne, i) => <tr key={i}>{ligne.map((v, j) => <td key={j} className={typeof v === "number" ? "num" : ""}><Cellule v={v} montant={/\(/.test(m.reponse!.colonnes[j] ?? "")} /></td>)}</tr>)}</tbody></table></div>
+                )}
+                {m.reponse.suggestions && <div className="assistant-puces">{m.reponse.suggestions.map((s) => <button key={s} className="assistant-puce" onClick={() => poser(s)}>{s}</button>)}</div>}
+                <div className="assistant-pied">
+                  {m.reponse.source !== "aucun" && <span className={`assistant-source ${m.reponse.source}`} title={SOURCES[m.reponse.source]?.[1]}>
+                    {SOURCES[m.reponse.source]?.[0]}{m.reponse.jetons > 0 ? ` · ${m.reponse.jetons} jetons` : ""}</span>}
+                  {m.reponse.du && m.reponse.au && <span className="aide">Période : {date(m.reponse.du)} → {date(m.reponse.au)}</span>}
+                  {m.reponse.lien && <Link className="btn petit" to={m.reponse.lien}>Ouvrir l'écran</Link>}
+                </div>
+              </>}
+            </div>
+          </div>
+        ))}
+        <div ref={fin} />
+      </div>
+      <form className="assistant-saisie" onSubmit={(e) => { e.preventDefault(); poser(texte); }}>
+        <input value={texte} maxLength={500} autoFocus disabled={envoi} placeholder="Ex. : impayés du client Dupont, stock de l'article ciment, CA du mois dernier…"
+          onChange={(e) => setTexte(e.target.value)} aria-label="Question à l'assistant" />
+        <button className="btn primaire" disabled={envoi || texte.trim().length < 2}>Envoyer</button>
+      </form>
+    </div>
+  );
+}
+
+/** Réglages de l'assistant (Administration › Modules). */
+export function AssistantReglages({ b, o }: { b: any; o: any }) {
+  const { data: st } = useLoad<any>(o.assistantActive ? "/assistant/statistiques" : null, [o.assistantActive]);
+  const ia = o.assistantFournisseur && o.assistantFournisseur !== "Aucun";
+  return (
+    <div className="large">
+      <Info>Économe en jetons : chaque question est d'abord reconnue localement (mots-clés en français, anglais et arabe, périodes), puis réutilisée depuis le cache
+        ou les questions apprises. L'IA n'est appelée qu'en dernier recours, pour choisir l'outil de lecture : une seule requête courte, sans aucune donnée de l'ERP.</Info>
+      <div className="form-grille">
+        <Field label="Fournisseur d'IA">
+          <select {...b.select("assistantFournisseur", false)}>
+            <option value="Aucun">Aucun — routage local seulement (zéro jeton)</option>
+            <option value="Anthropic">Anthropic (Claude)</option>
+            <option value="OpenAI">API compatible OpenAI (OpenAI, Mistral, Groq, OpenRouter…)</option>
+            <option value="Ollama">Ollama — modèle local sur votre serveur</option>
+          </select>
+        </Field>
+        {ia && <>
+          <Field label="Modèle"><input {...b.text("assistantModele")} placeholder={o.assistantFournisseur === "Anthropic" ? "claude-haiku-5-5" : o.assistantFournisseur === "Ollama" ? "llama3.2" : "gpt-4o-mini"} /></Field>
+          <Field label="Adresse de l'API (facultative)"><input {...b.text("assistantUrl")} placeholder={o.assistantFournisseur === "Ollama" ? "http://localhost:11434/v1" : "adresse officielle"} /></Field>
+          {o.assistantFournisseur !== "Ollama" && <Field label="Clé d'API" aide="enregistrée chiffrée ; laisser « •••• » pour la conserver"><input type="password" autoComplete="new-password" {...b.text("assistantCle")} /></Field>}
+          <Field label="Jetons générés au plus par appel"><input {...b.num("assistantMaxJetons")} /></Field>
+          <Field label="Appels à l'IA par utilisateur et par jour"><input {...b.num("assistantQuotaJour")} /></Field>
+          <Field label="Budget mensuel de jetons (0 = sans limite)"><input {...b.num("assistantBudgetJetonsMois")} /></Field>
+          <div className="field checks"><span>Apprentissage</span><label><input {...b.check("assistantApprentissage")} /> Mémoriser les questions routées par l'IA pour les résoudre ensuite sans IA</label></div>
+          <div className="field checks"><span>Rédaction par l'IA</span><label><input {...b.check("assistantSynthese")} /> Faire rédiger la réponse par l'IA (2ᵉ appel, envoie un résumé de 8 lignes au plus)</label></div>
+        </>}
+        <Field label="Cache des réponses (minutes, 0 = sans cache)"><input {...b.num("assistantCacheMinutes")} /></Field>
+      </div>
+      {st && <p className="aide">Ce mois : {st.questions} question(s), {st.sansIa} % résolues sans IA, {st.jetons} jeton(s) consommé(s), {st.raccourcis} question(s) apprise(s).</p>}
+      <Link to="/assistant">Ouvrir l'assistant</Link>
+    </div>
+  );
+}

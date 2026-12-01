@@ -521,5 +521,37 @@ Eq("JO-MN", JoFotaraBuilder.CodeGouvernorat("معان"), "gouvernorat en arabe")
     Eq(0m, stage.CnssSalarie + stage.CnssPatronal, "Paie JO : stage sans SSC");
 }
 
+
+// ---------------------------------------------------------------- Assistant : routage local sans LLM
+{
+    var auj = new DateOnly(2026, 12, 2);
+    string? O(string q) { var a = AssistantRouteur.Analyser(q, auj); return a.Confiant ? a.Outil : "?" + a.Outil; }
+    foreach (var (q, outil) in new[]
+    {
+        ("Quel est le chiffre d'affaires de ce mois ?", "ventes_ca"), ("CA du mois dernier", "ventes_ca"), ("sales this year", "ventes_ca"),
+        ("Quelles factures clients sont impayées ?", "impayes_clients"), ("factures échues", "impayes_clients"), ("ما هي الفواتير غير مدفوعة", "impayes_clients"),
+        ("Situation du client Dupont", "tiers_fiche"), ("fiche fournisseur Alpha", "tiers_fiche"),
+        ("Combien doit-on aux fournisseurs ?", "dettes_fournisseurs"), ("reste à payer", "dettes_fournisseurs"),
+        ("Total des achats du mois dernier", "achats"), ("Quels devis sont en cours ?", "devis_ouverts"),
+        ("Quels articles sont en rupture ?", "stock_alertes"), ("Quel est le stock de l'article ciment ?", "stock_article"), ("valeur du stock", "valeur_stock"),
+        ("articles les plus vendus cette année", "top_articles"), ("Quelle est la marge de ce mois ?", "marges"),
+        ("solde de la trésorerie", "tresorerie"), ("Combien a-t-on encaissé cette semaine ?", "encaissements"), ("ventes du point de vente aujourd'hui", "pos_ventes"),
+        ("Combien d'employés avons-nous ?", "rh_effectif"), ("Qui est en congé aujourd'hui ?", "rh_absences"), ("combien de retards aujourd'hui", "rh_presence"),
+        ("masse salariale du mois", "paie_masse"), ("ordres de fabrication en cours", "fabrication_of"), ("contrats de location en cours", "location"),
+        ("combien de tables sont occupées", "restauration"), ("où en sont les chantiers", "btp_chantiers"), ("résultat analytique par centre", "analytique"),
+        ("factures électroniques refusées", "efacture"), ("كم عدد الموظفين", "rh_effectif"), ("رصيد البنك", "tresorerie"),
+    })
+        Eq(outil, O(q), $"Assistant : « {q} »");
+    var mDernier = AssistantRouteur.Analyser("CA du mois dernier", auj);
+    Eq((new DateOnly(2026, 11, 1), new DateOnly(2026, 11, 30)), (mDernier.Du, mDernier.Au), "Assistant : mois dernier");
+    var mars = AssistantRouteur.Analyser("ventes de mars 2025", auj);
+    Eq((new DateOnly(2025, 3, 1), new DateOnly(2025, 3, 31)), (mars.Du, mars.Au), "Assistant : mois nommé et année");
+    var t2 = AssistantRouteur.Analyser("achats T2", auj);
+    Eq((new DateOnly(2026, 4, 1), new DateOnly(2026, 6, 30)), (t2.Du, t2.Au), "Assistant : trimestre");
+    Eq("dupont", AssistantRouteur.Analyser("Situation du client Dupont ce mois", auj).Recherche, "Assistant : entité extraite sans la période");
+    Eq("ciment", AssistantRouteur.Analyser("Quel est le stock de l'article ciment ?", auj).Recherche, "Assistant : article extrait");
+    Eq(null, AssistantRouteur.Analyser("raconte une blague", auj).Outil, "Assistant : question hors ERP non routée");
+    Eq(AssistantRouteur.Analyser("CA de ce mois", auj).Cle, AssistantRouteur.Analyser("CA du mois dernier", auj).Cle, "Assistant : clé indépendante de la période");
+}
 Console.WriteLine(echecs == 0 ? "\nTous les contrôles passent." : $"\n{echecs} échec(s).");
 return echecs == 0 ? 0 : 1;

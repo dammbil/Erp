@@ -46,7 +46,10 @@ public static class Modules
         PaiementsFournisseurs = "paiements-fournisseurs", Tej = "tej", Location = "location", Marges = "marges",
         Parametrage = "parametrage", Utilisateurs = "utilisateurs", Reprise = "reprise", Caisse = "caisse", Pos = "pos",
         Etiquettes = "etiquettes", DemandesTransfert = "demandes-transfert", BordereauxCheques = "bordereaux-cheques", BordereauxTraites = "bordereaux-traites", Banque = "banque", Fabrication = "fabrication",
-        Rh = "rh", RhPresence = "rh-presence", RhConges = "rh-conges", RhPaie = "rh-paie", JoFotara = "jofotara";
+        Rh = "rh", RhPresence = "rh-presence", RhConges = "rh-conges", RhPaie = "rh-paie",
+        Restauration = "restauration", Cuisine = "restauration-cuisine",
+        Btp = "btp", BtpTerrain = "btp-terrain",
+        Analytique = "analytique", AnalytiqueParametrage = "analytique-parametrage", Assistant = "assistant", JoFotara = "jofotara";
 
     /// <summary>Dans l'ordre et selon les groupes du menu principal.</summary>
     public static readonly ModuleErp[] Tous =
@@ -71,6 +74,10 @@ public static class Modules
         new(Factures, "Factures et avoirs", "Ventes", Tout),
         new(Livraisons, "Bons de livraison et retours clients", "Ventes", Tout),
         new(Pos, "Point de vente (POS) : vendre (création), modifier un ticket (modification), annuler un ticket (suppression)", "Ventes", Tout, nameof(Parametres.PosActive)),
+        new(Restauration, "Restauration, café et traiteur : salle, carte, commandes et événements", "Restauration", Tout, nameof(Parametres.RestaurationActive)),
+        new(Cuisine, "Cuisine : bons de préparation et avancement des commandes", "Restauration", [ActionDroit.Lire, ActionDroit.Modifier], nameof(Parametres.RestaurationActive)),
+        new(Btp, "BTP et gestion de chantiers : dossiers, budgets, coûts, matériaux et pièces", "BTP et chantiers", Tout, nameof(Parametres.BtpActive)),
+        new(BtpTerrain, "Suivi de chantier : planning, avancement et journal de terrain", "BTP et chantiers", [ActionDroit.Lire, ActionDroit.Creer, ActionDroit.Modifier], nameof(Parametres.BtpActive)),
         new(Efacture, "Facture électronique (El Fatoora)", "Ventes", [ActionDroit.Lire, ActionDroit.Modifier], nameof(Parametres.EfactureActive)),
         new(JoFotara, "Facture électronique JoFotara (Jordanie)", "Ventes", [ActionDroit.Lire, ActionDroit.Modifier], nameof(Parametres.JoFotaraActive)),
         new(Location, "Location : contrats, bons, facturation", "Location", Tout, nameof(Parametres.LocationActive)),
@@ -82,6 +89,9 @@ public static class Modules
         new(Caisse, "Caisse : mouvements, transferts caisse / banque, clôtures", "Encaissement & décaissement", Tout, nameof(Parametres.CaisseActive)),
         new(Tej, "Plateforme TEJ", "Encaissement & décaissement", [ActionDroit.Lire, ActionDroit.Creer, ActionDroit.Modifier], nameof(Parametres.TejActif)),
         new(Marges, "Analyse des marges", "Analyse", LectureSeule),
+        new(Analytique, "Comptabilité analytique : journal, ventilations, budgets et rapports", "Analyse", Tout, nameof(Parametres.AnalytiqueActive)),
+        new(AnalytiqueParametrage, "Analytique : axes, centres, comptes, clés et périodes", "Analyse", [ActionDroit.Lire, ActionDroit.Creer, ActionDroit.Modifier], nameof(Parametres.AnalytiqueActive)),
+        new(Assistant, "Assistant IA : questions sur les données (limitées aux modules autorisés du profil)", "Analyse", LectureSeule, nameof(Parametres.AssistantActive)),
         new(Parametrage, "Paramétrage", "Administration", Tout),
         new(Utilisateurs, "Utilisateurs et profils de droits", "Administration", Tout),
         new(Reprise, "Reprise de données (Dolibarr, Sage, Odoo)", "Administration", [ActionDroit.Lire, ActionDroit.Creer]),
@@ -92,6 +102,9 @@ public static class Modules
     /// <summary>Ce que chaque action permet concrètement, par module (aide de l'écran des profils). Ordre : lire, créer, modifier, supprimer.</summary>
     public static readonly Dictionary<string, string[]> Aide = new()
     {
+        [Analytique] = ["Journal, sources autorisées, budgets et rapports des dépôts affectés", "Saisir ou importer une pièce, créer un budget", "Modifier les brouillons et budgets, valider les pièces", "Supprimer les brouillons et budgets, extourner les pièces validées"],
+        [Assistant] = ["Poser des questions sur les données des modules autorisés (lecture seule)", "", "", ""],
+        [AnalytiqueParametrage] = ["Consulter axes, centres, comptes, clés et périodes", "Créer les référentiels et périodes (tous dépôts)", "Modifier ou désactiver les référentiels, clôturer les périodes (tous dépôts)", ""],
         [TableauDeBord] = ["Indicateurs et alertes du tableau de bord", "", "", ""],
         [Tiers] = ["Fiches clients, fournisseurs, prospects, relevés", "Créer un tiers", "Modifier un tiers, plafond, conditions", "Supprimer un tiers sans pièce"],
         [Articles] = ["Articles, prix, familles, variantes", "Créer un article, une famille", "Modifier prix, tarifs, attributs", "Supprimer un article sans mouvement"],
@@ -112,6 +125,10 @@ public static class Modules
         [Factures] = ["Factures et avoirs clients", "Créer une facture, un avoir", "Modifier un brouillon, valider", "Annuler une facture"],
         [Livraisons] = ["Bons de livraison, retours clients", "Créer un bon", "Valider, modifier", "Annuler un bon"],
         [Pos] = ["Tickets, sessions, rapport du point de vente", "Vendre (ouvrir une session, encaisser)", "Modifier un ticket sans l'annuler (même session clôturée, différence rendue depuis une caisse ouverte)", "Annuler un ticket"],
+        [Restauration] = ["Plan de salle, carte, commandes, événements traiteur et besoins en ingrédients", "Créer tables, carte, commandes et événements", "Modifier les brouillons, envoyer en cuisine, suivre le service et encaisser avec le droit POS : création", "Annuler une commande non encaissée, supprimer ou désactiver une table ou un article de la carte"],
+        [Cuisine] = ["Bons à préparer dans les dépôts autorisés, sans prix ni paiements", "", "Démarrer la préparation et marquer une commande prête", ""],
+        [Btp] = ["Chantiers, budgets, coûts validés, consommations et pièces autorisées", "Créer chantiers, lots, tâches, dépenses et consommations", "Modifier, valider les dépenses et consommations, suivre les états du chantier", "Annuler les pièces et supprimer les éléments sans historique"],
+        [BtpTerrain] = ["Planning et journal des chantiers autorisés, sans données financières", "Rédiger le journal de chantier", "Mettre à jour l'avancement et le journal de terrain", ""],
         [Efacture] = ["Factures électroniques El Fatoora", "", "Générer, signer, déposer sur TTN", ""],
         [JoFotara] = ["Factures électroniques JoFotara, XML UBL et QR codes", "", "Générer le XML, envoyer à JoFotara, constater une acceptation", ""],
         [Location] = ["Contrats et bons de location", "Créer contrat / bon", "Modifier, facturer, restituer", "Annuler"],
