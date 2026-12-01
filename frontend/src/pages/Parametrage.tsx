@@ -463,6 +463,28 @@ function LiensBordereaux({ cheques }: { cheques?: boolean }) {
 }
 
 const MODULES_ACTIVABLES: ModuleActivable[] = [
+  { cle: "analytiqueActive", titre: "Comptabilité analytique", icone: "analytique",
+    resume: "Axes et centres par dépôt, comptes de charges et de produits tunisiens, ventilations, budgets et résultats analytiques. Journal traçable, périodes clôturées et corrections par extourne.",
+    reglages: () => (
+      <div className="cartes-param">
+        <div className="carte">
+          <h2>Mise en route</h2>
+          <Link to="/analytique/configuration">1. Configurer les axes, centres, comptes et périodes</Link>
+          <Link to="/analytique/journal">2. Saisir ou importer les pièces et les ventiler</Link>
+          <Link to="/analytique/budgets">3. Préparer les budgets par centre</Link>
+          <Link to="/analytique/rapports">4. Comparer le réalisé au budget</Link>
+          <Link to="/analytique/configuration">5. Contrôler et clôturer les périodes</Link>
+        </div>
+        <div className="carte">
+          <h2>Règles et accès</h2>
+          <p>Chaque pièce est ventilée sur un seul axe. Les états présentent un axe à la fois pour éviter de cumuler plusieurs vues d'une même opération.</p>
+          <p>Les montants HT des sources sont conservés au millime. Une pièce validée reste figée ; sa correction passe par une extourne datée dans une période ouverte.</p>
+          <p>Les imports couvrent les factures et avoirs clients, les factures et avoirs fournisseurs entièrement hors stock et les consommations BTP validées.</p>
+          <p>La nomenclature et la traçabilité s'appuient sur le système comptable tunisien. Les états analytiques servent au pilotage interne ; les livres légaux et déclarations restent à établir dans la comptabilité générale.</p>
+          <Link to="/utilisateurs">Profils : Responsable analytique, Comptable analytique, Consultation analytique</Link>
+        </div>
+      </div>
+    ) },
   { cle: "btpActive", titre: "BTP et gestion de chantiers", icone: "btp",
     resume: "Chantiers par client et dépôt, lots et budgets HT, planning, journal de terrain, dépenses et consommations de matériaux. Pièces commerciales rattachées et stock partagé avec l'ERP.",
     reglages: () => (

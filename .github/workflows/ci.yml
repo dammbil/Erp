@@ -25,6 +25,8 @@ jobs:
         run: dotnet run --project backend/Erp.Restauration.Checks -c Release --no-build -- --postgres-bin "$(pg_config --bindir)"
       - name: Contrôles BTP et intégration API
         run: dotnet run --project backend/Erp.Btp.Checks -c Release --no-build -- --postgres-bin "$(pg_config --bindir)"
+      - name: Contrôles analytiques et intégration API
+        run: dotnet run --project backend/Erp.Analytique.Checks -c Release --no-build -- --postgres-bin "$(pg_config --bindir)"
 
   frontend:
     runs-on: ubuntu-latest

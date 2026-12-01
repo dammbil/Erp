@@ -179,6 +179,8 @@ public class Parametres : Entity
     public bool RestaurationActive { get; set; }
     /// <summary>Module BTP : chantiers, lots, budgets, planning, suivi terrain et consommations.</summary>
     public bool BtpActive { get; set; }
+    /// <summary>Gestion analytique par axes, centres, périodes et budgets.</summary>
+    public bool AnalytiqueActive { get; set; }
     /// <summary>Module Fabrication : nomenclatures, postes de travail, ordres de fabrication.</summary>
     public bool FabricationActive { get; set; }
     /// <summary>Module Ressources humaines : employés, contrats, plannings, pointeuses, présence, congés.</summary>
