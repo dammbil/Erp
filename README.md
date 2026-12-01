@@ -193,3 +193,11 @@ Restauration : `docker compose exec -T db psql -U erp erp < sauvegarde-AAAA-MM-J
 ## Prochains modules envisagés
 
 Bons de livraison clients, retours fournisseurs, comptabilité générale (écritures automatiques), droits fins par rôle.
+
+## Assistant IA (module activable)
+
+Questions en langage naturel (français, anglais, arabe) sur les données de tous les modules, en lecture seule, limitées aux droits du profil et aux dépôts de l'utilisateur (Analyse › Assistant IA).
+
+- **Économe en jetons** : chaque question passe d'abord par le routage local (`AssistantRouteur` : mots-clés et périodes, sans IA), puis par le cache et les questions déjà apprises. Le LLM n'est appelé qu'en dernier recours, une seule fois, pour choisir l'outil ; il ne reçoit que la question et la liste des outils autorisés, jamais les données de l'ERP. La rédaction de la réponse par l'IA est facultative.
+- **Outils** (`AssistantOutils`, 25 requêtes agrégées côté serveur) : CA, impayés, fiche tiers, dettes fournisseurs, achats, commandes, devis, alertes et valeur du stock, stock d'un article, meilleures ventes, marges, trésorerie, encaissements, POS, effectif, absences, présence, masse salariale, fabrication, location, restauration, chantiers BTP, analytique, facture électronique.
+- **Réglages** (Administration › Modules › Assistant IA) : fournisseur (Aucun = local seul, Anthropic, API compatible OpenAI, Ollama local), modèle, adresse, clé chiffrée, jetons par appel, quota quotidien par utilisateur, budget mensuel, cache, apprentissage, rédaction par l'IA. Journal et statistiques mensuelles (part des questions résolues sans IA, jetons).

@@ -49,7 +49,7 @@ public static class Modules
         Rh = "rh", RhPresence = "rh-presence", RhConges = "rh-conges", RhPaie = "rh-paie",
         Restauration = "restauration", Cuisine = "restauration-cuisine",
         Btp = "btp", BtpTerrain = "btp-terrain",
-        Analytique = "analytique", AnalytiqueParametrage = "analytique-parametrage";
+        Analytique = "analytique", AnalytiqueParametrage = "analytique-parametrage", Assistant = "assistant";
 
     /// <summary>Dans l'ordre et selon les groupes du menu principal.</summary>
     public static readonly ModuleErp[] Tous =
@@ -90,6 +90,7 @@ public static class Modules
         new(Marges, "Analyse des marges", "Analyse", LectureSeule),
         new(Analytique, "Comptabilité analytique : journal, ventilations, budgets et rapports", "Analyse", Tout, nameof(Parametres.AnalytiqueActive)),
         new(AnalytiqueParametrage, "Analytique : axes, centres, comptes, clés et périodes", "Analyse", [ActionDroit.Lire, ActionDroit.Creer, ActionDroit.Modifier], nameof(Parametres.AnalytiqueActive)),
+        new(Assistant, "Assistant IA : questions sur les données (limitées aux modules autorisés du profil)", "Analyse", LectureSeule, nameof(Parametres.AssistantActive)),
         new(Parametrage, "Paramétrage", "Administration", Tout),
         new(Utilisateurs, "Utilisateurs et profils de droits", "Administration", Tout),
         new(Reprise, "Reprise de données (Dolibarr, Sage, Odoo)", "Administration", [ActionDroit.Lire, ActionDroit.Creer]),
@@ -101,6 +102,7 @@ public static class Modules
     public static readonly Dictionary<string, string[]> Aide = new()
     {
         [Analytique] = ["Journal, sources autorisées, budgets et rapports des dépôts affectés", "Saisir ou importer une pièce, créer un budget", "Modifier les brouillons et budgets, valider les pièces", "Supprimer les brouillons et budgets, extourner les pièces validées"],
+        [Assistant] = ["Poser des questions sur les données des modules autorisés (lecture seule)", "", "", ""],
         [AnalytiqueParametrage] = ["Consulter axes, centres, comptes, clés et périodes", "Créer les référentiels et périodes (tous dépôts)", "Modifier ou désactiver les référentiels, clôturer les périodes (tous dépôts)", ""],
         [TableauDeBord] = ["Indicateurs et alertes du tableau de bord", "", "", ""],
         [Tiers] = ["Fiches clients, fournisseurs, prospects, relevés", "Créer un tiers", "Modifier un tiers, plafond, conditions", "Supprimer un tiers sans pièce"],
