@@ -22,6 +22,7 @@ import { ComptesBancaires, ReleveBanque } from "./pages/Banque";
 import { ChargePostes, Nomenclatures, NomenclatureForm, NouvelOrdre, OrdreFabrication, OrdresFabrication, PostesTravail } from "./pages/Fabrication";
 import { RestaurationSalle, RestaurationCommandes, RestaurationCommande, RestaurationCarte, RestaurationCuisine, RestaurationTraiteur, RestaurationBesoins } from "./pages/Restauration";
 import { BtpTableauDeBord, BtpChantiers, BtpChantier, BtpPlanning, BtpTerrain } from "./pages/Btp";
+import { AnalytiqueTableauDeBord, AnalytiqueConfiguration, AnalytiqueJournal, AnalytiqueBudgets, AnalytiqueRapports } from "./pages/Analytique";
 import { COULEUR_MENU_DEFAUT, useApparence } from "./apparence";
 import { Caisses, CloturesCaisse, JournalCaisse, ParamCaisses, TransfertsTresorerie } from "./pages/Caisse";
 import { AnalyseCharges, ChargeForm, ChargesRecurrentes, EcheancierFournisseurs, ReleveFournisseur } from "./pages/Charges";
@@ -112,6 +113,9 @@ const MENU: ModuleMenu[] = [
     { titre: "Caisse", liens: [["/caisse", "Caisses et soldes"], ["/caisse/sessions-pos", "Sessions POS à réceptionner"], ["/caisse/journal", "Journal de caisse"], ["/caisse/transferts", "Transferts caisse / banque"], ["/caisse/clotures", "Clôtures de caisse"]] },
     { titre: "Banque", liens: [["/banque", "Comptes bancaires et soldes"], ["/banque/releve", "Relevé bancaire"]] },
     { titre: "Retenues à la source", liens: [["/reglements/retenues", "Retenues subies (clients)"], ["/achats/certificats", "Certificats de retenue"], ["/achats/tej", "Dépôts TEJ"], ["/achats/declaration-retenues", "Déclaration des retenues"]] }] },
+  { id: "analytique", titre: "Comptabilité analytique", icone: "analytique", sections: [
+    { titre: "Pilotage analytique", liens: [["/analytique", "Tableau de bord analytique"], ["/analytique/journal", "Journal analytique"], ["/analytique/budgets", "Budgets analytiques"], ["/analytique/rapports", "Résultats par centre"]] },
+    { titre: "Organisation comptable", liens: [["/analytique/configuration", "Axes, centres et périodes"]] }] },
   { id: "analyse", titre: "Analyse", icone: "analyse", sections: [{ liens: [["/marges", "Marges"]] }] },
   { id: "admin", titre: "Administration", icone: "admin", sections: [
     { titre: "Paramétrage", liens: [["/parametrage", "Vue d'ensemble"], ["/parametrage/modules", "Modules"], ["/parametrage/societe", "Société"], ["/parametrage/apparence", "Apparence"], ["/parametrage/generaux", "Paramètres généraux"], ["/parametrage/numerotation", "Numérotation et codification"]] },
@@ -161,6 +165,7 @@ function Layout({ children }: { children: React.ReactNode }) {
     || (to.startsWith("/fabrication") && listes && !listes.parametres.fabricationActive)
     || (to.startsWith("/restauration") && listes && !listes.parametres.restaurationActive)
     || (to.startsWith("/btp") && listes && !listes.parametres.btpActive)
+    || (to.startsWith("/analytique") && listes && !listes.parametres.analytiqueActive)
     || (to.startsWith("/rh") && listes && !listes.parametres.rhActive)
     || (to.startsWith("/paie") && listes && !(listes.parametres.paieActive && listes.parametres.rhActive))
     || ((to.startsWith("/locations") || to.startsWith("/stock/bons/location-")) && listes && !listes.parametres.locationActive);
@@ -351,6 +356,11 @@ export default function App() {
                 <Route path="/btp/chantiers/:id" element={<BtpChantier />} />
                 <Route path="/btp/planning" element={<BtpPlanning />} />
                 <Route path="/btp/terrain" element={<BtpTerrain />} />
+                <Route path="/analytique" element={<AnalytiqueTableauDeBord />} />
+                <Route path="/analytique/configuration" element={<AnalytiqueConfiguration />} />
+                <Route path="/analytique/journal" element={<AnalytiqueJournal />} />
+                <Route path="/analytique/budgets" element={<AnalytiqueBudgets />} />
+                <Route path="/analytique/rapports" element={<AnalytiqueRapports />} />
                 <Route path="/locations" element={<ContratsList />} />
                 <Route path="/locations/nouveau" element={<ContratForm />} />
                 <Route path="/locations/modifier/:id" element={<ContratForm />} />

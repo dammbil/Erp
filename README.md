@@ -69,6 +69,19 @@ le suivi opérationnel sans accès aux données financières.
 
 Voir le [guide d'activation et d'utilisation](docs/BTP.md) et les [contrôles automatisés](docs/BTP_TESTS.md).
 
+## Comptabilité analytique — Tunisie (activable)
+
+Axes et centres par dépôt, comptes de charges et de produits de référence tunisienne, clés de ventilation,
+journal avec validation et extourne, périodes clôturées, budgets et résultats par centre. Les imports reprennent
+les factures/avoirs clients, les factures/avoirs fournisseurs entièrement hors stock et les consommations BTP
+validées. Les totaux sont conservés au millime, avec droits par dépôt et contrôle des doublons par source/axe.
+
+Le module fournit une analyse de gestion traçable ; les livres légaux, états financiers et déclarations
+fiscales restent du ressort de la comptabilité générale.
+
+Voir le [guide, le périmètre et les références tunisiennes](docs/ANALYTIQUE.md)
+et les [contrôles automatisés](docs/ANALYTIQUE_TESTS.md).
+
 ## Démarrage avec Docker
 
 ```bash
