@@ -18,7 +18,7 @@ type Ecriture = { id: number; numero: string | null; journal: string; date: stri
 export const NATURES: Record<Nature, string> = { Actif: "Actif", Passif: "Passif", CapitauxPropres: "Capitaux propres", Charge: "Charge", Produit: "Produit" };
 const SOURCES: Record<string, string> = {
   Manuelle: "Saisie", FactureVente: "Facture client", FactureAchat: "Facture fournisseur", Reglement: "Règlement client", PaiementFournisseur: "Paiement fournisseur",
-  Paie: "Paie", Pos: "Point de vente", ContrePassation: "Contre-passation", LiquidationTva: "Liquidation TVA", Cloture: "Clôture", ANouveaux: "À-nouveaux",
+  Paie: "Paie", Pos: "Point de vente", Bordereau: "Bordereau crédité", Impaye: "Chèque impayé", Representation: "Chèque représenté", ContrePassation: "Contre-passation", LiquidationTva: "Liquidation TVA", Cloture: "Clôture", ANouveaux: "À-nouveaux",
 };
 const LIENS_SOURCE: Record<string, (id: number) => string> = {
   FactureVente: (id) => `/documents/voir/${id}`, FactureAchat: (id) => `/achats/factures/${id}`, Reglement: (id) => `/reglements/${id}`,
@@ -81,7 +81,7 @@ export function ComptaTableau() {
   const [bilan, setBilan] = useState<{ creees: number; erreurs: string[] } | null>(null);
   const [encours, setEncours] = useState(false);
   const p = usePlan();
-  const total = data ? data.ventes + data.achats + data.reglements + data.paiements + data.paie + data.pos : 0;
+  const total = data ? data.ventes + data.achats + data.reglements + data.paiements + data.paie + data.pos + (data.bordereaux ?? 0) : 0;
   const comptabiliser = async () => {
     setEncours(true);
     const r = await action(() => api.post("/comptabilite/comptabiliser", { du: f.du, au: f.au }), setErr);
@@ -112,6 +112,7 @@ export function ComptaTableau() {
               <tr><td>Paiements fournisseurs (BQ / CA)</td><td className="num">{data.paiements}</td></tr>
               <tr><td>Paie : mois aux bulletins validés (PA)</td><td className="num">{data.paie}</td></tr>
               <tr><td>Point de vente : journées par dépôt</td><td className="num">{data.pos}</td></tr>
+              <tr><td>Bordereaux crédités, chèques impayés et représentés (BQ)</td><td className="num">{data.bordereaux ?? 0}</td></tr>
             </tbody>
           </table>
         )}

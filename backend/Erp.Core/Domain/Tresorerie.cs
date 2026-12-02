@@ -169,7 +169,11 @@ public class ClotureCaisse : Entity
 }
 
 public enum TypeBordereau { Cheques, Traites }
-public enum StatutBordereau { Remis, Credite, Annule }
+/// <summary>Préparé : pas encore déposé (modifiable, supprimable) ; Remis : déposé en banque ; Crédité : la banque a porté les montants au compte.</summary>
+public enum StatutBordereau { Remis, Credite, Annule, Prepare }
+
+/// <summary>Sort d'un chèque ou d'une traite d'un bordereau : impayé puis représenté (nouveau dépôt) ou régularisé (clos).</summary>
+public enum EtatRemise { Remis, Credite, Impaye, Represente, Regularise }
 
 /// <summary>
 /// Bordereau de remise en banque : chèques reçus des clients (règlements par chèque) ou traites à l'encaissement,
@@ -184,7 +188,11 @@ public class BordereauRemise : Entity
     public CompteBanque? CompteBanque { get; set; }
     public StatutBordereau Statut { get; set; } = StatutBordereau.Remis;
     public DateOnly? DateCredit { get; set; }
+    /// <summary>Date du dépôt à la banque (bordereau préparé puis remis).</summary>
+    public DateOnly? DateRemise { get; set; }
     public decimal Total { get; set; }
+    /// <summary>Montant effectivement crédité par la banque (impayés exclus).</summary>
+    public decimal MontantCredite { get; set; }
     public int Nombre { get; set; }
     public string? Notes { get; set; }
     public string? Utilisateur { get; set; }
@@ -209,4 +217,11 @@ public class LigneBordereau : Entity
     public decimal Montant { get; set; }
     /// <summary>Statut de la traite avant la remise (rétabli si le bordereau est annulé).</summary>
     public StatutTraite? StatutAvant { get; set; }
+    /// <summary>Suivi : crédité, impayé, représenté sur un autre bordereau ou régularisé.</summary>
+    public EtatRemise Etat { get; set; }
+    public DateOnly? DateImpaye { get; set; }
+    public string? MotifImpaye { get; set; }
+    /// <summary>Date de la représentation ou de la régularisation de l'impayé.</summary>
+    public DateOnly? DateSuite { get; set; }
+    public string? NoteSuite { get; set; }
 }

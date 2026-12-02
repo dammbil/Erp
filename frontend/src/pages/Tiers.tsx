@@ -356,6 +356,8 @@ function Releve({ tierId }: { tierId: number }) {
   const lignes = [
     ...data.documents.map((d: any) => ({ date: d.date, lib: `${d.type} ${d.numero}`, debit: d.type === "Facture" ? d.totalTtc : 0, credit: d.type === "Avoir" ? d.totalTtc : 0, id: d.id, statut: d.statut })),
     ...data.reglements.map((r: any) => ({ date: r.date, lib: `Règlement ${r.numero} (${r.mode}${r.reference ? " " + r.reference : ""})`, debit: 0, credit: r.montant + r.montantRetenue })),
+    ...(data.impayes ?? []).map((x: any) => ({ date: x.dateImpaye, lib: `Chèque impayé n° ${x.numero} (bordereau ${x.bordereau})${x.motifImpaye ? " — " + x.motifImpaye : ""}`, debit: x.montant, credit: 0, impaye: true })),
+    ...(data.impayes ?? []).filter((x: any) => x.etat === "Represente").map((x: any) => ({ date: x.dateSuite, lib: `Chèque n° ${x.numero} représenté`, debit: 0, credit: x.montant })),
   ].sort((a, b) => a.date.localeCompare(b.date));
   let solde = 0;
   return (
@@ -366,7 +368,7 @@ function Releve({ tierId }: { tierId: number }) {
           {lignes.map((x, i) => {
             solde += x.debit - x.credit;
             return (
-              <tr key={i}>
+              <tr key={i} className={(x as any).impaye ? "ligne-impaye" : ""}>
                 <td>{date(x.date)}</td>
                 <td>{x.id ? <Link to={`/documents/voir/${x.id}`}>{x.lib}</Link> : x.lib} {x.statut && <Badge statut={x.statut} libelle={STATUTS_DOC[x.statut]} />}</td>
                 <td className="num">{x.debit ? money(x.debit) : ""}</td>

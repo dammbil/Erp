@@ -117,6 +117,9 @@ public class Reglement : Entity
     public Banque? Banque { get; set; }
     public DateOnly? DateEcheance { get; set; }
     public string? Notes { get; set; }
+    /// <summary>Chèque revenu impayé : ses imputations sont retirées (les factures redeviennent dues) jusqu'à sa représentation.</summary>
+    public bool Impaye { get; set; }
+    public DateOnly? DateImpaye { get; set; }
     public DateTime CreeLe { get; set; } = DateTime.UtcNow;
     public List<Imputation> Imputations { get; set; } = new();
 }

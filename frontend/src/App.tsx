@@ -13,7 +13,7 @@ import PrintBonStock from "./print/PrintBonStock";
 import Numerotation from "./pages/Numerotation";
 import Reprise from "./pages/Reprise";
 import { DemandeTransfert, DemandesTransfertList } from "./pages/DemandesTransfert";
-import { BordereauForm, BordereauxList } from "./pages/Bordereaux";
+import { BordereauForm, BordereauxImpayes, BordereauxList } from "./pages/Bordereaux";
 import PrintBordereau from "./print/PrintBordereau";
 import PointDeVente, { RapportPos, SessionsPos, TicketsPos } from "./pages/Pos";
 import PrintEtiquettes from "./print/PrintEtiquettes";
@@ -111,7 +111,7 @@ const MENU: ModuleMenu[] = [
   { id: "location", titre: "Location", icone: "location", sections: [{ liens: [["/locations", "Contrats de location"], ["/stock/bons/location-sorties", "Bons de location"], ["/stock/bons/location-retours", "Retours de location"],
     ["/locations/a-facturer", "Locations à facturer"], ["/locations/chez-clients", "Matériel chez les clients"]] }] },
   { id: "tresorerie", titre: "Encaissement & décaissement", icone: "encaissements", sections: [
-    { titre: "Encaissements clients", liens: [["/reglements", "Règlements"], ["/traites", "Traites"], ["/bordereaux/cheques", "Bordereaux de chèques"], ["/bordereaux/traites", "Bordereaux de traites"]] },
+    { titre: "Encaissements clients", liens: [["/reglements", "Règlements"], ["/traites", "Traites"], ["/bordereaux/cheques", "Bordereaux de chèques"], ["/bordereaux/traites", "Bordereaux de traites"], ["/bordereaux/cheques/impayes", "Chèques impayés"], ["/bordereaux/traites/impayes", "Traites impayées"]] },
     { titre: "Décaissements fournisseurs", liens: [["/achats/paiements", "Paiements fournisseurs"], ["/achats/echeancier", "Échéancier fournisseurs"], ["/achats/releve", "Relevé fournisseur"], ["/achats/dettes", "Dettes fournisseurs"]] },
     { titre: "Caisse", liens: [["/caisse", "Caisses et soldes"], ["/caisse/sessions-pos", "Sessions POS à réceptionner"], ["/caisse/journal", "Journal de caisse"], ["/caisse/transferts", "Transferts caisse / banque"], ["/caisse/clotures", "Clôtures de caisse"]] },
     { titre: "Banque", liens: [["/banque", "Comptes bancaires et soldes"], ["/banque/releve", "Relevé bancaire"]] },
@@ -444,6 +444,7 @@ export default function App() {
                 <Route path="/stock/demandes/:id" element={<DemandeTransfert />} />
                 <Route path="/bordereaux/:slug" element={<BordereauxList />} />
                 <Route path="/bordereaux/:slug/nouveau" element={<BordereauForm />} />
+                <Route path="/bordereaux/:slug/impayes" element={<BordereauxImpayes />} />
                 <Route path="/pos/tickets" element={<TicketsPos />} />
                 <Route path="/pos/rapport" element={<RapportPos />} />
                 <Route path="/pos/sessions" element={<SessionsPos />} />
