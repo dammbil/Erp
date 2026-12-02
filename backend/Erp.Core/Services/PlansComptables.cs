@@ -257,6 +257,30 @@ public static class ComptaCalculs
         return res;
     }
 
+    /// <summary>Compte hérité d'une famille : le sien, sinon celui de la famille parente la plus proche (arborescence sans boucle).</summary>
+    public static string? Herite(int? familleId, IReadOnlyDictionary<int, (int? Parent, string? Compte)> familles)
+    {
+        var vus = new HashSet<int>();
+        while (familleId is { } id && vus.Add(id) && familles.TryGetValue(id, out var f))
+        {
+            if (!string.IsNullOrWhiteSpace(f.Compte)) return f.Compte.Trim();
+            familleId = f.Parent;
+        }
+        return null;
+    }
+
+    /// <summary>Contrôle d'un compte d'affectation : il doit se rattacher au plan et à une des natures attendues. Null si correct.</summary>
+    public static string? ErreurAffectation(string? code, IEnumerable<CompteComptable> plan, string usage, params NatureCompte[] natures)
+    {
+        if (string.IsNullOrWhiteSpace(code)) return null;
+        code = code.Trim();
+        if (code.Length > 20 || !code.All(char.IsLetterOrDigit)) return $"{usage} : code de compte invalide ({code}).";
+        var liste = plan as IList<CompteComptable> ?? plan.ToList();
+        var nature = liste.FirstOrDefault(c => c.Code == code)?.Nature ?? PlansComptables.Parent(code, liste)?.Nature;
+        if (nature == null) return $"{usage} : le compte {code} ne se rattache à aucune classe du plan comptable.";
+        return natures.Contains(nature.Value) ? null : $"{usage} : le compte {code} est un compte de {nature} (attendu : {string.Join(" ou ", natures)}).";
+    }
+
     /// <summary>Solde dans le sens naturel de la nature (actif et charges : débiteur ; passif, capitaux et produits : créditeur).</summary>
     public static decimal SoldeNaturel(NatureCompte n, decimal debit, decimal credit) =>
         n is NatureCompte.Actif or NatureCompte.Charge ? debit - credit : credit - debit;
