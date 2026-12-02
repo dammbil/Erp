@@ -3993,5 +3993,10 @@
   "Sans compte propre": "Without own account",
   "Appliquer": "Apply",
   "Comptes non soldés seulement": "Open balances only",
-  "Comptabilité": "Accounting"
+  "Comptabilité": "Accounting",
+  "Corriger": "Correct",
+  "Corriger le coût moyen (tracé dans les mouvements)": "Correct the average cost (logged in stock movements)",
+  "Nouveau coût moyen pondéré HT :": "New weighted average cost (excl. tax):",
+  "Motif de la correction (facultatif) :": "Reason for the correction (optional):",
+  "Coût moyen invalide.": "Invalid average cost."
 }

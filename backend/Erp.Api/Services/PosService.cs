@@ -298,7 +298,7 @@ public class PosService(ErpDbContext db, SequenceService sequences, StockService
         {
             var r = restant.Where(n => n.ArticleId == l.ArticleId).ToList();
             var q = r.Sum(n => n.Quantite);
-            l.CoutUnitaire = q > 0 ? Montant.A3(r.Sum(n => n.Quantite * n.Cout) / q) : 0;
+            l.CoutUnitaire = q > 0 ? Montant.Cout(r.Sum(n => n.Quantite * n.Cout) / q) : 0;
         }
 
         // Nouveau contenu du ticket

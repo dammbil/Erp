@@ -237,7 +237,16 @@ export function ArticleForm() {
           <div className="carte totaux">
             <h2>Analyse de marge</h2>
             <table><tbody>
-              <tr><td>Coût moyen pondéré (CMUP)</td><td className="num">{money(a.coutMoyen)}</td></tr>
+              <tr><td>Coût moyen pondéré (CMUP)
+                {a.id > 0 && <button className="btn lien d-modifier" title="Corriger le coût moyen (tracé dans les mouvements)" onClick={async () => {
+                  const v = window.prompt("Nouveau coût moyen pondéré HT :", String(Math.round(a.coutMoyen * 1000) / 1000));
+                  if (v == null) return;
+                  const n = Number(v.replace(",", "."));
+                  if (!Number.isFinite(n) || n < 0) { setErr("Coût moyen invalide."); return; }
+                  const motif = window.prompt("Motif de la correction (facultatif) :", "Écart d'arrondi") ?? "";
+                  if (await action(() => api.post(`/articles/${a.id}/cout-moyen`, { coutMoyen: n, motif }), setErr)) charger();
+                }}>Corriger</button>}
+              </td><td className="num">{money(a.coutMoyen)}</td></tr>
               <tr><td>Dernier prix d'achat</td><td className="num">{money(a.dernierPrixAchat)}</td></tr>
               <tr><td>Prix d'achat standard</td><td className="num">{money(a.prixAchatHt)}</td></tr>
               <tr className="fort"><td>Coût retenu ({VALORISATIONS[a.valorisation]})</td><td className="num">{money(cout)}</td></tr>
