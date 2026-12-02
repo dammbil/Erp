@@ -64,6 +64,15 @@ public class ComptabiliteService(ErpDbContext db, Droits droits, AccesDepots acc
         return c;
     }
 
+    /// <summary>Comptes imputables pour les listes de choix des référentiels (articles, familles, tiers, TVA, modes de paiement…).</summary>
+    public async Task<object> Choix()
+    {
+        var p = await db.Parametres.AsNoTracking().FirstAsync();
+        if (!p.ComptabiliteActive) return Array.Empty<object>();
+        return await db.ComptesComptables.AsNoTracking().Where(c => c.Actif && !c.Titre).OrderBy(c => c.Code)
+            .Select(c => new { c.Code, c.Libelle, c.LibelleArabe, c.Nature }).ToListAsync();
+    }
+
     public async Task<object> Journaux() { await Actif(); return await db.JournauxComptables.AsNoTracking().OrderBy(j => j.Id).ToListAsync(); }
 
     public async Task<object> Exercices() { await Actif(); return await db.ExercicesComptables.AsNoTracking().OrderByDescending(e => e.Debut).ToListAsync(); }
@@ -323,7 +332,7 @@ public class ComptabiliteService(ErpDbContext db, Droits droits, AccesDepots acc
         }
         if (sources.Contains("reglements"))
         {
-            var rs = await db.Reglements.AsNoTracking().Include(r => r.ModePaiement).Include(r => r.Tier).Where(r => r.Date >= s.Du && r.Date <= s.Au).OrderBy(r => r.Date).ToListAsync();
+            var rs = await db.Reglements.AsNoTracking().Include(r => r.ModePaiement).Include(r => r.Tier).Include(r => r.TauxRetenue).Where(r => r.Date >= s.Du && r.Date <= s.Au).OrderBy(r => r.Date).ToListAsync();
             foreach (var r in rs) await Generer($"RG:{r.Id}", () => Reglement(r, k));
         }
         if (sources.Contains("paiements"))
@@ -371,6 +380,39 @@ public class ComptabiliteService(ErpDbContext db, Droits droits, AccesDepots acc
                ?? (a != null ? k.Achats : k.AchatsNonStockes);
     }
 
+    // ---- Comptes des référentiels : taux de TVA, modes de paiement, retenues à la source, rubriques de paie
+    List<TauxTva>? taux;
+    async Task<List<TauxTva>> Taux() => taux ??= await db.TauxTva.AsNoTracking().OrderByDescending(t => t.Actif).ThenBy(t => t.Id).ToListAsync();
+    static string? Renseigne(string? c) => string.IsNullOrWhiteSpace(c) ? null : c.Trim();
+
+    async Task<string> CompteTvaCollectee(int? tauxId, decimal? valeur, ParametresComptables k)
+    {
+        var t = (await Taux()).FirstOrDefault(x => tauxId != null ? x.Id == tauxId : x.Taux == valeur);
+        return Renseigne(t?.CompteCollectee) ?? k.TvaCollectee;
+    }
+
+    async Task<string> CompteTvaDeductible(int? tauxId, decimal? valeur, ParametresComptables k)
+    {
+        var t = (await Taux()).FirstOrDefault(x => tauxId != null ? x.Id == tauxId : x.Taux == valeur);
+        return Renseigne(t?.CompteDeductible) ?? k.TvaDeductible;
+    }
+
+    /// <summary>TVA de la pièce répartie par compte (taux), ramenée au total de la pièce (remise globale incluse).</summary>
+    static void AjouterTva(List<LigneEcriture> lignes, Dictionary<string, decimal> poids, string defaut, decimal total, string lib)
+    {
+        if (total == 0) return;
+        if (poids.Count == 0 || poids.Values.Sum() == 0) poids = new() { [defaut] = 1 };
+        foreach (var (compte, m) in ComptaCalculs.Repartir(total, poids)) ComptaCalculs.Ajouter(lignes, compte, m, lib);
+    }
+
+    async Task<HashSet<string>> ComptesTva(bool collectee, ParametresComptables k) =>
+        (await Taux()).Select(t => Renseigne(collectee ? t.CompteCollectee : t.CompteDeductible)).Where(c => c != null).Select(c => c!)
+            .Append(collectee ? k.TvaCollectee : k.TvaDeductible).ToHashSet();
+
+    /// <summary>Compte propre de la caisse qui a enregistré le mouvement d'espèces, s'il est renseigné.</summary>
+    async Task<string?> CompteCaisse(System.Linq.Expressions.Expression<Func<MouvementCaisse, bool>> filtre) =>
+        Renseigne(await db.MouvementsCaisse.AsNoTracking().Where(filtre).Select(m => db.Caisses.Where(c => c.Id == m.CaisseId).Select(c => c.CompteComptable).FirstOrDefault()).FirstOrDefaultAsync());
+
     static string Collectif(Tier? t, bool client, ParametresComptables k) =>
         (client ? t?.CompteClient : t?.CompteFournisseur) is { } c && !string.IsNullOrWhiteSpace(c) ? c.Trim() : client ? k.Clients : k.Fournisseurs;
 
@@ -385,7 +427,9 @@ public class ComptabiliteService(ErpDbContext db, Droits droits, AccesDepots acc
         foreach (var l in d.Lignes) { var c = await CompteVente(l.Article, l.Location, k); poids[c] = poids.GetValueOrDefault(c) + l.MontantHt; }
         if (poids.Count == 0) poids[k.VentesMarchandises] = d.TotalHt;
         foreach (var (compte, ht) in ComptaCalculs.Repartir(d.TotalHt, poids)) ComptaCalculs.Ajouter(lignes, compte, -signe * ht, lib);
-        ComptaCalculs.Ajouter(lignes, k.TvaCollectee, -signe * d.TotalTva, lib);
+        var tva = new Dictionary<string, decimal>();
+        foreach (var l in d.Lignes) { var c = await CompteTvaCollectee(l.TauxTvaId, l.TauxTvaValeur, k); tva[c] = tva.GetValueOrDefault(c) + l.MontantTva; }
+        AjouterTva(lignes, tva, k.TvaCollectee, -signe * d.TotalTva, lib);
         ComptaCalculs.Ajouter(lignes, k.TimbreVentes, -signe * d.MontantTimbre, lib);
         var ecart = ComptaCalculs.A3(d.TotalTtc - d.TotalHt - d.TotalTva - d.MontantTimbre);
         if (ecart != 0) ComptaCalculs.Ajouter(lignes, k.VentesMarchandises, -signe * ecart, lib);
@@ -410,7 +454,9 @@ public class ComptabiliteService(ErpDbContext db, Droits droits, AccesDepots acc
         }
         if (poids.Count == 0) poids[k.Achats] = f.TotalHt;
         foreach (var (compte, ht) in ComptaCalculs.Repartir(f.TotalHt, poids)) ComptaCalculs.Ajouter(lignes, compte, signe * ht, lib);
-        ComptaCalculs.Ajouter(lignes, k.TvaDeductible, signe * f.TotalTva, lib);
+        var tva = new Dictionary<string, decimal>();
+        foreach (var l in f.Lignes) { var c = await CompteTvaDeductible(null, l.TauxTvaValeur, k); tva[c] = tva.GetValueOrDefault(c) + l.MontantTva; }
+        AjouterTva(lignes, tva, k.TvaDeductible, signe * f.TotalTva, lib);
         ComptaCalculs.Ajouter(lignes, k.TimbreAchats, signe * f.MontantTimbre, lib);
         var ecart = ComptaCalculs.A3(f.TotalTtc - f.TotalHt - f.TotalTva - f.MontantTimbre);
         if (ecart != 0) ComptaCalculs.Ajouter(lignes, k.Achats, signe * ecart, lib);
@@ -418,15 +464,15 @@ public class ComptabiliteService(ErpDbContext db, Droits droits, AccesDepots acc
     }
 
     static string Tresorerie(ModePaiement? m, ParametresComptables k) =>
-        m?.Especes == true ? k.Caisse : m?.Cheque == true || m?.GenereTraite == true ? k.ValeursEncaissement : k.Banque;
+        Renseigne(m?.CompteComptable) is { } c ? c : m?.Especes == true ? k.Caisse : m?.Cheque == true || m?.GenereTraite == true ? k.ValeursEncaissement : k.Banque;
 
     async Task<EcritureComptable?> Reglement(Reglement r, ParametresComptables k)
     {
         var lignes = new List<LigneEcriture>();
         var lib = $"Règlement {r.Numero}{Tiers(r.Tier)}" + (r.Reference != null ? $" ({r.ModePaiement?.Libelle} {r.Reference})" : "");
-        var compte = Tresorerie(r.ModePaiement, k);
+        var compte = r.ModePaiement?.Especes == true && await CompteCaisse(x => x.ReglementId == r.Id) is { } cc ? cc : Tresorerie(r.ModePaiement, k);
         ComptaCalculs.Ajouter(lignes, compte, r.Montant, lib);
-        ComptaCalculs.Ajouter(lignes, k.RetenueSubie, r.MontantRetenue, lib);
+        ComptaCalculs.Ajouter(lignes, Renseigne(r.TauxRetenue?.CompteRetenueSubie) ?? k.RetenueSubie, r.MontantRetenue, lib);
         ComptaCalculs.Ajouter(lignes, Collectif(r.Tier, true, k), -(r.Montant + r.MontantRetenue), lib, r.TierId);
         return await Construire(r.ModePaiement?.Especes == true ? "CA" : "BQ", r.Date, lib, r.Numero, lignes, "Reglement", r.Id, $"RG:{r.Id}");
     }
@@ -436,15 +482,28 @@ public class ComptabiliteService(ErpDbContext db, Droits droits, AccesDepots acc
         var lignes = new List<LigneEcriture>();
         var lib = $"Paiement {p.Numero}{Tiers(p.Fournisseur)}" + (p.Reference != null ? $" ({p.ModePaiement?.Libelle} {p.Reference})" : "");
         ComptaCalculs.Ajouter(lignes, Collectif(p.Fournisseur, false, k), p.MontantBrut, lib, p.FournisseurId);
-        ComptaCalculs.Ajouter(lignes, p.ModePaiement?.Especes == true ? k.Caisse : k.Banque, -p.MontantNet, lib);
-        ComptaCalculs.Ajouter(lignes, k.RetenueOperee, -p.MontantRetenue, lib);
+        var tresor = p.ModePaiement?.Especes == true && await CompteCaisse(x => x.PaiementFournisseurId == p.Id) is { } cc ? cc
+            : Renseigne(p.ModePaiement?.CompteComptable) ?? (p.ModePaiement?.Especes == true ? k.Caisse : k.Banque);
+        ComptaCalculs.Ajouter(lignes, tresor, -p.MontantNet, lib);
+        // Retenue opérée : compte du taux de retenue de chaque facture réglée
+        if (p.MontantRetenue != 0)
+        {
+            var imp = await db.ImputationsAchat.AsNoTracking().Where(i => i.PaiementId == p.Id && i.MontantRetenue != 0)
+                .Select(i => new { i.MontantRetenue, Compte = i.TauxRetenueId == null ? null : db.TauxRetenue.Where(t => t.Id == i.TauxRetenueId).Select(t => t.CompteRetenueOperee).FirstOrDefault() })
+                .ToListAsync();
+            var poids = imp.GroupBy(i => Renseigne(i.Compte) ?? k.RetenueOperee).ToDictionary(g => g.Key, g => g.Sum(i => i.MontantRetenue));
+            if (poids.Count == 0 || poids.Values.Sum() == 0) poids = new() { [k.RetenueOperee] = 1 };
+            foreach (var (compte, m) in ComptaCalculs.Repartir(p.MontantRetenue, poids)) ComptaCalculs.Ajouter(lignes, compte, -m, lib);
+        }
         return await Construire(p.ModePaiement?.Especes == true ? "CA" : "BQ", p.Date, lib, p.Numero, lignes, "PaiementFournisseur", p.Id, $"PF:{p.Id}");
     }
 
     /// <summary>Paie du mois (bulletins validés) : charges brutes et patronales, dettes envers le personnel, les organismes sociaux et l'État.</summary>
     async Task<EcritureComptable?> Paie(int annee, int mois, ParametresComptables k)
     {
-        var b = await db.BulletinsPaie.AsNoTracking().Where(x => x.Annee == annee && x.Mois == mois && x.Statut == StatutBulletin.Valide).ToListAsync();
+        var b = await db.BulletinsPaie.AsNoTracking().Include(x => x.Lignes).Where(x => x.Annee == annee && x.Mois == mois && x.Statut == StatutBulletin.Valide).ToListAsync();
+        var rubriques = (await db.RubriquesPaie.AsNoTracking().Where(r => r.CompteComptable != null && r.CompteComptable != "").ToListAsync())
+            .ToDictionary(r => r.Code, r => r.CompteComptable!.Trim());
         if (b.Count == 0) return null;
         var lignes = new List<LigneEcriture>();
         var lib = $"Paie {mois:00}/{annee} ({b.Count} bulletin(s))";
@@ -454,13 +513,23 @@ public class ComptabiliteService(ErpDbContext db, Droits droits, AccesDepots acc
         var social = b.Sum(x => x.CnssSalarie) + patronal;
         var impots = b.Sum(x => x.Irpp + x.Css);
         var autres = b.Sum(x => x.AutresRetenues);
-        ComptaCalculs.Ajouter(lignes, k.Salaires, brut, lib);
+        // Brut réparti par compte des rubriques de gain (primes, indemnités…), le reste en salaires
+        var gains = new Dictionary<string, decimal>();
+        foreach (var l in b.SelectMany(x => x.Lignes).Where(l => l.Gain != 0))
+        { var c = rubriques.GetValueOrDefault(l.Code) ?? k.Salaires; gains[c] = gains.GetValueOrDefault(c) + l.Gain; }
+        if (gains.Count == 0 || gains.Values.Sum() == 0) gains = new() { [k.Salaires] = 1 };
+        foreach (var (compte, m) in ComptaCalculs.Repartir(brut, gains)) ComptaCalculs.Ajouter(lignes, compte, m, lib);
         ComptaCalculs.Ajouter(lignes, k.ChargesSociales, patronal, lib);
         ComptaCalculs.Ajouter(lignes, k.TaxesSalaires, taxes, lib);
         ComptaCalculs.Ajouter(lignes, k.OrganismesSociaux, -social, lib);
         ComptaCalculs.Ajouter(lignes, k.ImpotsRetenusSalaires, -impots, lib);
         ComptaCalculs.Ajouter(lignes, k.TaxesSalairesAPayer, -taxes, lib);
-        ComptaCalculs.Ajouter(lignes, k.PersonnelAvances, -autres, lib);
+        // Retenues sur le net (avances, prêts, oppositions) : compte de leur rubrique, sinon personnel - avances
+        var ret = b.SelectMany(x => x.Lignes).Where(l => l.Type == TypeRubrique.Retenue && l.Retenue != 0 && rubriques.ContainsKey(l.Code))
+            .GroupBy(l => rubriques[l.Code]).ToDictionary(g => g.Key, g => g.Sum(l => l.Retenue));
+        var affectees = Math.Min(autres, ret.Values.Sum());
+        if (affectees > 0) foreach (var (compte, m) in ComptaCalculs.Repartir(affectees, ret)) ComptaCalculs.Ajouter(lignes, compte, -m, lib);
+        ComptaCalculs.Ajouter(lignes, k.PersonnelAvances, -(autres - Math.Max(0, affectees)), lib);
         // Net dû au personnel : solde de l'écriture (absorbe l'arrondi du net)
         var net = lignes.Sum(l => l.Debit) - lignes.Sum(l => l.Credit);
         ComptaCalculs.Ajouter(lignes, k.PersonnelRemunerations, -net, lib);
@@ -476,14 +545,16 @@ public class ComptabiliteService(ErpDbContext db, Droits droits, AccesDepots acc
         if (t.Count == 0) return null;
         var lignes = new List<LigneEcriture>();
         var lib = $"Ventes POS {date:dd/MM/yyyy} — {t[0].Depot?.Libelle} ({t.Count} ticket(s))";
-        // Encaissements nets du rendu (le rendu sort des espèces)
+        // Encaissements nets du rendu (le rendu sort des espèces) ; espèces sur le compte propre de la caisse du ticket s'il existe
+        var caisses = await db.Caisses.AsNoTracking().Where(c => c.CompteComptable != null && c.CompteComptable != "").ToDictionaryAsync(c => c.Id, c => c.CompteComptable!.Trim());
         foreach (var x in t)
         {
+            var especes = x.CaisseId is { } cid && caisses.TryGetValue(cid, out var cc) ? cc : k.Caisse;
             var paye = x.Paiements.Sum(p => p.Montant);
             var rendu = paye - x.TotalTtc;
-            foreach (var p in x.Paiements) ComptaCalculs.Ajouter(lignes, Tresorerie(p.ModePaiement, k), p.Montant, lib);
-            if (rendu != 0) ComptaCalculs.Ajouter(lignes, k.Caisse, -rendu, lib);
-            if (x.Paiements.Count == 0) ComptaCalculs.Ajouter(lignes, k.Caisse, x.TotalTtc, lib);
+            foreach (var p in x.Paiements) ComptaCalculs.Ajouter(lignes, p.ModePaiement?.Especes == true && Renseigne(p.ModePaiement.CompteComptable) == null ? especes : Tresorerie(p.ModePaiement, k), p.Montant, lib);
+            if (rendu != 0) ComptaCalculs.Ajouter(lignes, especes, -rendu, lib);
+            if (x.Paiements.Count == 0) ComptaCalculs.Ajouter(lignes, especes, x.TotalTtc, lib);
         }
         // Ventes HT par compte affecté aux articles (ou à leur famille)
         var ids = t.SelectMany(x => x.Lignes).Select(l => l.ArticleId).Distinct().ToList();
@@ -492,7 +563,9 @@ public class ComptabiliteService(ErpDbContext db, Droits droits, AccesDepots acc
         foreach (var l in t.SelectMany(x => x.Lignes)) { var c = await CompteVente(arts.GetValueOrDefault(l.ArticleId), false, k); poids[c] = poids.GetValueOrDefault(c) + l.MontantHt; }
         if (poids.Count == 0) poids[k.VentesMarchandises] = 1;
         foreach (var (compte, ht) in ComptaCalculs.Repartir(t.Sum(x => x.TotalHt), poids)) ComptaCalculs.Ajouter(lignes, compte, -ht, lib);
-        ComptaCalculs.Ajouter(lignes, k.TvaCollectee, -t.Sum(x => x.TotalTva), lib);
+        var tva = new Dictionary<string, decimal>();
+        foreach (var l in t.SelectMany(x => x.Lignes)) { var c = await CompteTvaCollectee(null, l.TauxTva, k); tva[c] = tva.GetValueOrDefault(c) + l.MontantTva; }
+        AjouterTva(lignes, tva, k.TvaCollectee, -t.Sum(x => x.TotalTva), lib);
         var ecart = lignes.Sum(l => l.Debit) - lignes.Sum(l => l.Credit);
         if (ecart != 0) ComptaCalculs.Ajouter(lignes, k.VentesMarchandises, -ecart, lib);
         return await Construire(t.All(x => x.Paiements.All(p => p.ModePaiement?.Especes == true)) ? "CA" : "VT", date, lib, null, lignes, "Pos", depotId, $"POS:{date:yyyyMMdd}:{depotId}");
@@ -606,8 +679,9 @@ public class ComptabiliteService(ErpDbContext db, Droits droits, AccesDepots acc
         await Actif();
         var k = await Comptes();
         var l = Lignes(du, au, brouillard);
-        var collectee = await l.Where(x => x.CompteCode.StartsWith(k.TvaCollectee)).SumAsync(x => (decimal?)(x.Credit - x.Debit)) ?? 0;
-        var deductible = await l.Where(x => x.CompteCode.StartsWith(k.TvaDeductible)).SumAsync(x => (decimal?)(x.Debit - x.Credit)) ?? 0;
+        var (detailC, detailD) = await SoldesTva(l, k);
+        var collectee = detailC.Sum(x => x.Montant);
+        var deductible = detailD.Sum(x => x.Montant);
         var ca = await l.Where(x => db.ComptesComptables.Any(c => c.Id == x.CompteId && c.Nature == NatureCompte.Produit)
                 && db.Ecritures.Any(e => e.Id == x.EcritureId && (e.Source == "FactureVente" || e.Source == "Pos"))).SumAsync(x => (decimal?)(x.Credit - x.Debit)) ?? 0;
         var solde = collectee - deductible;
@@ -615,7 +689,22 @@ public class ComptabiliteService(ErpDbContext db, Droits droits, AccesDepots acc
         {
             Du = du, Au = au, ChiffreAffairesHt = ca, Collectee = collectee, Deductible = deductible,
             APayer = Math.Max(0, solde), Credit = Math.Max(0, -solde), CompteCollectee = k.TvaCollectee, CompteDeductible = k.TvaDeductible, Plan = k.Plan,
+            DetailCollectee = detailC, DetailDeductible = detailD,
         };
+    }
+
+    public record SoldeTva(string Compte, string? Libelle, decimal Montant);
+
+    /// <summary>Soldes des comptes de TVA collectée et déductible (comptes des paramètres, des taux et leurs sous-comptes).</summary>
+    async Task<(List<SoldeTva> Collectee, List<SoldeTva> Deductible)> SoldesTva(IQueryable<LigneEcriture> l, ParametresComptables k)
+    {
+        var parCompte = await l.GroupBy(x => x.CompteCode).Select(g => new { Compte = g.Key, D = g.Sum(x => x.Debit), C = g.Sum(x => x.Credit) }).ToListAsync();
+        var noms = await db.ComptesComptables.AsNoTracking().ToDictionaryAsync(c => c.Code, c => c.Libelle);
+        var coll = await ComptesTva(true, k); var ded = await ComptesTva(false, k);
+        List<SoldeTva> Filtrer(HashSet<string> prefixes, bool credit) => parCompte.Where(x => prefixes.Any(p => x.Compte.StartsWith(p)))
+            .Select(x => new SoldeTva(x.Compte, noms.GetValueOrDefault(x.Compte), credit ? x.C - x.D : x.D - x.C)).Where(x => x.Montant != 0).OrderBy(x => x.Compte).ToList();
+        var c = Filtrer(coll, true);
+        return (c, Filtrer(ded, false).Where(x => !c.Any(y => y.Compte == x.Compte)).ToList());
     }
 
     /// <summary>Écriture de liquidation de la TVA du mois : solde les comptes collectée et déductible vers « à payer » ou « crédit ».</summary>
@@ -625,13 +714,14 @@ public class ComptabiliteService(ErpDbContext db, Droits droits, AccesDepots acc
         var k = await Comptes();
         var cle = $"TVA:{du:yyyyMMdd}-{au:yyyyMMdd}";
         if (await db.Ecritures.AnyAsync(e => e.CleSource == cle)) throw new ErreurMetier("La TVA de cette période est déjà liquidée.");
-        var l = Lignes(du, au, true);
-        var collectee = await l.Where(x => x.CompteCode == k.TvaCollectee).SumAsync(x => (decimal?)(x.Credit - x.Debit)) ?? 0;
-        var deductible = await l.Where(x => x.CompteCode == k.TvaDeductible).SumAsync(x => (decimal?)(x.Debit - x.Credit)) ?? 0;
+        var (detailC, detailD) = await SoldesTva(Lignes(du, au, true), k);
+        var collectee = detailC.Sum(x => x.Montant);
+        var deductible = detailD.Sum(x => x.Montant);
         var lignes = new List<LigneEcriture>();
         var lib = $"Liquidation de la TVA du {du:dd/MM/yyyy} au {au:dd/MM/yyyy}";
-        ComptaCalculs.Ajouter(lignes, k.TvaCollectee, collectee, lib);
-        ComptaCalculs.Ajouter(lignes, k.TvaDeductible, -deductible, lib);
+        foreach (var x in detailC) ComptaCalculs.Ajouter(lignes, x.Compte, x.Montant, lib);
+        foreach (var x in detailD) ComptaCalculs.Ajouter(lignes, x.Compte, -x.Montant, lib);
+        if (lignes.Count == 0) throw new ErreurMetier("Aucune TVA à liquider sur la période.");
         var solde = collectee - deductible;
         ComptaCalculs.Ajouter(lignes, solde >= 0 ? k.TvaAPayer : k.CreditTva, -solde, lib);
         var e = await Construire("OD", au, lib, null, lignes, "LiquidationTva", null, cle);

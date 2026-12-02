@@ -145,7 +145,7 @@ public class CaissesController(ErpDbContext db, CaisseService service) : Control
 }
 
 public record CaisseParamSaisie(string? Code, string Libelle, int? ResponsableId, List<int>? Utilisateurs, decimal SoldeOuverture,
-    DateOnly DateOuverture, decimal Plafond, bool AutoriserNegatif, bool Actif, string? Notes);
+    DateOnly DateOuverture, decimal Plafond, bool AutoriserNegatif, bool Actif, string? Notes, string? CompteComptable = null);
 
 /// <summary>Paramétrage des caisses : titulaire, utilisateurs avec qui la caisse est partagée, solde d'ouverture.</summary>
 [ApiController]
@@ -162,7 +162,7 @@ public class CaissesParamController(ErpDbContext db, SequenceService sequences) 
     public async Task<object> Liste() => await db.Caisses.AsNoTracking().OrderBy(c => c.Code).Select(c => new
     {
         c.Id, c.Code, c.Libelle, c.ResponsableId, Responsable = c.Responsable == null ? null : c.Responsable.NomComplet,
-        Utilisateurs = c.Utilisateurs.Select(u => u.UtilisateurId).ToList(), c.SoldeOuverture, c.DateOuverture, c.Plafond, c.AutoriserNegatif, c.Actif, c.Notes,
+        Utilisateurs = c.Utilisateurs.Select(u => u.UtilisateurId).ToList(), c.SoldeOuverture, c.DateOuverture, c.Plafond, c.AutoriserNegatif, c.Actif, c.Notes, c.CompteComptable,
         Mouvements = db.MouvementsCaisse.Count(m => m.CaisseId == c.Id)
     }).ToListAsync();
 
@@ -205,6 +205,7 @@ public class CaissesParamController(ErpDbContext db, SequenceService sequences) 
         if (s.ResponsableId != null && !await db.Utilisateurs.AnyAsync(u => u.Id == s.ResponsableId)) throw new ErreurMetier("Titulaire inconnu.");
         c.Libelle = s.Libelle.Trim(); c.ResponsableId = s.ResponsableId; c.SoldeOuverture = Montant.A3(s.SoldeOuverture); c.DateOuverture = s.DateOuverture;
         c.Plafond = s.Plafond; c.AutoriserNegatif = s.AutoriserNegatif; c.Actif = s.Actif; c.Notes = s.Notes;
+        c.CompteComptable = string.IsNullOrWhiteSpace(s.CompteComptable) ? null : s.CompteComptable.Trim();
         c.Utilisateurs.RemoveAll(u => !ids.Contains(u.UtilisateurId));
         foreach (var u in ids.Where(u => c.Utilisateurs.All(x => x.UtilisateurId != u))) c.Utilisateurs.Add(new CaisseUtilisateur { UtilisateurId = u });
         await Task.CompletedTask;

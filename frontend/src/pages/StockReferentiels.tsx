@@ -1,3 +1,4 @@
+import CompteSelect from "../components/CompteSelect";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../api";
@@ -50,8 +51,9 @@ export function Familles() {
             <Field label="Mode de prix"><select {...b.select("modePrix", false)}>{Object.entries(MODES_PRIX).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></Field>
             <Field label="Taux de marge par défaut (%)"><input {...b.num("tauxMarge")} /></Field>
             {l?.parametres?.comptabiliteActive && <>
-              <Field label="Compte de vente" aide="Hérité par les sous-familles et les articles sans compte propre"><input {...b.text("compteVente")} /></Field>
-              <Field label="Compte d'achat"><input {...b.text("compteAchat")} /></Field>
+              <Field label="Compte de vente" aide="Hérité par les sous-familles et les articles sans compte propre">
+                <CompteSelect value={edit.compteVente} natures={["Produit"]} defaut="famille parente ou ventes" onChange={(v) => setEdit({ ...edit, compteVente: v })} /></Field>
+              <Field label="Compte d'achat"><CompteSelect value={edit.compteAchat} natures={["Charge", "Actif"]} defaut="famille parente ou achats" onChange={(v) => setEdit({ ...edit, compteAchat: v })} /></Field>
             </>}
             <div className="field checks"><span>État</span><label><input {...b.check("actif")} /> Active</label></div>
           </div>

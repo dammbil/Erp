@@ -328,6 +328,9 @@ public class TauxTva : Entity
     public string Libelle { get; set; } = "";
     public decimal Taux { get; set; }
     public bool ParDefaut { get; set; }
+    /// <summary>Comptabilité : comptes de TVA propres au taux (ex. 436711 collectée 19 %) ; vides = comptes des paramètres comptables.</summary>
+    public string? CompteCollectee { get; set; }
+    public string? CompteDeductible { get; set; }
     public bool Actif { get; set; } = true;
 }
 
@@ -347,6 +350,8 @@ public class ModePaiement : Entity
     public bool Carte { get; set; }
     /// <summary>Code moyen de paiement TEIF (ex. I-114…), à vérifier dans le guide TTN.</summary>
     public string? CodeTeif { get; set; }
+    /// <summary>Comptabilité : compte de trésorerie des encaissements et décaissements de ce mode (ex. 5311 chèques à encaisser, 5321 banque).</summary>
+    public string? CompteComptable { get; set; }
     public bool Actif { get; set; } = true;
 }
 
@@ -360,6 +365,9 @@ public class TauxRetenue : Entity
     public BaseRetenue Base { get; set; } = BaseRetenue.TTC;
     /// <summary>Code de l'opération dans la nomenclature TEJ (ex. RS1_000001).</summary>
     public string? CodeTej { get; set; }
+    /// <summary>Comptabilité : compte de la retenue subie (déduite par un client) et de la retenue opérée (sur un fournisseur).</summary>
+    public string? CompteRetenueSubie { get; set; }
+    public string? CompteRetenueOperee { get; set; }
     public bool Actif { get; set; } = true;
 }
 

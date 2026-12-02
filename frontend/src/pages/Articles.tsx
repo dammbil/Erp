@@ -7,6 +7,7 @@ import LienPiece from "../components/LienPiece";
 import { api, qs } from "../api";
 import TierPicker from "../components/TierPicker";
 import CodeAuto from "../components/CodeAuto";
+import CompteSelect from "../components/CompteSelect";
 import { MODES_PRIX, SUIVIS, TYPES_MVT, VALORISATIONS, date, money, pct, qte, UNITES_LOC } from "../format";
 import { Badge, Erreur, Field, Info, Options, PageHeader, Pagination, action, bind, invaliderListes, useListes, useLoad } from "../ui";
 
@@ -280,8 +281,10 @@ export function ArticleForm() {
 
       {onglet === "compta" && (
         <div className="carte form-grille">
-          <Field label="Compte de vente (produit)" aide="Vide : compte de la famille, sinon 707 marchandises / 705 services (Jordanie : 411 / 412)."><input {...b.text("compteVente")} /></Field>
-          <Field label="Compte d'achat (charge)" aide="Vide : compte de la famille, sinon 607 achats de marchandises (Jordanie : 511)."><input {...b.text("compteAchat")} /></Field>
+          <Field label="Compte de vente (produit)" aide="Par défaut : compte de la famille, sinon ventes de marchandises / prestations de services.">
+            <CompteSelect value={a.compteVente} natures={["Produit"]} defaut="famille ou ventes" onChange={(v) => setA({ ...a, compteVente: v })} /></Field>
+          <Field label="Compte d'achat (charge)" aide="Par défaut : compte de la famille, sinon achats de marchandises.">
+            <CompteSelect value={a.compteAchat} natures={["Charge", "Actif"]} defaut="famille ou achats" onChange={(v) => setA({ ...a, compteAchat: v })} /></Field>
           <p className="large aide">Ordre d'application lors de la comptabilisation : article, puis famille (et ses familles parentes), puis compte par défaut. Affectation en masse : Comptabilité › Affectation des comptes.</p>
         </div>
       )}

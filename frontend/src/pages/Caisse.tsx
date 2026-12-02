@@ -5,6 +5,7 @@ import { api, qs } from "../api";
 import { addDays, date, money, today } from "../format";
 import { Badge, Erreur, Field, Info, Modal, Options, PageHeader, action, bind, invaliderListes, useListes, useLoad, useLigneCiblee } from "../ui";
 import TierPicker from "../components/TierPicker";
+import CompteSelect from "../components/CompteSelect";
 
 export const TYPES_MVT_CAISSE: Record<string, string> = {
   Encaissement: "Encaissement client", Decaissement: "Paiement fournisseur", Entree: "Entrée diverse", Sortie: "Sortie diverse",
@@ -318,6 +319,7 @@ export function CloturesCaisse() {
 
 /** Paramétrage › Caisses : titulaire, partage, solde d'ouverture. */
 export function ParamCaisses() {
+  const l = useListes();
   const { data, error, reload } = useLoad<any[]>("/param/caisses");
   const { data: users } = useLoad<any[]>("/param/caisses/utilisateurs");
   const [edit, setEdit] = useState<any>(null);
@@ -380,6 +382,8 @@ export function ParamCaisses() {
               <label><input {...b.check("autoriserNegatif")} /> Autoriser un solde négatif</label>
               <label><input {...b.check("actif")} /> Active</label>
             </div>
+            {l?.parametres?.comptabiliteActive && <Field label="Compte comptable de la caisse" aide="Encaissements et décaissements en espèces de cette caisse (règlements, point de vente). Par défaut : caisse des paramètres comptables.">
+              <CompteSelect value={edit.compteComptable} natures={["Actif"]} defaut="caisse" onChange={(v) => setEdit({ ...edit, compteComptable: v })} /></Field>}
             <Field label="Notes" large><input {...b.text("notes")} /></Field>
           </div>
           <div className="actions" style={{ marginTop: 14 }}>
