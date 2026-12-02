@@ -548,7 +548,14 @@ Eq("JO-MN", JoFotaraBuilder.CodeGouvernorat("معان"), "gouvernorat en arabe")
         ("Combien d'employés avons-nous ?", "rh_effectif"), ("Qui est en congé aujourd'hui ?", "rh_absences"), ("combien de retards aujourd'hui", "rh_presence"),
         ("masse salariale du mois", "paie_masse"), ("ordres de fabrication en cours", "fabrication_of"), ("contrats de location en cours", "location"),
         ("combien de tables sont occupées", "restauration"), ("où en sont les chantiers", "btp_chantiers"), ("résultat analytique par centre", "analytique"),
-        ("factures électroniques refusées", "efacture"), ("كم عدد الموظفين", "rh_effectif"), ("رصيد البنك", "tresorerie"),
+        ("factures électroniques refusées", "efacture"), ("كم عدد الموظفين", "rh_effectif"), ("رصيد البنك", "compte_courant"),
+        ("trésorerie", "tresorerie"), ("solde du compte courant", "compte_courant"), ("compte courant BIAT", "compte_courant"), ("mouvements bancaires du mois", "compte_courant"),
+        ("solde de la banque", "compte_courant"), ("état de caisse", "etat_caisse"), ("solde de caisse aujourd'hui", "etat_caisse"), ("caisse", "etat_caisse"),
+        ("fond de caisse", "etat_caisse"), ("compte courant du client Dupont", "releve_tiers"), ("relevé du client Atlas", "releve_tiers"), ("solde du fournisseur Alpha", "releve_tiers"),
+        ("prévision de trésorerie", "previsions_tresorerie"), ("TVA à payer ce mois", "tva_periode"), ("chèques impayés", "cheques_impayes"), ("chèques sans provision", "cheques_impayes"),
+        ("évolution du CA", "comparaison_ca"), ("ventes par rapport au mois dernier", "comparaison_ca"), ("factures à échéance", "echeances_clients"),
+        ("points d'attention", "alertes"), ("quoi de neuf ?", "alertes"), ("résultat comptable de l'année", "resultat_comptable"),
+        ("ça va ?", "ca_va"), ("qui es-tu ?", "qui_es_tu"), ("au revoir", "au_revoir"), ("quelle date sommes-nous ?", "date_heure"),
     })
         Eq(outil, O(q), $"Assistant : « {q} »");
     var mDernier = AssistantRouteur.Analyser("CA du mois dernier", auj);
@@ -558,6 +565,8 @@ Eq("JO-MN", JoFotaraBuilder.CodeGouvernorat("معان"), "gouvernorat en arabe")
     var t2 = AssistantRouteur.Analyser("achats T2", auj);
     Eq((new DateOnly(2026, 4, 1), new DateOnly(2026, 6, 30)), (t2.Du, t2.Au), "Assistant : trimestre");
     Eq("dupont", AssistantRouteur.Analyser("Situation du client Dupont ce mois", auj).Recherche, "Assistant : entité extraite sans la période");
+    Eq("biat", AssistantRouteur.Analyser("solde de la banque BIAT", auj).Recherche, "Assistant : banque recherchée");
+    Eq("dupont", AssistantRouteur.Analyser("compte courant du client Dupont", auj).Recherche, "Assistant : client du compte courant");
     Eq("ciment", AssistantRouteur.Analyser("Quel est le stock de l'article ciment ?", auj).Recherche, "Assistant : article extrait");
     Eq(null, AssistantRouteur.Analyser("raconte une blague", auj).Outil, "Assistant : question hors ERP non routée");
     Eq(true, AssistantRouteur.Suite(AssistantRouteur.Analyser("et le mois dernier ?", auj)), "Assistant : question de suite (période seule)");
