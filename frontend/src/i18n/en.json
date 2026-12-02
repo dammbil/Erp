@@ -3998,5 +3998,15 @@
   "Corriger le coût moyen (tracé dans les mouvements)": "Correct the average cost (logged in stock movements)",
   "Nouveau coût moyen pondéré HT :": "New weighted average cost (excl. tax):",
   "Motif de la correction (facultatif) :": "Reason for the correction (optional):",
-  "Coût moyen invalide.": "Invalid average cost."
+  "Coût moyen invalide.": "Invalid average cost.",
+  "Compte TVA collectée": "Output VAT account",
+  "Compte TVA déductible": "Input VAT account",
+  "Compte retenue subie (clients)": "Withholding suffered account (customers)",
+  "Compte retenue opérée (fournisseurs)": "Withholding applied account (suppliers)",
+  "Compte de trésorerie": "Cash/bank account",
+  "Compte du timbre sur ventes": "Stamp duty account (sales)",
+  "Compte du timbre sur achats": "Stamp duty account (purchases)",
+  "Enregistrer les comptes du timbre": "Save stamp duty accounts",
+  "Compte comptable de la caisse": "Cash register ledger account",
+  "Rechercher un article ou une prestation (code, désignation, code-barres)…": "Search an item or service (code, name, barcode)…"
 }

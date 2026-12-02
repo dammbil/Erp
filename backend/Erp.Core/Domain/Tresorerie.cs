@@ -18,6 +18,8 @@ public class Caisse : Entity
     public decimal Plafond { get; set; }
     /// <summary>Autoriser un solde négatif (déconseillé).</summary>
     public bool AutoriserNegatif { get; set; }
+    /// <summary>Comptabilité : compte de caisse propre (ex. 5412 caisse magasin) ; vide = caisse des paramètres comptables.</summary>
+    public string? CompteComptable { get; set; }
     public bool Actif { get; set; } = true;
     public string? Notes { get; set; }
 }
