@@ -42,7 +42,7 @@ export default function SelectRecherche() {
   const [cible, setCible] = useState<HTMLSelectElement | null>(null);
   const [q, setQ] = useState("");
   const [actif, setActif] = useState(0);
-  const [pos, setPos] = useState<{ left: number; top: number; width: number; haut: boolean; maxH: number } | null>(null);
+  const [pos, setPos] = useState<{ left: number; top: number; width: number; height: number; largeurListe: number; haut: boolean; maxH: number } | null>(null);
   const [options, setOptions] = useState<Choix[]>([]);
   const champ = useRef<HTMLInputElement>(null);
   const liste = useRef<HTMLDivElement>(null);
@@ -96,12 +96,12 @@ export default function SelectRecherche() {
   const placer = useCallback(() => {
     if (!cible) return;
     if (!cible.isConnected) { setCible(null); return; }
+    // Le champ de recherche se pose exactement sur la liste (on tape « dans le champ ») ; les propositions s'ouvrent dessous ou dessus
     const r = cible.getBoundingClientRect();
     const bas = window.innerHeight - r.bottom - 8, haut = r.top - 8;
-    const versLeHaut = bas < 260 && haut > bas;
-    const width = Math.min(Math.max(r.width, 260), window.innerWidth - 16);
-    const left = Math.min(Math.max(8, document.dir === "rtl" ? r.right - width : r.left), window.innerWidth - width - 8);
-    setPos({ left, top: versLeHaut ? r.top - 4 : r.bottom + 4, width, haut: versLeHaut, maxH: Math.min(360, Math.max(160, versLeHaut ? haut : bas)) });
+    const versLeHaut = bas < 220 && haut > bas;
+    const largeurListe = Math.min(Math.max(r.width, 260), window.innerWidth - 16);
+    setPos({ left: r.left, top: r.top, width: r.width, height: r.height, largeurListe, haut: versLeHaut, maxH: Math.min(340, Math.max(140, versLeHaut ? haut : bas) - 30) });
   }, [cible]);
 
   useLayoutEffect(() => {
@@ -187,15 +187,20 @@ export default function SelectRecherche() {
     );
   });
 
+  const rtl = document.dir === "rtl";
+  const decalage = Math.min(0, window.innerWidth - 8 - (pos.left + pos.largeurListe));   // la liste ne déborde pas de l'écran
   return createPortal(
-    <div ref={boite} className={`select-recherche${pos.haut ? " haut" : ""}`} role="dialog"
-      style={{ left: pos.left, width: pos.width, ...(pos.haut ? { bottom: window.innerHeight - pos.top } : { top: pos.top }) }}>
-      <input ref={champ} className="sr-champ" value={q} placeholder={t("Rechercher…")} aria-label={t("Rechercher…")} autoComplete="off" spellCheck={false}
+    <div ref={boite} className={`select-recherche${pos.haut ? " haut" : ""}`} style={{ left: pos.left, top: pos.top, width: pos.width }}>
+      <input ref={champ} className="sr-champ" value={q} style={{ height: pos.height }} autoComplete="off" spellCheck={false}
+        placeholder={options.find((o) => o.valeur === cible.value)?.texte.trim() || t("Rechercher…")} aria-label={t("Rechercher…")}
+        role="combobox" aria-expanded aria-autocomplete="list"
         onChange={(e) => { setQ(e.target.value); setActif(0); }} onKeyDown={touche} />
-      <div ref={liste} className="sr-liste" role="listbox" style={{ maxHeight: pos.maxH }}>
-        {lignes.length ? lignes : <div className="sr-aucun">{t("Aucun résultat")}</div>}
+      <div className="sr-panneau" role="listbox" style={{ width: pos.largeurListe, ...(rtl ? { right: 0 } : { left: decalage }) }}>
+        <div ref={liste} className="sr-liste" style={{ maxHeight: pos.maxH }}>
+          {lignes.length ? lignes : <div className="sr-aucun">{t("Aucun résultat")}</div>}
+        </div>
+        {options.length > 12 && <div className="sr-pied">{filtrees.length} / {options.length}</div>}
       </div>
-      {options.length > 12 && <div className="sr-pied">{filtrees.length} / {options.length}</div>}
     </div>,
     document.body,
   );
