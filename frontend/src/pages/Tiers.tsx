@@ -1,3 +1,4 @@
+import Icone from "../components/Icone";
 import ArticlePicker from "../components/ArticlePicker";
 import CompteSelect from "../components/CompteSelect";
 import { useEffect, useState } from "react";
@@ -127,7 +128,7 @@ export function TierForm() {
 
   return (
     <>
-      <PageHeader titre={t.id ? `${t.code} — ${t.raisonSociale}` : "Nouveau tiers"}>
+      <PageHeader titre={t.id ? <EnteteTiers t={t} /> : "Nouveau tiers"}>
         {t.id > 0 && t.estProspect && !t.estClient && <button className="btn primaire d-modifier" onClick={() => changerRoles({ client: true, fournisseur: t.estFournisseur, prospect: false })}>Convertir en client</button>}
         {t.id > 0 && (t.estClient || t.estProspect) && <Link className="btn dm-devis-creer" to={`/documents/devis/nouveau?tierId=${t.id}`}>+ Devis</Link>}
         {t.id > 0 && t.estClient && <Link className="btn dm-factures-creer" to={`/documents/factures/nouveau?tierId=${t.id}`}>+ Facture</Link>}
@@ -376,6 +377,40 @@ function Releve({ tierId }: { tierId: number }) {
           })}
         </tbody>
       </table>
+    </div>
+  );
+}
+
+/** En-tête de la fiche : nom en évidence, code et rôles, puis coordonnées cliquables (adresse, téléphone, mobile, e-mail, contact principal). */
+function EnteteTiers({ t }: { t: any }) {
+  const nom = [t.raisonSociale, t.prenom].filter(Boolean).join(" ");
+  const adresse = [t.adresse, [t.codePostal, t.ville].filter(Boolean).join(" "), t.gouvernorat].filter(Boolean).join(", ");
+  const contact = (t.contacts ?? []).find((c: any) => c.principal) ?? (t.contacts ?? [])[0];
+  const tel = (v: string) => v.replace(/[^\d+]/g, "");
+  return (
+    <div className="entete-tiers">
+      <div className="et-nom">
+        <span data-no-i18n>{nom || "—"}</span>
+        {t.nomCommercial && t.nomCommercial !== nom && <small data-no-i18n>{t.nomCommercial}</small>}
+      </div>
+      <div className="et-ligne">
+        <span className="et-code" data-no-i18n>{t.code}</span>
+        {t.estClient && <span className="badge vert">Client</span>}
+        {t.estFournisseur && <span className="badge bleu">Fournisseur</span>}
+        {t.estProspect && <span className="badge orange">Prospect</span>}
+        {!t.actif && <span className="badge rouge">Inactif</span>}
+      </div>
+      <div className="et-coord">
+        {adresse && <span title="Adresse"><Icone nom="localisation" /><span data-no-i18n>{adresse}</span></span>}
+        {t.telephone && <a href={`tel:${tel(t.telephone)}`} title="Téléphone"><Icone nom="telephone" /><span data-no-i18n>{t.telephone}</span></a>}
+        {t.mobile && <a href={`tel:${tel(t.mobile)}`} title="Mobile"><Icone nom="mobile" /><span data-no-i18n>{t.mobile}</span></a>}
+        {t.email && <a href={`mailto:${t.email}`} title="E-mail"><Icone nom="email" /><span data-no-i18n>{t.email}</span></a>}
+        {contact && <span title="Contact principal"><Icone nom="utilisateur" />
+          <span data-no-i18n>{[contact.civilite, contact.nom].filter(Boolean).join(" ")}</span>{contact.fonction && <small data-no-i18n> · {contact.fonction}</small>}
+          {contact.telephone && <a href={`tel:${tel(contact.telephone)}`} data-no-i18n> · {contact.telephone}</a>}
+          {contact.email && <a href={`mailto:${contact.email}`} data-no-i18n> · {contact.email}</a>}</span>}
+        {!adresse && !t.telephone && !t.mobile && !t.email && !contact && <span className="doux">Aucune coordonnée : complétez l'onglet Général ou Contacts.</span>}
+      </div>
     </div>
   );
 }

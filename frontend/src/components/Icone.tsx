@@ -33,6 +33,11 @@ export const ICONES: Record<string, string> = {
   analytique: "M4 3h16v18H4zM8 7h8M8 11h3M8 15h3M8 18h3M15 13v5M18 10v8",
   paie: "M3 6h18v12H3zM3 10h18M7 15h4M15 15h2",
   rh: "M9 7a3 3 0 1 0 0-.01M3 20v-2a5 5 0 0 1 10 0v2M16 3h5v18h-5M18 8h1M18 12h1M18 16h1",
+  localisation: "M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21zM12 12a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z",
+  telephone: "M5 3h4l2 5-2.5 1.5a11 11 0 0 0 6 6L16 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 5a2 2 0 0 1 2-2z",
+  mobile: "M7 2h10v20H7zM11 18h2",
+  email: "M3 5h18v14H3zM3 6l9 7 9-7",
+  utilisateur: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0",
 };
 export default function Icone({ nom }: { nom: string }) {
   return <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={ICONES[nom]} /></svg>;
