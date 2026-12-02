@@ -4057,5 +4057,7 @@
   "Compte comptable de la caisse": "Cash register ledger account",
   "Rechercher un article ou une prestation (code, désignation, code-barres)…": "Search an item or service (code, name, barcode)…",
   "Rechercher…": "Search…",
-  "Aucun résultat": "No results"
+  "Aucun résultat": "No results",
+  "Contact principal": "Main contact",
+  "Aucune coordonnée : complétez l'onglet Général ou Contacts.": "No contact details: fill in the General or Contacts tab."
 }
