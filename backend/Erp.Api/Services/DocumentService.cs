@@ -222,7 +222,10 @@ public class DocumentService(ErpDbContext db, SequenceService sequences, TierSer
         var lignesBon = await db.LignesDocument.Where(l => l.DocumentId == id && l.LigneBonStockId != null).Select(l => l.LigneBonStockId!.Value).ToListAsync();
         var bons = await db.LignesBonStock.Where(l => lignesBon.Contains(l.Id)).Select(l => l.BonStockId).Distinct().ToListAsync();
         await db.BonsStock.Where(b => bons.Contains(b.Id) && b.Statut == StatutBonStock.Facture).ExecuteUpdateAsync(x => x.SetProperty(b => b.Statut, StatutBonStock.Valide));
-        if (ef != null) db.FacturesElectroniques.Remove(ef);
+        // JoFotara : le compteur ICV et l'UUID déjà attribués sont conservés pour la prochaine génération (pas de trou dans l'ICV) ;
+        // le XML devient obsolète et sera régénéré. Sans ICV (El Fatoora), la préparation non transmise est supprimée.
+        if (ef is { Icv: not null }) { ef.Xml = ""; ef.Statut = StatutEfacture.Genere; ef.Message = "Pièce rouverte : XML à régénérer."; }
+        else if (ef != null) db.FacturesElectroniques.Remove(ef);
         await db.Ecritures.Where(e => e.CleSource == cle && e.Statut == StatutEcriture.Brouillard).ExecuteDeleteAsync();
         db.JournalEfacture.Add(new JournalEfacture { DocumentId = id, Utilisateur = utilisateur, Operation = "Réouverture", Message = $"{numero} rouvert en brouillon (numéro rendu à la séquence)." });
         await db.SaveChangesAsync();
