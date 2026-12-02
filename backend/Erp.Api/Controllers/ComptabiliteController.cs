@@ -51,7 +51,24 @@ public class ComptabiliteController(ComptabiliteService service) : ControllerBas
     public Task<object> Comptabiliser(ComptabilisationSaisie s) => service.Comptabiliser(s);
 
     [HttpGet("grand-livre")]
-    public Task<object> GrandLivre(string? compte, DateOnly? du, DateOnly? au, bool brouillard = false) => service.GrandLivre(compte ?? "", Debut(du), Fin(au), brouillard);
+    public Task<object> GrandLivre(string? compte, DateOnly? du, DateOnly? au, int? tierId, bool brouillard = false) => service.GrandLivre(compte ?? "", Debut(du), Fin(au), brouillard, tierId);
+    [HttpGet("balance-auxiliaire")]
+    public Task<object> BalanceAuxiliaire(DateOnly? du, DateOnly? au, bool fournisseurs = false, bool brouillard = false, bool nonSoldes = false) =>
+        service.BalanceAuxiliaire(fournisseurs, Debut(du), Fin(au), brouillard, nonSoldes);
+
+    [HttpGet("affectations/familles")] public Task<object> AffectationsFamilles() => service.AffectationsFamilles();
+    [Droit(ActionDroit.Modifier), HttpPut("affectations/familles/{id:int}")]
+    public Task<object> AffecterFamille(int id, AffectationArticle s) => service.AffecterFamille(id, s);
+    [HttpGet("affectations/articles")]
+    public Task<object> AffectationsArticles(string? q, int? familleId, bool sansCompte = false, int page = 1) => service.AffectationsArticles(q, familleId, sansCompte, page);
+    [Droit(ActionDroit.Modifier), HttpPost("affectations/articles")]
+    public async Task<object> AffecterArticles(AffectationLot s) => new { Modifies = await service.AffecterArticles(s) };
+    [HttpGet("affectations/tiers")]
+    public Task<object> AffectationsTiers(string? q, bool fournisseurs = false, int page = 1) => service.AffectationsTiers(fournisseurs, q, page);
+    [Droit(ActionDroit.Modifier), HttpPut("affectations/tiers/{id:int}")]
+    public Task<object> AffecterTiers(int id, AffectationTiers s) => service.AffecterTiers(id, s);
+    [Droit(ActionDroit.Modifier), HttpPost("affectations/tiers/generer")]
+    public async Task<object> GenererAuxiliaires(GenerationAuxiliaires s) => new { Modifies = await service.GenererAuxiliaires(s) };
     [HttpGet("balance")]
     public Task<object> Balance(DateOnly? du, DateOnly? au, int? niveau, bool brouillard = false) => service.Balance(Debut(du), Fin(au), niveau, brouillard);
     [HttpGet("bilan")]

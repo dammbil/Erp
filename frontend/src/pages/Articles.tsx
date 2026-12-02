@@ -134,6 +134,7 @@ export function ArticleForm() {
   }
 
   const onglets: [string, string][] = [["general", "Général"], ["stock", "Stock & traçabilité"], ["prix", "Prix & marge"], ["appro", "Approvisionnement"]];
+  if (l?.parametres?.comptabiliteActive) onglets.push(["compta", "Comptabilité"]);
   if (l?.parametres?.locationActive && a.type === "Article") onglets.splice(3, 0, ["location", a.louable ? "Location ✓" : "Location"]);
   if (a.id && !a.modeleId && a.type === "Article") onglets.push(["variantes", a.estModele ? `Variantes (${info?.variantes?.length ?? 0})` : "Variantes"]);
   if (a.id && stockable && !a.estModele) {
@@ -265,6 +266,14 @@ export function ArticleForm() {
             <Field label="Caution par unité"><input {...b.num("cautionLocation")} /></Field>
             <p className="aide large">Le matériel loué sort d'un dépôt de location vers le dépôt technique « Matériel en location chez les clients » et y revient au retour : il reste valorisé dans le stock. Gérez-le de préférence par n° de série pour suivre chaque équipement.</p>
           </>}
+        </div>
+      )}
+
+      {onglet === "compta" && (
+        <div className="carte form-grille">
+          <Field label="Compte de vente (produit)" aide="Vide : compte de la famille, sinon 707 marchandises / 705 services (Jordanie : 411 / 412)."><input {...b.text("compteVente")} /></Field>
+          <Field label="Compte d'achat (charge)" aide="Vide : compte de la famille, sinon 607 achats de marchandises (Jordanie : 511)."><input {...b.text("compteAchat")} /></Field>
+          <p className="large aide">Ordre d'application lors de la comptabilisation : article, puis famille (et ses familles parentes), puis compte par défaut. Affectation en masse : Comptabilité › Affectation des comptes.</p>
         </div>
       )}
 

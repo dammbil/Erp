@@ -13,6 +13,10 @@ public record CompteSaisie(string Code, string Libelle, string? LibelleArabe, Na
 public record ComptabilisationSaisie(DateOnly Du, DateOnly Au, List<string>? Sources = null);
 public record LettrageSaisie(List<int> Lignes);
 public record ExerciceSaisie(string Code, DateOnly Debut, DateOnly Fin);
+public record AffectationArticle(string? CompteVente, string? CompteAchat);
+public record AffectationLot(List<int> Ids, string? CompteVente, string? CompteAchat, bool Vente = true, bool Achat = true);
+public record AffectationTiers(string? CompteClient, string? CompteFournisseur, string? CompteAuxiliaire);
+public record GenerationAuxiliaires(bool Fournisseurs, string? Prefixe, int Chiffres = 5, bool Individuel = false);
 
 /// <summary>
 /// Comptabilité générale. Écritures en partie double, brouillard puis validation (numéro définitif, plus de modification :
@@ -125,8 +129,13 @@ public class ComptabiliteService(ErpDbContext db, Droits droits, AccesDepots acc
         lignes = ComptaCalculs.Regrouper(lignes);
         if (ComptaCalculs.Erreur(lignes) is { } err) throw new ErreurMetier($"{libelle} : {err}");
         var cache = new Dictionary<string, CompteComptable>();
+        // Compte auxiliaire des lignes de tiers : celui de la fiche, à défaut son code
+        var tierIds = lignes.Where(l => l.TierId != null).Select(l => l.TierId!.Value).Distinct().ToList();
+        var aux = tierIds.Count == 0 ? new Dictionary<int, string>() : await db.Tiers.AsNoTracking().Where(t => tierIds.Contains(t.Id))
+            .ToDictionaryAsync(t => t.Id, t => string.IsNullOrWhiteSpace(t.CompteAuxiliaire) ? t.Code : t.CompteAuxiliaire.Trim());
         foreach (var l in lignes)
         {
+            if (l.TierId is { } tid) l.Auxiliaire = aux.GetValueOrDefault(tid) ?? throw new ErreurMetier($"Tiers {tid} introuvable.");
             var c = await Compte(l.CompteCode, cache);
             l.CompteId = c.Id; l.CompteCode = c.Code;
             if (string.IsNullOrWhiteSpace(l.Libelle)) l.Libelle = libelle;
@@ -156,7 +165,7 @@ public class ComptabiliteService(ErpDbContext db, Droits droits, AccesDepots acc
             .Select(e => new
             {
                 e.Id, e.Numero, Journal = e.Journal!.Code, e.Date, e.Libelle, e.Reference, e.Statut, e.Source, e.SourceId, e.TotalDebit, e.TotalCredit,
-                Lignes = e.Lignes.OrderBy(l => l.Ordre).Select(l => new { l.Id, l.CompteCode, l.Libelle, l.Debit, l.Credit, l.TierId, l.Lettrage })
+                Lignes = e.Lignes.OrderBy(l => l.Ordre).Select(l => new { l.Id, l.CompteCode, l.Auxiliaire, l.Libelle, l.Debit, l.Credit, l.TierId, l.Lettrage })
             }).ToListAsync();
         return new { total, items };
     }
@@ -341,15 +350,39 @@ public class ComptabiliteService(ErpDbContext db, Droits droits, AccesDepots acc
 
     string Tiers(Tier? t) => t == null ? "" : $" — {t.RaisonSociale}";
 
+    // ---- Affectation des comptes : article › famille (et ses parents) › compte par défaut ; tiers › compte collectif par défaut
+    Dictionary<int, (int? Parent, string? Vente, string? Achat)>? familles;
+    async Task<Dictionary<int, (int? Parent, string? Vente, string? Achat)>> Familles() => familles ??=
+        await db.Familles.AsNoTracking().ToDictionaryAsync(f => f.Id, f => (f.ParentId, f.CompteVente, f.CompteAchat));
+
+    async Task<string> CompteVente(Article? a, bool location, ParametresComptables k)
+    {
+        if (!string.IsNullOrWhiteSpace(a?.CompteVente)) return a.CompteVente.Trim();
+        var f = await Familles();
+        return ComptaCalculs.Herite(a?.FamilleId, f.ToDictionary(x => x.Key, x => (x.Value.Parent, x.Value.Vente)))
+               ?? (a?.Type == TypeArticle.Prestation || a == null && location ? k.VentesServices : k.VentesMarchandises);
+    }
+
+    async Task<string> CompteAchat(Article? a, ParametresComptables k)
+    {
+        if (!string.IsNullOrWhiteSpace(a?.CompteAchat)) return a.CompteAchat.Trim();
+        var f = await Familles();
+        return ComptaCalculs.Herite(a?.FamilleId, f.ToDictionary(x => x.Key, x => (x.Value.Parent, x.Value.Achat)))
+               ?? (a != null ? k.Achats : k.AchatsNonStockes);
+    }
+
+    static string Collectif(Tier? t, bool client, ParametresComptables k) =>
+        (client ? t?.CompteClient : t?.CompteFournisseur) is { } c && !string.IsNullOrWhiteSpace(c) ? c.Trim() : client ? k.Clients : k.Fournisseurs;
+
     async Task<EcritureComptable?> Vente(Document d, ParametresComptables k)
     {
         var signe = d.Type == TypeDocument.Avoir ? -1 : 1;
         var lignes = new List<LigneEcriture>();
         var lib = $"{(d.Type == TypeDocument.Avoir ? "Avoir" : "Facture")} {d.Numero}{Tiers(d.Tier)}";
-        ComptaCalculs.Ajouter(lignes, k.Clients, signe * d.TotalTtc, lib, d.TierId, d.DateEcheance);
-        // Ventes HT : par nature d'article (marchandises / services), ramenées au total HT de la pièce (remise globale incluse)
-        var poids = d.Lignes.GroupBy(l => l.Article?.Type == TypeArticle.Prestation || l.ArticleId == null && l.Location ? k.VentesServices : k.VentesMarchandises)
-            .ToDictionary(g => g.Key, g => g.Sum(l => l.MontantHt));
+        ComptaCalculs.Ajouter(lignes, Collectif(d.Tier, true, k), signe * d.TotalTtc, lib, d.TierId, d.DateEcheance);
+        // Ventes HT par compte affecté (article, famille, sinon marchandises / services), ramenées au total HT (remise globale incluse)
+        var poids = new Dictionary<string, decimal>();
+        foreach (var l in d.Lignes) { var c = await CompteVente(l.Article, l.Location, k); poids[c] = poids.GetValueOrDefault(c) + l.MontantHt; }
         if (poids.Count == 0) poids[k.VentesMarchandises] = d.TotalHt;
         foreach (var (compte, ht) in ComptaCalculs.Repartir(d.TotalHt, poids)) ComptaCalculs.Ajouter(lignes, compte, -signe * ht, lib);
         ComptaCalculs.Ajouter(lignes, k.TvaCollectee, -signe * d.TotalTva, lib);
@@ -364,12 +397,17 @@ public class ComptabiliteService(ErpDbContext db, Droits droits, AccesDepots acc
         var signe = f.EstAvoir ? -1 : 1;
         var lignes = new List<LigneEcriture>();
         var lib = $"{(f.EstAvoir ? "Avoir" : "Facture")} fournisseur {f.NumeroFournisseur} ({f.Numero}){Tiers(f.Fournisseur)}";
-        ComptaCalculs.Ajouter(lignes, k.Fournisseurs, -signe * f.TotalTtc, lib, f.FournisseurId, f.DateEcheance);
+        ComptaCalculs.Ajouter(lignes, Collectif(f.Fournisseur, false, k), -signe * f.TotalTtc, lib, f.FournisseurId, f.DateEcheance);
         // Compte de la catégorie de charge s'il appartient au plan (ou à une de ses classes), sinon achats non stockés
         var plan = await db.ComptesComptables.AsNoTracking().Select(c => c.Code).ToListAsync();
-        string CompteCharge(string? c) => !string.IsNullOrWhiteSpace(c) && plan.Any(p => c.Trim().StartsWith(p)) ? c.Trim() : k.AchatsNonStockes;
-        var poids = f.Lignes.GroupBy(l => l.CategorieCharge != null ? CompteCharge(l.CategorieCharge.CompteComptable) : l.ArticleId != null ? k.Achats : k.AchatsNonStockes)
-            .ToDictionary(g => g.Key, g => g.Sum(l => l.MontantHt));
+        bool DansLePlan(string? c) => !string.IsNullOrWhiteSpace(c) && plan.Any(p => c.Trim().StartsWith(p));
+        var poids = new Dictionary<string, decimal>();
+        foreach (var l in f.Lignes)
+        {
+            var c = l.CategorieCharge != null && DansLePlan(l.CategorieCharge.CompteComptable) ? l.CategorieCharge.CompteComptable!.Trim()
+                : l.CategorieCharge != null && l.Article == null ? k.AchatsNonStockes : await CompteAchat(l.Article, k);
+            poids[c] = poids.GetValueOrDefault(c) + l.MontantHt;
+        }
         if (poids.Count == 0) poids[k.Achats] = f.TotalHt;
         foreach (var (compte, ht) in ComptaCalculs.Repartir(f.TotalHt, poids)) ComptaCalculs.Ajouter(lignes, compte, signe * ht, lib);
         ComptaCalculs.Ajouter(lignes, k.TvaDeductible, signe * f.TotalTva, lib);
@@ -389,7 +427,7 @@ public class ComptabiliteService(ErpDbContext db, Droits droits, AccesDepots acc
         var compte = Tresorerie(r.ModePaiement, k);
         ComptaCalculs.Ajouter(lignes, compte, r.Montant, lib);
         ComptaCalculs.Ajouter(lignes, k.RetenueSubie, r.MontantRetenue, lib);
-        ComptaCalculs.Ajouter(lignes, k.Clients, -(r.Montant + r.MontantRetenue), lib, r.TierId);
+        ComptaCalculs.Ajouter(lignes, Collectif(r.Tier, true, k), -(r.Montant + r.MontantRetenue), lib, r.TierId);
         return await Construire(r.ModePaiement?.Especes == true ? "CA" : "BQ", r.Date, lib, r.Numero, lignes, "Reglement", r.Id, $"RG:{r.Id}");
     }
 
@@ -397,7 +435,7 @@ public class ComptabiliteService(ErpDbContext db, Droits droits, AccesDepots acc
     {
         var lignes = new List<LigneEcriture>();
         var lib = $"Paiement {p.Numero}{Tiers(p.Fournisseur)}" + (p.Reference != null ? $" ({p.ModePaiement?.Libelle} {p.Reference})" : "");
-        ComptaCalculs.Ajouter(lignes, k.Fournisseurs, p.MontantBrut, lib, p.FournisseurId);
+        ComptaCalculs.Ajouter(lignes, Collectif(p.Fournisseur, false, k), p.MontantBrut, lib, p.FournisseurId);
         ComptaCalculs.Ajouter(lignes, p.ModePaiement?.Especes == true ? k.Caisse : k.Banque, -p.MontantNet, lib);
         ComptaCalculs.Ajouter(lignes, k.RetenueOperee, -p.MontantRetenue, lib);
         return await Construire(p.ModePaiement?.Especes == true ? "CA" : "BQ", p.Date, lib, p.Numero, lignes, "PaiementFournisseur", p.Id, $"PF:{p.Id}");
@@ -433,7 +471,7 @@ public class ComptabiliteService(ErpDbContext db, Droits droits, AccesDepots acc
     /// <summary>Ventes du point de vente d'un jour et d'un dépôt : encaissements par mode, ventes HT par taux, TVA collectée.</summary>
     async Task<EcritureComptable?> Pos(DateOnly date, int depotId, ParametresComptables k)
     {
-        var t = await db.TicketsPos.AsNoTracking().Include(x => x.Paiements).ThenInclude(p => p.ModePaiement).Include(x => x.Depot)
+        var t = await db.TicketsPos.AsNoTracking().Include(x => x.Paiements).ThenInclude(p => p.ModePaiement).Include(x => x.Depot).Include(x => x.Lignes)
             .Where(x => x.Statut == StatutTicket.Valide && x.Date == date && x.DepotId == depotId).ToListAsync();
         if (t.Count == 0) return null;
         var lignes = new List<LigneEcriture>();
@@ -447,7 +485,13 @@ public class ComptabiliteService(ErpDbContext db, Droits droits, AccesDepots acc
             if (rendu != 0) ComptaCalculs.Ajouter(lignes, k.Caisse, -rendu, lib);
             if (x.Paiements.Count == 0) ComptaCalculs.Ajouter(lignes, k.Caisse, x.TotalTtc, lib);
         }
-        ComptaCalculs.Ajouter(lignes, k.VentesMarchandises, -t.Sum(x => x.TotalHt), lib);
+        // Ventes HT par compte affecté aux articles (ou à leur famille)
+        var ids = t.SelectMany(x => x.Lignes).Select(l => l.ArticleId).Distinct().ToList();
+        var arts = await db.Articles.AsNoTracking().Where(a => ids.Contains(a.Id)).ToDictionaryAsync(a => a.Id);
+        var poids = new Dictionary<string, decimal>();
+        foreach (var l in t.SelectMany(x => x.Lignes)) { var c = await CompteVente(arts.GetValueOrDefault(l.ArticleId), false, k); poids[c] = poids.GetValueOrDefault(c) + l.MontantHt; }
+        if (poids.Count == 0) poids[k.VentesMarchandises] = 1;
+        foreach (var (compte, ht) in ComptaCalculs.Repartir(t.Sum(x => x.TotalHt), poids)) ComptaCalculs.Ajouter(lignes, compte, -ht, lib);
         ComptaCalculs.Ajouter(lignes, k.TvaCollectee, -t.Sum(x => x.TotalTva), lib);
         var ecart = lignes.Sum(l => l.Debit) - lignes.Sum(l => l.Credit);
         if (ecart != 0) ComptaCalculs.Ajouter(lignes, k.VentesMarchandises, -ecart, lib);
@@ -458,20 +502,24 @@ public class ComptabiliteService(ErpDbContext db, Droits droits, AccesDepots acc
     IQueryable<LigneEcriture> Lignes(DateOnly du, DateOnly au, bool brouillard) =>
         db.LignesEcriture.AsNoTracking().Where(l => db.Ecritures.Any(e => e.Id == l.EcritureId && e.Date >= du && e.Date <= au && (brouillard || e.Statut == StatutEcriture.Validee)));
 
-    public async Task<object> GrandLivre(string compte, DateOnly du, DateOnly au, bool brouillard)
+    public async Task<object> GrandLivre(string compte, DateOnly du, DateOnly au, bool brouillard, int? tierId = null)
     {
         await Actif();
         var c = (compte ?? "").Trim();
+        IQueryable<LigneEcriture> L(DateOnly d1, DateOnly d2) => tierId == null ? Lignes(d1, d2, brouillard) : Lignes(d1, d2, brouillard).Where(l => l.TierId == tierId);
         var ex = await db.ExercicesComptables.AsNoTracking().Where(e => e.Debut <= du && e.Fin >= du).FirstOrDefaultAsync();
         var debutEx = ex?.Debut ?? new DateOnly(du.Year, 1, 1);
-        var report = await Lignes(debutEx, du.AddDays(-1), brouillard).Where(l => l.CompteCode.StartsWith(c)).GroupBy(l => 1)
+        var report = await L(debutEx, du.AddDays(-1)).Where(l => l.CompteCode.StartsWith(c)).GroupBy(l => 1)
             .Select(g => new { D = g.Sum(l => l.Debit), C = g.Sum(l => l.Credit) }).FirstOrDefaultAsync();
-        var lignes = await Lignes(du, au, brouillard).Where(l => l.CompteCode.StartsWith(c))
-            .Join(db.Ecritures, l => l.EcritureId, e => e.Id, (l, e) => new { l.Id, l.CompteCode, e.Date, e.Numero, Journal = e.Journal!.Code, l.Libelle, l.Debit, l.Credit, l.Lettrage, e.Statut, EcritureId = e.Id })
+        var lignes = await L(du, au).Where(l => l.CompteCode.StartsWith(c))
+            .Join(db.Ecritures, l => l.EcritureId, e => e.Id, (l, e) => new { l.Id, l.CompteCode, e.Date, e.Numero, Journal = e.Journal!.Code, l.Libelle, l.Debit, l.Credit, l.Lettrage, e.Statut, EcritureId = e.Id, l.Auxiliaire })
             .OrderBy(x => x.CompteCode).ThenBy(x => x.Date).ThenBy(x => x.Id).Take(5000).ToListAsync();
         var noms = await db.ComptesComptables.AsNoTracking().Where(x => x.Code.StartsWith(c)).ToDictionaryAsync(x => x.Code, x => x.Libelle);
+        var tiers = tierId == null ? null : await db.Tiers.AsNoTracking().Where(t => t.Id == tierId)
+            .Select(t => new { t.Id, t.Code, Nom = (t.RaisonSociale + " " + (t.Prenom ?? "")).Trim(), Auxiliaire = t.CompteAuxiliaire ?? t.Code }).FirstOrDefaultAsync();
         return new
         {
+            Tiers = tiers,
             ReportDebit = report?.D ?? 0, ReportCredit = report?.C ?? 0,
             Comptes = lignes.GroupBy(l => l.CompteCode).Select(g =>
             {
@@ -479,7 +527,7 @@ public class ComptabiliteService(ErpDbContext db, Droits droits, AccesDepots acc
                 return new
                 {
                     Compte = g.Key, Libelle = noms.GetValueOrDefault(g.Key), Debit = g.Sum(x => x.Debit), Credit = g.Sum(x => x.Credit),
-                    Lignes = g.Select(x => { solde += x.Debit - x.Credit; return new { x.Id, x.Date, x.Numero, x.Journal, x.Libelle, x.Debit, x.Credit, Solde = solde, x.Lettrage, x.Statut, x.EcritureId }; }).ToList()
+                    Lignes = g.Select(x => { solde += x.Debit - x.Credit; return new { x.Id, x.Date, x.Numero, x.Journal, x.Libelle, x.Debit, x.Credit, Solde = solde, x.Lettrage, x.Statut, x.EcritureId, x.Auxiliaire }; }).ToList()
                 };
             }).ToList()
         };
@@ -639,14 +687,205 @@ public class ComptabiliteService(ErpDbContext db, Droits droits, AccesDepots acc
     public async Task<byte[]> Export(DateOnly du, DateOnly au)
     {
         await Actif();
-        var l = await Lignes(du, au, false).Join(db.Ecritures, x => x.EcritureId, e => e.Id, (x, e) => new { e.Journal!.Code, e.Numero, e.Date, e.Reference, x.CompteCode, x.Libelle, x.Debit, x.Credit, x.Lettrage, x.TierId, e.ValideeLe })
+        var l = await Lignes(du, au, false).Join(db.Ecritures, x => x.EcritureId, e => e.Id, (x, e) => new { e.Journal!.Code, e.Numero, e.Date, e.Reference, x.CompteCode, x.Libelle, x.Debit, x.Credit, x.Lettrage, x.TierId, x.Auxiliaire, e.ValideeLe })
             .OrderBy(x => x.Date).ThenBy(x => x.Numero).ToListAsync();
-        var sb = new StringBuilder("JournalCode;EcritureNum;EcritureDate;CompteNum;EcritureLib;PieceRef;Debit;Credit;EcritureLet;TiersId;ValidDate\n");
+        var noms = await db.Tiers.AsNoTracking().Where(t => db.LignesEcriture.Any(l => l.TierId == t.Id)).ToDictionaryAsync(t => t.Id, t => t.NomComplet);
+        var sb = new StringBuilder("JournalCode;EcritureNum;EcritureDate;CompteNum;CompAuxNum;CompAuxLib;EcritureLib;PieceRef;Debit;Credit;EcritureLet;ValidDate\n");
         string Cell(string? t) => "\"" + AnalytiqueCalculs.CelluleCsv(t).Trim('"') + "\"";
         foreach (var x in l)
-            sb.Append($"{x.Code};{x.Numero};{x.Date:yyyyMMdd};{x.CompteCode};{Cell(x.Libelle)};{Cell(x.Reference)};{x.Debit.ToString("0.000", CultureInfo.InvariantCulture)};"
-                + $"{x.Credit.ToString("0.000", CultureInfo.InvariantCulture)};{x.Lettrage};{x.TierId};{x.ValideeLe:yyyyMMdd}\n");
+            sb.Append($"{x.Code};{x.Numero};{x.Date:yyyyMMdd};{x.CompteCode};{Cell(x.Auxiliaire)};{Cell(x.TierId is { } t ? noms.GetValueOrDefault(t) : null)};{Cell(x.Libelle)};{Cell(x.Reference)};"
+                + $"{x.Debit.ToString("0.000", CultureInfo.InvariantCulture)};{x.Credit.ToString("0.000", CultureInfo.InvariantCulture)};{x.Lettrage};{x.ValideeLe:yyyyMMdd}\n");
         return Encoding.UTF8.GetPreamble().Concat(Encoding.UTF8.GetBytes(sb.ToString())).ToArray();
+    }
+
+    // ------------------------------------------------------------------ Affectation des comptes (articles, familles, tiers) et comptes auxiliaires
+    async Task<List<CompteComptable>> PlanListe() => await db.ComptesComptables.AsNoTracking().ToListAsync();
+
+    static string? Norm(string? c) => string.IsNullOrWhiteSpace(c) ? null : c.Trim().ToUpperInvariant();
+
+    /// <summary>Familles avec leurs comptes et ceux qu'elles héritent de leurs parents.</summary>
+    public async Task<object> AffectationsFamilles()
+    {
+        await Actif();
+        var k = await Comptes();
+        var f = await Familles();
+        return (await db.Familles.AsNoTracking().OrderBy(x => x.Libelle).ToListAsync()).Select(x => new
+        {
+            x.Id, x.Code, x.Libelle, x.ParentId, x.CompteVente, x.CompteAchat,
+            VenteHerite = ComptaCalculs.Herite(x.ParentId, f.ToDictionary(y => y.Key, y => (y.Value.Parent, y.Value.Vente))) ?? k.VentesMarchandises,
+            AchatHerite = ComptaCalculs.Herite(x.ParentId, f.ToDictionary(y => y.Key, y => (y.Value.Parent, y.Value.Achat))) ?? k.Achats,
+        });
+    }
+
+    public async Task<object> AffecterFamille(int id, AffectationArticle s)
+    {
+        await Actif(ActionDroit.Modifier);
+        var plan = await PlanListe();
+        if (ComptaCalculs.ErreurAffectation(s.CompteVente, plan, "Compte de vente", NatureCompte.Produit) is { } e1) throw new ErreurMetier(e1);
+        if (ComptaCalculs.ErreurAffectation(s.CompteAchat, plan, "Compte d'achat", NatureCompte.Charge, NatureCompte.Actif) is { } e2) throw new ErreurMetier(e2);
+        var f = await db.Familles.FindAsync(id) ?? throw new ErreurMetier("Famille introuvable.");
+        f.CompteVente = Norm(s.CompteVente); f.CompteAchat = Norm(s.CompteAchat);
+        await db.SaveChangesAsync();
+        return new { f.Id, f.CompteVente, f.CompteAchat };
+    }
+
+    /// <summary>Articles avec leur compte propre et le compte effectivement utilisé (article › famille › défaut).</summary>
+    public async Task<object> AffectationsArticles(string? q, int? familleId, bool sansCompte, int page)
+    {
+        await Actif();
+        var k = await Comptes();
+        var r = db.Articles.AsNoTracking().Where(a => !a.EstModele);
+        if (!string.IsNullOrWhiteSpace(q)) { var t = q.Trim().ToLower(); r = r.Where(a => a.Code.ToLower().Contains(t) || a.Designation.ToLower().Contains(t)); }
+        if (familleId != null) r = r.Where(a => a.FamilleId == familleId);
+        if (sansCompte) r = r.Where(a => a.CompteVente == null || a.CompteAchat == null);
+        var total = await r.CountAsync();
+        var items = await r.OrderBy(a => a.Code).Skip((Math.Max(1, page) - 1) * 50).Take(50).ToListAsync();
+        var noms = await db.Familles.AsNoTracking().ToDictionaryAsync(f => f.Id, f => f.Libelle);
+        var liste = new List<object>();
+        foreach (var a in items)
+            liste.Add(new
+            {
+                a.Id, a.Code, a.Designation, a.Type, a.FamilleId, Famille = a.FamilleId is { } fid ? noms.GetValueOrDefault(fid) : null,
+                a.CompteVente, a.CompteAchat, VenteEffectif = await CompteVente(a, false, k), AchatEffectif = await CompteAchat(a, k),
+            });
+        return new { total, items = liste };
+    }
+
+    public async Task<int> AffecterArticles(AffectationLot s)
+    {
+        await Actif(ActionDroit.Modifier);
+        var plan = await PlanListe();
+        if (ComptaCalculs.ErreurAffectation(s.CompteVente, plan, "Compte de vente", NatureCompte.Produit) is { } e1) throw new ErreurMetier(e1);
+        if (ComptaCalculs.ErreurAffectation(s.CompteAchat, plan, "Compte d'achat", NatureCompte.Charge, NatureCompte.Actif) is { } e2) throw new ErreurMetier(e2);
+        if (s.Ids is not { Count: > 0 }) throw new ErreurMetier("Sélectionnez au moins un article.");
+        var arts = await db.Articles.Where(a => s.Ids.Contains(a.Id)).ToListAsync();
+        foreach (var a in arts)
+        {
+            if (s.Vente) a.CompteVente = Norm(s.CompteVente);
+            if (s.Achat) a.CompteAchat = Norm(s.CompteAchat);
+        }
+        await db.SaveChangesAsync();
+        return arts.Count;
+    }
+
+    /// <summary>Clients ou fournisseurs avec compte collectif, compte auxiliaire et solde comptable.</summary>
+    public async Task<object> AffectationsTiers(bool fournisseurs, string? q, int page)
+    {
+        await Actif();
+        var k = await Comptes();
+        var r = db.Tiers.AsNoTracking().Where(t => fournisseurs ? t.EstFournisseur : t.EstClient);
+        if (!string.IsNullOrWhiteSpace(q)) { var x = q.Trim().ToLower(); r = r.Where(t => t.Code.ToLower().Contains(x) || t.RaisonSociale.ToLower().Contains(x) || (t.CompteAuxiliaire ?? "").ToLower().Contains(x)); }
+        var total = await r.CountAsync();
+        var items = await r.OrderBy(t => t.Code).Skip((Math.Max(1, page) - 1) * 50).Take(50).ToListAsync();
+        var ids = items.Select(t => t.Id).ToList();
+        var soldes = await db.LignesEcriture.AsNoTracking().Where(l => l.TierId != null && ids.Contains(l.TierId.Value))
+            .GroupBy(l => new { l.TierId, l.CompteCode }).Select(g => new { g.Key.TierId, g.Key.CompteCode, S = g.Sum(l => l.Debit - l.Credit) }).ToListAsync();
+        return new
+        {
+            total,
+            items = items.Select(t =>
+            {
+                var coll = Collectif(t, !fournisseurs, k);
+                return new
+                {
+                    t.Id, t.Code, Nom = t.NomComplet, t.CompteClient, t.CompteFournisseur, t.CompteAuxiliaire, Collectif = coll,
+                    Auxiliaire = string.IsNullOrWhiteSpace(t.CompteAuxiliaire) ? t.Code : t.CompteAuxiliaire,
+                    Solde = soldes.Where(x => x.TierId == t.Id && x.CompteCode.StartsWith(coll)).Sum(x => x.S),
+                };
+            })
+        };
+    }
+
+    public async Task<object> AffecterTiers(int id, AffectationTiers s)
+    {
+        await Actif(ActionDroit.Modifier);
+        var plan = await PlanListe();
+        if (ComptaCalculs.ErreurAffectation(s.CompteClient, plan, "Compte client", NatureCompte.Actif, NatureCompte.Passif) is { } e1) throw new ErreurMetier(e1);
+        if (ComptaCalculs.ErreurAffectation(s.CompteFournisseur, plan, "Compte fournisseur", NatureCompte.Passif, NatureCompte.Actif) is { } e2) throw new ErreurMetier(e2);
+        var aux = Norm(s.CompteAuxiliaire);
+        if (aux != null && (aux.Length > 30 || !aux.All(ch => char.IsLetterOrDigit(ch) || ch is '-' or '_' or '.'))) throw new ErreurMetier("Compte auxiliaire : 30 caractères au plus (lettres, chiffres, - _ .).");
+        if (aux != null && await db.Tiers.AnyAsync(t => t.Id != id && (t.CompteAuxiliaire == aux || t.CompteAuxiliaire == null && t.Code == aux)))
+            throw new ErreurMetier($"Le compte auxiliaire {aux} est déjà attribué à un autre tiers.");
+        var t = await db.Tiers.FindAsync(id) ?? throw new ErreurMetier("Tiers introuvable.");
+        t.CompteClient = Norm(s.CompteClient); t.CompteFournisseur = Norm(s.CompteFournisseur); t.CompteAuxiliaire = aux;
+        await db.SaveChangesAsync();
+        return new { t.Id, t.CompteClient, t.CompteFournisseur, t.CompteAuxiliaire };
+    }
+
+    /// <summary>
+    /// Génère les comptes auxiliaires manquants : préfixe + numéro sur n chiffres (ex. C00001, F00001), ou le code du tiers ;
+    /// en mode « individuel », crée en plus un sous-compte par tiers sous le collectif (ex. 4110001) et l'affecte.
+    /// </summary>
+    public async Task<int> GenererAuxiliaires(GenerationAuxiliaires s)
+    {
+        await Actif(ActionDroit.Modifier);
+        var k = await Comptes();
+        var tiers = await db.Tiers.Where(t => s.Fournisseurs ? t.EstFournisseur : t.EstClient).OrderBy(t => t.Code).ToListAsync();
+        var pris = (await db.Tiers.AsNoTracking().Select(t => t.CompteAuxiliaire ?? t.Code).ToListAsync()).ToHashSet();
+        var prefixe = (s.Prefixe ?? "").Trim().ToUpperInvariant();
+        var chiffres = Math.Clamp(s.Chiffres, 3, 8);
+        var n = 0; var num = 0;
+        var plan = (await PlanListe()).Select(c => c.Code).ToHashSet();
+        foreach (var t in tiers)
+        {
+            if (s.Individuel)
+            {
+                var collectif = s.Fournisseurs ? k.Fournisseurs : k.Clients;
+                if (string.IsNullOrWhiteSpace(s.Fournisseurs ? t.CompteFournisseur : t.CompteClient))
+                {
+                    string code;
+                    do code = collectif + (++num).ToString().PadLeft(chiffres, '0'); while (plan.Contains(code));
+                    plan.Add(code);
+                    db.ComptesComptables.Add(new CompteComptable
+                    {
+                        Code = code, Libelle = t.NomComplet.Length > 200 ? t.NomComplet[..200] : t.NomComplet,
+                        Nature = s.Fournisseurs ? NatureCompte.Passif : NatureCompte.Actif,
+                        Rubrique = (await db.ComptesComptables.AsNoTracking().FirstOrDefaultAsync(c => c.Code == collectif))?.Rubrique ?? "", Lettrable = true,
+                    });
+                    if (s.Fournisseurs) t.CompteFournisseur = code; else t.CompteClient = code;
+                    n++;
+                }
+                continue;
+            }
+            if (!string.IsNullOrWhiteSpace(t.CompteAuxiliaire)) continue;
+            string aux;
+            if (prefixe.Length == 0) aux = t.Code;
+            else do aux = prefixe + (++num).ToString().PadLeft(chiffres, '0'); while (pris.Contains(aux));
+            pris.Add(aux);
+            t.CompteAuxiliaire = aux; n++;
+        }
+        await db.SaveChangesAsync();
+        return n;
+    }
+
+    /// <summary>Balance auxiliaire des clients ou des fournisseurs : mouvements et solde par tiers sur les comptes collectifs.</summary>
+    public async Task<object> BalanceAuxiliaire(bool fournisseurs, DateOnly du, DateOnly au, bool brouillard, bool nonSoldes)
+    {
+        await Actif();
+        var k = await Comptes();
+        var collectifs = (await db.Tiers.AsNoTracking().Select(t => fournisseurs ? t.CompteFournisseur : t.CompteClient).Where(c => c != null).Distinct().ToListAsync())
+            .Select(c => c!).Append(fournisseurs ? k.Fournisseurs : k.Clients).Distinct().ToList();
+        var lignes = await Lignes(du, au, brouillard).Where(l => l.TierId != null)
+            .Select(l => new { l.TierId, l.CompteCode, l.Debit, l.Credit }).ToListAsync();
+        var g = lignes.Where(l => collectifs.Any(c => l.CompteCode.StartsWith(c))).GroupBy(l => l.TierId!.Value)
+            .Select(x => new { TierId = x.Key, Debit = x.Sum(l => l.Debit), Credit = x.Sum(l => l.Credit) }).ToList();
+        var ids = g.Select(x => x.TierId).ToList();
+        var tiers = await db.Tiers.AsNoTracking().Where(t => ids.Contains(t.Id)).ToDictionaryAsync(t => t.Id);
+        var res = g.Select(x =>
+        {
+            var t = tiers.GetValueOrDefault(x.TierId);
+            return new
+            {
+                x.TierId, Code = t?.Code, Nom = t?.NomComplet, Auxiliaire = t == null ? null : string.IsNullOrWhiteSpace(t.CompteAuxiliaire) ? t.Code : t.CompteAuxiliaire,
+                Collectif = Collectif(t, !fournisseurs, k), x.Debit, x.Credit,
+                SoldeDebiteur = Math.Max(0, x.Debit - x.Credit), SoldeCrediteur = Math.Max(0, x.Credit - x.Debit),
+            };
+        }).Where(x => !nonSoldes || x.Debit != x.Credit).OrderBy(x => x.Auxiliaire).ToList();
+        return new
+        {
+            Lignes = res, Collectifs = collectifs,
+            Totaux = new { Debit = res.Sum(x => x.Debit), Credit = res.Sum(x => x.Credit), SoldeDebiteur = res.Sum(x => x.SoldeDebiteur), SoldeCrediteur = res.Sum(x => x.SoldeCrediteur) },
+        };
     }
 
     public async Task<ParametresComptables> LireParametres() { await Actif(); return await Comptes(); }

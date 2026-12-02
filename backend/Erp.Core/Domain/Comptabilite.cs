@@ -77,6 +77,8 @@ public class LigneEcriture : Entity
     public int CompteId { get; set; }
     public string CompteCode { get; set; } = "";
     public int? TierId { get; set; }
+    /// <summary>Compte auxiliaire du tiers à la date de l'écriture (grand livre et balance auxiliaires, export).</summary>
+    public string? Auxiliaire { get; set; }
     public string Libelle { get; set; } = "";
     public decimal Debit { get; set; }
     public decimal Credit { get; set; }
