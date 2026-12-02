@@ -9,7 +9,10 @@ namespace Erp.Api.Controllers;
 
 /// <param name="PaiementTicketIds">Chèques encaissés au point de vente (sessions réceptionnées).</param>
 public record BordereauSaisie(TypeBordereau Type, DateOnly Date, int CompteBanqueId, List<int> Ids, string? Notes, List<int>? PaiementTicketIds = null);
-public record CreditSaisie(DateOnly? Date);
+/// <param name="Credites">Lignes créditées par la banque (null : toutes) ; les autres deviennent impayées.</param>
+public record CreditSaisie(DateOnly? Date, List<int>? Credites = null, string? MotifImpaye = null);
+public record RemiseSaisie(DateOnly? Date);
+public record SuiteImpaye(DateOnly? Date, string? Note);
 
 /// <summary>
 /// Bordereaux de remise en banque des chèques clients et des traites à l'encaissement.
@@ -31,8 +34,9 @@ public class BordereauxController(ErpDbContext db, Droits droits, SequenceServic
         await droits.Exiger(ModuleDe(t), a);
     }
 
+    /// <summary>Éléments en cours sur un bordereau : non annulé, ligne remise ou créditée, ou impayé pas encore représenté.</summary>
     IQueryable<int> Remis(TypeBordereau t) => db.LignesBordereau
-        .Where(l => db.Bordereaux.Any(b => b.Id == l.BordereauId && b.Statut != StatutBordereau.Annule))
+        .Where(l => l.Etat != EtatRemise.Represente && db.Bordereaux.Any(b => b.Id == l.BordereauId && b.Statut != StatutBordereau.Annule))
         .Select(l => (t == TypeBordereau.Cheques ? l.ReglementId : l.TraiteId) ?? 0);
 
     [HttpGet]
@@ -42,7 +46,8 @@ public class BordereauxController(ErpDbContext db, Droits droits, SequenceServic
         return await db.Bordereaux.AsNoTracking()
             .Where(b => b.Type == type && (du == null || b.Date >= du) && (au == null || b.Date <= au) && (statut == null || b.Statut == statut))
             .OrderByDescending(b => b.Date).ThenByDescending(b => b.Id).Take(500)
-            .Select(b => new { b.Id, b.Numero, b.Date, b.Statut, b.DateCredit, b.Total, b.Nombre, b.Utilisateur, Compte = b.CompteBanque!.Libelle })
+            .Select(b => new { b.Id, b.Numero, b.Date, b.Statut, b.DateCredit, b.DateRemise, b.Total, b.MontantCredite, b.Nombre, b.Utilisateur, Compte = b.CompteBanque!.Libelle,
+                Impayes = b.Lignes.Count(l => l.Etat == EtatRemise.Impaye || l.Etat == EtatRemise.Represente || l.Etat == EtatRemise.Regularise) })
             .ToListAsync();
     }
 
@@ -61,7 +66,7 @@ public class BordereauxController(ErpDbContext db, Droits droits, SequenceServic
                     r.Date, DateEcheance = r.DateEcheance ?? r.Date, r.Montant })
                 .ToListAsync();
             // Chèques du point de vente : sessions réceptionnées, chèque pointé reçu
-            var posRemis = db.LignesBordereau.Where(l => l.PaiementTicketId != null && db.Bordereaux.Any(b => b.Id == l.BordereauId && b.Statut != StatutBordereau.Annule))
+            var posRemis = db.LignesBordereau.Where(l => l.PaiementTicketId != null && l.Etat != EtatRemise.Represente && db.Bordereaux.Any(b => b.Id == l.BordereauId && b.Statut != StatutBordereau.Annule))
                 .Select(l => l.PaiementTicketId!.Value);
             var pos = await db.PaiementsTicket.AsNoTracking()
                 .Where(x => x.ModePaiement!.Cheque && x.Recu == true && !posRemis.Contains(x.Id))
@@ -87,9 +92,10 @@ public class BordereauxController(ErpDbContext db, Droits droits, SequenceServic
         await Verifier(b.Type, ActionDroit.Lire);
         return new
         {
-            b.Id, b.Numero, b.Type, b.Date, b.Statut, b.DateCredit, b.Total, b.Nombre, b.Notes, b.Utilisateur,
+            b.Id, b.Numero, b.Type, b.Date, b.Statut, b.DateCredit, b.DateRemise, b.Total, b.MontantCredite, b.Nombre, b.Notes, b.Utilisateur,
             Compte = new { b.CompteBanque!.Libelle, b.CompteBanque.Rib, b.CompteBanque.Iban, b.CompteBanque.Agence, Banque = b.CompteBanque.Banque?.Nom },
-            Lignes = b.Lignes.OrderBy(l => l.Ordre).Select(l => new { l.Numero, l.Tireur, l.Banque, l.Rib, l.DateEcheance, l.Montant, l.ReglementId, l.TraiteId })
+            Lignes = b.Lignes.OrderBy(l => l.Ordre).Select(l => new { l.Id, l.Numero, l.Tireur, l.Banque, l.Rib, l.DateEcheance, l.Montant, l.ReglementId, l.TraiteId, l.PaiementTicketId,
+                l.Etat, l.DateImpaye, l.MotifImpaye, l.DateSuite, l.NoteSuite })
         };
     }
 
@@ -104,7 +110,7 @@ public class BordereauxController(ErpDbContext db, Droits droits, SequenceServic
             throw new ErreurMetier("Compte bancaire de la société obligatoire (Paramétrage › Comptes bancaires).");
         var remis = await Remis(s.Type).Where(x => ids.Contains(x)).ToListAsync();
         if (remis.Count > 0) throw new ErreurMetier("Certains éléments figurent déjà sur un bordereau.");
-        var b = new BordereauRemise { Type = s.Type, Date = s.Date, CompteBanqueId = s.CompteBanqueId, Notes = s.Notes, Utilisateur = acces.Login };
+        var b = new BordereauRemise { Type = s.Type, Date = s.Date, CompteBanqueId = s.CompteBanqueId, Notes = s.Notes, Utilisateur = acces.Login, Statut = StatutBordereau.Prepare };
         var ordre = 0;
         if (s.Type == TypeBordereau.Cheques)
         {
@@ -119,7 +125,7 @@ public class BordereauxController(ErpDbContext db, Droits droits, SequenceServic
                 });
             if (posIds.Count > 0)
             {
-                var dejaPos = await db.LignesBordereau.AnyAsync(l => l.PaiementTicketId != null && posIds.Contains(l.PaiementTicketId.Value)
+                var dejaPos = await db.LignesBordereau.AnyAsync(l => l.PaiementTicketId != null && posIds.Contains(l.PaiementTicketId.Value) && l.Etat != EtatRemise.Represente
                                                                     && db.Bordereaux.Any(x => x.Id == l.BordereauId && x.Statut != StatutBordereau.Annule));
                 if (dejaPos) throw new ErreurMetier("Certains chèques figurent déjà sur un bordereau.");
                 var pays = await db.PaiementsTicket.Include(x => x.ModePaiement).Include(x => x.Banque).Where(x => posIds.Contains(x.Id)).ToListAsync();
@@ -159,29 +165,137 @@ public class BordereauxController(ErpDbContext db, Droits droits, SequenceServic
         return new { b.Id, b.Numero, b.Total, b.Nombre };
     }
 
-    /// <summary>La banque a crédité le compte : les traites remises deviennent payées (règlement créé).</summary>
+    /// <summary>Dépôt en banque d'un bordereau préparé : il ne se modifie ni ne se supprime plus (annulation possible tant qu'il n'est pas crédité).</summary>
+    [HttpPost("{id:int}/remettre")]
+    public async Task<object> Remettre(int id, RemiseSaisie s)
+    {
+        var b = await db.Bordereaux.FirstOrDefaultAsync(x => x.Id == id) ?? throw new ErreurMetier("Bordereau introuvable.");
+        await Verifier(b.Type, ActionDroit.Modifier);
+        if (b.Statut != StatutBordereau.Prepare) throw new ErreurMetier("Seul un bordereau préparé peut être remis en banque.");
+        b.Statut = StatutBordereau.Remis;
+        b.DateRemise = s.Date ?? DateOnly.FromDateTime(DateTime.Today);
+        await db.SaveChangesAsync();
+        return new { b.Id, b.Statut, b.DateRemise };
+    }
+
+    /// <summary>Suppression d'un bordereau pas encore remis en banque : les chèques et traites redeviennent disponibles.</summary>
+    [HttpDelete("{id:int}")]
+    public async Task<IActionResult> Supprimer(int id)
+    {
+        var b = await db.Bordereaux.Include(x => x.Lignes).FirstOrDefaultAsync(x => x.Id == id) ?? throw new ErreurMetier("Bordereau introuvable.");
+        await Verifier(b.Type, ActionDroit.Supprimer);
+        if (b.Statut != StatutBordereau.Prepare) throw new ErreurMetier("Un bordereau remis en banque ne se supprime pas : annulez-le (s'il n'est pas crédité).");
+        await using var tx = await db.Database.BeginTransactionAsync();
+        foreach (var l in b.Lignes.Where(l => l.TraiteId != null))
+            if (await db.Traites.FindAsync(l.TraiteId) is { Statut: StatutTraite.RemiseEncaissement } t) t.Statut = l.StatutAvant ?? StatutTraite.Acceptee;
+        // Numéro rendu s'il s'agit du dernier bordereau de la série (numérotation continue)
+        await sequences.Liberer(b.Type == TypeBordereau.Cheques ? "BRQ" : "BRT", b.Numero, b.Date);
+        db.Bordereaux.Remove(b);
+        await db.SaveChangesAsync();
+        await tx.CommitAsync();
+        return NoContent();
+    }
+
+    /// <summary>
+    /// Crédit du bordereau : les lignes cochées sont créditées (traites payées, règlement créé), les autres sont impayées
+    /// (chèque : factures de nouveau dues ; traite : impayée). Le compte bancaire n'est crédité que du montant effectivement reçu.
+    /// </summary>
     [HttpPost("{id:int}/crediter")]
     public async Task<object> Crediter(int id, CreditSaisie s)
     {
         var b = await db.Bordereaux.Include(x => x.Lignes).FirstOrDefaultAsync(x => x.Id == id) ?? throw new ErreurMetier("Bordereau introuvable.");
         await Verifier(b.Type, ActionDroit.Modifier);
-        if (b.Statut != StatutBordereau.Remis) throw new ErreurMetier("Seul un bordereau remis peut être crédité.");
-        var payees = 0;
-        if (b.Type == TypeBordereau.Traites)
-            foreach (var l in b.Lignes.Where(l => l.TraiteId != null))
+        if (b.Statut != StatutBordereau.Remis) throw new ErreurMetier("Seul un bordereau remis en banque peut être crédité.");
+        var date = s.Date ?? DateOnly.FromDateTime(DateTime.Today);
+        var credites = s.Credites?.ToHashSet();
+        if (credites != null && credites.Any(i => b.Lignes.All(l => l.Id != i))) throw new ErreurMetier("Ligne inconnue sur ce bordereau.");
+        await using var tx = await db.Database.BeginTransactionAsync();
+        var payees = 0; var impayes = 0;
+        foreach (var l in b.Lignes.OrderBy(l => l.Ordre))
+        {
+            if (credites == null || credites.Contains(l.Id))
             {
-                var t = await db.Traites.AsNoTracking().FirstAsync(x => x.Id == l.TraiteId);
-                if (t.Statut != StatutTraite.RemiseEncaissement) continue;   // impayée ou traitée à part
-                await reglements.ChangerStatutTraite(t.Id, StatutTraite.Payee);
-                payees++;
+                l.Etat = EtatRemise.Credite;
+                if (l.TraiteId != null && (await db.Traites.AsNoTracking().FirstAsync(x => x.Id == l.TraiteId)).Statut == StatutTraite.RemiseEncaissement)
+                {
+                    await reglements.ChangerStatutTraite(l.TraiteId.Value, StatutTraite.Payee);
+                    payees++;
+                }
+                continue;
             }
+            l.Etat = EtatRemise.Impaye; l.DateImpaye = date; l.MotifImpaye = string.IsNullOrWhiteSpace(s.MotifImpaye) ? null : s.MotifImpaye.Trim();
+            if (l.ReglementId != null) await reglements.MarquerImpaye(l.ReglementId.Value, date);
+            if (l.TraiteId != null && (await db.Traites.AsNoTracking().FirstAsync(x => x.Id == l.TraiteId)).Statut == StatutTraite.RemiseEncaissement)
+                await reglements.ChangerStatutTraite(l.TraiteId.Value, StatutTraite.Impayee);
+            impayes++;
+        }
         b.Statut = StatutBordereau.Credite;
-        b.DateCredit = s.Date ?? DateOnly.FromDateTime(DateTime.Today);
-        // Encaissement sur le compte bancaire de remise
-        banque.Ecrire(b.CompteBanqueId, b.DateCredit.Value, b.Type == TypeBordereau.Cheques ? TypeMouvementBanque.RemiseCheques : TypeMouvementBanque.RemiseTraites,
-            b.Total, b.Numero, BanqueService.LibelleBordereau(b), bordereauId: b.Id);
+        b.DateCredit = date;
+        b.MontantCredite = b.Lignes.Where(l => l.Etat == EtatRemise.Credite).Sum(l => l.Montant);
+        // Encaissement sur le compte bancaire de remise : montant effectivement crédité
+        if (b.MontantCredite > 0)
+            banque.Ecrire(b.CompteBanqueId, date, b.Type == TypeBordereau.Cheques ? TypeMouvementBanque.RemiseCheques : TypeMouvementBanque.RemiseTraites,
+                b.MontantCredite, b.Numero, BanqueService.LibelleBordereau(b) + (impayes > 0 ? $" ({impayes} impayé(s) exclu(s))" : ""), bordereauId: b.Id);
         await db.SaveChangesAsync();
-        return new { b.Id, b.Statut, payees };
+        await tx.CommitAsync();
+        return new { b.Id, b.Statut, payees, impayes, b.MontantCredite };
+    }
+
+    /// <summary>Suivi des impayés : chèques ou traites revenus impayés, représentés ou régularisés.</summary>
+    [HttpGet("impayes")]
+    public async Task<object> Impayes(TypeBordereau type, EtatRemise? etat, string? q)
+    {
+        await Verifier(type, ActionDroit.Lire);
+        var r = db.LignesBordereau.AsNoTracking().Where(l => (l.Etat == EtatRemise.Impaye || l.Etat == EtatRemise.Represente || l.Etat == EtatRemise.Regularise)
+            && db.Bordereaux.Any(b => b.Id == l.BordereauId && b.Type == type));
+        if (etat != null) r = r.Where(l => l.Etat == etat);
+        if (!string.IsNullOrWhiteSpace(q)) { var t = q.Trim().ToLower(); r = r.Where(l => l.Numero.ToLower().Contains(t) || l.Tireur.ToLower().Contains(t)); }
+        var lignes = await r.OrderByDescending(l => l.DateImpaye).ThenByDescending(l => l.Id).Take(500)
+            .Select(l => new
+            {
+                l.Id, l.Numero, l.Tireur, l.Banque, l.DateEcheance, l.Montant, l.Etat, l.DateImpaye, l.MotifImpaye, l.DateSuite, l.NoteSuite,
+                l.ReglementId, l.TraiteId, l.PaiementTicketId, l.BordereauId,
+                Bordereau = db.Bordereaux.Where(b => b.Id == l.BordereauId).Select(b => b.Numero).First(),
+                TierId = l.ReglementId != null ? db.Reglements.Where(x => x.Id == l.ReglementId).Select(x => (int?)x.TierId).First()
+                    : l.TraiteId != null ? db.Traites.Where(x => x.Id == l.TraiteId).Select(x => (int?)x.TierId).First() : null,
+                Reglement = l.ReglementId != null ? db.Reglements.Where(x => x.Id == l.ReglementId).Select(x => x.Numero).First() : null,
+            }).ToListAsync();
+        var enCours = lignes.Where(l => l.Etat == EtatRemise.Impaye).ToList();
+        return new { lignes, EnCours = new { Nombre = enCours.Count, Montant = enCours.Sum(l => l.Montant) } };
+    }
+
+    async Task<(LigneBordereau Ligne, BordereauRemise Bordereau)> LigneImpayee(int id)
+    {
+        var l = await db.LignesBordereau.FirstOrDefaultAsync(x => x.Id == id) ?? throw new ErreurMetier("Ligne introuvable.");
+        var b = await db.Bordereaux.AsNoTracking().FirstAsync(x => x.Id == l.BordereauId);
+        await Verifier(b.Type, ActionDroit.Modifier);
+        if (l.Etat != EtatRemise.Impaye) throw new ErreurMetier("Cet élément n'est pas (ou plus) impayé.");
+        return (l, b);
+    }
+
+    /// <summary>Représentation d'un impayé : il redevient disponible pour un nouveau bordereau (chèque de nouveau imputé sur les factures du client).</summary>
+    [HttpPost("lignes/{id:int}/representer")]
+    public async Task<object> Representer(int id, SuiteImpaye s)
+    {
+        var (l, _) = await LigneImpayee(id);
+        await using var tx = await db.Database.BeginTransactionAsync();
+        if (l.ReglementId != null) await reglements.Representer(l.ReglementId.Value);
+        if (l.TraiteId != null && await db.Traites.FindAsync(l.TraiteId) is { Statut: StatutTraite.Impayee } t)
+            t.Statut = l.StatutAvant is StatutTraite.Emise ? StatutTraite.Emise : StatutTraite.Acceptee;
+        l.Etat = EtatRemise.Represente; l.DateSuite = s.Date ?? DateOnly.FromDateTime(DateTime.Today); l.NoteSuite = string.IsNullOrWhiteSpace(s.Note) ? null : s.Note.Trim();
+        await db.SaveChangesAsync();
+        await tx.CommitAsync();
+        return new { l.Id, l.Etat };
+    }
+
+    /// <summary>Régularisation d'un impayé (payé autrement, abandonné, contentieux clos) : il sort du suivi ; les factures restent dues tant qu'un autre règlement ne les solde pas.</summary>
+    [HttpPost("lignes/{id:int}/regulariser")]
+    public async Task<object> Regulariser(int id, SuiteImpaye s)
+    {
+        var (l, _) = await LigneImpayee(id);
+        l.Etat = EtatRemise.Regularise; l.DateSuite = s.Date ?? DateOnly.FromDateTime(DateTime.Today); l.NoteSuite = string.IsNullOrWhiteSpace(s.Note) ? null : s.Note.Trim();
+        await db.SaveChangesAsync();
+        return new { l.Id, l.Etat };
     }
 
     [HttpPost("{id:int}/annuler")]
@@ -189,7 +303,7 @@ public class BordereauxController(ErpDbContext db, Droits droits, SequenceServic
     {
         var b = await db.Bordereaux.Include(x => x.Lignes).FirstOrDefaultAsync(x => x.Id == id) ?? throw new ErreurMetier("Bordereau introuvable.");
         await Verifier(b.Type, ActionDroit.Modifier);
-        if (b.Statut != StatutBordereau.Remis) throw new ErreurMetier("Un bordereau crédité ou annulé ne s'annule plus.");
+        if (b.Statut is not (StatutBordereau.Remis or StatutBordereau.Prepare)) throw new ErreurMetier("Un bordereau crédité ou annulé ne s'annule plus.");
         foreach (var l in b.Lignes.Where(l => l.TraiteId != null))
             if (await db.Traites.FindAsync(l.TraiteId) is { Statut: StatutTraite.RemiseEncaissement } t) t.Statut = l.StatutAvant ?? StatutTraite.Acceptee;
         b.Statut = StatutBordereau.Annule;

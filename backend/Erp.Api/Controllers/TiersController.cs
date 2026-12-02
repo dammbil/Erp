@@ -116,6 +116,12 @@ public class TiersController(ErpDbContext db, TierService service) : ControllerB
             .ToListAsync(),
         reglements = await db.Reglements.AsNoTracking().Where(r => r.TierId == id).OrderBy(r => r.Date)
             .Select(r => new { r.Id, r.Numero, r.Date, r.Montant, r.MontantRetenue, Mode = r.ModePaiement!.Libelle, r.Reference })
+            .ToListAsync(),
+        // Chèques revenus impayés (débit à la date de l'impayé) et représentés (crédit à la date de représentation)
+        impayes = await db.LignesBordereau.AsNoTracking()
+            .Where(l => l.ReglementId != null && l.DateImpaye != null && db.Reglements.Any(r => r.Id == l.ReglementId && r.TierId == id))
+            .Select(l => new { l.Id, l.Numero, l.Montant, l.DateImpaye, l.MotifImpaye, l.Etat, l.DateSuite,
+                Bordereau = db.Bordereaux.Where(b => b.Id == l.BordereauId).Select(b => b.Numero).First() })
             .ToListAsync()
     };
 
