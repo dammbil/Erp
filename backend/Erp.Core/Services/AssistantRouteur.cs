@@ -61,8 +61,17 @@ public static class AssistantRouteur
             ["marge", "margin", "rentabilite", "profit", "benefice", "هامش", "الربح"], "mois",
             "Quelle est la marge de ce mois ?"),
         new("tresorerie", "banque", "Soldes des comptes bancaires et des caisses",
-            ["tresorerie", "solde", "banque", "caisse", "liquidite", "cash", "balance", "bank", "الخزينة", "رصيد", "البنك", "الصندوق"], "aucune",
+            ["tresorerie", "~solde", "~banque", "liquidite", "disponible", "cash", "balance", "الخزينة", "~رصيد", "سيولة"], "aucune",
             "Quel est le solde de la trésorerie ?"),
+        new("compte_courant", "banque", "Compte courant bancaire : solde, entrées et sorties, derniers mouvements, mouvements à pointer",
+            ["compte courant", "comptes courants", "compte bancaire", "comptes bancaires", "releve bancaire", "mouvements bancaires", "mouvement bancaire",
+             "solde bancaire", "solde de la banque", "solde banque", "solde en banque", "decouvert", "rapprochement", "bank account", "bank statement", "current account",
+             "الحساب الجاري", "الحساب البنكي", "كشف بنكي", "البنك", "~bank"], "mois",
+            "Quel est le solde du compte courant ?"),
+        new("etat_caisse", "caisse", "État de caisse : solde de chaque caisse, entrées et sorties, dernière clôture et écart",
+            ["etat de caisse", "solde de caisse", "solde caisse", "solde de la caisse", "solde des caisses", "caisse du jour", "fond de caisse", "fonds de caisse",
+             "situation de caisse", "cloture de caisse", "especes en caisse", "caisse", "petty cash", "cash register", "cash box", "رصيد الصندوق", "الصندوق", "الكاش"], "jour",
+            "État de la caisse aujourd'hui"),
         new("encaissements", "reglements", "Règlements clients encaissés sur une période, par mode de paiement",
             ["encaissement", "encaisse", "reglement", "recouvrement", "paiement recu", "collections", "payments received", "التحصيلات", "مقبوضات"], "mois",
             "Combien a-t-on encaissé cette semaine ?"),
@@ -133,9 +142,44 @@ public static class AssistantRouteur
         new("resume", "tableau-de-bord", "Synthèse : CA du mois et de l'année, encours clients, échus, dettes, devis, commandes",
             ["resume", "synthese", "tableau de bord", "situation generale", "comment va", "bilan", "indicateurs", "kpi", "overview", "summary", "dashboard", "ملخص", "لوحة القيادة"], "aucune",
             "Résumé de l'activité"),
+        new("releve_tiers", "tiers", "Relevé (compte courant) d'un client ou fournisseur : solde, échu, factures, règlements et impayés",
+            ["releve", "releve du client", "releve client", "releve du fournisseur", "releve fournisseur", "releve de compte", "compte courant du client", "compte courant client", "compte courant du fournisseur", "compte courant fournisseur", "compte client", "compte du client",
+             "compte fournisseur", "compte du fournisseur", "solde client", "solde du client", "solde fournisseur", "solde du fournisseur", "extrait de compte",
+             "situation du compte", "statement of account", "customer statement", "كشف حساب", "حساب العميل", "رصيد العميل"], "aucune",
+            "Relevé du compte courant du client …", "tiers"),
+        new("previsions_tresorerie", "banque", "Prévision de trésorerie à 30 jours : disponible + à encaisser − à payer",
+            ["prevision", "previsionnel", "previsionnelle", "prevision de tresorerie", "previsions de tresorerie", "tresorerie previsionnelle", "plan de tresorerie", "tresorerie a venir", "cash flow", "cashflow", "forecast", "توقعات", "التدفق النقدي"], "aucune",
+            "Prévision de trésorerie à 30 jours"),
+        new("tva_periode", "factures", "TVA de la période : collectée, déductible, à payer ou crédit, timbre fiscal",
+            ["tva", "tva a payer", "tva du mois", "tva collectee", "tva deductible", "credit de tva", "taxe sur la valeur", "taxe a payer", "vat", "gst", "sales tax", "timbre fiscal", "droit de timbre", "ضريبة القيمة المضافة", "الضريبة", "ضريبة المبيعات"], "mois",
+            "Combien de TVA à payer ce mois ?"),
+        new("cheques_impayes", "bordereaux-cheques", "Chèques et traites revenus impayés à recouvrer",
+            ["cheque impaye", "cheques impayes", "cheque rejete", "cheques rejetes", "cheque sans provision", "cheques sans provision", "impaye bancaire", "rejet bancaire",
+             "bounced", "returned cheque", "شيك بدون رصيد", "شيكات مرتجعة"], "aucune",
+            "Quels chèques sont revenus impayés ?"),
+        new("comparaison_ca", "factures", "Évolution du chiffre d'affaires : période précédente et même période l'an dernier",
+            ["evolution", "comparaison", "comparer", "compare", "progression", "par rapport", "versus", "vs ", "croissance", "tendance", "growth", "trend", "مقارنة", "تطور", "نمو"], "mois",
+            "Évolution du CA par rapport au mois dernier"),
+        new("echeances_clients", "factures", "Factures clients arrivant à échéance dans les 30 jours (encaissements attendus)",
+            ["echeances clients", "echeance client", "a encaisser", "encaissements prevus", "encaissements a venir", "factures a echeance", "arrivent a echeance", "a venir",
+             "due soon", "upcoming", "الاستحقاقات", "مستحقة قريبا"], "aucune",
+            "Quelles factures arrivent à échéance ?"),
+        new("alertes", "tableau-de-bord", "Points d'attention du jour : échus, ruptures, lots, impayés, devis à relancer, commandes en retard",
+            ["alerte", "points d attention", "point d attention", "a surveiller", "urgent", "a faire", "priorite", "que dois je", "quoi de neuf", "quoi faire",
+             "problemes", "risques", "anomalies", "alerts", "to do", "todo", "what s new", "تنبيه", "تنبيهات", "ماذا أفعل"], "aucune",
+            "Quels sont les points d'attention aujourd'hui ?"),
+        new("resultat_comptable", "comptabilite", "Résultat comptable (produits − charges) d'après la comptabilité générale",
+            ["resultat comptable", "resultat net", "benefice net", "compte de resultat", "etat de resultat", "perte", "net income", "profit and loss", "p&l",
+             "النتيجة الصافية", "قائمة الدخل"], "annee",
+            "Quel est le résultat comptable de l'année ?"),
+
         // ---- Conversation : réponses locales, sans données ni IA
         new("salutation", "", "Salutation", ["bonjour", "bonsoir", "salut", "hello", "hi ", "hey ", "salam", "marhaba", "مرحبا", "السلام عليكم", "أهلا", "صباح الخير"], "aucune", "Bonjour"),
         new("merci", "", "Remerciement", ["merci", "thanks", "thank you", "parfait", "شكرا"], "aucune", "Merci"),
+        new("ca_va", "", "Prise de nouvelles", ["ca va", "comment vas tu", "comment allez vous", "how are you", "كيف حالك", "لاباس"], "aucune", "Ça va ?"),
+        new("qui_es_tu", "", "Présentation de l'assistant", ["qui es tu", "tu es qui", "c est quoi", "qui etes vous", "presente toi", "who are you", "من أنت"], "aucune", "Qui es-tu ?"),
+        new("au_revoir", "", "Au revoir", ["au revoir", "a bientot", "bonne journee", "bonne soiree", "bye", "goodbye", "see you", "مع السلامة", "إلى اللقاء"], "aucune", "Au revoir"),
+        new("date_heure", "", "Date et heure", ["quelle date", "quel jour sommes", "on est quel jour", "quelle heure", "date du jour", "what day", "what time", "ما هو التاريخ", "كم الساعة"], "aucune", "Quelle date sommes-nous ?"),
         new("aide", "", "Ce que l'assistant sait faire",
             ["aide", "help", "que peux tu", "que sais tu", "tu peux faire", "quelles questions", "comment ca marche", "exemples", "مساعدة", "ماذا يمكنك"], "aucune",
             "Que peux-tu faire ?"),
@@ -147,7 +191,7 @@ public static class AssistantRouteur
         "quels", "quelles", "combien", "qui", "que", "quoi", "on", "nous", "mon", "ma", "mes", "notre", "nos", "donne", "moi", "montre", "affiche", "liste",
         "situation", "etat", "fiche", "client", "clients", "fournisseur", "fournisseurs", "article", "articles", "produit", "produits", "stock", "chantier",
         "the", "of", "for", "what", "is", "are", "show", "me", "list", "how", "much", "many", "customer", "supplier", "item", "product", "de l", "d", "l", "s",
-        "ce", "cet", "cette", "mois", "semaine", "annee", "jour", "aujourd", "hui", "hier", "dernier", "derniere", "en cours", "actuel", "?", "quelle est",
+        "ce", "cet", "cette", "courant", "compte", "solde", "releve", "mois", "semaine", "annee", "jour", "aujourd", "hui", "hier", "dernier", "derniere", "en cours", "actuel", "?", "quelle est",
     ];
 
     /// <summary>Minuscules, sans accents, apostrophes et ponctuation remplacées par des espaces (l'arabe est conservé).</summary>
@@ -218,7 +262,7 @@ public static class AssistantRouteur
         var g = Regex.Match(question ?? "", "[\"«“']([^\"»”']{2,80})[\"»”']");
         if (g.Success) return g.Groups[1].Value.Trim();
         var n = Normaliser(question ?? "");
-        var m = Regex.Match(n, @" (?:client|fournisseur|article|produit|employe|salarie|chantier|customer|supplier|item|product|tiers|stock de|stock du|العميل|المورد|زبون) (.+)$");
+        var m = Regex.Match(n, @" (?:client|fournisseur|article|produit|employe|salarie|chantier|customer|supplier|item|product|tiers|stock de|stock du|banque|caisse|العميل|المورد|زبون) (.+)$");
         if (!m.Success) return null;
         var mots = m.Groups[1].Value.Split(' ', StringSplitOptions.RemoveEmptyEntries)
             .Where(x => !MotsVides.Contains(x) && !MoisFr.Contains(x) && !MoisEn.Contains(x) && !Regex.IsMatch(x, @"^(20\d\d|t[1-4])$")).Take(5).ToList();
@@ -230,7 +274,35 @@ public static class AssistantRouteur
     /// de poids 1 (« facture »), qui ne l'emporte que s'il est seul.
     /// </summary>
     /// <summary>Intentions de conversation (salutation, remerciement, aide) : réponses locales sans données.</summary>
-    public static bool Conversation(string? outil) => outil is "salutation" or "merci" or "aide";
+    public static bool Conversation(string? outil) => outil is "salutation" or "merci" or "aide" or "ca_va" or "qui_es_tu" or "au_revoir" or "date_heure";
+
+    /// <summary>Questions de suite proposées après une réponse : outils voisins (les non autorisés sont écartés par le service).</summary>
+    public static readonly Dictionary<string, string[]> Suites = new()
+    {
+        ["tresorerie"] = ["compte_courant", "etat_caisse", "previsions_tresorerie"],
+        ["compte_courant"] = ["etat_caisse", "previsions_tresorerie", "cheques_impayes"],
+        ["etat_caisse"] = ["compte_courant", "encaissements", "pos_ventes"],
+        ["previsions_tresorerie"] = ["impayes_clients", "dettes_fournisseurs", "echeances_clients"],
+        ["ventes_ca"] = ["comparaison_ca", "top_articles", "marges"],
+        ["comparaison_ca"] = ["ventes_ca", "top_articles", "liste_clients"],
+        ["factures_liste"] = ["impayes_clients", "ventes_ca", "tva_periode"],
+        ["impayes_clients"] = ["echeances_clients", "cheques_impayes", "encaissements"],
+        ["echeances_clients"] = ["impayes_clients", "previsions_tresorerie"],
+        ["cheques_impayes"] = ["impayes_clients", "compte_courant"],
+        ["tiers_fiche"] = ["releve_tiers", "impayes_clients"],
+        ["releve_tiers"] = ["tiers_fiche", "impayes_clients", "cheques_impayes"],
+        ["dettes_fournisseurs"] = ["paiements_fournisseurs", "previsions_tresorerie", "achats"],
+        ["achats"] = ["dettes_fournisseurs", "commandes_fournisseurs"],
+        ["tva_periode"] = ["ventes_ca", "achats", "resultat_comptable"],
+        ["marges"] = ["top_articles", "resultat_comptable"],
+        ["resultat_comptable"] = ["marges", "tva_periode", "comparaison_ca"],
+        ["stock_alertes"] = ["commandes_fournisseurs", "lots_expiration", "valeur_stock"],
+        ["valeur_stock"] = ["stock_alertes", "mouvements_stock"],
+        ["encaissements"] = ["impayes_clients", "etat_caisse", "compte_courant"],
+        ["resume"] = ["alertes", "comparaison_ca", "previsions_tresorerie"],
+        ["alertes"] = ["impayes_clients", "stock_alertes", "cheques_impayes"],
+        ["paie_masse"] = ["rh_effectif", "rh_absences"],
+    };
 
     /// <summary>
     /// Question de suite (« et le mois dernier ? », « et pour le client Atlas ») : aucune intention propre mais une période ou une entité,
@@ -255,7 +327,13 @@ public static class AssistantRouteur
         var candidats = (autorises ?? Catalogue).Select(i => (i, Score: i.MotsCles.Where(k => Trouve(n, k))
             .Sum(k => k.StartsWith('~') ? 1 : Math.Max(k.EndsWith(' ') ? 4 : 2, k.Trim().Length)))).Where(x => x.Score > 0).OrderByDescending(x => x.Score).ToList();
         // Une question qui contient aussi une demande de données (« bonjour, quel est le CA ? ») n'est pas traitée comme une simple politesse
-        if (candidats.Any(c => c.i.Module != "") && candidats.Any(c => c.i.Module == "")) candidats.RemoveAll(c => c.i.Module == "");
+        // (sauf si la formule de politesse l'emporte nettement : « ça va ? » n'est pas le chiffre d'affaires)
+        if (candidats.Any(c => c.i.Module != "") && candidats.Any(c => c.i.Module == ""))
+        {
+            var data = candidats.Where(c => c.i.Module != "").Max(c => c.Score);
+            var conv = candidats.Where(c => c.i.Module == "").Max(c => c.Score);
+            candidats.RemoveAll(c => data >= conv ? c.i.Module == "" : c.i.Module != "");
+        }
         var recherche = Recherche(question);
         // Une entité nommée (client X, article Y) oriente vers la fiche correspondante quand le score est proche
         if (recherche != null && candidats.Count > 0)
