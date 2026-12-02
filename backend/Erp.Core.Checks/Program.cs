@@ -509,5 +509,17 @@ Eq("411", PlansComptables.Parametres("TN").Clients, "Plan tunisien par défaut :
     Eq(100m, r.Values.Sum(), "Répartition sans écart d'arrondi");
     Eq(5m, ComptaCalculs.SoldeNaturel(NatureCompte.Passif, 5, 10), "Solde naturel d'un passif créditeur");
 }
+
+// ---- Réouverture de la dernière pièce : le numéro revient à la séquence
+{
+    var sq = new Sequence { Code = "FAC", Prefixe = "FA", Format = "{P}{AAAA}-{N:5}" };
+    var d1 = new DateOnly(2026, 12, 1);
+    var n1 = sq.Reserver(d1); var n2 = sq.Reserver(d1);
+    Eq(false, sq.Liberer(n1, d1), "Réouverture refusée : la facture n'est pas la dernière");
+    Eq(true, sq.Liberer(n2, d1), "Réouverture de la dernière facture : numéro rendu");
+    Eq(n2, sq.Reserver(d1), "Revalidation : même numéro, sans trou");
+    Eq(false, sq.Liberer(n2, new DateOnly(2027, 1, 2)), "Réouverture refusée sur une autre année");
+    Eq(false, sq.Liberer(null, d1), "Réouverture refusée sans numéro");
+}
 Console.WriteLine(echecs == 0 ? "\nTous les contrôles passent." : $"\n{echecs} échec(s).");
 return echecs == 0 ? 0 : 1;

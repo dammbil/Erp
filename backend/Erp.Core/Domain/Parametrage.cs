@@ -300,6 +300,18 @@ public class Sequence : Entity
         return ProchainNumero++;
     }
 
+    /// <summary>
+    /// Rend le dernier numéro réservé, s'il s'agit bien de <paramref name="numero"/> (pièce rouverte ou supprimée) :
+    /// la numérotation reste continue. Faux si un numéro a été attribué depuis.
+    /// </summary>
+    public bool Liberer(string? numero, DateOnly date, IReadOnlyDictionary<string, string>? jetons = null)
+    {
+        if (string.IsNullOrEmpty(numero) || ProchainNumero <= 1 || (RazAnnuelle && AnneeCourante != date.Year)) return false;
+        if (!string.Equals(Formater(ProchainNumero - 1, date, jetons), numero, StringComparison.Ordinal)) return false;
+        ProchainNumero--;
+        return true;
+    }
+
     public string Reserver(DateOnly date, IReadOnlyDictionary<string, string>? jetons = null) => Formater(ReserverNumero(date), date, jetons);
 
     /// <summary>Numéro qui sera attribué au prochain appel, sans le réserver.</summary>
