@@ -293,6 +293,10 @@ export function DocumentView() {
         </>}
         {comptable && d.type === "Avoir" && d.statut !== "Paye" && <button className="btn d-modifier" onClick={() => setModal("avoir")}>Imputer sur une facture</button>}
         {valide && <button className="btn d-creer" onClick={() => go(`/documents/${d.id}/dupliquer`, undefined, true)}>Dupliquer</button>}
+        {d.statut === "Valide" && (
+          <button className="btn danger d-supprimer" title="Seulement la dernière pièce numérotée, sans règlement ni facture électronique transmise"
+            onClick={() => go(`/documents/${d.id}/rouvrir`, `Rouvrir ${d.numero} en brouillon pour le modifier ou le supprimer ?\n\nPossible uniquement s'il s'agit de la dernière pièce numérotée de la série : son numéro est rendu et sera réattribué à la prochaine validation.`)}>Rouvrir</button>
+        )}
       </PageHeader>
       <Erreur msg={err} />
 

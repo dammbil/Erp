@@ -31,6 +31,15 @@ public class SequenceService(ErpDbContext db)
         return numero;
     }
 
+    /// <summary>Rend le dernier numéro d'une séquence s'il s'agit de celui-ci (dans une transaction). Faux si un numéro a été attribué depuis.</summary>
+    public async Task<bool> Liberer(string code, string? numero, DateOnly date)
+    {
+        var seq = await Verrouiller(code);
+        if (!seq.Liberer(numero, date)) return false;
+        await db.SaveChangesAsync();
+        return true;
+    }
+
     /// <summary>
     /// Attribue le code d'une fiche (article, tiers, dépôt…) selon le paramétrage de la séquence :
     /// automatique (la saisie est ignorée), automatique modifiable (la saisie l'emporte si renseignée) ou manuelle (saisie obligatoire).
