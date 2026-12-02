@@ -451,14 +451,26 @@ pre.code { background: var(--surface-2); border: 1px solid var(--bord); border-r
 .table.bulletin tr.net td, .table tr.net td { font-size: 15px; background: var(--surface-3); }
 
 /* ---- Autocomplétion des listes déroulantes (components/SelectRecherche) ---- */
-select:not([multiple]):not([size]):not([data-natif]) { cursor: pointer; }
-.select-recherche { position: fixed; z-index: 3000; background: var(--surface, #fff); color: var(--texte, #0f172a); border: 1px solid var(--bord, #d6dde5); border-radius: 10px;
-  box-shadow: 0 12px 32px rgba(15, 23, 42, .18); display: flex; flex-direction: column; overflow: hidden; font-size: 14px; }
-.select-recherche.haut { flex-direction: column-reverse; }
-.select-recherche .sr-champ { border: 0; border-bottom: 1px solid var(--bord, #e3e8ee); border-radius: 0; padding: 9px 12px; width: 100%; outline: none; background: transparent; font: inherit; }
-.select-recherche.haut .sr-champ { border-bottom: 0; border-top: 1px solid var(--bord, #e3e8ee); }
+/* Les listes s'affichent comme des champs de recherche : loupe à droite, saisie directe à la frappe. */
+select:not([multiple]):not([size]):not([data-natif]),
+.workspace-content select:not([multiple]):not([size]):not([data-natif]) {
+  cursor: text; appearance: none; -webkit-appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='10.5' cy='10.5' r='6.5'/%3E%3Cpath d='M15.5 15.5L20 20'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 10px center; background-size: 15px; padding-inline-end: 32px;
+}
+[dir="rtl"] select:not([multiple]):not([size]):not([data-natif]) { background-position: left 10px center; }
+select:not([multiple]):not([size]):not([data-natif]):disabled { cursor: not-allowed; }
+.select-recherche { position: fixed; z-index: 3000; color: var(--texte, #0f172a); font-size: 13px; }
+.select-recherche .sr-champ { display: block; width: 100%; box-sizing: border-box; margin: 0; font: inherit; color: inherit;
+  background: var(--surface, #fff) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230f766e' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='10.5' cy='10.5' r='6.5'/%3E%3Cpath d='M15.5 15.5L20 20'/%3E%3C/svg%3E") no-repeat right 10px center / 15px;
+  border: 1px solid var(--primaire, #0f766e); border-radius: 8px; padding: 0 32px 0 11px; outline: none; box-shadow: 0 0 0 3px var(--primaire-clair, #ccfbf1); }
+[dir="rtl"] .select-recherche .sr-champ { background-position: left 10px center; padding: 0 11px 0 32px; }
+.select-recherche .sr-champ::placeholder { color: var(--doux, #64748b); opacity: 1; }
+.select-recherche .sr-panneau { position: absolute; top: calc(100% + 4px); background: var(--surface, #fff); border: 1px solid var(--bord, #d6dde5); border-radius: 10px;
+  box-shadow: 0 12px 32px rgba(15, 23, 42, .18); overflow: hidden; }
+.select-recherche.haut .sr-panneau { top: auto; bottom: calc(100% + 4px); }
 .select-recherche .sr-liste { overflow-y: auto; padding: 4px 0; overscroll-behavior: contain; }
-.select-recherche .sr-option { padding: 7px 12px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.select-recherche .sr-option { padding: 7px 12px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 13.5px; }
 .select-recherche .sr-option.actif { background: var(--primaire-clair, #e6f4f3); }
 .select-recherche .sr-option.choisi { font-weight: 600; color: var(--primaire, #0f766e); }
 .select-recherche .sr-option.vide { color: var(--doux, #64748b); font-style: italic; }
