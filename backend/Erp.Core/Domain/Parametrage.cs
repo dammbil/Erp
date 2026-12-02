@@ -477,6 +477,9 @@ public class Famille : Entity
     public ModeValorisation Valorisation { get; set; } = ModeValorisation.Cmup;
     public ModePrixVente ModePrix { get; set; } = ModePrixVente.Fixe;
     public decimal TauxMarge { get; set; }
+    /// <summary>Comptabilité : comptes de vente et d'achat des articles de la famille (hérités par les sous-familles).</summary>
+    public string? CompteVente { get; set; }
+    public string? CompteAchat { get; set; }
     public bool Actif { get; set; } = true;
 }
 

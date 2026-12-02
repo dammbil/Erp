@@ -23,7 +23,7 @@ import { ChargePostes, Nomenclatures, NomenclatureForm, NouvelOrdre, OrdreFabric
 import { RestaurationSalle, RestaurationCommandes, RestaurationCommande, RestaurationCarte, RestaurationCuisine, RestaurationTraiteur, RestaurationBesoins } from "./pages/Restauration";
 import { BtpTableauDeBord, BtpChantiers, BtpChantier, BtpPlanning, BtpTerrain } from "./pages/Btp";
 import Assistant, { BulleAssistant } from "./pages/Assistant";
-import { ComptaTableau, ComptaEcritures, ComptaGrandLivre, ComptaBalance, ComptaEtats, ComptaTva, ComptaPlan } from "./pages/Comptabilite";
+import { ComptaTableau, ComptaEcritures, ComptaGrandLivre, ComptaBalance, ComptaEtats, ComptaTva, ComptaPlan, ComptaAuxiliaires, ComptaAffectations } from "./pages/Comptabilite";
 import { AnalytiqueTableauDeBord, AnalytiqueConfiguration, AnalytiqueJournal, AnalytiqueBudgets, AnalytiqueRapports } from "./pages/Analytique";
 import { COULEUR_MENU_DEFAUT, useApparence } from "./apparence";
 import { Caisses, CloturesCaisse, JournalCaisse, ParamCaisses, TransfertsTresorerie } from "./pages/Caisse";
@@ -117,9 +117,9 @@ const MENU: ModuleMenu[] = [
     { titre: "Banque", liens: [["/banque", "Comptes bancaires et soldes"], ["/banque/releve", "Relevé bancaire"]] },
     { titre: "Retenues à la source", liens: [["/reglements/retenues", "Retenues subies (clients)"], ["/achats/certificats", "Certificats de retenue"], ["/achats/tej", "Dépôts TEJ"], ["/achats/declaration-retenues", "Déclaration des retenues"]] }] },
   { id: "comptabilite", titre: "Comptabilité générale", icone: "analytique", sections: [
-    { titre: "Tenue des comptes", liens: [["/comptabilite", "Tableau de bord et comptabilisation"], ["/comptabilite/ecritures", "Écritures et journaux"], ["/comptabilite/grand-livre", "Grand livre et lettrage"]] },
+    { titre: "Tenue des comptes", liens: [["/comptabilite", "Tableau de bord et comptabilisation"], ["/comptabilite/ecritures", "Écritures et journaux"], ["/comptabilite/grand-livre", "Grand livre et lettrage"], ["/comptabilite/auxiliaires", "Comptes auxiliaires clients et fournisseurs"]] },
     { titre: "États et déclarations", liens: [["/comptabilite/balance", "Balance générale"], ["/comptabilite/etats", "Bilan et état de résultat"], ["/comptabilite/tva", "Déclaration de taxe"]] },
-    { titre: "Organisation", liens: [["/comptabilite/plan", "Plan comptable, exercices, paramètres"]] }] },
+    { titre: "Organisation", liens: [["/comptabilite/affectations", "Affectation des comptes (articles, familles, tiers)"], ["/comptabilite/plan", "Plan comptable, exercices, paramètres"]] }] },
   { id: "analytique", titre: "Comptabilité analytique", icone: "analytique", sections: [
     { titre: "Pilotage analytique", liens: [["/analytique", "Tableau de bord analytique"], ["/analytique/journal", "Journal analytique"], ["/analytique/budgets", "Budgets analytiques"], ["/analytique/rapports", "Résultats par centre"]] },
     { titre: "Organisation comptable", liens: [["/analytique/configuration", "Axes, centres et périodes"]] }] },
@@ -375,6 +375,8 @@ export default function App() {
                 <Route path="/comptabilite/etats" element={<ComptaEtats />} />
                 <Route path="/comptabilite/tva" element={<ComptaTva />} />
                 <Route path="/comptabilite/plan" element={<ComptaPlan />} />
+                <Route path="/comptabilite/auxiliaires" element={<ComptaAuxiliaires />} />
+                <Route path="/comptabilite/affectations" element={<ComptaAffectations />} />
                 <Route path="/analytique" element={<AnalytiqueTableauDeBord />} />
                 <Route path="/analytique/configuration" element={<AnalytiqueConfiguration />} />
                 <Route path="/analytique/journal" element={<AnalytiqueJournal />} />

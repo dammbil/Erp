@@ -121,7 +121,8 @@ export function TierForm() {
   const retirer = (k: "contacts" | "comptes", i: number) => setT({ ...t, [k]: t[k].filter((_: any, j: number) => j !== i) });
 
   const onglets = [["general", "Général"], ["fiscal", "Fiscalité & paiement"], ["contacts", `Contacts (${t.contacts.length})`],
-    ["rib", `RIB (${t.comptes.length})`], ...(t.id ? [["prix", "Prix spécifiques"], ["releve", "Relevé"]] : [])];
+    ["rib", `RIB (${t.comptes.length})`], ...(l?.parametres?.comptabiliteActive ? [["compta", "Comptabilité"]] : []),
+    ...(t.id ? [["prix", "Prix spécifiques"], ["releve", "Relevé"]] : [])];
 
   return (
     <>
@@ -290,6 +291,14 @@ export function TierForm() {
         </div>
       )}
 
+      {onglet === "compta" && (
+        <div className="carte form-grille">
+          {t.estClient && <Field label="Compte collectif client" aide="Vide : compte Clients des paramètres comptables (411 / 1221). Ex. 4111 clients étrangers, ou un compte individuel 4110012."><input {...b.text("compteClient")} /></Field>}
+          {t.estFournisseur && <Field label="Compte collectif fournisseur" aide="Vide : compte Fournisseurs des paramètres comptables (401 / 211)."><input {...b.text("compteFournisseur")} /></Field>}
+          <Field label="Compte auxiliaire" aide={`Identifie le tiers dans le grand livre et la balance auxiliaires. Vide : son code (${t.code || "attribué à la création"}).`}><input {...b.text("compteAuxiliaire")} /></Field>
+          <p className="large aide">Affectation en masse et génération des comptes auxiliaires : Comptabilité › Affectation des comptes.</p>
+        </div>
+      )}
       {onglet === "prix" && t.id > 0 && <PrixSpecifiques tierId={t.id} />}
       {onglet === "releve" && t.id > 0 && <Releve tierId={t.id} />}
     </>
