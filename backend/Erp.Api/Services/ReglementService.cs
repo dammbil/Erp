@@ -74,6 +74,55 @@ public class ReglementService(ErpDbContext db, SequenceService sequences, Caisse
         await tx.CommitAsync();
     }
 
+    /// <summary>
+    /// Chèque impayé : la part encaissée des imputations est retirée (les factures redeviennent dues) ; la retenue à la source,
+    /// justifiée par son certificat, reste imputée.
+    /// </summary>
+    public async Task MarquerImpaye(int id, DateOnly date)
+    {
+        var reg = await db.Reglements.Include(r => r.Imputations).FirstOrDefaultAsync(r => r.Id == id) ?? throw new ErreurMetier("Règlement introuvable.");
+        if (reg.Impaye) return;
+        foreach (var i in reg.Imputations.ToList())
+        {
+            if (i.Montant == 0) continue;
+            if (await db.Documents.FindAsync(i.FactureId) is { } f)
+            {
+                f.MontantRegle -= i.Montant;
+                CalculDocument.MajStatutPaiement(f);
+            }
+            i.Montant = 0;
+            if (i.MontantRetenue == 0) { db.Imputations.Remove(i); reg.Imputations.Remove(i); }
+        }
+        reg.Impaye = true;
+        reg.DateImpaye = date;
+        await db.SaveChangesAsync();
+    }
+
+    /// <summary>Chèque représenté : il est de nouveau imputé sur les factures ouvertes du client, les plus anciennes d'abord.</summary>
+    public async Task Representer(int id)
+    {
+        var reg = await db.Reglements.Include(r => r.Imputations).FirstOrDefaultAsync(r => r.Id == id) ?? throw new ErreurMetier("Règlement introuvable.");
+        if (!reg.Impaye) return;
+        var factures = await db.Documents.Where(d => d.TierId == reg.TierId && d.Type == TypeDocument.Facture && Ouverts.Contains(d.Statut))
+            .OrderBy(d => d.DateEcheance).ThenBy(d => d.Date).ToListAsync();
+        var reste = reg.Montant;
+        foreach (var f in factures)
+        {
+            if (reste <= 0) break;
+            var m = Math.Min(reste, f.ResteAPayer);
+            if (m <= 0) continue;
+            var imp = reg.Imputations.FirstOrDefault(i => i.FactureId == f.Id);
+            if (imp == null) reg.Imputations.Add(new Imputation { FactureId = f.Id, Montant = Montant.A3(m), Date = DateOnly.FromDateTime(DateTime.Today) });
+            else imp.Montant += Montant.A3(m);
+            f.MontantRegle += Montant.A3(m);
+            CalculDocument.MajStatutPaiement(f);
+            reste -= m;
+        }
+        reg.Impaye = false;
+        reg.DateImpaye = null;
+        await db.SaveChangesAsync();
+    }
+
     async Task ControlerModifiable(Reglement reg)
     {
         var b = await db.LignesBordereau.AsNoTracking().Where(l => l.ReglementId == reg.Id)

@@ -481,3 +481,5 @@ select:not([multiple]):not([size]):not([data-natif]) { cursor: pointer; }
 .entete-tiers .et-coord a:hover { color: var(--primaire); text-decoration: underline; }
 .entete-tiers .et-coord svg { width: 16px; height: 16px; flex: none; color: var(--primaire); }
 .entete-tiers .et-coord small { color: var(--pale); }
+.ligne-impaye td { color: var(--rouge, #b91c1c); }
+.check-entete { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--doux); margin-inline: 6px; }

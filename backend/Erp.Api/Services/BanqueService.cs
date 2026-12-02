@@ -110,14 +110,22 @@ public class BanqueService(ErpDbContext db, SequenceService sequences, IHttpCont
                 Montant = t.Type == TypeTransfert.CaisseVersBanque ? t.Montant : -t.Montant,
                 Libelle = t.Type == TypeTransfert.CaisseVersBanque ? $"Versement d'espèces — caisse {t.Caisse}" : $"Alimentation de la caisse {t.Caisse}",
             });
+        // Bordereaux crédités avant le suivi des impayés : toutes leurs lignes ont été créditées
+        foreach (var b in await db.Bordereaux.Include(x => x.Lignes).Where(b => b.Statut == StatutBordereau.Credite && b.MontantCredite == 0 && b.Total > 0
+                     && !b.Lignes.Any(l => l.Etat != EtatRemise.Remis)).ToListAsync())
+        {
+            b.MontantCredite = b.Total;
+            foreach (var l in b.Lignes) l.Etat = EtatRemise.Credite;
+        }
+        await db.SaveChangesAsync();
         var bordereaux = await db.Bordereaux.AsNoTracking()
-            .Where(b => b.Statut == StatutBordereau.Credite && !db.MouvementsBanque.Any(m => m.BordereauId == b.Id))
+            .Where(b => b.Statut == StatutBordereau.Credite && b.MontantCredite > 0 && !db.MouvementsBanque.Any(m => m.BordereauId == b.Id))
             .ToListAsync();
         foreach (var b in bordereaux)
             db.MouvementsBanque.Add(new MouvementBanque
             {
                 CompteBanqueId = b.CompteBanqueId, Date = b.DateCredit ?? b.Date, Numero = b.Numero, BordereauId = b.Id, Utilisateur = b.Utilisateur,
-                Type = b.Type == TypeBordereau.Cheques ? TypeMouvementBanque.RemiseCheques : TypeMouvementBanque.RemiseTraites, Montant = b.Total,
+                Type = b.Type == TypeBordereau.Cheques ? TypeMouvementBanque.RemiseCheques : TypeMouvementBanque.RemiseTraites, Montant = b.MontantCredite,
                 Libelle = LibelleBordereau(b),
             });
         if (transferts.Count + bordereaux.Count > 0) await db.SaveChangesAsync();

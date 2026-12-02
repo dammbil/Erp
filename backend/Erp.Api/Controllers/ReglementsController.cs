@@ -55,7 +55,9 @@ public class ReglementsController(ErpDbContext db, ReglementService service) : C
             r.DateEcheance, r.Notes, CaisseId = caisse, Tier = new { r.Tier!.Id, r.Tier.Code, r.Tier.RaisonSociale }, Mode = r.ModePaiement?.Libelle,
             Imputations = r.Imputations.Select(i => new { i.FactureId, i.Montant, i.MontantRetenue, Facture = i.Facture!.Numero, i.Facture.Date, i.Facture.DateEcheance,
                 i.Facture.TotalTtc, i.Facture.MontantRegle }),
-            Bordereau = bordereau, Traite = traite, Verrou = bordereau != null ? $"Remis en banque sur le bordereau {bordereau}" : traite != null ? $"Paiement de la traite {traite}" : null
+            Bordereau = bordereau, Traite = traite, Verrou = r.Impaye ? $"Chèque impayé le {r.DateImpaye:dd/MM/yyyy} (bordereau {bordereau}) — à représenter ou régulariser dans le suivi des impayés"
+                : bordereau != null ? $"Remis en banque sur le bordereau {bordereau}" : traite != null ? $"Paiement de la traite {traite}" : null,
+            r.Impaye, r.DateImpaye
         };
     }
 

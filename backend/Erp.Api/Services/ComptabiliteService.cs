@@ -270,7 +270,7 @@ public class ComptabiliteService(ErpDbContext db, Droits droits, AccesDepots acc
     }
 
     // ------------------------------------------------------------------ Comptabilisation automatique
-    public static readonly string[] SourcesAuto = ["ventes", "achats", "reglements", "paiements", "paie", "pos"];
+    public static readonly string[] SourcesAuto = ["ventes", "achats", "reglements", "paiements", "paie", "pos", "bordereaux"];
 
     /// <summary>Pièces de la période pas encore comptabilisées, par source.</summary>
     public async Task<object> AComptabiliser(DateOnly du, DateOnly au)
@@ -290,6 +290,7 @@ public class ComptabiliteService(ErpDbContext db, Droits droits, AccesDepots acc
             Ventes = fv.Count(id => !set.Contains($"FV:{id}")), Achats = fa.Count(id => !set.Contains($"FA:{id}")),
             Reglements = rg.Count(id => !set.Contains($"RG:{id}")), Paiements = pf.Count(id => !set.Contains($"PF:{id}")),
             Paie = mois.Count(m => !set.Contains($"PAIE:{m.Annee}-{m.Mois:00}")), Pos = pos.Count(x => !set.Contains($"POS:{x.Date:yyyyMMdd}:{x.DepotId}")),
+            Bordereaux = (await PiecesBordereaux(du, au)).Count(c => !set.Contains(c.Cle)),
             Brouillards = await db.Ecritures.CountAsync(e => e.Statut == StatutEcriture.Brouillard),
         };
     }
@@ -354,7 +355,75 @@ public class ComptabiliteService(ErpDbContext db, Droits droits, AccesDepots acc
                 .Select(t => new { t.Date, t.DepotId }).Distinct().OrderBy(x => x.Date).ToListAsync();
             foreach (var j in jours) await Generer($"POS:{j.Date:yyyyMMdd}:{j.DepotId}", () => Pos(j.Date, j.DepotId, k));
         }
+        if (sources.Contains("bordereaux"))
+            foreach (var x in await PiecesBordereaux(s.Du, s.Au))
+                await Generer(x.Cle, () => x.Type switch
+                {
+                    "BRC" => CreditBordereau(x.Id, k),
+                    "IMP" => ImpayeCheque(x.Id, false, k),
+                    _ => ImpayeCheque(x.Id, true, k),
+                });
         return new { Creees = creees, Erreurs = erreurs.Distinct().Take(50).ToList() };
+    }
+
+    // ---- Bordereaux de remise : crédit en banque, chèques impayés, représentations
+    record PieceBordereau(string Type, int Id, string Cle);
+
+    async Task<List<PieceBordereau>> PiecesBordereaux(DateOnly du, DateOnly au)
+    {
+        var l = new List<PieceBordereau>();
+        l.AddRange((await db.Bordereaux.AsNoTracking().Where(b => b.Statut == StatutBordereau.Credite && b.DateCredit >= du && b.DateCredit <= au && b.MontantCredite > 0)
+            .Select(b => b.Id).ToListAsync()).Select(id => new PieceBordereau("BRC", id, $"BRC:{id}")));
+        var imp = await db.LignesBordereau.AsNoTracking().Where(x => x.TraiteId == null && x.DateImpaye >= du && x.DateImpaye <= au).Select(x => x.Id).ToListAsync();
+        l.AddRange(imp.Select(id => new PieceBordereau("IMP", id, $"IMP:{id}")));
+        var rep = await db.LignesBordereau.AsNoTracking().Where(x => x.TraiteId == null && x.Etat == EtatRemise.Represente && x.DateSuite >= du && x.DateSuite <= au).Select(x => x.Id).ToListAsync();
+        l.AddRange(rep.Select(id => new PieceBordereau("REP", id, $"REP:{id}")));
+        return l;
+    }
+
+    /// <summary>Compte d'attente de l'élément remis (chèques ou effets à l'encaissement, selon le mode de paiement de la pièce).</summary>
+    async Task<string> CompteRemis(LigneBordereau l, ParametresComptables k)
+    {
+        ModePaiement? mode = null;
+        if (l.ReglementId != null) mode = await db.Reglements.AsNoTracking().Where(r => r.Id == l.ReglementId).Select(r => r.ModePaiement).FirstOrDefaultAsync();
+        else if (l.TraiteId != null) mode = await db.Traites.AsNoTracking().Where(t => t.Id == l.TraiteId && t.ReglementId != null)
+            .Select(t => db.Reglements.Where(r => r.Id == t.ReglementId).Select(r => r.ModePaiement).FirstOrDefault()).FirstOrDefaultAsync();
+        else if (l.PaiementTicketId != null) mode = await db.PaiementsTicket.AsNoTracking().Where(p => p.Id == l.PaiementTicketId).Select(p => p.ModePaiement).FirstOrDefaultAsync();
+        return mode == null ? k.ValeursEncaissement : Tresorerie(mode, k);
+    }
+
+    /// <summary>Crédit du bordereau : banque au débit, compte d'attente (chèques / effets à l'encaissement) au crédit, lignes créditées seulement.</summary>
+    async Task<EcritureComptable?> CreditBordereau(int id, ParametresComptables k)
+    {
+        var b = await db.Bordereaux.AsNoTracking().Include(x => x.Lignes).Include(x => x.CompteBanque).FirstAsync(x => x.Id == id);
+        var lignes = new List<LigneEcriture>();
+        var lib = $"Crédit du bordereau {b.Numero} — {b.CompteBanque?.Libelle}";
+        foreach (var l in b.Lignes.Where(l => l.Etat is EtatRemise.Credite))
+        {
+            var attente = await CompteRemis(l, k);
+            if (attente == k.Banque) continue;   // déjà porté en banque par le règlement
+            ComptaCalculs.Ajouter(lignes, k.Banque, l.Montant, lib);
+            ComptaCalculs.Ajouter(lignes, attente, -l.Montant, $"{lib} — n° {l.Numero}");
+        }
+        if (lignes.Count == 0) return null;
+        return await Construire("BQ", b.DateCredit ?? b.Date, lib, b.Numero, lignes, "Bordereau", b.Id, $"BRC:{b.Id}");
+    }
+
+    /// <summary>Chèque impayé : le client redevient débiteur (compte d'attente soldé) ; représenté : écriture inverse.</summary>
+    async Task<EcritureComptable?> ImpayeCheque(int ligneId, bool represente, ParametresComptables k)
+    {
+        var l = await db.LignesBordereau.AsNoTracking().FirstAsync(x => x.Id == ligneId);
+        var b = await db.Bordereaux.AsNoTracking().FirstAsync(x => x.Id == l.BordereauId);
+        var reg = l.ReglementId == null ? null : await db.Reglements.AsNoTracking().Include(r => r.Tier).FirstOrDefaultAsync(r => r.Id == l.ReglementId);
+        var attente = await CompteRemis(l, k);
+        var client = Collectif(reg?.Tier, true, k);
+        var lib = $"{(represente ? "Représentation du chèque" : "Chèque impayé")} n° {l.Numero} — {l.Tireur} (bordereau {b.Numero})";
+        var lignes = new List<LigneEcriture>();
+        var signe = represente ? -1 : 1;
+        ComptaCalculs.Ajouter(lignes, client, signe * l.Montant, lib, reg?.TierId);
+        ComptaCalculs.Ajouter(lignes, attente, -signe * l.Montant, lib);
+        var date = represente ? l.DateSuite ?? l.DateImpaye!.Value : l.DateImpaye!.Value;
+        return await Construire(attente == k.Caisse ? "CA" : "BQ", date, lib, l.Numero, lignes, represente ? "Representation" : "Impaye", l.Id, $"{(represente ? "REP" : "IMP")}:{l.Id}");
     }
 
     string Tiers(Tier? t) => t == null ? "" : $" — {t.RaisonSociale}";
