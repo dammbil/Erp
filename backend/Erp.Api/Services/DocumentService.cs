@@ -186,6 +186,50 @@ public class DocumentService(ErpDbContext db, SequenceService sequences, TierSer
         return doc;
     }
 
+    /// <summary>
+    /// Réouverture d'une pièce validée (facture, avoir, devis) pour la modifier ou la supprimer : autorisée seulement pour la dernière
+    /// pièce numérotée de sa série, sans règlement, imputation, traite, facture électronique transmise ni écriture comptable validée.
+    /// Le numéro est rendu à la séquence : la pièce le reprendra à la prochaine validation, la numérotation reste continue.
+    /// </summary>
+    public async Task<Document> Rouvrir(int id, string? utilisateur)
+    {
+        var doc = await db.Documents.FirstOrDefaultAsync(d => d.Id == id) ?? throw new ErreurMetier("Document introuvable.");
+        if (doc.Statut == StatutDocument.Brouillon) throw new ErreurMetier("Ce document est déjà en brouillon.");
+        if (doc.Statut is StatutDocument.PayePartiel or StatutDocument.Paye || doc.MontantRegle != 0)
+            throw new ErreurMetier("Ce document a reçu des règlements ou des imputations : supprimez-les d'abord.");
+        if (doc.Statut != StatutDocument.Valide) throw new ErreurMetier("Seul un document validé peut être rouvert (pas un devis transformé ou annulé).");
+        if (await db.Imputations.AnyAsync(x => x.FactureId == id || x.AvoirId == id))
+            throw new ErreurMetier("Ce document est lettré avec un règlement ou un avoir : supprimez d'abord l'imputation.");
+        if (await db.Traites.AnyAsync(t => t.DocumentId == id && t.Statut != StatutTraite.Annulee))
+            throw new ErreurMetier("Des traites ont été émises sur cette facture : annulez-les d'abord.");
+        if (await db.Documents.AnyAsync(d => d.DocumentOrigineId == id && d.Type != TypeDocument.Devis && d.Statut != StatutDocument.Annule))
+            throw new ErreurMetier("Un avoir ou une facture a été établi à partir de ce document : supprimez-le d'abord.");
+        var ef = await db.FacturesElectroniques.FirstOrDefaultAsync(x => x.DocumentId == id);
+        if (ef != null && ef.Statut is StatutEfacture.Envoye or StatutEfacture.Accepte)
+            throw new ErreurMetier("La facture électronique a été transmise à l'administration : la correction passe par un avoir.");
+        var cle = $"FV:{id}";
+        if (await db.Ecritures.AnyAsync(e => e.CleSource == cle && e.Statut == StatutEcriture.Validee))
+            throw new ErreurMetier("L'écriture comptable de ce document est validée : contre-passez-la d'abord (Comptabilité › Écritures).");
+
+        await using var tx = await db.Database.BeginTransactionAsync();
+        if (!await sequences.Liberer(CodeSequence(doc.Type), doc.Numero, doc.Date))
+            throw new ErreurMetier($"Seule la dernière pièce numérotée de la série peut être rouverte (numérotation continue) : {doc.Numero} a été suivie d'un autre numéro. Établissez un avoir.");
+        var numero = doc.Numero;
+        doc.Numero = null;
+        doc.Statut = StatutDocument.Brouillon;
+        doc.ValideLe = null;
+        // Les bons de livraison facturés redeviennent « validés » tant que la facture est en brouillon
+        var lignesBon = await db.LignesDocument.Where(l => l.DocumentId == id && l.LigneBonStockId != null).Select(l => l.LigneBonStockId!.Value).ToListAsync();
+        var bons = await db.LignesBonStock.Where(l => lignesBon.Contains(l.Id)).Select(l => l.BonStockId).Distinct().ToListAsync();
+        await db.BonsStock.Where(b => bons.Contains(b.Id) && b.Statut == StatutBonStock.Facture).ExecuteUpdateAsync(x => x.SetProperty(b => b.Statut, StatutBonStock.Valide));
+        if (ef != null) db.FacturesElectroniques.Remove(ef);
+        await db.Ecritures.Where(e => e.CleSource == cle && e.Statut == StatutEcriture.Brouillard).ExecuteDeleteAsync();
+        db.JournalEfacture.Add(new JournalEfacture { DocumentId = id, Utilisateur = utilisateur, Operation = "Réouverture", Message = $"{numero} rouvert en brouillon (numéro rendu à la séquence)." });
+        await db.SaveChangesAsync();
+        await tx.CommitAsync();
+        return doc;
+    }
+
     public async Task<Document> Annuler(int id)
     {
         var doc = await db.Documents.FindAsync(id) ?? throw new ErreurMetier("Document introuvable.");

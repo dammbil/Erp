@@ -107,6 +107,10 @@ public class DocumentsController(ErpDbContext db, DocumentService service, Efact
         return new { d.Id, d.Numero, d.Statut, efactureMessage };
     }
 
+    /// <summary>Remet en brouillon la dernière pièce validée de sa série (droit « supprimer » du module).</summary>
+    [HttpPost("{id:int}/rouvrir")]
+    public async Task<Document> Rouvrir(int id) { await Exiger(id, ActionDroit.Supprimer); return await service.Rouvrir(id, Utilisateur); }
+
     [HttpPost("{id:int}/annuler")]
     public async Task<Document> Annuler(int id) { await Exiger(id, ActionDroit.Modifier); return await service.Annuler(id); }
 
