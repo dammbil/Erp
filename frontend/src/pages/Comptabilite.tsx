@@ -4,13 +4,14 @@ import { api, qs } from "../api";
 import { date, money, r3, today } from "../format";
 import { usePeut } from "../App";
 import "./comptabilite.css";
+import TierPicker from "../components/TierPicker";
 import { Erreur, Field, Info, Modal, PageHeader, Pagination, action, bind, useListes, useLoad } from "../ui";
 
 type Nature = "Actif" | "Passif" | "CapitauxPropres" | "Charge" | "Produit";
 type Compte = { id: number; code: string; libelle: string; libelleArabe: string | null; nature: Nature; rubrique: string; lettrable: boolean; titre: boolean; actif: boolean };
 type Journal = { id: number; code: string; libelle: string; type: string };
 type Exercice = { id: number; code: string; debut: string; fin: string; statut: "Ouvert" | "Cloture"; verrouilleJusquau: string | null; clotureLe: string | null; cloturePar: string | null };
-type LigneListe = { id: number; compteCode: string; libelle: string; debit: number; credit: number; tierId: number | null; lettrage: string | null };
+type LigneListe = { id: number; compteCode: string; auxiliaire: string | null; libelle: string; debit: number; credit: number; tierId: number | null; lettrage: string | null };
 type Ecriture = { id: number; numero: string | null; journal: string; date: string; libelle: string; reference: string | null; statut: "Brouillard" | "Validee"; source: string; sourceId: number | null; totalDebit: number; totalCredit: number; lignes: LigneListe[] };
 
 export const NATURES: Record<Nature, string> = { Actif: "Actif", Passif: "Passif", CapitauxPropres: "Capitaux propres", Charge: "Charge", Produit: "Produit" };
@@ -42,8 +43,10 @@ function Navigation() {
       <NavLink to="/comptabilite/ecritures">Écritures</NavLink>
       <NavLink to="/comptabilite/grand-livre">Grand livre</NavLink>
       <NavLink to="/comptabilite/balance">Balance</NavLink>
+      <NavLink to="/comptabilite/auxiliaires">Comptes auxiliaires</NavLink>
       <NavLink to="/comptabilite/etats">Bilan et résultat</NavLink>
       <NavLink to="/comptabilite/tva">Déclaration de taxe</NavLink>
+      {peut("comptabilite", "modifier") && <NavLink to="/comptabilite/affectations">Affectation des comptes</NavLink>}
       {peut("comptabilite", "modifier") && <NavLink to="/comptabilite/plan">Plan, exercices, paramètres</NavLink>}
     </div>
   );
@@ -203,9 +206,10 @@ function EcritureLigne({ e, ouverte, onOuvrir, coche, onCocher, onModifier, setE
       {ouverte && (
         <tr className="compta-detail"><td></td><td colSpan={9}>
           <table className="table compacte">
-            <thead><tr><th>Compte</th><th>Libellé</th><th className="num">Débit</th><th className="num">Crédit</th><th>Lettrage</th></tr></thead>
+            <thead><tr><th>Compte</th><th>Auxiliaire</th><th>Libellé</th><th className="num">Débit</th><th className="num">Crédit</th><th>Lettrage</th></tr></thead>
             <tbody>{e.lignes.map((l) => (
-              <tr key={l.id}><td><Link to={`/comptabilite/grand-livre?compte=${l.compteCode}`}>{l.compteCode}</Link></td><td>{l.libelle}</td><td className="num"><M v={l.debit} /></td><td className="num"><M v={l.credit} /></td><td>{l.lettrage}</td></tr>
+              <tr key={l.id}><td><Link to={`/comptabilite/grand-livre?compte=${l.compteCode}`}>{l.compteCode}</Link></td>
+                <td>{l.tierId ? <Link to={`/comptabilite/grand-livre?tierId=${l.tierId}&compte=`}>{l.auxiliaire}</Link> : null}</td><td>{l.libelle}</td><td className="num"><M v={l.debit} /></td><td className="num"><M v={l.credit} /></td><td>{l.lettrage}</td></tr>
             ))}</tbody>
           </table>
           {e.reference && <p className="doux">Référence : {e.reference}</p>}
@@ -215,17 +219,19 @@ function EcritureLigne({ e, ouverte, onOuvrir, coche, onCocher, onModifier, setE
   );
 }
 
-type LigneSaisie = { compte: string; libelle: string; debit: number; credit: number };
+type LigneSaisie = { compte: string; libelle: string; debit: number; credit: number; tierId?: number | null; tiers?: string };
 
 function SaisieEcriture({ ecriture, journaux, onClose, onSaved }: { ecriture: Ecriture | null; journaux: Journal[]; onClose: () => void; onSaved: () => void }) {
   const { data: plan } = useLoad<Compte[]>("/comptabilite/plan");
   const [e, setE] = useState({ journal: ecriture?.journal ?? "OD", date: ecriture?.date ?? today(), libelle: ecriture?.libelle ?? "", reference: ecriture?.reference ?? "" });
-  const [lignes, setLignes] = useState<LigneSaisie[]>(ecriture?.lignes.map((l) => ({ compte: l.compteCode, libelle: l.libelle, debit: l.debit, credit: l.credit }))
+  const [lignes, setLignes] = useState<LigneSaisie[]>(ecriture?.lignes.map((l) => ({ compte: l.compteCode, libelle: l.libelle, debit: l.debit, credit: l.credit, tierId: l.tierId, tiers: l.auxiliaire ?? "" }))
     ?? [{ compte: "", libelle: "", debit: 0, credit: 0 }, { compte: "", libelle: "", debit: 0, credit: 0 }]);
   const [err, setErr] = useState<string | null>(null);
   const b = bind(e, setE);
   const td = r3(lignes.reduce((s, l) => s + (l.debit || 0), 0)), tc = r3(lignes.reduce((s, l) => s + (l.credit || 0), 0));
   const ecart = r3(td - tc);
+  const { data: pc } = useLoad<any>("/comptabilite/parametres");
+  const fournisseurPrefixe = pc?.fournisseurs ?? "401";
   const imputables = useMemo(() => (plan ?? []).filter((c) => !c.titre && c.actif), [plan]);
   const maj = (i: number, v: Partial<LigneSaisie>) => setLignes(lignes.map((l, j) => j === i ? { ...l, ...v } : l));
   const equilibrer = (i: number) => {
@@ -233,7 +239,7 @@ function SaisieEcriture({ ecriture, journaux, onClose, onSaved }: { ecriture: Ec
     maj(i, autre > 0 ? { debit: 0, credit: autre } : { debit: -autre, credit: 0 });
   };
   const enregistrer = async () => {
-    const corps = { ...e, reference: e.reference || null, lignes: lignes.filter((l) => l.compte || l.debit || l.credit).map((l) => ({ ...l, libelle: l.libelle || null })) };
+    const corps = { ...e, reference: e.reference || null, lignes: lignes.filter((l) => l.compte || l.debit || l.credit).map((l) => ({ compte: l.compte, libelle: l.libelle || null, debit: l.debit, credit: l.credit, tierId: l.tierId ?? null })) };
     const r = await action(() => ecriture ? api.put(`/comptabilite/ecritures/${ecriture.id}`, corps) : api.post("/comptabilite/ecritures", corps), setErr);
     if (r) onSaved();
   };
@@ -247,11 +253,15 @@ function SaisieEcriture({ ecriture, journaux, onClose, onSaved }: { ecriture: Ec
       </div>
       <datalist id="comptes-imputables">{imputables.map((c) => <option key={c.id} value={c.code}>{c.libelle}</option>)}</datalist>
       <table className="table edit">
-        <thead><tr><th>Compte</th><th>Libellé de ligne</th><th className="num">Débit</th><th className="num">Crédit</th><th></th></tr></thead>
+        <thead><tr><th>Compte</th><th>Tiers (auxiliaire)</th><th>Libellé de ligne</th><th className="num">Débit</th><th className="num">Crédit</th><th></th></tr></thead>
         <tbody>{lignes.map((l, i) => (
           <tr key={i}>
             <td><input list="comptes-imputables" value={l.compte} onChange={(ev) => maj(i, { compte: ev.target.value.trim() })} />
               <small className="doux">{plan?.find((c) => c.code === l.compte)?.libelle}</small></td>
+            <td>{plan?.find((c) => c.code === l.compte)?.lettrable || l.tierId
+              ? <TierPicker value={l.tierId ?? null} label={l.tiers ?? ""} type={l.compte.startsWith(fournisseurPrefixe) ? "fournisseur" : "client"}
+                  onChange={(t) => maj(i, { tierId: t.id, tiers: `${t.code} — ${t.raisonSociale}` })} />
+              : <small className="doux">—</small>}</td>
             <td><input value={l.libelle} placeholder={e.libelle} onChange={(ev) => maj(i, { libelle: ev.target.value })} /></td>
             <td><input type="number" step="0.001" min="0" value={l.debit || ""} onChange={(ev) => maj(i, { debit: Number(ev.target.value) || 0, credit: 0 })} /></td>
             <td><input type="number" step="0.001" min="0" value={l.credit || ""} onChange={(ev) => maj(i, { credit: Number(ev.target.value) || 0, debit: 0 })} /></td>
@@ -259,7 +269,7 @@ function SaisieEcriture({ ecriture, journaux, onClose, onSaved }: { ecriture: Ec
               <button className="btn lien" title="Retirer" disabled={lignes.length <= 2} onClick={() => setLignes(lignes.filter((_, j) => j !== i))}>✕</button></td>
           </tr>
         ))}</tbody>
-        <tfoot><tr><td><button className="btn lien" onClick={() => setLignes([...lignes, { compte: "", libelle: "", debit: 0, credit: 0 }])}>+ Ligne</button></td>
+        <tfoot><tr><td colSpan={2}><button className="btn lien" onClick={() => setLignes([...lignes, { compte: "", libelle: "", debit: 0, credit: 0 }])}>+ Ligne</button></td>
           <td className={ecart ? "negatif" : "positif"}>{ecart ? `Écart : ${money(ecart)}` : "Écriture équilibrée"}</td><td className="num"><b>{money(td)}</b></td><td className="num"><b>{money(tc)}</b></td><td></td></tr></tfoot>
       </table>
       <Erreur msg={err} />
@@ -271,8 +281,9 @@ function SaisieEcriture({ ecriture, journaux, onClose, onSaved }: { ecriture: Ec
 // ------------------------------------------------------------------ Grand livre et lettrage
 export function ComptaGrandLivre() {
   const [sp] = useSearchParams();
-  const [f, setF] = useState<any>({ compte: sp.get("compte") ?? "411", du: debutAnnee(), au: today(), brouillard: false });
-  const { data, error, reload } = useLoad<any>(f.compte ? `/comptabilite/grand-livre${qs(f)}` : null);
+  const tierId = Number(sp.get("tierId")) || null;
+  const [f, setF] = useState<any>({ compte: sp.get("compte") ?? (tierId ? "" : "411"), du: debutAnnee(), au: today(), brouillard: false });
+  const { data, error, reload } = useLoad<any>(f.compte || tierId ? `/comptabilite/grand-livre${qs({ ...f, tierId })}` : null);
   const [sel, setSel] = useState<Set<number>>(new Set());
   const [err, setErr] = useState<string | null>(null);
   const b = bind(f, setF);
@@ -283,7 +294,7 @@ export function ComptaGrandLivre() {
   };
   return (
     <div className="comptabilite">
-      <Entete titre="Grand livre" />
+      <Entete titre={tierId ? "Grand livre auxiliaire" : "Grand livre"}>{tierId && <Link className="btn" to="/comptabilite/grand-livre">Grand livre général</Link>}</Entete>
       <Periode f={f} setF={setF}><label>Compte <input style={{ maxWidth: 120 }} {...b.text("compte")} /></label></Periode>
       <Erreur msg={error ?? err} />
       {sel.size > 0 && (
@@ -293,24 +304,25 @@ export function ComptaGrandLivre() {
           <button className="btn" onClick={() => setSel(new Set())}>Désélectionner</button>
         </div>
       )}
+      {data?.tiers && <Info>Tiers {data.tiers.code} — {data.tiers.nom}, compte auxiliaire <b>{data.tiers.auxiliaire}</b>. <Link to={`/tiers/${data.tiers.id}`}>Fiche du tiers</Link></Info>}
       {data && (data.reportDebit || data.reportCredit) ? <Info>Report au {date(f.du)} : débit {money(data.reportDebit)}, crédit {money(data.reportCredit)}, solde {money(data.reportDebit - data.reportCredit)}.</Info> : null}
       {data?.comptes.map((c: any) => (
         <div key={c.compte} className="carte compta-compte">
           <h2>{c.compte} — {c.libelle}</h2>
           <table className="table compacte">
-            <thead><tr><th></th><th>Date</th><th>Jnl</th><th>N°</th><th>Libellé</th><th className="num">Débit</th><th className="num">Crédit</th><th className="num">Solde</th><th>Let.</th></tr></thead>
+            <thead><tr><th></th><th>Date</th><th>Jnl</th><th>N°</th><th>Aux.</th><th>Libellé</th><th className="num">Débit</th><th className="num">Crédit</th><th className="num">Solde</th><th>Let.</th></tr></thead>
             <tbody>{c.lignes.map((l: any) => (
               <tr key={l.id} className={l.statut === "Brouillard" ? "compta-brouillard" : ""}>
                 <td>{!l.lettrage && <input type="checkbox" checked={sel.has(l.id)} aria-label="Sélectionner pour le lettrage"
                   onChange={() => setSel((s) => { const n = new Set(s); if (n.has(l.id)) n.delete(l.id); else n.add(l.id); return n; })} />}</td>
-                <td>{date(l.date)}</td><td>{l.journal}</td><td>{l.numero ?? "brouillard"}</td><td>{l.libelle}</td>
+                <td>{date(l.date)}</td><td>{l.journal}</td><td>{l.numero ?? "brouillard"}</td><td>{l.auxiliaire}</td><td>{l.libelle}</td>
                 <td className="num"><M v={l.debit} /></td><td className="num"><M v={l.credit} /></td><td className="num">{money(l.solde)}</td>
                 <td>{l.lettrage && <button className="btn lien d-modifier" title="Délettrer" onClick={async () => {
                   if (await action(() => api.del(`/comptabilite/lettrage/${encodeURIComponent(l.lettrage)}`).then(() => true), setErr, `Délettrer ${l.lettrage} ?`)) reload();
                 }}>{l.lettrage}</button>}</td>
               </tr>
             ))}</tbody>
-            <tfoot><tr><td colSpan={5}>Total {c.compte}</td><td className="num"><b>{money(c.debit)}</b></td><td className="num"><b>{money(c.credit)}</b></td><td className="num"><b>{money(c.debit - c.credit)}</b></td><td></td></tr></tfoot>
+            <tfoot><tr><td colSpan={6}>Total {c.compte}</td><td className="num"><b>{money(c.debit)}</b></td><td className="num"><b>{money(c.credit)}</b></td><td className="num"><b>{money(c.debit - c.credit)}</b></td><td></td></tr></tfoot>
           </table>
         </div>
       ))}
@@ -584,5 +596,220 @@ function ParametresComptes() {
         if (r) { setData(r); setOk(true); }
       }}>Enregistrer</button></div>
     </div>
+  );
+}
+
+// ------------------------------------------------------------------ Comptes auxiliaires (balance par tiers)
+export function ComptaAuxiliaires() {
+  const [f, setF] = useState<any>({ fournisseurs: false, du: debutAnnee(), au: today(), brouillard: false, nonSoldes: true });
+  const { data, error } = useLoad<any>(`/comptabilite/balance-auxiliaire${qs(f)}`);
+  const b = bind(f, setF);
+  return (
+    <div className="comptabilite">
+      <Entete titre="Comptes auxiliaires" />
+      <div className="onglets">
+        <button className={!f.fournisseurs ? "actif" : ""} onClick={() => setF({ ...f, fournisseurs: false })}>Clients</button>
+        <button className={f.fournisseurs ? "actif" : ""} onClick={() => setF({ ...f, fournisseurs: true })}>Fournisseurs</button>
+      </div>
+      <Periode f={f} setF={setF}><label><input {...b.check("nonSoldes")} /> Comptes non soldés seulement</label></Periode>
+      <Erreur msg={error} />
+      {data && <p className="doux">Comptes collectifs : {data.collectifs.join(", ")}. Cliquez sur un tiers pour ouvrir son grand livre auxiliaire et lettrer.</p>}
+      <table className="table">
+        <thead><tr><th>Auxiliaire</th><th>Tiers</th><th>Collectif</th><th className="num">Débit</th><th className="num">Crédit</th><th className="num">Solde débiteur</th><th className="num">Solde créditeur</th></tr></thead>
+        <tbody>{data?.lignes.map((l: any) => (
+          <tr key={l.tierId}>
+            <td><Link to={`/comptabilite/grand-livre?tierId=${l.tierId}&compte=`}>{l.auxiliaire}</Link></td><td>{l.nom}</td><td>{l.collectif}</td>
+            <td className="num"><M v={l.debit} /></td><td className="num"><M v={l.credit} /></td><td className="num"><M v={l.soldeDebiteur} /></td><td className="num"><M v={l.soldeCrediteur} /></td>
+          </tr>
+        ))}
+        {data?.lignes.length === 0 && <tr><td colSpan={7} className="doux">Aucun mouvement de tiers sur la période.</td></tr>}</tbody>
+        {data && <tfoot><tr><td colSpan={3}><b>Totaux</b></td><td className="num"><b>{money(data.totaux.debit)}</b></td><td className="num"><b>{money(data.totaux.credit)}</b></td>
+          <td className="num"><b>{money(data.totaux.soldeDebiteur)}</b></td><td className="num"><b>{money(data.totaux.soldeCrediteur)}</b></td></tr></tfoot>}
+      </table>
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ Affectation des comptes
+function useComptesPlan() {
+  const { data } = useLoad<Compte[]>("/comptabilite/plan");
+  return data ?? [];
+}
+
+function ListeComptes({ id, plan, natures }: { id: string; plan: Compte[]; natures: Nature[] }) {
+  return <datalist id={id}>{plan.filter((c) => !c.titre && c.actif && natures.includes(c.nature)).map((c) => <option key={c.id} value={c.code}>{c.libelle}</option>)}</datalist>;
+}
+
+export function ComptaAffectations() {
+  const [onglet, setOnglet] = useState<"familles" | "articles" | "clients" | "fournisseurs">("familles");
+  const plan = useComptesPlan();
+  return (
+    <div className="comptabilite">
+      <Entete titre="Affectation des comptes" />
+      <Info>Ordre d'application à la comptabilisation : <b>article</b>, puis <b>famille</b> (et ses familles parentes), puis compte par défaut des paramètres.
+        Pour les tiers : compte collectif propre au tiers, sinon compte Clients / Fournisseurs ; le <b>compte auxiliaire</b> identifie le tiers dans le grand livre et la balance auxiliaires.</Info>
+      <div className="onglets">
+        <button className={onglet === "familles" ? "actif" : ""} onClick={() => setOnglet("familles")}>Familles d'articles</button>
+        <button className={onglet === "articles" ? "actif" : ""} onClick={() => setOnglet("articles")}>Articles</button>
+        <button className={onglet === "clients" ? "actif" : ""} onClick={() => setOnglet("clients")}>Clients</button>
+        <button className={onglet === "fournisseurs" ? "actif" : ""} onClick={() => setOnglet("fournisseurs")}>Fournisseurs</button>
+      </div>
+      <ListeComptes id="cpt-produits" plan={plan} natures={["Produit"]} />
+      <ListeComptes id="cpt-charges" plan={plan} natures={["Charge", "Actif"]} />
+      <ListeComptes id="cpt-tiers" plan={plan} natures={["Actif", "Passif"]} />
+      {onglet === "familles" ? <AffectationFamilles /> : onglet === "articles" ? <AffectationArticles /> : <AffectationTiers key={onglet} fournisseurs={onglet === "fournisseurs"} />}
+    </div>
+  );
+}
+
+function AffectationFamilles() {
+  const { data, error, reload } = useLoad<any[]>("/comptabilite/affectations/familles");
+  const [saisie, setSaisie] = useState<Record<number, { compteVente: string; compteAchat: string }>>({});
+  const [err, setErr] = useState<string | null>(null);
+  const [ok, setOk] = useState<string | null>(null);
+  const val = (f: any) => saisie[f.id] ?? { compteVente: f.compteVente ?? "", compteAchat: f.compteAchat ?? "" };
+  return (
+    <>
+      <Erreur msg={error ?? err} />{ok && <div className="alerte succes">{ok}</div>}
+      <table className="table edit">
+        <thead><tr><th>Famille</th><th>Compte de vente</th><th>Compte d'achat</th><th></th></tr></thead>
+        <tbody>{data?.map((f) => {
+          const v = val(f);
+          const modifie = saisie[f.id] !== undefined;
+          return (
+            <tr key={f.id}>
+              <td>{f.code} — {f.libelle}</td>
+              <td><input list="cpt-produits" placeholder={`hérité : ${f.venteHerite}`} value={v.compteVente} onChange={(e) => setSaisie({ ...saisie, [f.id]: { ...v, compteVente: e.target.value } })} /></td>
+              <td><input list="cpt-charges" placeholder={`hérité : ${f.achatHerite}`} value={v.compteAchat} onChange={(e) => setSaisie({ ...saisie, [f.id]: { ...v, compteAchat: e.target.value } })} /></td>
+              <td><button className="btn petit primaire d-modifier" disabled={!modifie} onClick={async () => {
+                setOk(null);
+                if (await action(() => api.put(`/comptabilite/affectations/familles/${f.id}`, { compteVente: v.compteVente || null, compteAchat: v.compteAchat || null }), setErr)) {
+                  const n = { ...saisie }; delete n[f.id]; setSaisie(n); setOk(`Famille ${f.libelle} enregistrée.`); reload();
+                }
+              }}>Enregistrer</button></td>
+            </tr>
+          );
+        })}
+        {data?.length === 0 && <tr><td colSpan={4} className="doux">Aucune famille d'articles.</td></tr>}</tbody>
+      </table>
+    </>
+  );
+}
+
+function AffectationArticles() {
+  const l = useListes();
+  const [f, setF] = useState<any>({ q: "", familleId: null, sansCompte: false });
+  const [page, setPage] = useState(1);
+  const { data, error, reload } = useLoad<any>(`/comptabilite/affectations/articles${qs({ ...f, page })}`);
+  const [sel, setSel] = useState<Set<number>>(new Set());
+  const [lot, setLot] = useState({ compteVente: "", compteAchat: "", vente: true, achat: false });
+  const [err, setErr] = useState<string | null>(null);
+  const [ok, setOk] = useState<string | null>(null);
+  const b = bind(f, (v) => { setF(v); setPage(1); });
+  const bl = bind<any>(lot, setLot);
+  const items: any[] = data?.items ?? [];
+  const tout = items.length > 0 && items.every((a) => sel.has(a.id));
+  const appliquer = async (ids: number[], corps: any) => {
+    setOk(null);
+    const r: any = await action(() => api.post("/comptabilite/affectations/articles", { ids, ...corps }), setErr);
+    if (r) { setOk(`${r.modifies} article(s) mis à jour.`); setSel(new Set()); reload(); }
+  };
+  return (
+    <>
+      <div className="filtres">
+        <input placeholder="Code ou désignation…" {...b.text("q")} />
+        <select {...b.select("familleId")}><option value="">Toutes familles</option>{(l?.familles ?? []).map((x: any) => <option key={x.id} value={x.id}>{x.libelle}</option>)}</select>
+        <label><input {...b.check("sansCompte")} /> Sans compte propre</label>
+      </div>
+      <div className="carte compta-lot">
+        <b>Affecter à la sélection ({sel.size})</b>
+        <label><input {...bl.check("vente")} /> Vente</label><input list="cpt-produits" placeholder="Compte de vente" title="Vide : retire le compte propre" disabled={!lot.vente} {...bl.text("compteVente")} />
+        <label><input {...bl.check("achat")} /> Achat</label><input list="cpt-charges" placeholder="Compte d'achat" title="Vide : retire le compte propre" disabled={!lot.achat} {...bl.text("compteAchat")} />
+        <button className="btn primaire d-modifier" disabled={sel.size === 0 || (!lot.vente && !lot.achat)}
+          onClick={() => appliquer([...sel], { compteVente: lot.compteVente || null, compteAchat: lot.compteAchat || null, vente: lot.vente, achat: lot.achat })}>Appliquer</button>
+      </div>
+      <Erreur msg={error ?? err} />{ok && <div className="alerte succes">{ok}</div>}
+      <table className="table edit">
+        <thead><tr><th><input type="checkbox" checked={tout} aria-label="Tout sélectionner" onChange={() => setSel(tout ? new Set() : new Set(items.map((a) => a.id)))} /></th>
+          <th>Article</th><th>Famille</th><th>Compte de vente</th><th>Compte d'achat</th></tr></thead>
+        <tbody>{items.map((a) => (
+          <tr key={a.id}>
+            <td><input type="checkbox" checked={sel.has(a.id)} onChange={() => setSel((s) => { const n = new Set(s); if (n.has(a.id)) n.delete(a.id); else n.add(a.id); return n; })} /></td>
+            <td>{a.code} — {a.designation}{a.type === "Prestation" && <small className="doux"> (service)</small>}</td><td>{a.famille}</td>
+            <td><CelluleCompte key={`v${a.compteVente}`} valeur={a.compteVente} effectif={a.venteEffectif} liste="cpt-produits" onSave={(v) => appliquer([a.id], { compteVente: v, vente: true, achat: false })} /></td>
+            <td><CelluleCompte key={`a${a.compteAchat}`} valeur={a.compteAchat} effectif={a.achatEffectif} liste="cpt-charges" onSave={(v) => appliquer([a.id], { compteAchat: v, vente: false, achat: true })} /></td>
+          </tr>
+        ))}</tbody>
+      </table>
+      {data && <Pagination page={page} total={data.total} taille={50} onPage={setPage} />}
+    </>
+  );
+}
+
+/** Compte propre modifiable sur place ; le compte effectivement utilisé (hérité) s'affiche en filigrane. */
+function CelluleCompte({ valeur, effectif, liste, onSave }: { valeur: string | null; effectif: string; liste: string; onSave: (v: string | null) => void }) {
+  const [v, setV] = useState(valeur ?? "");
+  const modifie = v !== (valeur ?? "");
+  return (
+    <span className="compta-cellule">
+      <input list={liste} value={v} placeholder={effectif} title={valeur ? "Compte propre" : `Compte utilisé (hérité) : ${effectif}`} onChange={(e) => setV(e.target.value.trim())}
+        onKeyDown={(e) => { if (e.key === "Enter" && modifie) onSave(v || null); }} />
+      {modifie && <button className="btn petit primaire d-modifier" onClick={() => onSave(v || null)}>✓</button>}
+    </span>
+  );
+}
+
+function AffectationTiers({ fournisseurs }: { fournisseurs: boolean }) {
+  const [q, setQ] = useState("");
+  const [page, setPage] = useState(1);
+  const { data, error, reload } = useLoad<any>(`/comptabilite/affectations/tiers${qs({ q, fournisseurs, page })}`);
+  const [saisie, setSaisie] = useState<Record<number, any>>({});
+  const [gen, setGen] = useState({ prefixe: fournisseurs ? "F" : "C", chiffres: 5, individuel: false });
+  const [err, setErr] = useState<string | null>(null);
+  const [ok, setOk] = useState<string | null>(null);
+  const champ = fournisseurs ? "compteFournisseur" : "compteClient";
+  const val = (t: any) => saisie[t.id] ?? { compteClient: t.compteClient ?? "", compteFournisseur: t.compteFournisseur ?? "", compteAuxiliaire: t.compteAuxiliaire ?? "" };
+  const bg = bind<any>(gen, setGen);
+  return (
+    <>
+      <div className="carte compta-lot">
+        <b>Générer les comptes manquants</b>
+        <label><input type="radio" checked={!gen.individuel} onChange={() => setGen({ ...gen, individuel: false })} /> Codes auxiliaires</label>
+        <label><input type="radio" checked={gen.individuel} onChange={() => setGen({ ...gen, individuel: true })} /> Sous-comptes individuels du plan</label>
+        {!gen.individuel && <label>Préfixe <input style={{ width: 70 }} placeholder="(code du tiers)" {...bg.text("prefixe")} /></label>}
+        <label>Chiffres <input min={3} max={8} style={{ width: 60 }} {...bg.num("chiffres")} /></label>
+        <button className="btn d-modifier" onClick={async () => {
+          setOk(null);
+          const msg = gen.individuel
+            ? `Créer un sous-compte du plan pour chaque ${fournisseurs ? "fournisseur" : "client"} sans compte collectif propre ?`
+            : `Attribuer un compte auxiliaire ${gen.prefixe ? `${gen.prefixe}${"0".repeat(Math.max(0, gen.chiffres - 1))}1, …` : "(code du tiers)"} aux ${fournisseurs ? "fournisseurs" : "clients"} qui n'en ont pas ?`;
+          const r: any = await action(() => api.post("/comptabilite/affectations/tiers/generer", { fournisseurs, prefixe: gen.prefixe || null, chiffres: gen.chiffres, individuel: gen.individuel }), setErr, msg);
+          if (r) { setOk(`${r.modifies} tiers mis à jour.`); reload(); }
+        }}>Générer</button>
+      </div>
+      <div className="filtres"><input placeholder="Code, nom ou auxiliaire…" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} /></div>
+      <Erreur msg={error ?? err} />{ok && <div className="alerte succes">{ok}</div>}
+      <table className="table edit">
+        <thead><tr><th>Tiers</th><th>Compte collectif</th><th>Compte auxiliaire</th><th className="num">Solde</th><th></th></tr></thead>
+        <tbody>{data?.items.map((t: any) => {
+          const v = val(t);
+          return (
+            <tr key={t.id}>
+              <td><Link to={`/tiers/${t.id}`}>{t.code}</Link> — {t.nom}</td>
+              <td><input list="cpt-tiers" placeholder={t.collectif} value={v[champ]} onChange={(e) => setSaisie({ ...saisie, [t.id]: { ...v, [champ]: e.target.value.trim() } })} /></td>
+              <td><input placeholder={t.code} value={v.compteAuxiliaire} onChange={(e) => setSaisie({ ...saisie, [t.id]: { ...v, compteAuxiliaire: e.target.value.trim() } })} /></td>
+              <td className="num"><Link to={`/comptabilite/grand-livre?tierId=${t.id}&compte=`}>{money(t.solde)}</Link></td>
+              <td><button className="btn petit primaire d-modifier" disabled={!saisie[t.id]} onClick={async () => {
+                setOk(null);
+                if (await action(() => api.put(`/comptabilite/affectations/tiers/${t.id}`, { compteClient: v.compteClient || null, compteFournisseur: v.compteFournisseur || null, compteAuxiliaire: v.compteAuxiliaire || null }), setErr)) {
+                  const n = { ...saisie }; delete n[t.id]; setSaisie(n); setOk(`${t.nom} enregistré.`); reload();
+                }
+              }}>Enregistrer</button></td>
+            </tr>
+          );
+        })}</tbody>
+      </table>
+      {data && <Pagination page={page} total={data.total} taille={50} onPage={setPage} />}
+    </>
   );
 }

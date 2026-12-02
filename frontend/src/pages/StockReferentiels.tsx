@@ -49,6 +49,10 @@ export function Familles() {
             <Field label="Valorisation"><select {...b.select("valorisation", false)}>{Object.entries(VALORISATIONS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></Field>
             <Field label="Mode de prix"><select {...b.select("modePrix", false)}>{Object.entries(MODES_PRIX).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></Field>
             <Field label="Taux de marge par défaut (%)"><input {...b.num("tauxMarge")} /></Field>
+            {l?.parametres?.comptabiliteActive && <>
+              <Field label="Compte de vente" aide="Hérité par les sous-familles et les articles sans compte propre"><input {...b.text("compteVente")} /></Field>
+              <Field label="Compte d'achat"><input {...b.text("compteAchat")} /></Field>
+            </>}
             <div className="field checks"><span>État</span><label><input {...b.check("actif")} /> Active</label></div>
           </div>
           <div className="modal-actions">

@@ -8,6 +8,14 @@ public class Tier : Entity
     public bool EstClient { get; set; } = true;
     public bool EstFournisseur { get; set; }
     public bool EstProspect { get; set; }
+    /// <summary>
+    /// Comptabilité : compte collectif propre au tiers (ex. 4111 clients étrangers, 4011 fournisseurs d'immobilisations, ou un compte
+    /// individuel 4110012) ; à défaut, le compte Clients / Fournisseurs des paramètres. Le compte auxiliaire identifie le tiers dans
+    /// le grand livre et la balance auxiliaires (par défaut : son code).
+    /// </summary>
+    public string? CompteClient { get; set; }
+    public string? CompteFournisseur { get; set; }
+    public string? CompteAuxiliaire { get; set; }
 
     public int? FormeJuridiqueId { get; set; }
     public FormeJuridique? FormeJuridique { get; set; }
@@ -101,6 +109,9 @@ public class Article : Entity
     public string? Marque { get; set; }
     public int? FamilleId { get; set; }
     public Famille? Famille { get; set; }
+    /// <summary>Comptabilité : compte de produit (ventes) et de charge (achats) propres à l'article ; à défaut, ceux de la famille.</summary>
+    public string? CompteVente { get; set; }
+    public string? CompteAchat { get; set; }
     public int? UniteId { get; set; }
     public Unite? Unite { get; set; }
     public int TauxTvaId { get; set; }

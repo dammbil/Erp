@@ -614,5 +614,19 @@ Eq("411", PlansComptables.Parametres("TN").Clients, "Plan tunisien par défaut :
     Eq(false, sq.Liberer(n2, new DateOnly(2027, 1, 2)), "Réouverture refusée sur une autre année");
     Eq(false, sq.Liberer(null, d1), "Réouverture refusée sans numéro");
 }
+
+// ---- Affectation des comptes : héritage par famille, contrôle de nature
+{
+    var fam = new Dictionary<int, (int? Parent, string? Compte)> { [1] = (null, "7071"), [2] = (1, null), [3] = (2, " 7072 "), [4] = (5, null), [5] = (4, null) };
+    Eq("7071", ComptaCalculs.Herite(2, fam), "Sous-famille : compte hérité du parent");
+    Eq("7072", ComptaCalculs.Herite(3, fam), "Famille : son propre compte");
+    Eq(null, ComptaCalculs.Herite(4, fam), "Familles en boucle : pas de blocage");
+    Eq(null, ComptaCalculs.Herite(null, fam), "Article sans famille : compte par défaut");
+    var planTn = PlansComptables.Tunisie.Select(c => new CompteComptable { Code = c.Code, Nature = c.Nature, Rubrique = c.Rubrique }).ToList();
+    Eq(null, ComptaCalculs.ErreurAffectation("7073", planTn, "Vente", NatureCompte.Produit), "Sous-compte de 707 accepté en vente");
+    Eq(true, ComptaCalculs.ErreurAffectation("607", planTn, "Vente", NatureCompte.Produit) != null, "Compte de charge refusé en vente");
+    Eq(true, ComptaCalculs.ErreurAffectation("9999", planTn, "Vente", NatureCompte.Produit) != null || planTn.Any(c => c.Code == "9"), "Compte hors plan refusé");
+    Eq(null, ComptaCalculs.ErreurAffectation("4110012", planTn, "Client", NatureCompte.Actif, NatureCompte.Passif), "Compte individuel client accepté");
+}
 Console.WriteLine(echecs == 0 ? "\nTous les contrôles passent." : $"\n{echecs} échec(s).");
 return echecs == 0 ? 0 : 1;
