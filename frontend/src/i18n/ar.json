@@ -4010,5 +4010,7 @@
   "Compte comptable de la caisse": "الحساب المحاسبي للصندوق",
   "Rechercher un article ou une prestation (code, désignation, code-barres)…": "ابحث عن صنف أو خدمة (الرمز، التسمية، الباركود)…",
   "Rechercher…": "بحث…",
-  "Aucun résultat": "لا توجد نتائج"
+  "Aucun résultat": "لا توجد نتائج",
+  "Contact principal": "جهة الاتصال الرئيسية",
+  "Aucune coordonnée : complétez l'onglet Général ou Contacts.": "لا توجد بيانات اتصال: أكمل تبويب عام أو جهات الاتصال."
 }

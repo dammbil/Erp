@@ -1,7 +1,7 @@
 import { useModulePage } from "../App";
 import { langue } from "../i18n";
 import { montantEnLettres } from "../lettres";
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { api, qs } from "../api";
 import { calculer } from "../calcul";
@@ -74,6 +74,7 @@ export function DocumentForm() {
   const [tier, setTier] = useState<any>(null);
   useModulePage(doc ? (doc.type === "Devis" ? "devis" : "factures") : null);
   const [err, setErr] = useState<string | null>(null);
+  const tierInitial = useRef<string | null>(null);
 
   useEffect(() => {
     if (id) {
@@ -84,11 +85,20 @@ export function DocumentForm() {
     } else {
       setDoc({ type: SLUG_TYPE[slug ?? "factures"] ?? "Facture", tierId: null, date: today(), dateEcheance: null, remiseGlobalePct: 0,
         appliquerTimbre: true, lignes: [ligneVide()] });
-      const tid = sp.get("tierId");
-      if (tid) api.get(`/tiers/${tid}`).then((r) => choisirTier(r.tier));
+      tierInitial.current = sp.get("tierId");
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, slug]);
+
+  // Ouverture depuis la fiche d'un tiers (?tierId=) : le client est choisi une fois les listes chargées
+  // (conditions de paiement nécessaires au calcul de l'échéance) — sinon la page plantait.
+  useEffect(() => {
+    const tid = tierInitial.current;
+    if (!tid || !l || !doc || doc.id) return;
+    tierInitial.current = null;
+    choisirTier({ id: Number(tid) });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [l, doc]);
 
   if (!doc || !l) return <Erreur msg={err} />;
   const b = bind(doc, setDoc);
@@ -102,7 +112,7 @@ export function DocumentForm() {
       setTier(r.tier);
       if (r.encours?.depasse) setErr(`Attention : encours ${money(r.encours.encours)} au-delà du plafond ${money(r.encours.plafond)}.`);
       setDoc((d: any) => {
-        const cond = l.conditionsPaiement.find((c: any) => c.id === r.tier.conditionPaiementId);
+        const cond = (l?.conditionsPaiement ?? []).find((c: any) => c.id === r.tier.conditionPaiementId);
         return { ...d, tierId: r.tier.id, modePaiementId: r.tier.modePaiementId ?? d.modePaiementId,
           conditionPaiementId: r.tier.conditionPaiementId ?? d.conditionPaiementId,
           dateEcheance: cond ? addDays(d.date, cond.jours) : d.dateEcheance };

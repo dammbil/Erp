@@ -468,3 +468,16 @@ select:not([multiple]):not([size]):not([data-natif]) { cursor: pointer; }
 .select-recherche .sr-aucun { padding: 10px 12px; color: var(--doux, #64748b); }
 .select-recherche .sr-pied { padding: 4px 12px; font-size: 11px; color: var(--doux, #64748b); border-top: 1px solid var(--bord, #eef1f4); text-align: end; }
 @media print { .select-recherche { display: none; } }
+
+/* ---- En-tête de la fiche tiers ---- */
+.entete-tiers { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.entete-tiers .et-nom { font-size: 26px; font-weight: 800; line-height: 1.15; color: var(--texte); letter-spacing: -.01em; }
+.entete-tiers .et-nom small { display: block; font-size: 14px; font-weight: 500; color: var(--doux); margin-top: 2px; }
+.entete-tiers .et-ligne { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13px; font-weight: 500; }
+.entete-tiers .et-code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; color: var(--doux); background: var(--surface-2, #f1f5f9);
+  border: 1px solid var(--bord); border-radius: 6px; padding: 2px 8px; }
+.entete-tiers .et-coord { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13.5px; font-weight: 400; color: var(--doux); }
+.entete-tiers .et-coord > span, .entete-tiers .et-coord > a { display: inline-flex; align-items: center; gap: 6px; color: inherit; text-decoration: none; }
+.entete-tiers .et-coord a:hover { color: var(--primaire); text-decoration: underline; }
+.entete-tiers .et-coord svg { width: 16px; height: 16px; flex: none; color: var(--primaire); }
+.entete-tiers .et-coord small { color: var(--pale); }
