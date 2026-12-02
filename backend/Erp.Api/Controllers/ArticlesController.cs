@@ -7,6 +7,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Erp.Api.Controllers;
 
+public record CorrectionCoutMoyen(decimal CoutMoyen, string? Motif);
 public record SeuilDepot(int DepotId, decimal StockMin, decimal StockMax, int? ZoneParDefautId);
 
 [ApiController]
@@ -125,6 +126,35 @@ public class ArticlesController(ErpDbContext db, ArticleService service, AccesDe
 
     [HttpPost("{id:int}/propager")]
     public async Task<object> Propager(int id) => new { variantes = await service.PropagerModele(id) };
+
+    /// <summary>
+    /// Correction manuelle du coût moyen pondéré (écart d'arrondi, valorisation erronée). Tracée dans le journal des mouvements
+    /// (mouvement sans quantité, ancien et nouveau coût dans le motif).
+    /// </summary>
+    [Droit(ActionDroit.Modifier), HttpPost("{id:int}/cout-moyen")]
+    public async Task<object> CorrigerCoutMoyen(int id, CorrectionCoutMoyen s)
+    {
+        if (s.CoutMoyen < 0) throw new ErreurMetier("Le coût moyen ne peut pas être négatif.");
+        await using var tx = await db.Database.BeginTransactionAsync();
+        var a = (await db.Articles.FromSqlInterpolated($"SELECT * FROM \"Articles\" WHERE \"Id\" = {id} FOR UPDATE").ToListAsync()).FirstOrDefault()
+                ?? throw new ErreurMetier("Article introuvable.");
+        var nouveau = Montant.Cout(s.CoutMoyen);
+        var ancien = a.CoutMoyen;
+        if (nouveau == ancien) return new { a.Id, a.CoutMoyen };
+        var depot = await db.Stocks.Where(x => x.ArticleId == id && x.Quantite != 0).Select(x => (int?)x.DepotId).FirstOrDefaultAsync()
+                    ?? await db.Depots.OrderByDescending(d => d.ParDefaut).ThenBy(d => d.Id).Select(d => (int?)d.Id).FirstOrDefaultAsync()
+                    ?? throw new ErreurMetier("Aucun dépôt : correction impossible.");
+        a.CoutMoyen = nouveau;
+        db.Mouvements.Add(new MouvementStock
+        {
+            Type = TypeMouvement.AjustementEntree, ArticleId = id, DepotId = depot, Quantite = 0, CoutUnitaire = nouveau, CoutMoyenApres = nouveau,
+            Reference = "Correction CMUP", Motif = $"Coût moyen corrigé : {ancien:0.000###} → {nouveau:0.000###}" + (string.IsNullOrWhiteSpace(s.Motif) ? "" : $" — {s.Motif.Trim()}"),
+            Utilisateur = acces.Login,
+        });
+        await db.SaveChangesAsync();
+        await tx.CommitAsync();
+        return new { a.Id, a.CoutMoyen };
+    }
 
     [HttpPut("{id:int}/seuils")]
     public async Task<IActionResult> Seuils(int id, List<SeuilDepot> seuils)

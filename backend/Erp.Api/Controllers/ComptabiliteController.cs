@@ -18,6 +18,7 @@ public class ComptabiliteController(ComptabiliteService service) : ControllerBas
     static DateOnly Fin(DateOnly? d) => d ?? DateOnly.FromDateTime(DateTime.Today);
 
     [HttpGet("plan")] public Task<object> Plan() => service.Plan();
+    [LectureLibre, HttpGet("plan/choix")] public Task<object> Choix() => service.Choix();
     [HttpPost("plan")] public Task<CompteComptable> CreerCompte(CompteSaisie s) => service.EnregistrerCompte(null, s);
     [HttpPut("plan/{id:int}")] public Task<CompteComptable> ModifierCompte(int id, CompteSaisie s) => service.EnregistrerCompte(id, s);
 

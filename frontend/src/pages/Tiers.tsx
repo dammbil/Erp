@@ -1,3 +1,5 @@
+import ArticlePicker from "../components/ArticlePicker";
+import CompteSelect from "../components/CompteSelect";
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { api, qs } from "../api";
@@ -293,8 +295,8 @@ export function TierForm() {
 
       {onglet === "compta" && (
         <div className="carte form-grille">
-          {t.estClient && <Field label="Compte collectif client" aide="Vide : compte Clients des paramètres comptables (411 / 1221). Ex. 4111 clients étrangers, ou un compte individuel 4110012."><input {...b.text("compteClient")} /></Field>}
-          {t.estFournisseur && <Field label="Compte collectif fournisseur" aide="Vide : compte Fournisseurs des paramètres comptables (401 / 211)."><input {...b.text("compteFournisseur")} /></Field>}
+          {t.estClient && <Field label="Compte collectif client" aide="Par défaut : compte Clients des paramètres comptables. Ex. 4111 clients étrangers, ou un sous-compte individuel."><CompteSelect value={t.compteClient} natures={["Actif", "Passif"]} defaut="compte Clients" onChange={(v) => setT({ ...t, compteClient: v })} /></Field>}
+          {t.estFournisseur && <Field label="Compte collectif fournisseur" aide="Par défaut : compte Fournisseurs des paramètres comptables."><CompteSelect value={t.compteFournisseur} natures={["Passif", "Actif"]} defaut="compte Fournisseurs" onChange={(v) => setT({ ...t, compteFournisseur: v })} /></Field>}
           <Field label="Compte auxiliaire" aide={`Identifie le tiers dans le grand livre et la balance auxiliaires. Vide : son code (${t.code || "attribué à la création"}).`}><input {...b.text("compteAuxiliaire")} /></Field>
           <p className="large aide">Affectation en masse et génération des comptes auxiliaires : Comptabilité › Affectation des comptes.</p>
         </div>
@@ -307,15 +309,15 @@ export function TierForm() {
 
 function PrixSpecifiques({ tierId }: { tierId: number }) {
   const { data, reload } = useLoad<any[]>(`/tiers/${tierId}/prix`);
-  const { data: arts } = useLoad<any>("/articles?actif=true&vue=vente&taille=2000");
-  const articles = arts?.items;
   const [n, setN] = useState<any>({ articleId: null, prixHt: null, remisePct: 0, dateDebut: null, dateFin: null });
+  const [choix, setChoix] = useState<any>(null);
+  const [cle, setCle] = useState(0);
   const [err, setErr] = useState<string | null>(null);
   const b = bind(n, setN);
   async function ajouter() {
     if (!n.articleId) return setErr("Choisissez un article.");
     if (await action(() => api.post(`/tiers/${tierId}/prix`, { ...n, prixHt: n.prixHt === "" ? null : n.prixHt }), setErr)) {
-      setN({ articleId: null, prixHt: null, remisePct: 0 }); reload();
+      setN({ articleId: null, prixHt: null, remisePct: 0, dateDebut: null, dateFin: null }); setChoix(null); setCle((k) => k + 1); reload();
     }
   }
   return (
@@ -335,8 +337,9 @@ function PrixSpecifiques({ tierId }: { tierId: number }) {
             </tr>
           ))}
           <tr className="ajout">
-            <td><select {...b.select("articleId")}><Options items={articles ?? []} label={(a) => `${a.code} — ${a.designation}`} vide="Choisir…" /></select></td>
-            <td></td>
+            <td><ArticlePicker key={cle} placeholder="Rechercher un article ou une prestation (code, désignation, code-barres)…"
+              onChange={(a) => { setChoix(a); setN({ ...n, articleId: a.id }); setErr(null); }} /></td>
+            <td className="num doux">{choix ? money(choix.prixVenteHt) : ""}</td>
             <td><input type="number" step="any" value={n.prixHt ?? ""} placeholder="catalogue" onChange={(e) => setN({ ...n, prixHt: e.target.value === "" ? null : Number(e.target.value) })} /></td>
             <td><input {...b.num("remisePct")} /></td>
             <td><input {...b.date("dateDebut")} /></td>

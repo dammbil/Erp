@@ -157,7 +157,7 @@ public class FactureAchatService(ErpDbContext db, SequenceService sequences, Acc
             {
                 var net = Montant.A3(l.PrixUnitaireHt * (1 - l.RemisePct / 100) * (1 - f.RemiseGlobalePct / 100));
                 var ecart = net - l.CoutReception;
-                if (ecart == 0) continue;
+                if (Montant.A3(ecart) == 0) continue;   // résidu d'arrondi (coût de réception au millionième) : pas de correction
                 var a = (await db.Articles.FromSqlInterpolated($"SELECT * FROM \"Articles\" WHERE \"Id\" = {l.ArticleId} FOR UPDATE").ToListAsync()).First();
                 var stock = await db.Stocks.Where(s => s.ArticleId == a.Id).SumAsync(s => s.Quantite);
                 a.CoutMoyen = CalculAchat.AjusterCmup(a.CoutMoyen, stock, l.Quantite, ecart);

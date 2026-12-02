@@ -1,3 +1,4 @@
+using Erp.Core.Services;
 using Erp.Core.Domain;
 using Microsoft.EntityFrameworkCore;
 
@@ -662,5 +663,11 @@ public class ErpDbContext(DbContextOptions<ErpDbContext> options) : DbContext(op
                 || (fk.DeclaringEntityType.ClrType == typeof(ImputationAchat) && fk.PrincipalEntityType.ClrType == typeof(PaiementFournisseur));
             fk.DeleteBehavior = cascade ? DeleteBehavior.Cascade : DeleteBehavior.Restrict;
         }
+
+        // Coûts unitaires (CMUP, coût de lot, de série, de mouvement, de ligne) : 6 décimales, pour que les moyennes pondérées
+        // successives ne dérivent pas d'un millime (75,000 et non 75,001). Les montants restent arrondis au millime.
+        foreach (var p in m.Model.GetEntityTypes().SelectMany(e => e.GetProperties())
+                     .Where(p => (p.ClrType == typeof(decimal) || p.ClrType == typeof(decimal?)) && Montant.ProprietesCout.Contains(p.Name)))
+        { p.SetPrecision(18); p.SetScale(Montant.DecimalesCout); }
     }
 }

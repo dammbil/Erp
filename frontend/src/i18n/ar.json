@@ -4040,5 +4040,20 @@
   "Sans compte propre": "بدون حساب خاص",
   "Appliquer": "تطبيق",
   "Comptes non soldés seulement": "الحسابات غير المسددة فقط",
-  "Comptabilité": "المحاسبة"
+  "Comptabilité": "المحاسبة",
+  "Corriger": "تصحيح",
+  "Corriger le coût moyen (tracé dans les mouvements)": "تصحيح متوسط التكلفة (مسجّل في الحركات)",
+  "Nouveau coût moyen pondéré HT :": "متوسط التكلفة المرجح الجديد (دون ضريبة):",
+  "Motif de la correction (facultatif) :": "سبب التصحيح (اختياري):",
+  "Coût moyen invalide.": "متوسط تكلفة غير صالح.",
+  "Compte TVA collectée": "حساب الضريبة المحصّلة",
+  "Compte TVA déductible": "حساب الضريبة القابلة للخصم",
+  "Compte retenue subie (clients)": "حساب الاقتطاع المتحمَّل (العملاء)",
+  "Compte retenue opérée (fournisseurs)": "حساب الاقتطاع المنفَّذ (الموردون)",
+  "Compte de trésorerie": "حساب الخزينة",
+  "Compte du timbre sur ventes": "حساب الطابع الجبائي (المبيعات)",
+  "Compte du timbre sur achats": "حساب الطابع الجبائي (المشتريات)",
+  "Enregistrer les comptes du timbre": "حفظ حسابات الطابع",
+  "Compte comptable de la caisse": "الحساب المحاسبي للصندوق",
+  "Rechercher un article ou une prestation (code, désignation, code-barres)…": "ابحث عن صنف أو خدمة (الرمز، التسمية، الباركود)…"
 }

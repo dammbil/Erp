@@ -6,6 +6,8 @@ import { api } from "../api";
 import { Badge, Erreur, Field, Info, Modal, Options, PageHeader, action, bind, invaliderListes, useListes, useLoad } from "../ui";
 import { date, today } from "../format";
 import CodeAuto from "../components/CodeAuto";
+import CompteSelect, { type NatureCompte } from "../components/CompteSelect";
+import { usePeut } from "../App";
 import Icone from "../components/Icone";
 import TierPicker from "../components/TierPicker";
 import { PageConnexion } from "./Login";
@@ -13,7 +15,7 @@ import { ChampTraite, GABARIT_LCN, TRAITE_EXEMPLE, gabarit, serialiser } from ".
 import { TraiteLcn } from "../print/PrintTraites";
 import { Apparence, COULEUR_MENU_DEFAUT, apercuApparence, rafraichirApparence, titreOnglet } from "../apparence";
 
-type Champ = { k: string; l: string; t?: "text" | "num" | "bool" | "date" | "select"; opts?: [string, string][]; ref?: string; refLabel?: string };
+type Champ = { k: string; l: string; t?: "text" | "num" | "bool" | "date" | "select" | "compte"; opts?: [string, string][]; ref?: string; refLabel?: string; natures?: NatureCompte[]; defaut?: string };
 type Table = { titre: string; url: string; champs: Champ[]; aide?: string; groupe: string; seq?: string };
 
 const TABLES: Record<string, Table> = {
@@ -22,18 +24,23 @@ const TABLES: Record<string, Table> = {
     champs: [
     { k: "code", l: "Code" }, { k: "libelle", l: "Libellé" }, { k: "taux", l: "Taux %", t: "num" },
     { k: "categorieTaxe", l: "Catégorie JoFotara", t: "select", opts: [["S", "S — taxable"], ["Z", "Z — exonéré"], ["O", "O — taux zéro"]] },
-    { k: "parDefaut", l: "Par défaut", t: "bool" }, { k: "actif", l: "Actif", t: "bool" }] },
+    { k: "parDefaut", l: "Par défaut", t: "bool" },
+    { k: "compteCollectee", l: "Compte taxe collectée", t: "compte", natures: ["Passif", "Actif"], defaut: "paramètres comptables" },
+    { k: "compteDeductible", l: "Compte taxe déductible", t: "compte", natures: ["Actif", "Passif"], defaut: "paramètres comptables" }, { k: "actif", l: "Actif", t: "bool" }] },
   retenues: { groupe: "Fiscalité", seq: "RAS", titre: "Retenues à la source", url: "/param/retenues",
     aide: "Jordanie (loi 34/2014, art. 12) : retenue de 5 % sur commissions et services, 10 % sur les paiements aux non-résidents, versée à l'ISTD dans les 30 jours. Le seuil s'apprécie sur le TTC de la facture ou sur le total du paiement (0 = toujours). Le code TEJ ne concerne que la Tunisie.",
     champs: [{ k: "code", l: "Code" }, { k: "libelle", l: "Libellé" }, { k: "taux", l: "Taux %", t: "num" }, { k: "seuil", l: "Seuil TTC", t: "num" },
-      { k: "base", l: "Base", t: "select", opts: [["TTC", "TTC"], ["HT", "HT"], ["TVA", "Montant de TVA"]] }, { k: "codeTej", l: "Code opération TEJ" }, { k: "actif", l: "Actif", t: "bool" }] },
+      { k: "base", l: "Base", t: "select", opts: [["TTC", "TTC"], ["HT", "HT"], ["TVA", "Montant de TVA"]] }, { k: "codeTej", l: "Code opération TEJ" },
+      { k: "compteRetenueSubie", l: "Compte retenue subie (clients)", t: "compte", natures: ["Actif", "Passif"], defaut: "paramètres comptables" },
+      { k: "compteRetenueOperee", l: "Compte retenue opérée (fournisseurs)", t: "compte", natures: ["Passif", "Actif"], defaut: "paramètres comptables" }, { k: "actif", l: "Actif", t: "bool" }] },
   "regimes-fiscaux": { groupe: "Fiscalité", seq: "RFI", titre: "Régimes fiscaux", url: "/param/regimes-fiscaux", champs: [
     { k: "code", l: "Code" }, { k: "libelle", l: "Libellé" }, { k: "exonereTva", l: "Exonéré / taux zéro de taxe sur les ventes", t: "bool" },
     { k: "exonereTimbre", l: "Exonéré du timbre", t: "bool" }, { k: "mentionFacture", l: "Mention sur facture" }, { k: "actif", l: "Actif", t: "bool" }] },
   "modes-paiement": { groupe: "Paiement", seq: "MPA", titre: "Modes de paiement", url: "/param/modes-paiement", champs: [
     { k: "code", l: "Code" }, { k: "libelle", l: "Libellé" }, { k: "genereTraite", l: "Génère des traites", t: "bool" },
     { k: "nbEcheances", l: "Nb échéances", t: "num" }, { k: "intervalleJours", l: "Intervalle (j)", t: "num" },
-    { k: "necessiteReference", l: "Référence obligatoire", t: "bool" }, { k: "especes", l: "Espèces (caisse)", t: "bool" }, { k: "cheque", l: "Chèque (bordereau)", t: "bool" }, { k: "codeTeif", l: "Code TEIF" }, { k: "actif", l: "Actif", t: "bool" }] },
+    { k: "necessiteReference", l: "Référence obligatoire", t: "bool" }, { k: "especes", l: "Espèces (caisse)", t: "bool" }, { k: "cheque", l: "Chèque (bordereau)", t: "bool" }, { k: "codeTeif", l: "Code TEIF" },
+    { k: "compteComptable", l: "Compte de trésorerie", t: "compte", natures: ["Actif", "Passif"], defaut: "banque, caisse ou valeurs à l'encaissement" }, { k: "actif", l: "Actif", t: "bool" }] },
   "comptes-banque": { groupe: "Paiement", titre: "Comptes bancaires de la société", url: "/param/comptes-banque",
     aide: "Comptes de la société : versements d'espèces, retraits alimentant une caisse, remises de chèques et de traites. Le solde initial est le solde du compte à la date d'ouverture (report du relevé de la banque) ; les écritures se consultent dans Encaissement & décaissement › Comptes bancaires.", champs: [
     { k: "code", l: "Code" }, { k: "libelle", l: "Libellé" }, { k: "banqueId", l: "Banque", t: "select", ref: "banques", refLabel: "nom" },
@@ -55,7 +62,7 @@ const TABLES: Record<string, Table> = {
   "categories-charges": { groupe: "Achats", titre: "Catégories de charges", url: "/param/categories-charges",
     aide: "Classent les lignes de factures fournisseurs sans article (loyer, électricité, télécom…) pour l'analyse des charges ; la TVA est proposée sur la ligne.", champs: [
     { k: "code", l: "Code" }, { k: "libelle", l: "Libellé" }, { k: "tauxTvaId", l: "TVA par défaut", t: "select", ref: "tva", refLabel: "libelle" },
-    { k: "compteComptable", l: "Compte comptable" }, { k: "actif", l: "Actif", t: "bool" }] },
+    { k: "compteComptable", l: "Compte comptable", t: "compte", natures: ["Charge", "Actif"], defaut: "achats non stockés" }, { k: "actif", l: "Actif", t: "bool" }] },
   "motifs-ajustement": { groupe: "Stock", seq: "MOT", titre: "Motifs d'ajustement", url: "/param/motifs-ajustement", champs: [
     { k: "code", l: "Code" }, { k: "libelle", l: "Libellé" }, { k: "actif", l: "Actif", t: "bool" }] },
   "formes-juridiques": { groupe: "Tiers", seq: "FJU", titre: "Formes juridiques", url: "/param/formes-juridiques", champs: [
@@ -130,7 +137,8 @@ export function ParamTable() {
   async function del() {
     if (await action(() => api.del(`${cfg.url}/${edit.id}`).then(() => true), setErr, "Supprimer cet élément ?")) { setEdit(null); invaliderListes(); reload(); }
   }
-  const defauts = Object.fromEntries(cfg.champs.map((c) => [c.k, c.t === "bool" ? c.k === "actif" : c.t === "num" ? 0 : c.opts ? c.opts[0][0] : c.k === "dateOuverture" ? today() : c.t === "select" || c.t === "date" ? null : ""]));
+  const colonnes = cfg.champs.filter((c) => c.t !== "compte" || l?.parametres?.comptabiliteActive);
+  const defauts = Object.fromEntries(cfg.champs.map((c) => [c.k, c.t === "bool" ? c.k === "actif" : c.t === "num" ? 0 : c.opts ? c.opts[0][0] : c.k === "dateOuverture" ? today() : c.t === "select" || c.t === "date" || c.t === "compte" ? null : ""]));
   return (
     <>
       <PageHeader titre={cfg.titre}>
@@ -140,11 +148,11 @@ export function ParamTable() {
       {cfg.aide && <Info>{cfg.aide}</Info>}
       <Erreur msg={error} />
       <table className="table">
-        <thead><tr>{cfg.champs.map((c) => <th key={c.k}>{c.l}</th>)}</tr></thead>
+        <thead><tr>{colonnes.map((c) => <th key={c.k}>{c.l}</th>)}</tr></thead>
         <tbody>
           {data?.map((x) => (
             <tr key={x.id} className="clic" onClick={() => { setErr(null); setEdit(x); }}>
-              {cfg.champs.map((c) => <td key={c.k}>{affiche(c, x[c.k])}</td>)}
+              {colonnes.map((c) => <td key={c.k}>{affiche(c, x[c.k])}</td>)}
             </tr>
           ))}
         </tbody>
@@ -172,6 +180,10 @@ function ChampsForm({ champs, obj, set, listes, seq }: { champs: Champ[]; obj: a
         if (c.t === "bool") return <div key={c.k} className="field checks"><span>{c.l}</span><label><input {...b.check(c.k)} /> Oui</label></div>;
         if (c.t === "num") return <Field key={c.k} label={c.l}><input {...b.num(c.k)} /></Field>;
         if (c.t === "date") return <Field key={c.k} label={c.l}><input {...b.date(c.k)} /></Field>;
+        if (c.t === "compte") {
+          if (!listes?.parametres?.comptabiliteActive) return null;
+          return <Field key={c.k} label={c.l}><CompteSelect value={obj[c.k]} natures={c.natures} defaut={c.defaut} onChange={(v) => set({ ...obj, [c.k]: v })} /></Field>;
+        }
         if (c.opts) return <Field key={c.k} label={c.l}><select {...b.select(c.k, false)}>{c.opts.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></Field>;
         if (c.ref) return <Field key={c.k} label={c.l}><select {...b.select(c.k)}><Options items={listes?.[c.ref]} /></select></Field>;
         if (c.k === "code" && seq) return <Field key={c.k} label={c.l}><CodeAuto sequence={seq} value={obj.code} existant={obj.id > 0} onChange={(v) => set({ ...obj, code: v })} /></Field>;
@@ -250,6 +262,7 @@ export function ParamGeneraux() {
         <h3 className="large">Timbre fiscal (Tunisie)</h3>
         <div className="field checks"><span>Timbre</span><label><input {...b.check("timbreActif")} /> Appliquer le timbre fiscal — sans objet en Jordanie</label></div>
         <Field label="Montant du timbre"><input {...b.num("timbreMontant")} /></Field>
+        <ComptesTimbre />
         <h3 className="large">Remises</h3>
         <Field label="Remise ligne max. (%)"><input {...b.num("remiseMaxLigne")} /></Field>
         <Field label="Remise globale max. (%)"><input {...b.num("remiseMaxGlobale")} /></Field>
@@ -1101,6 +1114,27 @@ export function ParamTraites() {
           {choisi && <p className="aide">Champ choisi : <b>{choisi.libelle}</b> — X {choisi.x} mm, Y {choisi.y} mm.</p>}
         </>
       )}
+    </>
+  );
+}
+
+/** Comptes comptables du timbre fiscal (paramètres comptables), modifiables depuis les paramètres généraux. */
+function ComptesTimbre() {
+  const l = useListes();
+  const peut = usePeut();
+  const actif = !!l?.parametres?.comptabiliteActive && peut("comptabilite", "modifier");
+  const { data, setData } = useLoad<any>(actif ? "/comptabilite/parametres" : null);
+  const [err, setErr] = useState<string | null>(null);
+  const [ok, setOk] = useState(false);
+  if (!actif || !data) return null;
+  return (
+    <>
+      <Field label="Compte du timbre sur ventes"><CompteSelect value={data.timbreVentes} natures={["Passif", "Actif"]} onChange={(v) => { setOk(false); setData({ ...data, timbreVentes: v ?? "" }); }} /></Field>
+      <Field label="Compte du timbre sur achats"><CompteSelect value={data.timbreAchats} natures={["Charge", "Actif"]} onChange={(v) => { setOk(false); setData({ ...data, timbreAchats: v ?? "" }); }} /></Field>
+      <div className="field"><span>&nbsp;</span>
+        <button className="btn" type="button" onClick={async () => { if (await action(() => api.put("/comptabilite/parametres", data), setErr)) setOk(true); }}>Enregistrer les comptes du timbre</button>
+        {ok && <small className="positif"> Comptes enregistrés.</small>}<Erreur msg={err} />
+      </div>
     </>
   );
 }
