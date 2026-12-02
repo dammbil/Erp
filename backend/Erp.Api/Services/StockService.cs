@@ -71,7 +71,7 @@ public class StockService(ErpDbContext db, AccesDepots acces)
             lot = new Lot
             {
                 ArticleId = a.Id, Numero = num, DateExpiration = e.DateExpiration, DateFabrication = e.DateFabrication,
-                CoutUnitaire = Montant.A3(e.CoutUnitaire), PrixVenteHt = e.PrixVenteLot, FournisseurId = e.FournisseurId,
+                CoutUnitaire = Montant.Cout(e.CoutUnitaire), PrixVenteHt = e.PrixVenteLot, FournisseurId = e.FournisseurId,
                 DateReception = DateOnly.FromDateTime(DateTime.Today)
             };
             db.Lots.Add(lot);
@@ -96,10 +96,12 @@ public class StockService(ErpDbContext db, AccesDepots acces)
         await acces.Verifier(e.DepotId);
         var a = await Verrouiller(e.ArticleId);
         var lot = await ResoudreLot(a, e);
-        var cout = Montant.A3(e.CoutUnitaire);
+        var cout = Montant.Cout(e.CoutUnitaire);
 
         if (c.MajCoutMoyen)
         {
+            // Les entrées précédentes de la même opération (non encore enregistrées) comptent dans la quantité en stock
+            await db.SaveChangesAsync();
             a.CoutMoyen = StockCalculs.NouveauCmup(await QuantiteTotale(a.Id), a.CoutMoyen, e.Quantite, cout);
             if (c.Type == TypeMouvement.Reception) a.DernierPrixAchat = cout;
         }
@@ -166,7 +168,7 @@ public class StockService(ErpDbContext db, AccesDepots acces)
                 if (c.Type == TypeMouvement.TransfertSortie) sn.DepotId = null; // repositionné par l'entrée du transfert
             }
             await db.SaveChangesAsync();
-            return Montant.A3(valeur / s.Quantite);
+            return Montant.Cout(valeur / s.Quantite);
         }
 
         var lignes = await db.Stocks.Include(x => x.Lot)
@@ -205,7 +207,7 @@ public class StockService(ErpDbContext db, AccesDepots acces)
             Journal(a, c, s.DepotId, al.ZoneId ?? s.ZoneId, al.LotId, null, -al.Quantite, cout);
         }
         await db.SaveChangesAsync();
-        return Montant.A3(valeur / s.Quantite);
+        return Montant.Cout(valeur / s.Quantite);
     }
 
     /// <summary>Transfert entre dépôts (ou entre zones d'un même dépôt) en conservant lot, série et coût.</summary>

@@ -7,6 +7,7 @@ import LienPiece from "../components/LienPiece";
 import { api, qs } from "../api";
 import TierPicker from "../components/TierPicker";
 import CodeAuto from "../components/CodeAuto";
+import CompteSelect from "../components/CompteSelect";
 import { MODES_PRIX, SUIVIS, TYPES_MVT, VALORISATIONS, date, money, pct, qte, UNITES_LOC } from "../format";
 import { Badge, Erreur, Field, Info, Options, PageHeader, Pagination, action, bind, invaliderListes, useListes, useLoad } from "../ui";
 
@@ -237,7 +238,16 @@ export function ArticleForm() {
           <div className="carte totaux">
             <h2>Analyse de marge</h2>
             <table><tbody>
-              <tr><td>Coût moyen pondéré (CMUP)</td><td className="num">{money(a.coutMoyen)}</td></tr>
+              <tr><td>Coût moyen pondéré (CMUP)
+                {a.id > 0 && <button className="btn lien d-modifier" title="Corriger le coût moyen (tracé dans les mouvements)" onClick={async () => {
+                  const v = window.prompt("Nouveau coût moyen pondéré HT :", String(Math.round(a.coutMoyen * 1000) / 1000));
+                  if (v == null) return;
+                  const n = Number(v.replace(",", "."));
+                  if (!Number.isFinite(n) || n < 0) { setErr("Coût moyen invalide."); return; }
+                  const motif = window.prompt("Motif de la correction (facultatif) :", "Écart d'arrondi") ?? "";
+                  if (await action(() => api.post(`/articles/${a.id}/cout-moyen`, { coutMoyen: n, motif }), setErr)) charger();
+                }}>Corriger</button>}
+              </td><td className="num">{money(a.coutMoyen)}</td></tr>
               <tr><td>Dernier prix d'achat</td><td className="num">{money(a.dernierPrixAchat)}</td></tr>
               <tr><td>Prix d'achat standard</td><td className="num">{money(a.prixAchatHt)}</td></tr>
               <tr className="fort"><td>Coût retenu ({VALORISATIONS[a.valorisation]})</td><td className="num">{money(cout)}</td></tr>
@@ -271,8 +281,10 @@ export function ArticleForm() {
 
       {onglet === "compta" && (
         <div className="carte form-grille">
-          <Field label="Compte de vente (produit)" aide="Vide : compte de la famille, sinon 707 marchandises / 705 services (Jordanie : 411 / 412)."><input {...b.text("compteVente")} /></Field>
-          <Field label="Compte d'achat (charge)" aide="Vide : compte de la famille, sinon 607 achats de marchandises (Jordanie : 511)."><input {...b.text("compteAchat")} /></Field>
+          <Field label="Compte de vente (produit)" aide="Par défaut : compte de la famille, sinon ventes de marchandises / prestations de services.">
+            <CompteSelect value={a.compteVente} natures={["Produit"]} defaut="famille ou ventes" onChange={(v) => setA({ ...a, compteVente: v })} /></Field>
+          <Field label="Compte d'achat (charge)" aide="Par défaut : compte de la famille, sinon achats de marchandises.">
+            <CompteSelect value={a.compteAchat} natures={["Charge", "Actif"]} defaut="famille ou achats" onChange={(v) => setA({ ...a, compteAchat: v })} /></Field>
           <p className="large aide">Ordre d'application lors de la comptabilisation : article, puis famille (et ses familles parentes), puis compte par défaut. Affectation en masse : Comptabilité › Affectation des comptes.</p>
         </div>
       )}

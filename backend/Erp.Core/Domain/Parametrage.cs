@@ -361,6 +361,9 @@ public class TauxTva : Entity
     public bool ParDefaut { get; set; }
     /// <summary>Catégorie de taxe (UN/ECE 5305) pour JoFotara : S taxable, Z exonéré, O taux zéro.</summary>
     public string CategorieTaxe { get; set; } = "S";
+    /// <summary>Comptabilité : comptes de taxe sur les ventes propres au taux (ex. 2132 collectée 16 %) ; vides = comptes des paramètres comptables.</summary>
+    public string? CompteCollectee { get; set; }
+    public string? CompteDeductible { get; set; }
     public bool Actif { get; set; } = true;
 }
 
@@ -380,6 +383,8 @@ public class ModePaiement : Entity
     public bool Carte { get; set; }
     /// <summary>Code moyen de paiement TEIF (ex. I-114…), à vérifier dans le guide TTN.</summary>
     public string? CodeTeif { get; set; }
+    /// <summary>Comptabilité : compte de trésorerie des encaissements et décaissements de ce mode (ex. 5311 chèques à encaisser, 5321 banque).</summary>
+    public string? CompteComptable { get; set; }
     public bool Actif { get; set; } = true;
 }
 
@@ -393,6 +398,9 @@ public class TauxRetenue : Entity
     public BaseRetenue Base { get; set; } = BaseRetenue.TTC;
     /// <summary>Code de l'opération dans la nomenclature TEJ (ex. RS1_000001).</summary>
     public string? CodeTej { get; set; }
+    /// <summary>Comptabilité : compte de la retenue subie (déduite par un client) et de la retenue opérée (sur un fournisseur).</summary>
+    public string? CompteRetenueSubie { get; set; }
+    public string? CompteRetenueOperee { get; set; }
     public bool Actif { get; set; } = true;
 }
 

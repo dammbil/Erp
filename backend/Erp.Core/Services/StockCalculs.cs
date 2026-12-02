@@ -14,8 +14,8 @@ public static class StockCalculs
     public static decimal NouveauCmup(decimal qteAvant, decimal cmupAvant, decimal qteEntree, decimal coutEntree)
     {
         if (qteEntree <= 0) return cmupAvant;
-        if (qteAvant <= 0) return Montant.A3(coutEntree);
-        return Montant.A3((qteAvant * cmupAvant + qteEntree * coutEntree) / (qteAvant + qteEntree));
+        if (qteAvant <= 0) return Montant.Cout(coutEntree);
+        return Montant.Cout((qteAvant * cmupAvant + qteEntree * coutEntree) / (qteAvant + qteEntree));
     }
 
     /// <summary>
@@ -200,7 +200,7 @@ public static class CalculAchat
     {
         if (stockTotal <= 0 || ecartUnitaire == 0) return cmup;
         var q = Math.Min(qteRecue, stockTotal);
-        return Montant.A3(Math.Max(0, cmup + ecartUnitaire * q / stockTotal));
+        return Montant.Cout(Math.Max(0, cmup + ecartUnitaire * q / stockTotal));
     }
 }
 

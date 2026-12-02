@@ -352,7 +352,7 @@ public class FabricationService(ErpDbContext db, SequenceService sequences, Stoc
             if (!art.Stockable) { c.CoutUnitaire = Cout(art); c.CoutTotal = Montant.A3(q * c.CoutUnitaire); continue; }
             var cu = await stock.Sortir(new SortieStock(c.ArticleId, of.DepotComposantsId, q, c.LotId,
                 Series: art.Suivi == TypeSuivi.Serie ? StockCalculs.DecouperSeries(c.NumerosSerie).ToList() : null), ctxConso);
-            c.CoutUnitaire = Montant.A3(cu);
+            c.CoutUnitaire = Montant.Cout(cu);
             c.CoutTotal = Montant.A3(cu * q);
         }
         foreach (var t in of.Temps.Where(t => t.Fin == null)) Arreter(t);
@@ -371,7 +371,7 @@ public class FabricationService(ErpDbContext db, SequenceService sequences, Stoc
         of.CoutTotal = Montant.A3(of.CoutComposants + of.CoutMachine + of.CoutMainOeuvre + of.CoutFrais);
         of.QuantiteProduite = s.QuantiteProduite;
         of.QuantiteRebut = s.QuantiteRebut;
-        of.CoutUnitaire = Montant.A3(of.CoutTotal / s.QuantiteProduite);
+        of.CoutUnitaire = Montant.Cout(of.CoutTotal / s.QuantiteProduite);
         of.NumeroLot = produit.Suivi == TypeSuivi.Lot ? s.NumeroLot!.Trim() : null;
         of.DateExpiration = s.DateExpiration;
         of.NumerosSerie = series.Count > 0 ? string.Join(",", series) : null;

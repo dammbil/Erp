@@ -628,5 +628,20 @@ Eq("411", PlansComptables.Parametres("TN").Clients, "Plan tunisien par défaut :
     Eq(true, ComptaCalculs.ErreurAffectation("9999", planTn, "Vente", NatureCompte.Produit) != null || planTn.Any(c => c.Code == "9"), "Compte hors plan refusé");
     Eq(null, ComptaCalculs.ErreurAffectation("4110012", planTn, "Client", NatureCompte.Actif, NatureCompte.Passif), "Compte individuel client accepté");
 }
+
+// ---- Coûts unitaires : 6 décimales, pas de dérive d'un millime
+Eq(75m, Montant.Cout(74.9999996m), "Coût : résidu d'arrondi ramené à 75");
+Eq(75m, Montant.Cout(75.000001m), "Coût : résidu d'un millionième ramené au millime");
+Eq(75.0004m, Montant.Cout(75.0004m), "Coût : fraction réelle conservée");
+Eq(75m, StockCalculs.NouveauCmup(1, 100, 2, 62.5m), "CMUP exact : 1 × 100 + 2 × 62,5 = 75");
+{
+    // 100 DT pour 3 unités (33,333333…), puis 3 unités à 116,666667 : la moyenne vaut 75, sans millime parasite
+    var c1 = StockCalculs.NouveauCmup(0, 0, 3, 100m / 3);
+    Eq(75m, StockCalculs.NouveauCmup(3, c1, 3, 350m / 3 - 0.0000003m), "CMUP sans dérive après des coûts fractionnaires");
+    // Entrées successives au même coût : le CMUP reste 75
+    var c = 75m;
+    for (var i = 1; i <= 50; i++) c = StockCalculs.NouveauCmup(i * 7 % 13 + 1, c, i % 5 + 1, 75m);
+    Eq(75m, c, "CMUP stable sur 50 entrées au même coût");
+}
 Console.WriteLine(echecs == 0 ? "\nTous les contrôles passent." : $"\n{echecs} échec(s).");
 return echecs == 0 ? 0 : 1;

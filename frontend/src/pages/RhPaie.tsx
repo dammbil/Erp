@@ -1,3 +1,4 @@
+import CompteSelect from "../components/CompteSelect";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api, qs } from "../api";
@@ -457,7 +458,8 @@ function Rubriques() {
               <Field label="Prime exceptionnelle (non mensuelle)" aide="Impôt calculé sans annualisation"><input {...b.check("exceptionnelle")} /></Field>
               <Field label="Avantage en nature"><input {...b.check("avantageNature")} /></Field>
             </>}
-            <Field label="Compte comptable"><input {...b.text("compteComptable")} /></Field>
+            <Field label="Compte comptable" aide={r.type === "Gain" ? "Par défaut : salaires" : r.type === "Retenue" ? "Par défaut : personnel - avances" : undefined}>
+              <CompteSelect value={r.compteComptable} natures={r.type === "Gain" ? ["Charge"] : ["Actif", "Passif"]} defaut={r.type === "Gain" ? "salaires" : "personnel"} onChange={(v) => setR({ ...r, compteComptable: v })} /></Field>
             <Field label="Active"><input {...b.check("actif")} /></Field>
           </div>
           <div className="modal-actions"><button className="btn primaire" onClick={() => action(() => (r.id ? api.put(`/rh/paie/rubriques/${r.id}`, r) : api.post("/rh/paie/rubriques", r)), setErr).then((x) => { if (x) { setR(null); reload(); } })}>Enregistrer</button></div>

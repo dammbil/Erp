@@ -5,6 +5,7 @@ import { date, money, r3, today } from "../format";
 import { usePeut } from "../App";
 import "./comptabilite.css";
 import TierPicker from "../components/TierPicker";
+import CompteSelect, { invaliderComptes } from "../components/CompteSelect";
 import { Erreur, Field, Info, Modal, PageHeader, Pagination, action, bind, useListes, useLoad } from "../ui";
 
 type Nature = "Actif" | "Passif" | "CapitauxPropres" | "Charge" | "Produit";
@@ -448,8 +449,10 @@ export function ComptaTva() {
           <table className="table compacte compta-etat">
             <tbody>
               <tr><td>Chiffre d'affaires HT (ventes et point de vente)</td><td className="num">{money(data.chiffreAffairesHt)}</td></tr>
-              <tr><td>{p.taxe} collectée (compte {data.compteCollectee})</td><td className="num">{money(data.collectee)}</td></tr>
-              <tr><td>{p.taxe} déductible (compte {data.compteDeductible})</td><td className="num">{money(-data.deductible)}</td></tr>
+              <tr className="fort"><td>{p.taxe} collectée</td><td className="num">{money(data.collectee)}</td></tr>
+              {data.detailCollectee?.map((x: any) => <tr key={x.compte} className="compta-sous"><td>{x.compte} — {x.libelle}</td><td className="num">{money(x.montant)}</td></tr>)}
+              <tr className="fort"><td>{p.taxe} déductible</td><td className="num">{money(-data.deductible)}</td></tr>
+              {data.detailDeductible?.map((x: any) => <tr key={x.compte} className="compta-sous"><td>{x.compte} — {x.libelle}</td><td className="num">{money(-x.montant)}</td></tr>)}
               {data.aPayer > 0 && <tr><td><b>{p.taxe} à payer</b></td><td className="num negatif"><b>{money(data.aPayer)} {p.devise}</b></td></tr>}
               {data.credit > 0 && <tr><td><b>Crédit de {p.taxe} reportable</b></td><td className="num positif"><b>{money(data.credit)} {p.devise}</b></td></tr>}
             </tbody>
@@ -491,7 +494,7 @@ function PlanComptable() {
   const b = bind<any>(edit ?? {}, setEdit as any);
   const enregistrer = async () => {
     const corps = { code: edit!.code, libelle: edit!.libelle, libelleArabe: edit!.libelleArabe || null, nature: edit!.nature || null, rubrique: edit!.rubrique || null, lettrable: !!edit!.lettrable, actif: edit!.actif !== false };
-    if (await action(() => edit!.id ? api.put(`/comptabilite/plan/${edit!.id}`, corps) : api.post("/comptabilite/plan", corps), setErr)) { setEdit(null); reload(); }
+    if (await action(() => edit!.id ? api.put(`/comptabilite/plan/${edit!.id}`, corps) : api.post("/comptabilite/plan", corps), setErr)) { setEdit(null); invaliderComptes(); reload(); }
   };
   return (
     <>
@@ -581,12 +584,11 @@ function ParametresComptes() {
   const [err, setErr] = useState<string | null>(null);
   const [ok, setOk] = useState(false);
   if (!data) return <Erreur msg={error} />;
-  const b = bind(data, setData);
   return (
     <div className="carte">
       <p className="doux">Plan {data.plan === "JO" ? "jordanien (IFRS)" : "tunisien (NC 01)"}. Les catégories de charges des factures fournisseurs gardent leur propre compte lorsqu'il appartient au plan.</p>
       <div className="form-grille">
-        {LIBELLES_PARAM.map(([k, l]) => <Field key={k} label={l}><input {...b.text(k)} /></Field>)}
+        {LIBELLES_PARAM.map(([k, l]) => <Field key={k} label={l}><CompteSelect value={data[k]} onChange={(v) => setData({ ...data, [k]: v ?? "" })} /></Field>)}
       </div>
       <Erreur msg={err} />
       {ok && <div className="alerte succes">Paramètres enregistrés.</div>}
@@ -631,18 +633,8 @@ export function ComptaAuxiliaires() {
 }
 
 // ------------------------------------------------------------------ Affectation des comptes
-function useComptesPlan() {
-  const { data } = useLoad<Compte[]>("/comptabilite/plan");
-  return data ?? [];
-}
-
-function ListeComptes({ id, plan, natures }: { id: string; plan: Compte[]; natures: Nature[] }) {
-  return <datalist id={id}>{plan.filter((c) => !c.titre && c.actif && natures.includes(c.nature)).map((c) => <option key={c.id} value={c.code}>{c.libelle}</option>)}</datalist>;
-}
-
 export function ComptaAffectations() {
   const [onglet, setOnglet] = useState<"familles" | "articles" | "clients" | "fournisseurs">("familles");
-  const plan = useComptesPlan();
   return (
     <div className="comptabilite">
       <Entete titre="Affectation des comptes" />
@@ -654,9 +646,6 @@ export function ComptaAffectations() {
         <button className={onglet === "clients" ? "actif" : ""} onClick={() => setOnglet("clients")}>Clients</button>
         <button className={onglet === "fournisseurs" ? "actif" : ""} onClick={() => setOnglet("fournisseurs")}>Fournisseurs</button>
       </div>
-      <ListeComptes id="cpt-produits" plan={plan} natures={["Produit"]} />
-      <ListeComptes id="cpt-charges" plan={plan} natures={["Charge", "Actif"]} />
-      <ListeComptes id="cpt-tiers" plan={plan} natures={["Actif", "Passif"]} />
       {onglet === "familles" ? <AffectationFamilles /> : onglet === "articles" ? <AffectationArticles /> : <AffectationTiers key={onglet} fournisseurs={onglet === "fournisseurs"} />}
     </div>
   );
@@ -679,8 +668,8 @@ function AffectationFamilles() {
           return (
             <tr key={f.id}>
               <td>{f.code} — {f.libelle}</td>
-              <td><input list="cpt-produits" placeholder={`hérité : ${f.venteHerite}`} value={v.compteVente} onChange={(e) => setSaisie({ ...saisie, [f.id]: { ...v, compteVente: e.target.value } })} /></td>
-              <td><input list="cpt-charges" placeholder={`hérité : ${f.achatHerite}`} value={v.compteAchat} onChange={(e) => setSaisie({ ...saisie, [f.id]: { ...v, compteAchat: e.target.value } })} /></td>
+              <td><CompteSelect value={v.compteVente} natures={["Produit"]} defaut={`hérité : ${f.venteHerite}`} onChange={(x) => setSaisie({ ...saisie, [f.id]: { ...v, compteVente: x ?? "" } })} /></td>
+              <td><CompteSelect value={v.compteAchat} natures={["Charge", "Actif"]} defaut={`hérité : ${f.achatHerite}`} onChange={(x) => setSaisie({ ...saisie, [f.id]: { ...v, compteAchat: x ?? "" } })} /></td>
               <td><button className="btn petit primaire d-modifier" disabled={!modifie} onClick={async () => {
                 setOk(null);
                 if (await action(() => api.put(`/comptabilite/affectations/familles/${f.id}`, { compteVente: v.compteVente || null, compteAchat: v.compteAchat || null }), setErr)) {
@@ -723,8 +712,10 @@ function AffectationArticles() {
       </div>
       <div className="carte compta-lot">
         <b>Affecter à la sélection ({sel.size})</b>
-        <label><input {...bl.check("vente")} /> Vente</label><input list="cpt-produits" placeholder="Compte de vente" title="Vide : retire le compte propre" disabled={!lot.vente} {...bl.text("compteVente")} />
-        <label><input {...bl.check("achat")} /> Achat</label><input list="cpt-charges" placeholder="Compte d'achat" title="Vide : retire le compte propre" disabled={!lot.achat} {...bl.text("compteAchat")} />
+        <label><input {...bl.check("vente")} /> Vente</label>
+        <CompteSelect value={lot.compteVente} natures={["Produit"]} defaut="famille ou ventes" disabled={!lot.vente} onChange={(v) => setLot({ ...lot, compteVente: v ?? "" })} />
+        <label><input {...bl.check("achat")} /> Achat</label>
+        <CompteSelect value={lot.compteAchat} natures={["Charge", "Actif"]} defaut="famille ou achats" disabled={!lot.achat} onChange={(v) => setLot({ ...lot, compteAchat: v ?? "" })} />
         <button className="btn primaire d-modifier" disabled={sel.size === 0 || (!lot.vente && !lot.achat)}
           onClick={() => appliquer([...sel], { compteVente: lot.compteVente || null, compteAchat: lot.compteAchat || null, vente: lot.vente, achat: lot.achat })}>Appliquer</button>
       </div>
@@ -736,26 +727,13 @@ function AffectationArticles() {
           <tr key={a.id}>
             <td><input type="checkbox" checked={sel.has(a.id)} onChange={() => setSel((s) => { const n = new Set(s); if (n.has(a.id)) n.delete(a.id); else n.add(a.id); return n; })} /></td>
             <td>{a.code} — {a.designation}{a.type === "Prestation" && <small className="doux"> (service)</small>}</td><td>{a.famille}</td>
-            <td><CelluleCompte key={`v${a.compteVente}`} valeur={a.compteVente} effectif={a.venteEffectif} liste="cpt-produits" onSave={(v) => appliquer([a.id], { compteVente: v, vente: true, achat: false })} /></td>
-            <td><CelluleCompte key={`a${a.compteAchat}`} valeur={a.compteAchat} effectif={a.achatEffectif} liste="cpt-charges" onSave={(v) => appliquer([a.id], { compteAchat: v, vente: false, achat: true })} /></td>
+            <td><CompteSelect value={a.compteVente} natures={["Produit"]} defaut={`hérité : ${a.venteEffectif}`} onChange={(v) => appliquer([a.id], { compteVente: v, vente: true, achat: false })} /></td>
+            <td><CompteSelect value={a.compteAchat} natures={["Charge", "Actif"]} defaut={`hérité : ${a.achatEffectif}`} onChange={(v) => appliquer([a.id], { compteAchat: v, vente: false, achat: true })} /></td>
           </tr>
         ))}</tbody>
       </table>
       {data && <Pagination page={page} total={data.total} taille={50} onPage={setPage} />}
     </>
-  );
-}
-
-/** Compte propre modifiable sur place ; le compte effectivement utilisé (hérité) s'affiche en filigrane. */
-function CelluleCompte({ valeur, effectif, liste, onSave }: { valeur: string | null; effectif: string; liste: string; onSave: (v: string | null) => void }) {
-  const [v, setV] = useState(valeur ?? "");
-  const modifie = v !== (valeur ?? "");
-  return (
-    <span className="compta-cellule">
-      <input list={liste} value={v} placeholder={effectif} title={valeur ? "Compte propre" : `Compte utilisé (hérité) : ${effectif}`} onChange={(e) => setV(e.target.value.trim())}
-        onKeyDown={(e) => { if (e.key === "Enter" && modifie) onSave(v || null); }} />
-      {modifie && <button className="btn petit primaire d-modifier" onClick={() => onSave(v || null)}>✓</button>}
-    </span>
   );
 }
 
@@ -784,7 +762,7 @@ function AffectationTiers({ fournisseurs }: { fournisseurs: boolean }) {
             ? `Créer un sous-compte du plan pour chaque ${fournisseurs ? "fournisseur" : "client"} sans compte collectif propre ?`
             : `Attribuer un compte auxiliaire ${gen.prefixe ? `${gen.prefixe}${"0".repeat(Math.max(0, gen.chiffres - 1))}1, …` : "(code du tiers)"} aux ${fournisseurs ? "fournisseurs" : "clients"} qui n'en ont pas ?`;
           const r: any = await action(() => api.post("/comptabilite/affectations/tiers/generer", { fournisseurs, prefixe: gen.prefixe || null, chiffres: gen.chiffres, individuel: gen.individuel }), setErr, msg);
-          if (r) { setOk(`${r.modifies} tiers mis à jour.`); reload(); }
+          if (r) { setOk(`${r.modifies} tiers mis à jour.`); invaliderComptes(); reload(); }
         }}>Générer</button>
       </div>
       <div className="filtres"><input placeholder="Code, nom ou auxiliaire…" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} /></div>
@@ -796,7 +774,7 @@ function AffectationTiers({ fournisseurs }: { fournisseurs: boolean }) {
           return (
             <tr key={t.id}>
               <td><Link to={`/tiers/${t.id}`}>{t.code}</Link> — {t.nom}</td>
-              <td><input list="cpt-tiers" placeholder={t.collectif} value={v[champ]} onChange={(e) => setSaisie({ ...saisie, [t.id]: { ...v, [champ]: e.target.value.trim() } })} /></td>
+              <td><CompteSelect value={v[champ]} natures={["Actif", "Passif"]} defaut={t.collectif} onChange={(x) => setSaisie({ ...saisie, [t.id]: { ...v, [champ]: x ?? "" } })} /></td>
               <td><input placeholder={t.code} value={v.compteAuxiliaire} onChange={(e) => setSaisie({ ...saisie, [t.id]: { ...v, compteAuxiliaire: e.target.value.trim() } })} /></td>
               <td className="num"><Link to={`/comptabilite/grand-livre?tierId=${t.id}&compte=`}>{money(t.solde)}</Link></td>
               <td><button className="btn petit primaire d-modifier" disabled={!saisie[t.id]} onClick={async () => {
