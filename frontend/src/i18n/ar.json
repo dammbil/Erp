@@ -3993,5 +3993,10 @@
   "Sans compte propre": "بدون حساب خاص",
   "Appliquer": "تطبيق",
   "Comptes non soldés seulement": "الحسابات غير المسددة فقط",
-  "Comptabilité": "المحاسبة"
+  "Comptabilité": "المحاسبة",
+  "Corriger": "تصحيح",
+  "Corriger le coût moyen (tracé dans les mouvements)": "تصحيح متوسط التكلفة (مسجّل في الحركات)",
+  "Nouveau coût moyen pondéré HT :": "متوسط التكلفة المرجح الجديد (دون ضريبة):",
+  "Motif de la correction (facultatif) :": "سبب التصحيح (اختياري):",
+  "Coût moyen invalide.": "متوسط تكلفة غير صالح."
 }

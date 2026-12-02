@@ -4,6 +4,22 @@ public static class Montant
 {
     /// <summary>Arrondi au millime (dinar tunisien : 3 décimales).</summary>
     public static decimal A3(decimal v) => Math.Round(v, 3, MidpointRounding.AwayFromZero);
+
+    /// <summary>Décimales des coûts unitaires stockés (CMUP, coûts de lot, de série, de mouvement).</summary>
+    public const int DecimalesCout = 6;
+    /// <summary>Propriétés de coût unitaire conservées avec <see cref="DecimalesCout"/> décimales.</summary>
+    public static readonly HashSet<string> ProprietesCout = ["CoutMoyen", "CoutMoyenApres", "CoutUnitaire", "CoutReception"];
+
+    /// <summary>
+    /// Arrondi d'un coût unitaire calculé (moyenne pondérée, coût de revient) : 6 décimales, sans dérive d'un calcul à l'autre.
+    /// Un résidu d'arrondi (moins d'un millionième de dinar par rapport au millime) est ramené au millime : 74,9999997 → 75.
+    /// </summary>
+    public static decimal Cout(decimal v)
+    {
+        var r = Math.Round(v, DecimalesCout, MidpointRounding.AwayFromZero);
+        var m = A3(r);
+        return Math.Abs(r - m) <= 0.000001m ? m : r;
+    }
 }
 
 /// <summary>Conversion d'un montant en toutes lettres (français), ex. « Mille deux cent dinars et cinq cents millimes ».</summary>

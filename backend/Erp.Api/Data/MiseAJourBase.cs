@@ -101,6 +101,9 @@ public static class MiseAJourBase
         var colonnes = (await Requete(db, "SELECT table_name, column_name FROM information_schema.columns WHERE table_schema = 'public'"))
             .Select(r => $"{r[0]}|{r[1]}").ToHashSet();
         var index = (await Requete(db, "SELECT indexname FROM pg_indexes WHERE schemaname = 'public'")).Select(r => r[0]).ToHashSet();
+        // Échelle des colonnes numériques existantes : élargie si le modèle demande plus de décimales (jamais réduite)
+        var echelles = (await Requete(db, "SELECT table_name, column_name, numeric_precision, numeric_scale FROM information_schema.columns WHERE table_schema = 'public' AND data_type = 'numeric'"))
+            .ToDictionary(r => $"{r[0]}|{r[1]}", r => (Precision: int.TryParse(r[2], out var p) ? p : 0, Echelle: int.TryParse(r[3], out var e) ? e : 0));
         var contraintes = (await Requete(db, "SELECT constraint_name FROM information_schema.table_constraints WHERE table_schema = 'public'"))
             .Select(r => r[0]).ToHashSet();
 
@@ -149,6 +152,13 @@ public static class MiseAJourBase
                             c.DefaultValue = ValeurDefaut(t.Name, c);
                         aFaire.Add(c);
                         log.LogInformation("Rattrapage : colonne {T}.{C}", t.Name, c.Name);
+                    }
+                    foreach (var c in t.Columns.Where(c => c.Scale is > 0 && echelles.TryGetValue($"{t.Name}|{c.Name}", out var ex) && ex.Echelle < c.Scale))
+                    {
+                        var ex = echelles[$"{t.Name}|{c.Name}"];
+                        var precision = Math.Max(c.Precision ?? 18, ex.Precision - ex.Echelle + c.Scale!.Value);
+                        aFaire.Add(new SqlOperation { Sql = $"ALTER TABLE \"{t.Name}\" ALTER COLUMN \"{c.Name}\" TYPE numeric({precision},{c.Scale})" });
+                        log.LogInformation("Rattrapage : {T}.{C} en numeric({P},{S})", t.Name, c.Name, precision, c.Scale);
                     }
                     foreach (var u in t.UniqueConstraints.Where(u => !contraintes.Contains(u.Name) && !index.Contains(u.Name)))
                     {
