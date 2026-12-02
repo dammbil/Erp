@@ -772,10 +772,10 @@ public class AssistantOutils(ErpDbContext db, AccesDepots acces, Droits droits)
             .SumAsync(f => (decimal?)(f.EstAvoir ? -f.TotalTva : f.TotalTva)) ?? 0;
         var timbre = await ventes.SumAsync(d => (decimal?)(d.Type == TypeDocument.Avoir ? -d.MontantTimbre : d.MontantTimbre)) ?? 0;
         var solde = collectee + pos - deductible;
-        List<object?[]> l = [["TVA collectée (factures)", collectee], ["TVA collectée (point de vente)", pos], ["TVA déductible (achats)", -deductible],
-            [solde >= 0 ? "TVA à payer" : "Crédit de TVA", Math.Abs(solde)], ["Timbre fiscal sur ventes", timbre]];
-        return new("TVA de la période", $"TVA {P(a)} : collectée {M(collectee + pos)} {dev}, déductible {M(deductible)} {dev} → "
-            + (solde >= 0 ? $"TVA à payer {M(solde)} {dev}" : $"crédit de TVA {M(-solde)} {dev}") + $" ; timbre fiscal {M(timbre)} {dev}. Estimation à partir des factures : la déclaration officielle est dans Comptabilité › Déclaration de taxe.",
+        List<object?[]> l = [["Taxe collectée (factures)", collectee], ["Taxe collectée (point de vente)", pos], ["Taxe déductible (achats)", -deductible],
+            [solde >= 0 ? "Taxe à payer" : "Crédit de taxe", Math.Abs(solde)]];
+        return new("Taxe générale sur les ventes", $"Taxe sur les ventes {P(a)} : collectée {M(collectee + pos)} {dev}, déductible {M(deductible)} {dev} → "
+            + (solde >= 0 ? $"taxe à payer {M(solde)} {dev}" : $"crédit de taxe {M(-solde)} {dev}") + $". Estimation à partir des factures : la déclaration officielle est dans Comptabilité › Déclaration de taxe.",
             ["Poste", $"Montant ({dev})"], l, "/comptabilite/tva");
     }
 
