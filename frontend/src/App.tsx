@@ -23,6 +23,7 @@ import { ChargePostes, Nomenclatures, NomenclatureForm, NouvelOrdre, OrdreFabric
 import { RestaurationSalle, RestaurationCommandes, RestaurationCommande, RestaurationCarte, RestaurationCuisine, RestaurationTraiteur, RestaurationBesoins } from "./pages/Restauration";
 import { BtpTableauDeBord, BtpChantiers, BtpChantier, BtpPlanning, BtpTerrain } from "./pages/Btp";
 import Assistant, { BulleAssistant } from "./pages/Assistant";
+import SelectRecherche from "./components/SelectRecherche";
 import { ComptaTableau, ComptaEcritures, ComptaGrandLivre, ComptaBalance, ComptaEtats, ComptaTva, ComptaPlan, ComptaAuxiliaires, ComptaAffectations } from "./pages/Comptabilite";
 import { AnalytiqueTableauDeBord, AnalytiqueConfiguration, AnalytiqueJournal, AnalytiqueBudgets, AnalytiqueRapports } from "./pages/Analytique";
 import { COULEUR_MENU_DEFAUT, useApparence } from "./apparence";
@@ -300,6 +301,7 @@ function Layout({ children }: { children: React.ReactNode }) {
       </div>
       {recherche && <NavigationSearch items={entrees} onClose={() => setRecherche(false)} />}
       <BulleAssistant />
+      <SelectRecherche />
     </div>
   );
 }
