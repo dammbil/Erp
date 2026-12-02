@@ -234,10 +234,26 @@ public class AssistantService(ErpDbContext db, Droits droits, AccesDepots acces,
         await db.SaveChangesAsync();
     }
 
+    List<IntentionAssistant>? autoriseesCourantes;
+
     async Task<ReponseAssistant> Executer(string outil, DateOnly du, DateOnly au, string? recherche, string source, int jetons)
     {
         var r = await outils.Executer(outil, new ArgsOutil(du, au, recherche));
-        return new(r.Reponse, r.Titre, r.Colonnes, r.Lignes, r.Lien, outil, source, jetons, du.Year <= 2000 ? null : du, au, null, recherche);
+        return new(r.Reponse, r.Titre, r.Colonnes, r.Lignes, r.Lien, outil, source, jetons, du.Year <= 2000 ? null : du, au, Suites(outil), recherche);
+    }
+
+    /// <summary>Questions de suite proposées sous la réponse (outils voisins autorisés), pour prolonger la discussion sans retaper.</summary>
+    List<string>? Suites(string outil)
+    {
+        if (autoriseesCourantes == null || !AssistantRouteur.Suites.TryGetValue(outil, out var voisins)) return null;
+        var l = voisins.Select(v => autoriseesCourantes.FirstOrDefault(i => i.Outil == v)?.Exemple).Where(x => x != null && !x.Contains('…')).Select(x => x!).Take(3).ToList();
+        return l.Count == 0 ? null : l;
+    }
+
+    static string Salut()
+    {
+        var h = DateTime.Now.Hour;
+        return h < 5 || h >= 18 ? "Bonsoir" : "Bonjour";
     }
 
     public async Task<ReponseAssistant> Demander(string question, IReadOnlyList<EchangeAssistant>? historique = null, CancellationToken ct = default)
@@ -248,6 +264,7 @@ public class AssistantService(ErpDbContext db, Droits droits, AccesDepots acces,
         if (question.Length is < 2 or > 500) throw new ErreurMetier("Posez une question de 2 à 500 caractères.");
         var auj = DateOnly.FromDateTime(DateTime.Today);
         var autorisees = await Autorisees(p);
+        autoriseesCourantes = autorisees;
         var noms = autorisees.Select(i => i.Outil).ToHashSet();
         var conversation = AssistantRouteur.Catalogue.Where(i => i.Module == "").ToList();
         var analyse = AssistantRouteur.Analyser(question, auj, autorisees.Concat(conversation));
@@ -266,19 +283,52 @@ public class AssistantService(ErpDbContext db, Droits droits, AccesDepots acces,
             return r;
         }
 
-        // 2a. Conversation simple (bonjour, merci, aide) : réponse locale
+        // 2a. Conversation simple (bonjour, merci, aide…) : réponse locale ; la salutation présente les points d'attention du jour
         if (AssistantRouteur.Conversation(analyse.Outil))
         {
-            var exemples = autorisees.Take(8).Select(i => i.Exemple).ToList();
-            var accueil = analyse.Outil switch
+            var exemples = autorisees.Where(i => !i.Exemple.Contains('…')).OrderBy(_ => Random.Shared.Next()).Take(6).Select(i => i.Exemple).ToList();
+            var prenom = await db.Utilisateurs.AsNoTracking().Where(u => u.Login == login).Select(u => u.NomComplet).FirstOrDefaultAsync();
+            prenom = string.IsNullOrWhiteSpace(prenom) ? "" : " " + prenom.Split(' ')[0];
+            var culture = System.Globalization.CultureInfo.GetCultureInfo("fr-FR");
+            ReponseAssistant Local(string texte, List<string>? sugg = null) => new(texte, null, [], [], null, analyse.Outil, "local", 0, null, null, sugg);
+            ReponseAssistant rep;
+            switch (analyse.Outil)
             {
-                "salutation" => "Bonjour ! Je réponds à vos questions sur les données de l'ERP. Par exemple :",
-                "merci" => "Avec plaisir. Autre chose ?",
-                _ => $"Je peux répondre à {autorisees.Count} types de questions sur vos modules : " + string.Join(", ", autorisees.Select(i => i.Description.Split(':')[0].ToLowerInvariant()).Take(12))
-                     + ". Précisez une période (aujourd'hui, ce mois, mars 2026, T2…) ou un nom (client, article, chantier). Exemples :",
-            };
+                case "salutation" when noms.Contains("alertes"):
+                {
+                    var al = await outils.Executer("alertes", new ArgsOutil(auj, auj, null));
+                    rep = new($"{Salut()}{prenom} ! " + (al.Lignes.Count == 0 ? "Bonne nouvelle : " + al.Reponse.TrimStart('✅', ' ') : $"Voici vos {al.Lignes.Count} point(s) d'attention du jour. Posez-moi une question pour le détail :"),
+                        al.Lignes.Count == 0 ? null : al.Titre, al.Colonnes, al.Lignes, al.Lien, "alertes", "local", 0, null, null, exemples.Take(4).ToList());
+                    break;
+                }
+                case "salutation":
+                    rep = Local($"{Salut()}{prenom} ! Je réponds à vos questions sur les données de l'ERP. Par exemple :", exemples);
+                    break;
+                case "merci":
+                    rep = Local("Avec plaisir ! Autre chose ? Je peux aussi vous donner :", exemples.Take(3).ToList());
+                    break;
+                case "ca_va":
+                    rep = Local($"Très bien, merci{prenom} ! Prêt à analyser vos chiffres. Une idée :", exemples.Take(3).ToList());
+                    break;
+                case "qui_es_tu":
+                    rep = Local($"Je suis l'assistant de votre ERP. Je lis vos données en temps réel ({autorisees.Count} types de questions selon vos droits) : ventes, "
+                        + "trésorerie, caisse, comptes courants, stock, achats, RH… Je réponds le plus souvent sans IA, instantanément. Essayez :", exemples);
+                    break;
+                case "au_revoir":
+                    rep = Local($"À bientôt{prenom} ! Votre historique est conservé : vous reprendrez la discussion où vous l'avez laissée.");
+                    break;
+                case "date_heure":
+                    var maintenant = DateTime.Now;
+                    rep = Local($"Nous sommes le {maintenant.ToString("dddd d MMMM yyyy", culture)}, il est {maintenant:HH:mm}. Semaine {System.Globalization.ISOWeek.GetWeekOfYear(maintenant)}, "
+                        + $"jour {maintenant.DayOfYear} de l'année.", exemples.Take(3).ToList());
+                    break;
+                default:
+                    rep = Local($"Je peux répondre à {autorisees.Count} types de questions sur vos modules : " + string.Join(", ", autorisees.Select(i => i.Description.Split(':')[0].ToLowerInvariant()).Take(16))
+                        + ". Précisez une période (aujourd'hui, ce mois, mars 2026, T2…) ou un nom (client, article, banque, caisse). Vous pouvez enchaîner : « et le mois dernier ? », « et pour le client X ». Exemples :", exemples);
+                    break;
+            }
             await Journaliser(question, analyse.Outil, "local", 0, 0, sw);
-            return new(accueil, null, [], [], null, analyse.Outil, "local", 0, null, null, analyse.Outil == "merci" ? null : exemples);
+            return rep;
         }
 
         // 2b. Question de suite (« et le mois dernier ? ») : même outil que l'échange précédent, nouvelle période ou entité

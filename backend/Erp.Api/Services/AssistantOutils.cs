@@ -63,6 +63,16 @@ public class AssistantOutils(ErpDbContext db, AccesDepots acces, Droits droits)
         "traites" => await Traites(a),
         "contrats_echeance" => await ContratsEcheance(a),
         "resume" => await Resume(a),
+        "compte_courant" => await CompteCourant(a),
+        "etat_caisse" => await EtatCaisse(a),
+        "releve_tiers" => await ReleveTiers(a),
+        "previsions_tresorerie" => await PrevisionsTresorerie(a),
+        "tva_periode" => await TvaPeriode(a),
+        "cheques_impayes" => await ChequesImpayes(a),
+        "comparaison_ca" => await ComparaisonCa(a),
+        "echeances_clients" => await EcheancesClients(a),
+        "alertes" => await Alertes(a),
+        "resultat_comptable" => await ResultatComptable(a),
         _ => throw new ErreurMetier("Outil inconnu."),
     };
 
@@ -581,5 +591,299 @@ public class AssistantOutils(ErpDbContext db, AccesDepots acces, Droits droits)
         ];
         return new("Résumé de l'activité", $"CA du mois {M(caMois)} {dev} HT, de l'année {M(caAn)} {dev} HT ; encours clients {M(encours)} {dev} dont {M(echu)} {dev} échu ; "
             + $"dettes fournisseurs {M(dettes)} {dev}.", ["Indicateur", "Valeur"], l, "/");
+    }
+
+    // ------------------------------------------------------------------ Trésorerie détaillée, tiers, alertes
+
+    static decimal Var(decimal avant, decimal apres) => avant == 0 ? 0 : Math.Round((apres - avant) / Math.Abs(avant) * 100, 1);
+    static string Evol(decimal avant, decimal apres) => avant == 0 ? "" : $" ({(apres >= avant ? "+" : "")}{Var(avant, apres)} %)";
+
+    /// <summary>Compte courant bancaire : solde à date, entrées et sorties de la période, découvert, derniers mouvements (recherche : banque ou compte).</summary>
+    async Task<ResultatOutil> CompteCourant(ArgsOutil a)
+    {
+        var dev = await Devise();
+        var q = db.ComptesBanque.AsNoTracking().Where(c => c.Actif);
+        if (!string.IsNullOrWhiteSpace(a.Recherche))
+        {
+            var r = Like(a.Recherche);
+            var filtre = q.Where(c => c.Libelle.ToLower().Contains(r) || c.Code.ToLower().Contains(r) || (c.Banque != null && (c.Banque.Nom.ToLower().Contains(r) || (c.Banque.Sigle ?? "").ToLower().Contains(r))) || (c.Rib ?? "").Contains(r));
+            if (await filtre.AnyAsync()) q = filtre;
+        }
+        var comptes = await q.Select(c => new
+        {
+            c.Id, c.Libelle, c.Decouvert,
+            Solde = c.SoldeOuverture + (db.MouvementsBanque.Where(m => m.CompteBanqueId == c.Id && m.Date <= a.Au).Sum(m => (decimal?)m.Montant) ?? 0),
+            Entrees = db.MouvementsBanque.Where(m => m.CompteBanqueId == c.Id && m.Date >= a.Du && m.Date <= a.Au && m.Montant > 0).Sum(m => (decimal?)m.Montant) ?? 0,
+            Sorties = db.MouvementsBanque.Where(m => m.CompteBanqueId == c.Id && m.Date >= a.Du && m.Date <= a.Au && m.Montant < 0).Sum(m => (decimal?)-m.Montant) ?? 0,
+            NonPointes = db.MouvementsBanque.Count(m => m.CompteBanqueId == c.Id && !m.Pointe && m.Date <= a.Au),
+        }).OrderBy(c => c.Libelle).ToListAsync();
+        if (comptes.Count == 0) return new("Comptes courants", "Aucun compte bancaire actif n'est paramétré (Trésorerie › Comptes bancaires).", [], [], "/banque");
+        var total = comptes.Sum(c => c.Solde);
+        var texte = comptes.Count == 1
+            ? $"Compte {comptes[0].Libelle} : solde {M(comptes[0].Solde)} {dev} au {a.Au:dd/MM/yyyy}"
+            : $"{comptes.Count} comptes courants : solde total {M(total)} {dev} au {a.Au:dd/MM/yyyy}";
+        texte += $" ; {P(a)} : entrées {M(comptes.Sum(c => c.Entrees))} {dev}, sorties {M(comptes.Sum(c => c.Sorties))} {dev}.";
+        var aDecouvert = comptes.Where(c => c.Solde < 0).ToList();
+        if (aDecouvert.Count > 0) texte += $" ⚠ {string.Join(", ", aDecouvert.Select(c => c.Libelle))} à découvert" + (aDecouvert.Any(c => c.Decouvert > 0 && -c.Solde > c.Decouvert) ? " (au-delà de l'autorisation)" : "") + ".";
+        var np = comptes.Sum(c => c.NonPointes);
+        if (np > 0) texte += $" {np} mouvement(s) à pointer avec le relevé de la banque.";
+        List<object?[]> lignes = comptes.Select(c => new object?[] { c.Libelle, c.Entrees, c.Sorties, c.Solde }).ToList();
+        if (comptes.Count == 1)
+        {
+            var mvts = await db.MouvementsBanque.AsNoTracking().Where(m => m.CompteBanqueId == comptes[0].Id && m.Date <= a.Au).OrderByDescending(m => m.Date).ThenByDescending(m => m.Id)
+                .Take(a.Limite).Select(m => new { m.Date, m.Libelle, m.Montant }).ToListAsync();
+            return new($"Compte courant — {comptes[0].Libelle}", texte + " Derniers mouvements :", ["Date", "Libellé", $"Montant ({dev})"],
+                mvts.Select(m => new object?[] { m.Date, m.Libelle, m.Montant }).ToList(), "/banque");
+        }
+        return new("Comptes courants", texte, ["Compte", $"Entrées ({dev})", $"Sorties ({dev})", $"Solde ({dev})"], lignes, "/banque");
+    }
+
+    /// <summary>État de caisse : solde de chaque caisse, mouvements de la période par nature, dernière clôture et écart.</summary>
+    async Task<ResultatOutil> EtatCaisse(ArgsOutil a)
+    {
+        var dev = await Devise();
+        if (!await db.Parametres.AsNoTracking().Select(p => p.CaisseActive).FirstAsync())
+            return new("État de caisse", "Le module Caisse n'est pas activé (Administration › Modules).", [], []);
+        var q = db.Caisses.AsNoTracking().Where(c => c.Actif);
+        if (!string.IsNullOrWhiteSpace(a.Recherche))
+        {
+            var r = Like(a.Recherche);
+            var f = q.Where(c => c.Libelle.ToLower().Contains(r) || c.Code.ToLower().Contains(r));
+            if (await f.AnyAsync()) q = f;
+        }
+        var caisses = await q.Select(c => new
+        {
+            c.Id, c.Libelle, c.Plafond,
+            Solde = c.SoldeOuverture + (db.MouvementsCaisse.Where(m => m.CaisseId == c.Id && m.Date <= a.Au).Sum(m => (decimal?)m.Montant) ?? 0),
+            Entrees = db.MouvementsCaisse.Where(m => m.CaisseId == c.Id && m.Date >= a.Du && m.Date <= a.Au && m.Montant > 0).Sum(m => (decimal?)m.Montant) ?? 0,
+            Sorties = db.MouvementsCaisse.Where(m => m.CaisseId == c.Id && m.Date >= a.Du && m.Date <= a.Au && m.Montant < 0).Sum(m => (decimal?)-m.Montant) ?? 0,
+            Cloture = db.CloturesCaisse.Where(x => x.CaisseId == c.Id).OrderByDescending(x => x.Date).ThenByDescending(x => x.Id).Select(x => new { x.Date, x.Ecart }).FirstOrDefault(),
+        }).OrderBy(c => c.Libelle).ToListAsync();
+        if (caisses.Count == 0) return new("État de caisse", "Aucune caisse active.", [], [], "/caisse");
+        var parType = await db.MouvementsCaisse.AsNoTracking().Where(m => caisses.Select(c => c.Id).Contains(m.CaisseId) && m.Date >= a.Du && m.Date <= a.Au)
+            .GroupBy(m => m.Type).Select(g => new { g.Key, Total = g.Sum(m => m.Montant), Nb = g.Count() }).ToListAsync();
+        string Nom(TypeMouvementCaisse t) => t switch
+        {
+            TypeMouvementCaisse.Encaissement => "règlements clients", TypeMouvementCaisse.Decaissement => "paiements fournisseurs",
+            TypeMouvementCaisse.Entree => "entrées diverses", TypeMouvementCaisse.Sortie => "dépenses", TypeMouvementCaisse.TransfertEntrant => "alimentations",
+            TypeMouvementCaisse.TransfertSortant => "versements en banque", _ => "écarts",
+        };
+        var total = caisses.Sum(c => c.Solde);
+        var texte = (caisses.Count == 1 ? $"Caisse {caisses[0].Libelle} : solde {M(caisses[0].Solde)} {dev}" : $"{caisses.Count} caisses : solde total {M(total)} {dev}")
+            + $" au {a.Au:dd/MM/yyyy}. {P(a)} : entrées {M(caisses.Sum(c => c.Entrees))} {dev}, sorties {M(caisses.Sum(c => c.Sorties))} {dev}";
+        if (parType.Count > 0) texte += " (" + string.Join(", ", parType.OrderByDescending(x => Math.Abs(x.Total)).Select(x => $"{Nom(x.Key)} {M(Math.Abs(x.Total))}")) + ")";
+        texte += ".";
+        foreach (var c in caisses)
+        {
+            if (c.Plafond > 0 && c.Solde > c.Plafond) texte += $" ⚠ {c.Libelle} dépasse son plafond de {M(c.Plafond)} {dev} : pensez à un versement en banque.";
+            if (c.Solde < 0) texte += $" ⚠ {c.Libelle} est en solde négatif.";
+        }
+        var derniere = caisses.Where(c => c.Cloture != null).OrderByDescending(c => c.Cloture!.Date).FirstOrDefault();
+        if (derniere != null) texte += $" Dernière clôture : {derniere.Libelle} le {derniere.Cloture!.Date:dd/MM/yyyy}" + (derniere.Cloture.Ecart != 0 ? $", écart {M(derniere.Cloture.Ecart)} {dev}." : ", sans écart.");
+        else texte += " Aucune clôture de caisse enregistrée.";
+        return new("État de caisse", texte, ["Caisse", $"Entrées ({dev})", $"Sorties ({dev})", $"Solde ({dev})", "Dernière clôture"],
+            caisses.Select(c => new object?[] { c.Libelle, c.Entrees, c.Sorties, c.Solde, c.Cloture?.Date }).ToList(), "/caisse");
+    }
+
+    /// <summary>Relevé (compte courant) d'un client ou fournisseur : solde, échu, dernières pièces et règlements, chèques impayés.</summary>
+    async Task<ResultatOutil> ReleveTiers(ArgsOutil a)
+    {
+        if (string.IsNullOrWhiteSpace(a.Recherche))
+            return new("Relevé de compte", "De quel client ou fournisseur ? Par exemple : « relevé du client Dupont » ou « compte courant du fournisseur Atlas ».", [], []);
+        var dev = await Devise();
+        var like = Like(a.Recherche);
+        var t = await db.Tiers.AsNoTracking().Where(x => x.RaisonSociale.ToLower().Contains(like) || x.Code.ToLower().Contains(like) || (x.NomCommercial ?? "").ToLower().Contains(like))
+            .OrderBy(x => x.RaisonSociale.Length).FirstOrDefaultAsync();
+        if (t == null) return new("Relevé de compte", $"Aucun client ou fournisseur ne correspond à « {a.Recherche} ».", [], []);
+        var auj = DateOnly.FromDateTime(DateTime.Today);
+        var mouvements = new List<(DateOnly Date, string Piece, decimal Debit, decimal Credit)>();
+        decimal du = 0, echu = 0;
+        if (t.EstClient || !t.EstFournisseur)
+        {
+            var docs = await db.Documents.AsNoTracking().Where(d => d.TierId == t.Id && Comptables.Contains(d.Statut) && (d.Type == TypeDocument.Facture || d.Type == TypeDocument.Avoir))
+                .Select(d => new { d.Date, d.Numero, d.Type, d.TotalTtc, d.MontantRegle, d.DateEcheance }).ToListAsync();
+            mouvements.AddRange(docs.Select(d => (d.Date, (d.Type == TypeDocument.Avoir ? "Avoir " : "Facture ") + d.Numero, d.Type == TypeDocument.Facture ? d.TotalTtc : 0, d.Type == TypeDocument.Avoir ? d.TotalTtc : 0)));
+            var regs = await db.Reglements.AsNoTracking().Where(r => r.TierId == t.Id).Select(r => new { r.Date, r.Numero, Total = r.Montant + r.MontantRetenue }).ToListAsync();
+            mouvements.AddRange(regs.Select(r => (r.Date, "Règlement " + r.Numero, 0m, r.Total)));
+            var imp = await db.LignesBordereau.AsNoTracking().Where(l => l.DateImpaye != null && l.ReglementId != null && db.Reglements.Any(r => r.Id == l.ReglementId && r.TierId == t.Id))
+                .Select(l => new { l.DateImpaye, l.Numero, l.Montant, l.Etat, l.DateSuite }).ToListAsync();
+            mouvements.AddRange(imp.Select(x => (x.DateImpaye!.Value, "Chèque impayé " + x.Numero, x.Montant, 0m)));
+            mouvements.AddRange(imp.Where(x => x.Etat == EtatRemise.Represente && x.DateSuite != null).Select(x => (x.DateSuite!.Value, "Chèque représenté " + x.Numero, 0m, x.Montant)));
+            du = docs.Where(d => d.Type == TypeDocument.Facture).Sum(d => d.TotalTtc - d.MontantRegle);
+            echu = docs.Where(d => d.Type == TypeDocument.Facture && d.DateEcheance < auj).Sum(d => d.TotalTtc - d.MontantRegle);
+        }
+        decimal fournisseur = 0;
+        if (t.EstFournisseur)
+        {
+            var fa = await db.FacturesAchat.AsNoTracking().Where(f => f.FournisseurId == t.Id && f.Statut != StatutFactureAchat.Brouillon && f.Statut != StatutFactureAchat.Annulee)
+                .Select(f => new { f.Date, f.Numero, f.EstAvoir, f.TotalTtc, f.MontantRegle }).ToListAsync();
+            mouvements.AddRange(fa.Select(f => (f.Date, (f.EstAvoir ? "Avoir fournisseur " : "Facture fournisseur ") + f.Numero, f.EstAvoir ? f.TotalTtc : 0, f.EstAvoir ? 0 : f.TotalTtc)));
+            var pf = await db.PaiementsFournisseur.AsNoTracking().Where(p => p.FournisseurId == t.Id).Select(p => new { p.Date, p.Numero, p.MontantBrut }).ToListAsync();
+            mouvements.AddRange(pf.Select(p => (p.Date, "Paiement " + p.Numero, p.MontantBrut, 0m)));
+            fournisseur = fa.Where(f => !f.EstAvoir).Sum(f => f.TotalTtc - f.MontantRegle);
+        }
+        var solde = mouvements.Sum(m => m.Debit - m.Credit);
+        var periode = mouvements.Where(m => m.Date >= a.Du && m.Date <= a.Au).OrderByDescending(m => m.Date).Take(a.Limite).ToList();
+        var texte = $"{t.Code} — {t.RaisonSociale} : solde du compte {M(Math.Abs(solde))} {dev} " + (solde > 0 ? "en faveur de la société (le tiers nous doit)" : solde < 0 ? "en faveur du tiers" : "(soldé)") + ".";
+        if (du > 0) texte += $" Factures clients non soldées {M(du)} {dev}" + (echu > 0 ? $", dont {M(echu)} {dev} échu" : "") + ".";
+        if (fournisseur > 0) texte += $" Reste à payer au fournisseur {M(fournisseur)} {dev}.";
+        if (t.PlafondEncours > 0 && du > t.PlafondEncours) texte += $" ⚠ Encours au-delà du plafond de {M(t.PlafondEncours)} {dev}.";
+        texte += periode.Count > 0 ? (a.Du.Year <= 2000 ? " Derniers mouvements :" : $" Mouvements {P(a)} :") : " Aucun mouvement sur la période.";
+        return new($"Relevé — {t.RaisonSociale}", texte, ["Date", "Pièce", $"Débit ({dev})", $"Crédit ({dev})"],
+            periode.Select(m => new object?[] { m.Date, m.Piece, m.Debit == 0 ? null : m.Debit, m.Credit == 0 ? null : m.Credit }).ToList(), $"/tiers/{t.Id}");
+    }
+
+    /// <summary>Prévision de trésorerie à 30 jours : disponible + encaissements attendus − décaissements prévus (factures, chèques et traites à l'encaissement).</summary>
+    async Task<ResultatOutil> PrevisionsTresorerie(ArgsOutil a)
+    {
+        var dev = await Devise();
+        var auj = DateOnly.FromDateTime(DateTime.Today);
+        var horizon = a.Au > auj ? a.Au : auj.AddDays(30);
+        var banque = await db.ComptesBanque.AsNoTracking().Where(c => c.Actif).SumAsync(c => (decimal?)(c.SoldeOuverture + (db.MouvementsBanque.Where(m => m.CompteBanqueId == c.Id).Sum(m => (decimal?)m.Montant) ?? 0))) ?? 0;
+        var caisse = await db.Caisses.AsNoTracking().Where(c => c.Actif).SumAsync(c => (decimal?)(c.SoldeOuverture + (db.MouvementsCaisse.Where(m => m.CaisseId == c.Id).Sum(m => (decimal?)m.Montant) ?? 0))) ?? 0;
+        var clients = db.Documents.AsNoTracking().Where(d => d.Type == TypeDocument.Facture && (d.Statut == StatutDocument.Valide || d.Statut == StatutDocument.PayePartiel));
+        var aEncaisser = await clients.Where(d => (d.DateEcheance ?? d.Date) <= horizon).SumAsync(d => (decimal?)(d.TotalTtc - d.MontantRegle)) ?? 0;
+        var echuClients = await clients.Where(d => (d.DateEcheance ?? d.Date) < auj).SumAsync(d => (decimal?)(d.TotalTtc - d.MontantRegle)) ?? 0;
+        var fourn = db.FacturesAchat.AsNoTracking().Where(f => !f.EstAvoir && (f.Statut == StatutFactureAchat.Validee || f.Statut == StatutFactureAchat.PayeePartiel));
+        var aPayer = await fourn.Where(f => (f.DateEcheance ?? f.Date) <= horizon).SumAsync(f => (decimal?)(f.TotalTtc - f.MontantRegle)) ?? 0;
+        var remis = await db.Bordereaux.AsNoTracking().Where(b => b.Statut == StatutBordereau.Remis || b.Statut == StatutBordereau.Prepare).SumAsync(b => (decimal?)b.Total) ?? 0;
+        var dispo = banque + caisse;
+        var prevu = dispo + remis + aEncaisser - aPayer;
+        List<object?[]> l =
+        [
+            ["Disponible (banques + caisses)", dispo], ["Bordereaux en cours d'encaissement", remis],
+            [$"Factures clients à encaisser d'ici le {horizon:dd/MM/yyyy}", aEncaisser], [$"Factures fournisseurs à payer d'ici le {horizon:dd/MM/yyyy}", -aPayer],
+            ["Trésorerie prévisionnelle", prevu],
+        ];
+        var texte = $"Trésorerie prévisionnelle au {horizon:dd/MM/yyyy} : {M(prevu)} {dev} (disponible {M(dispo)} + à encaisser {M(aEncaisser + remis)} − à payer {M(aPayer)})."
+            + (echuClients > 0 ? $" Dont {M(echuClients)} {dev} de factures clients déjà échues : leur recouvrement conditionne la prévision." : "")
+            + (prevu < 0 ? " ⚠ Trésorerie prévisionnelle négative : relancez les clients ou décalez des paiements." : "");
+        return new("Prévision de trésorerie", texte, ["Poste", $"Montant ({dev})"], l, "/banque");
+    }
+
+    /// <summary>TVA de la période : collectée sur les ventes, déductible sur les achats, à payer ou crédit (estimation depuis les factures).</summary>
+    async Task<ResultatOutil> TvaPeriode(ArgsOutil a)
+    {
+        var dev = await Devise();
+        var ventes = db.Documents.AsNoTracking().Where(d => Comptables.Contains(d.Statut) && (d.Type == TypeDocument.Facture || d.Type == TypeDocument.Avoir) && d.Date >= a.Du && d.Date <= a.Au);
+        var collectee = await ventes.SumAsync(d => (decimal?)(d.Type == TypeDocument.Avoir ? -d.TotalTva : d.TotalTva)) ?? 0;
+        var pos = await db.TicketsPos.AsNoTracking().Where(t => t.Statut == StatutTicket.Valide && t.Date >= a.Du && t.Date <= a.Au).SumAsync(t => (decimal?)t.TotalTva) ?? 0;
+        var deductible = await db.FacturesAchat.AsNoTracking().Where(f => f.Statut != StatutFactureAchat.Brouillon && f.Statut != StatutFactureAchat.Annulee && f.Date >= a.Du && f.Date <= a.Au)
+            .SumAsync(f => (decimal?)(f.EstAvoir ? -f.TotalTva : f.TotalTva)) ?? 0;
+        var timbre = await ventes.SumAsync(d => (decimal?)(d.Type == TypeDocument.Avoir ? -d.MontantTimbre : d.MontantTimbre)) ?? 0;
+        var solde = collectee + pos - deductible;
+        List<object?[]> l = [["TVA collectée (factures)", collectee], ["TVA collectée (point de vente)", pos], ["TVA déductible (achats)", -deductible],
+            [solde >= 0 ? "TVA à payer" : "Crédit de TVA", Math.Abs(solde)], ["Timbre fiscal sur ventes", timbre]];
+        return new("TVA de la période", $"TVA {P(a)} : collectée {M(collectee + pos)} {dev}, déductible {M(deductible)} {dev} → "
+            + (solde >= 0 ? $"TVA à payer {M(solde)} {dev}" : $"crédit de TVA {M(-solde)} {dev}") + $" ; timbre fiscal {M(timbre)} {dev}. Estimation à partir des factures : la déclaration officielle est dans Comptabilité › Déclaration de taxe.",
+            ["Poste", $"Montant ({dev})"], l, "/comptabilite/tva");
+    }
+
+    /// <summary>Chèques revenus impayés à recouvrer.</summary>
+    async Task<ResultatOutil> ChequesImpayes(ArgsOutil a)
+    {
+        var dev = await Devise();
+        var q = db.LignesBordereau.AsNoTracking().Where(l => l.Etat == EtatRemise.Impaye);
+        if (!string.IsNullOrWhiteSpace(a.Recherche)) { var r = Like(a.Recherche); q = q.Where(l => l.Tireur.ToLower().Contains(r) || l.Numero.Contains(r)); }
+        var l = await q.OrderBy(x => x.DateImpaye).Take(a.Limite).Select(x => new { x.Numero, x.Tireur, x.Montant, x.DateImpaye, x.MotifImpaye }).ToListAsync();
+        var nb = await q.CountAsync(); var total = await q.SumAsync(x => (decimal?)x.Montant) ?? 0;
+        return new("Chèques et traites impayés", nb == 0 ? "Aucun chèque ni traite impayé en cours." : $"{nb} impayé(s) à recouvrer pour {M(total)} {dev}. Représentez-les ou régularisez-les depuis le suivi des impayés.",
+            ["N°", "Tireur", $"Montant ({dev})", "Impayé le", "Motif"], l.Select(x => new object?[] { x.Numero, x.Tireur, x.Montant, x.DateImpaye, x.MotifImpaye }).ToList(), "/bordereaux/cheques/impayes");
+    }
+
+    /// <summary>Chiffre d'affaires comparé : période demandée, période précédente de même durée et même période de l'an dernier.</summary>
+    async Task<ResultatOutil> ComparaisonCa(ArgsOutil a)
+    {
+        var dev = await Devise();
+        var depots = await acces.Depots();
+        async Task<decimal> Ca(DateOnly du, DateOnly au) => await db.Documents.AsNoTracking()
+            .Where(d => Comptables.Contains(d.Statut) && (d.Type == TypeDocument.Facture || d.Type == TypeDocument.Avoir) && d.Date >= du && d.Date <= au
+                && (depots == null || d.DepotId == null || depots.Contains(d.DepotId.Value)))
+            .SumAsync(d => (decimal?)(d.Type == TypeDocument.Avoir ? -d.TotalHt : d.TotalHt)) ?? 0;
+        var jours = a.Au.DayNumber - a.Du.DayNumber;
+        var moisEntier = a.Du.Day == 1;
+        var (pdu, pau) = moisEntier ? (a.Du.AddMonths(-1), a.Du.AddMonths(-1).AddDays(jours)) : (a.Du.AddDays(-jours - 1), a.Du.AddDays(-1));
+        var (ndu, nau) = (a.Du.AddYears(-1), a.Au.AddYears(-1));
+        var c = await Ca(a.Du, a.Au); var cp = await Ca(pdu, pau); var cn = await Ca(ndu, nau);
+        var texte = $"CA HT {P(a)} : {M(c)} {dev}. Période précédente ({pdu:dd/MM}–{pau:dd/MM/yyyy}) : {M(cp)} {dev}{Evol(cp, c)}. "
+            + $"Même période l'an dernier : {M(cn)} {dev}{Evol(cn, c)}.";
+        if (cp > 0) texte += c >= cp ? " 📈 L'activité progresse." : " 📉 L'activité recule : voyez les meilleurs clients et articles pour comprendre l'écart.";
+        return new("Évolution du chiffre d'affaires", texte, ["Période", $"CA HT ({dev})", "Variation"],
+            [[$"{a.Du:dd/MM/yyyy} – {a.Au:dd/MM/yyyy}", c, null], [$"{pdu:dd/MM/yyyy} – {pau:dd/MM/yyyy}", cp, cp == 0 ? null : $"{Var(cp, c)} %"], [$"{ndu:dd/MM/yyyy} – {nau:dd/MM/yyyy}", cn, cn == 0 ? null : $"{Var(cn, c)} %"]], "/");
+    }
+
+    /// <summary>Factures clients arrivant à échéance (encaissements attendus) dans les jours à venir.</summary>
+    async Task<ResultatOutil> EcheancesClients(ArgsOutil a)
+    {
+        var dev = await Devise();
+        var auj = DateOnly.FromDateTime(DateTime.Today);
+        var fin = a.Au > auj ? a.Au : auj.AddDays(30);
+        var q = db.Documents.AsNoTracking().Where(d => d.Type == TypeDocument.Facture && (d.Statut == StatutDocument.Valide || d.Statut == StatutDocument.PayePartiel)
+            && d.DateEcheance >= auj && d.DateEcheance <= fin);
+        if (!string.IsNullOrWhiteSpace(a.Recherche)) { var r = Like(a.Recherche); q = q.Where(d => d.Tier!.RaisonSociale.ToLower().Contains(r)); }
+        var total = await q.SumAsync(d => (decimal?)(d.TotalTtc - d.MontantRegle)) ?? 0;
+        var l = await q.OrderBy(d => d.DateEcheance).Take(a.Limite).Select(d => new { d.Numero, Client = d.Tier!.RaisonSociale, d.DateEcheance, Reste = d.TotalTtc - d.MontantRegle }).ToListAsync();
+        return new("Échéances clients à venir", $"{await q.CountAsync()} facture(s) arrivent à échéance d'ici le {fin:dd/MM/yyyy} pour {M(total)} {dev} à encaisser.",
+            ["Facture", "Client", "Échéance", $"Reste ({dev})"], l.Select(x => new object?[] { x.Numero, x.Client, x.DateEcheance, x.Reste }).ToList(), "/reglements");
+    }
+
+    /// <summary>Points d'attention du jour, tous modules : échus, ruptures, lots, impayés, caisses, devis, commandes en retard.</summary>
+    async Task<ResultatOutil> Alertes(ArgsOutil a)
+    {
+        var dev = await Devise();
+        var auj = DateOnly.FromDateTime(DateTime.Today);
+        var l = new List<object?[]>();
+        async Task Si(string module, string libelle, Func<Task<(int Nb, decimal? Montant)>> calcul)
+        {
+            if (!await droits.Peut(module, ActionDroit.Lire)) return;
+            var (nb, m) = await calcul();
+            if (nb > 0) l.Add([libelle, nb, m]);
+        }
+        await Si(Modules.Factures, "Factures clients échues", async () =>
+        {
+            var q = db.Documents.AsNoTracking().Where(d => d.Type == TypeDocument.Facture && (d.Statut == StatutDocument.Valide || d.Statut == StatutDocument.PayePartiel) && d.DateEcheance < auj);
+            return (await q.CountAsync(), await q.SumAsync(d => (decimal?)(d.TotalTtc - d.MontantRegle)));
+        });
+        await Si(Modules.FacturesFournisseurs, "Factures fournisseurs échues", async () =>
+        {
+            var q = db.FacturesAchat.AsNoTracking().Where(f => !f.EstAvoir && (f.Statut == StatutFactureAchat.Validee || f.Statut == StatutFactureAchat.PayeePartiel) && f.DateEcheance < auj);
+            return (await q.CountAsync(), await q.SumAsync(f => (decimal?)(f.TotalTtc - f.MontantRegle)));
+        });
+        await Si(Modules.BordereauxCheques, "Chèques impayés à recouvrer", async () =>
+        {
+            var q = db.LignesBordereau.AsNoTracking().Where(x => x.Etat == EtatRemise.Impaye);
+            return (await q.CountAsync(), await q.SumAsync(x => (decimal?)x.Montant));
+        });
+        await Si(Modules.Stock, "Articles en rupture ou sous le minimum", async () =>
+            (await db.Articles.AsNoTracking().CountAsync(x => x.Actif && x.GereStock && x.StockMin > 0 && db.Stocks.Where(s => s.ArticleId == x.Id).Sum(s => (decimal?)s.Quantite) < x.StockMin), null));
+        await Si(Modules.Stock, "Lots périmés ou expirant sous 30 jours", async () =>
+            (await db.Stocks.AsNoTracking().Where(x => x.Quantite > 0 && x.Lot != null && x.Lot.DateExpiration != null && x.Lot.DateExpiration <= auj.AddDays(30)).Select(x => x.LotId).Distinct().CountAsync(), null));
+        await Si(Modules.Devis, "Devis à relancer (validés depuis plus de 15 jours)", async () =>
+            (await db.Documents.AsNoTracking().CountAsync(d => d.Type == TypeDocument.Devis && d.Statut == StatutDocument.Valide && d.Date <= auj.AddDays(-15)), null));
+        await Si(Modules.Commandes, "Commandes fournisseurs en retard de livraison", async () =>
+            (await db.BonsCommande.AsNoTracking().CountAsync(b => (b.Statut == StatutBonCommande.Valide || b.Statut == StatutBonCommande.PartiellementRecu) && b.DateLivraisonPrevue < auj), null));
+        if (await db.Parametres.AsNoTracking().Select(p => p.CaisseActive).FirstAsync())
+            await Si(Modules.Caisse, "Caisses au-delà de leur plafond", async () =>
+                (await db.Caisses.AsNoTracking().CountAsync(c => c.Actif && c.Plafond > 0 && c.SoldeOuverture + (db.MouvementsCaisse.Where(m => m.CaisseId == c.Id).Sum(m => (decimal?)m.Montant) ?? 0) > c.Plafond), null));
+        var texte = l.Count == 0 ? "✅ Rien à signaler aujourd'hui : pas d'échéance dépassée, de rupture ni d'impayé."
+            : $"{l.Count} point(s) d'attention aujourd'hui. Demandez le détail, par exemple « factures échues » ou « articles en rupture ».";
+        return new("Points d'attention", texte, ["Point", "Nombre", $"Montant ({dev})"], l, "/");
+    }
+
+    /// <summary>Résultat comptable de la période (produits − charges) depuis la comptabilité générale.</summary>
+    async Task<ResultatOutil> ResultatComptable(ArgsOutil a)
+    {
+        var dev = await Devise();
+        var l = await db.LignesEcriture.AsNoTracking().Where(x => db.Ecritures.Any(e => e.Id == x.EcritureId && e.Date >= a.Du && e.Date <= a.Au))
+            .Join(db.ComptesComptables, x => x.CompteId, c => c.Id, (x, c) => new { c.Nature, c.Rubrique, x.Debit, x.Credit })
+            .Where(x => x.Nature == NatureCompte.Produit || x.Nature == NatureCompte.Charge)
+            .GroupBy(x => new { x.Nature, x.Rubrique }).Select(g => new { g.Key.Nature, g.Key.Rubrique, Montant = g.Sum(x => x.Credit - x.Debit) }).ToListAsync();
+        var produits = l.Where(x => x.Nature == NatureCompte.Produit).Sum(x => x.Montant);
+        var charges = -l.Where(x => x.Nature == NatureCompte.Charge).Sum(x => x.Montant);
+        if (l.Count == 0) return new("Résultat comptable", $"Aucune écriture de gestion {P(a)}. Comptabilisez les pièces depuis Comptabilité › Tableau de bord.", [], [], "/comptabilite");
+        var res = produits - charges;
+        return new("Résultat comptable", $"Résultat {P(a)} (écritures, brouillard inclus) : {(res >= 0 ? "bénéfice" : "perte")} de {M(Math.Abs(res))} {dev} — produits {M(produits)} {dev}, charges {M(charges)} {dev}"
+            + (produits != 0 ? $", marge nette {Math.Round(res / produits * 100, 1)} %." : "."),
+            ["Rubrique", $"Montant ({dev})"], l.OrderByDescending(x => x.Nature).ThenBy(x => x.Rubrique).Select(x => new object?[] { x.Rubrique, x.Montant }).ToList(), "/comptabilite/etats");
     }
 }
