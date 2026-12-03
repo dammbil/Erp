@@ -224,6 +224,7 @@ public class PosService(ErpDbContext db, SequenceService sequences, StockService
         await RefuserModificationRestauration(id);
         var t = await db.TicketsPos.Include(x => x.Lignes).Include(x => x.Paiements).FirstOrDefaultAsync(x => x.Id == id) ?? throw new ErreurMetier("Ticket introuvable.");
         if (t.Statut == StatutTicket.Annule) throw new ErreurMetier("Ticket annulé : il ne se modifie plus.");
+        await RefuserSiFacture(t);
         var sessionTicket = t.SessionPosId == null ? null : await db.SessionsPos.AsNoTracking().FirstOrDefaultAsync(x => x.Id == t.SessionPosId);
         var dansSession = sessionTicket?.Statut == StatutSessionPos.Ouverte;
         if (dansSession && sessionTicket!.UtilisateurId != UtilisateurId)
@@ -483,9 +484,19 @@ public class PosService(ErpDbContext db, SequenceService sequences, StockService
         return session;
     }
 
+    /// <summary>Un ticket facturé ne change plus : la facture doit d'abord être rouverte puis supprimée.</summary>
+    async Task RefuserSiFacture(TicketPos t)
+    {
+        if (t.FactureId == null) return;
+        var num = await db.Documents.Where(d => d.Id == t.FactureId).Select(d => d.Numero).FirstOrDefaultAsync();
+        throw new ErreurMetier($"Ce ticket est facturé ({num ?? "facture brouillon"}) : rouvrez puis supprimez la facture avant de le modifier ou de l'annuler.");
+    }
+
     public async Task<TicketPos> Annuler(int id, string? motif, bool transaction = true)
     {
         await VerifierActif();
+        var facture = await db.TicketsPos.AsNoTracking().Where(x => x.Id == id).Select(x => new TicketPos { Id = x.Id, FactureId = x.FactureId }).FirstOrDefaultAsync();
+        if (facture != null) await RefuserSiFacture(facture);
         if (!transaction && db.Database.CurrentTransaction == null) throw new InvalidOperationException("Une transaction partagée est requise.");
         await using var tx = transaction && db.Database.CurrentTransaction == null ? await db.Database.BeginTransactionAsync() : null;
         var commandeId = await db.CommandesRestauration.AsNoTracking().Where(c => c.TicketPosId == id).Select(c => (int?)c.Id).FirstOrDefaultAsync();
