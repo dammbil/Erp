@@ -4571,5 +4571,20 @@
   "choisi": "chosen",
   "choisis": "chosen",
   "({0} choisi)": "({0} chosen)",
-  "({0} choisis)": "({0} chosen)"
+  "({0} choisis)": "({0} chosen)",
+  "Envoye": "Sent",
+  "Accepte": "Accepted",
+  "NonGeneree": "Not generated",
+  "Rejete": "Rejected",
+  "Genere": "Generated",
+  "Rechercher (nom, code, numéro fiscal, téléphone)…": "Search (name, code, tax number, phone)…",
+  "numéro fiscal": "tax number",
+  "7 chiffres + clé / code TVA / catégorie / établissement, ex. 1234567A/A/M/000": "7 digits + key / VAT code / category / establishment, e.g. 1234567A/A/M/000",
+  "Timbre fiscal (Tunisie)": "Stamp duty (Tunisia)",
+  "compte Clients": "Customers account",
+  "compte Fournisseurs": "Suppliers account",
+  "Identifie le tiers dans le grand livre et la balance auxiliaires. Vide : son code ({0}).": "Identifies the third party in the sub-ledger and sub-ledger balance. Empty: its code ({0}).",
+  "attribué à la création": "assigned on creation",
+  "Chèque impayé n° {0} (bordereau {1}){2}": "Bounced cheque no. {0} (slip {1}){2}",
+  "Chèque n° {0} représenté": "Cheque no. {0} re-presented"
 }
