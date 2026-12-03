@@ -131,6 +131,7 @@ export function TierForm() {
       <PageHeader titre={t.id ? <EnteteTiers t={t} /> : "Nouveau tiers"}>
         {t.id > 0 && t.estProspect && !t.estClient && <button className="btn primaire d-modifier" onClick={() => changerRoles({ client: true, fournisseur: t.estFournisseur, prospect: false })}>Convertir en client</button>}
         {t.id > 0 && (t.estClient || t.estProspect) && <Link className="btn dm-devis-creer" to={`/documents/devis/nouveau?tierId=${t.id}`}>+ Devis</Link>}
+        {t.id > 0 && t.estClient && <Link className="btn dm-commandes-clients-creer" to={`/documents/commandes/nouveau?tierId=${t.id}`}>+ Commande</Link>}
         {t.id > 0 && t.estClient && <Link className="btn dm-factures-creer" to={`/documents/factures/nouveau?tierId=${t.id}`}>+ Facture</Link>}
         {t.id > 0 && t.estFournisseur && <Link className="btn dm-factures-fournisseurs-lire" to={`/achats/factures?fournisseurId=${t.id}`}>Factures fournisseur</Link>}
         {t.id > 0 && t.estFournisseur && <Link className="btn dm-paiements-fournisseurs-lire" to={`/achats/releve?fournisseurId=${t.id}`}>Relevé fournisseur</Link>}

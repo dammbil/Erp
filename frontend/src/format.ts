@@ -16,13 +16,13 @@ export const addDays = (iso: string, n: number) => {
 
 export const r3 = (v: number) => Math.round((v + Number.EPSILON) * 1000) / 1000;
 
-export const TYPES_DOC: Record<string, string> = { Devis: "Devis", Facture: "Facture", Avoir: "Avoir" };
-export const SLUG_TYPE: Record<string, string> = { devis: "Devis", factures: "Facture", avoirs: "Avoir" };
-export const TYPE_SLUG: Record<string, string> = { Devis: "devis", Facture: "factures", Avoir: "avoirs" };
+export const SLUG_TYPE: Record<string, string> = { devis: "Devis", commandes: "Commande", factures: "Facture", avoirs: "Avoir" };
+export const TYPE_SLUG: Record<string, string> = { Devis: "devis", Commande: "commandes", Facture: "factures", Avoir: "avoirs" };
+export const TYPES_DOC: Record<string, string> = { Devis: "Devis", Commande: "Bon de commande", Facture: "Facture", Avoir: "Avoir" };
 
 export const STATUTS_DOC: Record<string, string> = {
   Brouillon: "Brouillon", Valide: "Validé", PayePartiel: "Payé partiellement", Paye: "Payé",
-  Annule: "Annulé", Transforme: "Transformé",
+  Annule: "Annulé", Transforme: "Transformé", PartiellementLivre: "Partiellement livré", Livre: "Livré",
 };
 export const STATUTS_TRAITE: Record<string, string> = {
   Emise: "Émise", Acceptee: "Acceptée", RemiseEncaissement: "Remise à l'encaissement",
@@ -39,7 +39,7 @@ export const TYPES_ID: Record<string, string> = {
 export function badgeClass(statut: string) {
   return (
     {
-      Brouillon: "b-gris", Valide: "b-bleu", PayePartiel: "b-orange", Paye: "b-vert", Annule: "b-rouge", Transforme: "b-gris",
+      Brouillon: "b-gris", Valide: "b-bleu", PayePartiel: "b-orange", Paye: "b-vert", Annule: "b-rouge", Transforme: "b-gris", PartiellementLivre: "b-orange", Livre: "b-vert", Envoyee: "b-bleu", Transformee: "b-gris",
       Emise: "b-gris", Acceptee: "b-bleu", RemiseEncaissement: "b-orange", Payee: "b-vert", Impayee: "b-rouge", Annulee: "b-rouge",
       Genere: "b-gris", Signe: "b-bleu", Envoye: "b-orange", Accepte: "b-vert", Rejete: "b-rouge",
       PartiellementRecu: "b-orange", Facture: "b-vert", NonGeneree: "b-gris", Erreur: "b-rouge", Recu: "b-vert", Cloture: "b-gris", EnComptage: "b-orange",
@@ -65,7 +65,10 @@ export const TYPES_MVT: Record<string, string> = {
 };
 export const STATUTS_BC: Record<string, string> = {
   Brouillon: "Brouillon", Valide: "Validé", PartiellementRecu: "Reçu partiellement", Recu: "Reçu", Cloture: "Soldé", Annule: "Annulé",
+  Envoyee: "Envoyée", Transformee: "Transformée en commande",
 };
+/** Statuts proposés selon qu'on liste les bons de commande ou les demandes de prix fournisseurs. */
+export const STATUTS_DP = ["Brouillon", "Envoyee", "Transformee", "Annule"];
 export const STATUTS_INV: Record<string, string> = { EnComptage: "En comptage", Valide: "Validé", Annule: "Annulé" };
 export const UNITES_LOC: Record<string, string> = { Jour: "Jour", Semaine: "Semaine", Mois: "Mois", Forfait: "Forfait" };
 export const PERIODICITES_LOC: Record<string, string> = {

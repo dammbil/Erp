@@ -48,7 +48,7 @@ public static class Modules
     static readonly ActionDroit[] LectureSeule = [ActionDroit.Lire];
 
     public const string TableauDeBord = "tableau-de-bord", Tiers = "tiers", Articles = "articles", Depots = "depots", Stock = "stock",
-        Inventaires = "inventaires", Devis = "devis", Factures = "factures", Livraisons = "livraisons", Reglements = "reglements",
+        Inventaires = "inventaires", Devis = "devis", CommandesClients = "commandes-clients", Factures = "factures", Livraisons = "livraisons", Reglements = "reglements",
         Efacture = "efacture", Commandes = "commandes-fournisseurs", Receptions = "receptions", FacturesFournisseurs = "factures-fournisseurs",
         PaiementsFournisseurs = "paiements-fournisseurs", Tej = "tej", Location = "location", Marges = "marges",
         Parametrage = "parametrage", Utilisateurs = "utilisateurs", Reprise = "reprise", Caisse = "caisse", Pos = "pos",
@@ -78,6 +78,7 @@ public static class Modules
         new(Receptions, "Réceptions fournisseurs", "Achats", Tout),
         new(FacturesFournisseurs, "Factures et avoirs fournisseurs, charges", "Achats", Tout),
         new(Devis, "Devis", "Ventes", Tout),
+        new(CommandesClients, "Bons de commande clients (entre devis et livraison)", "Ventes", Tout),
         new(Factures, "Factures et avoirs", "Ventes", Tout),
         new(Livraisons, "Bons de livraison et retours clients", "Ventes", Tout),
         new(Pos, "Point de vente (POS) : vendre (création), modifier un ticket (modification), annuler un ticket (suppression)", "Ventes", Tout, nameof(Parametres.PosActive)),
@@ -130,6 +131,8 @@ public static class Modules
         [Receptions] = ["Réceptions", "Réceptionner (entrée en stock)", "Modifier, valider", "Annuler une réception"],
         [FacturesFournisseurs] = ["Factures, avoirs fournisseurs, charges", "Saisir une facture, une charge", "Modifier, valider", "Supprimer / annuler"],
         [Devis] = ["Devis", "Créer un devis", "Modifier, envoyer, accepter, transformer", "Supprimer un devis"],
+        [CommandesClients] = ["Bons de commande clients et avancement des livraisons", "Créer une commande (directement ou depuis un devis)",
+            "Valider, livrer, facturer, rouvrir, annuler", "Supprimer une commande brouillon"],
         [Factures] = ["Factures et avoirs clients", "Créer une facture, un avoir", "Modifier un brouillon, valider", "Annuler une facture"],
         [Livraisons] = ["Bons de livraison, retours clients", "Créer un bon", "Valider, modifier", "Annuler un bon"],
         [Pos] = ["Tickets, sessions, rapport du point de vente", "Vendre (ouvrir une session, encaisser)", "Modifier un ticket sans l'annuler (même session clôturée, différence rendue depuis une caisse ouverte)", "Annuler un ticket"],

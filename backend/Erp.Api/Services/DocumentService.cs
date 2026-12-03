@@ -18,7 +18,7 @@ public class DocumentService(ErpDbContext db, SequenceService sequences, TierSer
 {
     public static string CodeSequence(TypeDocument t) => t switch
     {
-        TypeDocument.Devis => "DEV", TypeDocument.Avoir => "AVO", _ => "FAC"
+        TypeDocument.Devis => "DEV", TypeDocument.Avoir => "AVO", TypeDocument.Commande => "CMD", _ => "FAC"
     };
 
     public Task<Document?> Charger(int id) => db.Documents
@@ -139,7 +139,7 @@ public class DocumentService(ErpDbContext db, SequenceService sequences, TierSer
         if (doc.Statut != StatutDocument.Brouillon) throw new ErreurMetier("Ce document est déjà validé.");
         if (doc.Lignes.Count == 0) throw new ErreurMetier("Le document ne contient aucune ligne.");
         var t = doc.Tier!;
-        if (t.Bloque && doc.Type == TypeDocument.Facture) throw new ErreurMetier("Ce client est bloqué.");
+        if (t.Bloque && doc.Type is TypeDocument.Facture or TypeDocument.Commande) throw new ErreurMetier("Ce client est bloqué.");
         var p = await db.Parametres.FirstAsync();
         if (doc.Type == TypeDocument.Facture)
         {
@@ -203,7 +203,9 @@ public class DocumentService(ErpDbContext db, SequenceService sequences, TierSer
         if (await db.Traites.AnyAsync(t => t.DocumentId == id && t.Statut != StatutTraite.Annulee))
             throw new ErreurMetier("Des traites ont été émises sur cette facture : annulez-les d'abord.");
         if (await db.Documents.AnyAsync(d => d.DocumentOrigineId == id && d.Type != TypeDocument.Devis && d.Statut != StatutDocument.Annule))
-            throw new ErreurMetier("Un avoir ou une facture a été établi à partir de ce document : supprimez-le d'abord.");
+            throw new ErreurMetier("Une commande, une facture ou un avoir a été établi à partir de ce document : supprimez-le d'abord.");
+        if (await db.BonsStock.AnyAsync(b => b.DocumentOrigineId == id && b.Statut != StatutBonStock.Annule))
+            throw new ErreurMetier("Des bons de livraison ont été établis à partir de ce document : supprimez-les ou annulez-les d'abord.");
         var ef = await db.FacturesElectroniques.FirstOrDefaultAsync(x => x.DocumentId == id);
         if (ef != null && ef.Statut is StatutEfacture.Envoye or StatutEfacture.Accepte)
             throw new ErreurMetier("La facture électronique a été transmise à l'administration : la correction passe par un avoir.");
@@ -233,8 +235,12 @@ public class DocumentService(ErpDbContext db, SequenceService sequences, TierSer
     public async Task<Document> Annuler(int id)
     {
         var doc = await db.Documents.FindAsync(id) ?? throw new ErreurMetier("Document introuvable.");
-        if (doc.Type != TypeDocument.Devis)
+        if (doc.Type is not (TypeDocument.Devis or TypeDocument.Commande))
             throw new ErreurMetier("Une facture validée ne s'annule pas : établissez un avoir.");
+        if (doc.Type == TypeDocument.Commande && await db.BonsStock.AnyAsync(b => b.DocumentOrigineId == id && b.Statut != StatutBonStock.Annule && b.Statut != StatutBonStock.Brouillon))
+            throw new ErreurMetier("Cette commande a déjà été (partiellement) livrée : annulez d'abord ses bons de livraison, ou soldez-la.");
+        if (doc.Type == TypeDocument.Commande)   // ses bons de livraison brouillons n'ont plus d'objet
+            await db.BonsStock.Where(b => b.DocumentOrigineId == id && b.Statut == StatutBonStock.Brouillon).ExecuteDeleteAsync();
         doc.Statut = StatutDocument.Annule;
         await db.SaveChangesAsync();
         return doc;
@@ -248,15 +254,82 @@ public class DocumentService(ErpDbContext db, SequenceService sequences, TierSer
             l.LotId, l.NumerosSerie, type == TypeDocument.Avoir ? l.CoutUnitaire : 0, null, l.Location)).ToList(),
         src.DepotId);
 
+    /// <summary>
+    /// Devis ou commande → facture. Une commande déjà (partiellement) livrée se facture par ses bons de livraison
+    /// (Ventes › Bons de livraison › Facturer), pour ne pas facturer deux fois.
+    /// </summary>
     public async Task<Document> TransformerEnFacture(int devisId, string? utilisateur)
     {
         var devis = await Charger(devisId) ?? throw new ErreurMetier("Devis introuvable.");
-        if (devis.Type != TypeDocument.Devis) throw new ErreurMetier("Ce document n'est pas un devis.");
-        if (devis.Statut is StatutDocument.Transforme or StatutDocument.Annule) throw new ErreurMetier("Devis déjà transformé ou annulé.");
+        if (devis.Type is not (TypeDocument.Devis or TypeDocument.Commande)) throw new ErreurMetier("Seul un devis ou une commande se transforme en facture.");
+        if (devis.Statut is StatutDocument.Transforme or StatutDocument.Annule) throw new ErreurMetier("Document déjà transformé ou annulé.");
+        if (devis.Statut == StatutDocument.Brouillon) throw new ErreurMetier("Validez d'abord le document.");
+        if (devis.Type == TypeDocument.Commande && await db.BonsStock.AnyAsync(b => b.DocumentOrigineId == devisId && b.Statut != StatutBonStock.Annule))
+            throw new ErreurMetier("Cette commande a des bons de livraison : facturez-la à partir de ses bons de livraison.");
         var f = await Creer(Copie(devis, TypeDocument.Facture) with { AppliquerTimbre = true }, utilisateur);
         devis.Statut = StatutDocument.Transforme;
         await db.SaveChangesAsync();
         return f;
+    }
+
+    /// <summary>Devis validé → bon de commande client (brouillon) ; le devis passe « transformé ».</summary>
+    public async Task<Document> TransformerEnCommande(int devisId, string? utilisateur)
+    {
+        var devis = await Charger(devisId) ?? throw new ErreurMetier("Devis introuvable.");
+        if (devis.Type != TypeDocument.Devis) throw new ErreurMetier("Seul un devis se transforme en commande.");
+        if (devis.Statut != StatutDocument.Valide) throw new ErreurMetier("Seul un devis validé (ni transformé ni annulé) peut devenir une commande.");
+        if (await db.BonsStock.AnyAsync(b => b.DocumentOrigineId == devisId && b.Statut != StatutBonStock.Annule))
+            throw new ErreurMetier("Ce devis est déjà livré par des bons de livraison : facturez-les directement.");
+        var c = await Creer(Copie(devis, TypeDocument.Commande) with { AppliquerTimbre = false }, utilisateur);
+        devis.Statut = StatutDocument.Transforme;
+        await db.SaveChangesAsync();
+        return c;
+    }
+
+    /// <summary>
+    /// Avancement des livraisons d'une commande client, recalculé depuis ses bons de livraison validés (non annulés) :
+    /// quantités livrées réparties sur les lignes du même article (dans l'ordre), statut Valide / Partiellement livrée / Livrée.
+    /// </summary>
+    public async Task MajLivraisonsCommande(int commandeId)
+    {
+        var c = await db.Documents.Include(d => d.Lignes).FirstOrDefaultAsync(d => d.Id == commandeId);
+        if (c == null || c.Type != TypeDocument.Commande || c.Statut is StatutDocument.Brouillon or StatutDocument.Annule) return;
+        var livre = await db.LignesBonStock.AsNoTracking()
+            .Where(l => db.BonsStock.Any(b => b.Id == l.BonStockId && b.DocumentOrigineId == commandeId && b.Type == TypeBonStock.Livraison
+                && (b.Statut == StatutBonStock.Valide || b.Statut == StatutBonStock.Facture)))
+            .GroupBy(l => new { l.ArticleId, D = l.ArticleId == null ? l.Designation : null })
+            .Select(g => new { g.Key.ArticleId, g.Key.D, Q = g.Sum(l => l.Quantite) }).ToListAsync();
+        foreach (var l in c.Lignes) l.QuantiteLivree = 0;
+        foreach (var x in livre)
+        {
+            var reste = x.Q;
+            var lignes = c.Lignes.Where(l => x.ArticleId != null ? l.ArticleId == x.ArticleId : l.ArticleId == null && l.Designation == x.D).OrderBy(l => l.Ordre).ToList();
+            for (var i = 0; i < lignes.Count && reste > 0; i++)
+            {
+                var q = i == lignes.Count - 1 ? reste : Math.Min(reste, lignes[i].Quantite);
+                lignes[i].QuantiteLivree = q;
+                reste -= q;
+            }
+        }
+        if (c.Statut != StatutDocument.Transforme)
+        {
+            var aLivrer = c.Lignes.Where(l => l.Quantite > 0).ToList();
+            c.Statut = aLivrer.All(l => l.QuantiteLivree >= l.Quantite) && aLivrer.Count > 0 ? StatutDocument.Livre
+                : aLivrer.Any(l => l.QuantiteLivree > 0) ? StatutDocument.PartiellementLivre : StatutDocument.Valide;
+        }
+        await db.SaveChangesAsync();
+    }
+
+    /// <summary>Commande soldée sans tout livrer (reliquat abandonné) : elle passe « livrée ».</summary>
+    public async Task<Document> SolderCommande(int id)
+    {
+        var c = await db.Documents.FindAsync(id) ?? throw new ErreurMetier("Commande introuvable.");
+        if (c.Type != TypeDocument.Commande || c.Statut != StatutDocument.PartiellementLivre)
+            throw new ErreurMetier("Seule une commande partiellement livrée peut être soldée.");
+        c.Statut = StatutDocument.Livre;
+        c.Notes = string.Join("\n", new[] { c.Notes, $"Soldée le {DateTime.Today:dd/MM/yyyy} : reliquat abandonné." }.Where(x => !string.IsNullOrWhiteSpace(x)));
+        await db.SaveChangesAsync();
+        return c;
     }
 
     public async Task<Document> Dupliquer(int id, string? utilisateur)

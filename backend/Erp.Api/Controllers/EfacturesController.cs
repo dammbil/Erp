@@ -22,7 +22,7 @@ public class EfacturesController(ErpDbContext db, EfactureService service) : Con
     public async Task<object> Liste(DateOnly? du, DateOnly? au, string? etat, string? q)
     {
         var comptables = new[] { StatutDocument.Valide, StatutDocument.PayePartiel, StatutDocument.Paye };
-        var r = db.Documents.AsNoTracking().Where(d => d.Type != TypeDocument.Devis && comptables.Contains(d.Statut));
+        var r = db.Documents.AsNoTracking().Where(d => (d.Type == TypeDocument.Facture || d.Type == TypeDocument.Avoir) && comptables.Contains(d.Statut));
         if (du != null) r = r.Where(d => d.Date >= du);
         if (au != null) r = r.Where(d => d.Date <= au);
         if (!string.IsNullOrWhiteSpace(q)) r = r.Where(d => (d.Numero ?? "").ToLower().Contains(q.ToLower()) || d.Tier!.RaisonSociale.ToLower().Contains(q.ToLower()));
