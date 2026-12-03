@@ -246,6 +246,7 @@ public class BonStockService(ErpDbContext db, StockService stock, SequenceServic
         if (b.DemandeTransfertId != null && await db.DemandesTransfert.FindAsync(b.DemandeTransfertId) is { Statut: StatutDemandeTransfert.Acceptee } dem)
             dem.Statut = StatutDemandeTransfert.Transferee;
         await db.SaveChangesAsync();
+        if (b.Type == TypeBonStock.Livraison && b.DocumentOrigineId != null) await documents.MajLivraisonsCommande(b.DocumentOrigineId.Value);
         await tx.CommitAsync();
         return b;
     }
@@ -305,21 +306,36 @@ public class BonStockService(ErpDbContext db, StockService stock, SequenceServic
         b.Statut = StatutBonStock.Annule;
         b.Notes = string.Join("\n", new[] { b.Notes, lib }.Where(x => !string.IsNullOrWhiteSpace(x)));
         await db.SaveChangesAsync();
+        if (b.Type == TypeBonStock.Livraison && b.DocumentOrigineId != null) await documents.MajLivraisonsCommande(b.DocumentOrigineId.Value);
         await tx.CommitAsync();
         return b;
     }
 
-    /// <summary>Bon de livraison brouillon reprenant un devis validé.</summary>
+    /// <summary>
+    /// Bon de livraison brouillon reprenant un devis validé ou une commande client validée / partiellement livrée.
+    /// Pour une commande, seul le reliquat (quantité commandée − déjà livrée) est repris ; un brouillon déjà ouvert est rendu tel quel.
+    /// </summary>
     public async Task<BonStock> DepuisDevis(int devisId)
     {
-        var d = await documents.Charger(devisId) ?? throw new ErreurMetier("Devis introuvable.");
-        if (d.Type != TypeDocument.Devis || d.Statut != StatutDocument.Valide) throw new ErreurMetier("Seul un devis validé peut être livré.");
+        var d = await documents.Charger(devisId) ?? throw new ErreurMetier("Document introuvable.");
+        var commande = d.Type == TypeDocument.Commande;
+        if (commande)
+        {
+            if (d.Statut is not (StatutDocument.Valide or StatutDocument.PartiellementLivre))
+                throw new ErreurMetier(d.Statut == StatutDocument.Livre ? "Cette commande est entièrement livrée." : "Seule une commande validée peut être livrée.");
+            var brouillon = await db.BonsStock.Where(b => b.DocumentOrigineId == d.Id && b.Type == TypeBonStock.Livraison && b.Statut == StatutBonStock.Brouillon)
+                .Select(b => (int?)b.Id).FirstOrDefaultAsync();
+            if (brouillon != null) return (await Charger(brouillon.Value))!;
+        }
+        else if (d.Type != TypeDocument.Devis || d.Statut != StatutDocument.Valide) throw new ErreurMetier("Seul un devis ou une commande validé peut être livré.");
+        var aLivrer = d.Lignes.OrderBy(l => l.Ordre).Select(l => (l, q: commande ? l.Quantite - l.QuantiteLivree : l.Quantite)).Where(x => x.q > 0).ToList();
+        if (aLivrer.Count == 0) throw new ErreurMetier("Plus rien à livrer sur ce document.");
         var depot = d.DepotId ?? (await acces.Depots())?.FirstOrDefault()
                     ?? await db.Depots.Where(x => x.Actif).OrderByDescending(x => x.ParDefaut).Select(x => x.Id).FirstAsync();
         var bl = await Creer(new BonStockSaisie(TypeBonStock.Livraison, DateOnly.FromDateTime(DateTime.Today), depot, null, null, null, d.TierId,
-            null, null, false, d.ReferenceClient ?? d.Numero, $"Devis {d.Numero}",
-            d.Lignes.OrderBy(l => l.Ordre).Select(l => new LigneBonSaisie(l.ArticleId, l.CodeArticle, l.Designation, l.Unite, l.Quantite, 1,
-                null, l.LotId, null, null, null, null, Montant.A3(l.PrixUnitaireHt * (1 - d.RemiseGlobalePct / 100)), l.RemisePct, l.TauxTvaId, null)).ToList()));
+            null, null, false, d.ReferenceClient ?? d.Numero, (commande ? "Commande " : "Devis ") + d.Numero,
+            aLivrer.Select(x => (l: x.l, x.q)).Select(x => new LigneBonSaisie(x.l.ArticleId, x.l.CodeArticle, x.l.Designation, x.l.Unite, x.q, 1,
+                null, x.l.LotId, null, null, null, null, Montant.A3(x.l.PrixUnitaireHt * (1 - d.RemiseGlobalePct / 100)), x.l.RemisePct, x.l.TauxTvaId, null)).ToList()));
         bl.DocumentOrigineId = d.Id;
         await db.SaveChangesAsync();
         return bl;

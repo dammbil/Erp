@@ -184,6 +184,8 @@ public static class Seed
         db.Sequences.AddRange(new[]
         {
             new Sequence { Code = "DEV", Libelle = "Devis", Prefixe = "DV" },
+            new Sequence { Code = "CMD", Libelle = "Bons de commande clients", Prefixe = "CC" },
+            new Sequence { Code = "DPX", Libelle = "Demandes de prix fournisseurs", Prefixe = "DP" },
             new Sequence { Code = "FAC", Libelle = "Factures", Prefixe = "FA" },
             new Sequence { Code = "AVO", Libelle = "Avoirs", Prefixe = "AV" },
             new Sequence { Code = "REG", Libelle = "Règlements", Prefixe = "RG" },
@@ -401,7 +403,7 @@ public static class Seed
         {
             Modules.TableauDeBord or Modules.Articles or Modules.Stock or Modules.Etiquettes => "L",
             Modules.Tiers or Modules.Factures or Modules.Livraisons or Modules.Location or Modules.Pos => "LCM",
-            Modules.Devis => "LCMS", Modules.Reglements or Modules.Caisse => "LC", _ => "",
+            Modules.Devis or Modules.CommandesClients => "LCMS", Modules.Reglements or Modules.Caisse => "LC", _ => "",
         },
         "Magasinier" => m.Code switch
         {
@@ -452,7 +454,7 @@ public static class Seed
         "Responsable BTP" => m.Code switch
         {
             Modules.Btp => "LCMS", Modules.BtpTerrain => "LCM",
-            Modules.Tiers or Modules.Articles or Modules.Stock or Modules.Depots or Modules.Devis or Modules.Factures
+            Modules.Tiers or Modules.Articles or Modules.Stock or Modules.Depots or Modules.Devis or Modules.CommandesClients or Modules.Factures
                 or Modules.Commandes or Modules.FacturesFournisseurs => "L", _ => "",
         },
         "Conducteur de travaux" => m.Code switch
@@ -508,7 +510,7 @@ public static class Seed
         var tous = Modules.Tous.Select(m => m.Code).ToList();
         var premiere = !await db.Profils.AnyAsync();
         // Installations antérieures à ce suivi : les modules récents sont considérés comme nouveaux
-        string[] recents = [Modules.Banque, Modules.Fabrication, Modules.Rh, Modules.RhPresence, Modules.RhConges, Modules.RhPaie, Modules.Restauration, Modules.Cuisine, Modules.Btp, Modules.BtpTerrain, Modules.Analytique, Modules.AnalytiqueParametrage, Modules.Assistant, Modules.Comptabilite];
+        string[] recents = [Modules.Banque, Modules.Fabrication, Modules.Rh, Modules.RhPresence, Modules.RhConges, Modules.RhPaie, Modules.Restauration, Modules.Cuisine, Modules.Btp, Modules.BtpTerrain, Modules.Analytique, Modules.AnalytiqueParametrage, Modules.Assistant, Modules.Comptabilite, Modules.CommandesClients];
         var connus = p.ModulesProfilsConnus != null ? p.ModulesProfilsConnus.Split(',', StringSplitOptions.RemoveEmptyEntries).ToHashSet()
             : premiere ? [] : tous.Except(recents).ToHashSet();
         var nouveaux = Modules.Tous.Where(m => premiere || !connus.Contains(m.Code)).ToList();

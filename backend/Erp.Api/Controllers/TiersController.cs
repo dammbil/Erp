@@ -110,7 +110,7 @@ public class TiersController(ErpDbContext db, TierService service) : ControllerB
     [HttpGet("{id:int}/releve")]
     public async Task<object> Releve(int id) => new
     {
-        documents = await db.Documents.AsNoTracking().Where(d => d.TierId == id && d.Type != TypeDocument.Devis
+        documents = await db.Documents.AsNoTracking().Where(d => d.TierId == id && (d.Type == TypeDocument.Facture || d.Type == TypeDocument.Avoir)
                 && d.Statut != StatutDocument.Brouillon)
             .OrderBy(d => d.Date).Select(d => new { d.Id, d.Type, d.Numero, d.Date, d.DateEcheance, d.TotalTtc, d.MontantRegle, d.Statut })
             .ToListAsync(),

@@ -600,7 +600,7 @@ public class BtpService(ErpDbContext db, AccesDepots acces, Droits droits, Seque
         if (type == TypePieceChantier.CommandeFournisseur)
         {
             var docs = await db.BonsCommande.AsNoTracking().Include(d => d.Fournisseur)
-                .Where(d => d.DepotId == c.DepotId && d.Statut != StatutBonCommande.Brouillon && d.Statut != StatutBonCommande.Annule
+                .Where(d => d.DepotId == c.DepotId && !d.EstDemandePrix && d.Statut != StatutBonCommande.Brouillon && d.Statut != StatutBonCommande.Annule
                     && (sourceId == null || d.Id == sourceId)
                     && (sourceId != null || !db.PiecesChantier.Any(p => p.BonCommandeId == d.Id))
                     && (terme == "" || (d.Numero != null && d.Numero.ToLower().Contains(terme))))

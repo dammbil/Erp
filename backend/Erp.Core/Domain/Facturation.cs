@@ -1,7 +1,9 @@
 namespace Erp.Core.Domain;
 
-public enum TypeDocument { Devis, Facture, Avoir }
-public enum StatutDocument { Brouillon, Valide, PayePartiel, Paye, Annule, Transforme }
+/// <summary>Commande : bon de commande client, entre le devis (facultatif) et la livraison.</summary>
+public enum TypeDocument { Devis, Facture, Avoir, Commande }
+/// <summary>PartiellementLivre / Livre : avancement des livraisons d'une commande client (Transforme : facturée).</summary>
+public enum StatutDocument { Brouillon, Valide, PayePartiel, Paye, Annule, Transforme, PartiellementLivre, Livre }
 
 public class Document : Entity
 {
@@ -57,7 +59,7 @@ public class Document : Entity
 
     public decimal NetAPayer => TotalTtc - RetenuePrevue;
     public decimal ResteAPayer => TotalTtc - MontantRegle;
-    public bool EstComptable => Type != TypeDocument.Devis &&
+    public bool EstComptable => (Type == TypeDocument.Facture || Type == TypeDocument.Avoir) &&
         Statut is StatutDocument.Valide or StatutDocument.PayePartiel or StatutDocument.Paye;
     public string Reference => Numero ?? $"BROUILLON-{Id}";
 }
@@ -92,6 +94,8 @@ public class LigneDocument : Entity
     public decimal CoutUnitaire { get; set; }
     /// <summary>Ligne de bon de livraison facturée (le stock a été sorti par le bon).</summary>
     public int? LigneBonStockId { get; set; }
+    /// <summary>Commande client : quantité déjà livrée (bons de livraison validés).</summary>
+    public decimal QuantiteLivree { get; set; }
     /// <summary>Ligne de location (prestation de mise à disposition) : sans coût de revient ni prix plancher.</summary>
     public bool Location { get; set; }
     public decimal MargeHt => MontantHt - Quantite * CoutUnitaire;

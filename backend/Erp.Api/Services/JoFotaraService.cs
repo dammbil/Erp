@@ -153,7 +153,7 @@ public class JoFotaraService(ErpDbContext db, DocumentService documents, JoFotar
         return ef;
     }
 
-    public static bool Concernee(Document d) => d.Type != TypeDocument.Devis && d.Tier?.FactureElectronique != false;
+    public static bool Concernee(Document d) => d.Type is TypeDocument.Facture or TypeDocument.Avoir && d.Tier?.FactureElectronique != false;
 
     /// <summary>À la validation : envoi automatique si activé. L'échec n'annule pas la validation, il est signalé.</summary>
     public async Task<string?> TraiterAutomatiquement(int documentId)

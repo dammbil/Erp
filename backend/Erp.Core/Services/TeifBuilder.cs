@@ -149,7 +149,7 @@ public static partial class TeifBuilder
         var t = doc.Tier ?? throw new InvalidOperationException("Le tiers du document doit être chargé.");
 
         if (!doc.EstComptable) err.Add("La facture doit être validée.");
-        if (doc.Type == TypeDocument.Devis) err.Add("Un devis ne peut pas être une facture électronique.");
+        if (doc.Type is TypeDocument.Devis or TypeDocument.Commande) err.Add("Un devis ou une commande ne peut pas être une facture électronique.");
         var mf = MatriculeTeif(soc.MatriculeFiscal);
         if (mf == "") err.Add("Matricule fiscal de la société absent ou invalide (Paramétrage › Société, format 1234567/X/A/M/000).");
         else if (!MatriculeEmetteurConforme(mf))

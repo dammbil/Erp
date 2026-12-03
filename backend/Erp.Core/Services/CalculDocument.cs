@@ -37,7 +37,7 @@ public static class CalculDocument
         doc.TotalRemiseGlobale = htLignes - doc.TotalHt;
         doc.TotalTva = recap.Sum(r => r.Montant);
 
-        var timbreApplicable = p.TimbreActif && doc.Type != TypeDocument.Devis
+        var timbreApplicable = p.TimbreActif && doc.Type is TypeDocument.Facture or TypeDocument.Avoir
             && (doc.Type != TypeDocument.Avoir || p.TimbreSurAvoir)
             && (tier?.AppliqueTimbre ?? true);
         if (!timbreApplicable) doc.AppliquerTimbre = false;
@@ -77,7 +77,7 @@ public static class CalculDocument
     public static void MajStatutPaiement(Document doc)
     {
         if (doc.Statut is StatutDocument.Brouillon or StatutDocument.Annule or StatutDocument.Transforme) return;
-        if (doc.Type == TypeDocument.Devis) return;
+        if (doc.Type is TypeDocument.Devis or TypeDocument.Commande) return;
         if (doc.MontantRegle <= 0) doc.Statut = StatutDocument.Valide;
         else if (doc.MontantRegle >= doc.TotalTtc) doc.Statut = StatutDocument.Paye;
         else doc.Statut = StatutDocument.PayePartiel;
