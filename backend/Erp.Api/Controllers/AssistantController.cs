@@ -14,10 +14,10 @@ namespace Erp.Api.Controllers;
 public class AssistantController(AssistantService service) : ControllerBase
 {
     [HttpGet("capacites")]
-    public Task<object> Capacites() => service.Capacites();
+    public Task<object> Capacites(string? langue) => service.Capacites(langue);
 
     [Droit(ActionDroit.Lire), HttpPost("question")]
-    public Task<object> Question(QuestionAssistant q, CancellationToken ct) => service.Converser(q.Question, ct);
+    public Task<object> Question(QuestionAssistant q, CancellationToken ct) => service.Converser(q.Question, q.Langue, ct);
 
     [HttpGet("historique")]
     public Task<object> Historique() => service.Historique();

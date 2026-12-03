@@ -212,6 +212,8 @@ Bons de livraison clients, retours fournisseurs, comptabilité générale (écri
 
 Questions en langage naturel (français, anglais, arabe) sur les données de tous les modules, en lecture seule, limitées aux droits du profil et aux dépôts de l'utilisateur (Analyse › Assistant IA).
 
+La réponse suit la langue de la question (écriture arabe, mots anglais ou français), sinon celle de l'interface : textes, titres, colonnes et suggestions du serveur sont traduits (`Erp.Core/Ressources/assistant-en.json`, `assistant-ar.json`, clé = texte français ou gabarit `{0}`), et le modèle d'IA reçoit la consigne de répondre dans cette langue. Un appel d'outil écrit en texte par certains modèles (Llama, Groq, Ollama) est reconnu et exécuté.
+
 - **Trésorerie et tiers** : compte courant bancaire (solde, entrées / sorties, derniers mouvements, découvert, mouvements à pointer ; « compte courant BIAT »), état de caisse (solde par caisse, mouvements par nature, plafond, dernière clôture et écart), relevé du compte courant d'un client ou fournisseur (solde, échu, impayés), prévision de trésorerie à 30 jours, chèques impayés, échéances clients, TVA de la période, évolution du CA (période précédente et N-1), résultat comptable, points d'attention du jour.
 - **Discussion** : la salutation présente les points d'attention du jour ; chaque réponse propose trois questions de suite cliquables ; « et le mois dernier ? » reprend la question précédente ; politesses, présentation, date et heure traitées localement.
 
