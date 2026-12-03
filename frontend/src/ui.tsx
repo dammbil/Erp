@@ -124,9 +124,10 @@ export function Modal({ titre, onClose, children, large }: { titre: string; onCl
       <div className={`modal ${large ? "modal-large" : ""}`} onMouseDown={(e) => e.stopPropagation()}>
         <div className="modal-titre">
           <h2>{titre}</h2>
-          <button className="btn lien" onClick={onClose}>✕</button>
+          <button className="btn lien" onClick={onClose} aria-label="Fermer">✕</button>
         </div>
-        {children}
+        {/* Le corps défile à l'intérieur de la fenêtre : titre toujours visible, boutons collés en bas */}
+        <div className="modal-corps">{children}</div>
       </div>
     </div>
   );

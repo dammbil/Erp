@@ -154,7 +154,7 @@ public class AttributsController(ErpDbContext db, SequenceService sequences) : C
 /// <param name="Titulaire">Vrai : l'utilisateur est le titulaire de la caisse (sa caisse par défaut) ; faux : caisse partagée avec lui.</param>
 public record CaisseAffectee(int CaisseId, bool Titulaire);
 public record UtilisateurSaisie(string Login, string NomComplet, RoleUtilisateur Role, bool Actif, bool TousDepots, List<int> DepotIds, string? MotDePasse,
-    int? ProfilId = null, List<CaisseAffectee>? Caisses = null);
+    int? ProfilId = null, List<CaisseAffectee>? Caisses = null, List<int>? ProfilIds = null);
 
 [ApiController]
 [Route("api/utilisateurs")]
@@ -167,7 +167,9 @@ public class UtilisateursController(ErpDbContext db, Droits droits) : Controller
     public async Task<object> Liste() => await db.Utilisateurs.AsNoTracking().OrderBy(u => u.Login).Select(u => new
     {
         u.Id, u.Login, u.NomComplet, u.Role, u.Actif, u.TousDepots, DepotIds = u.Depots.Select(d => d.DepotId).ToList(), u.ProfilId,
+        ProfilIds = (u.ProfilId == null ? new List<int>() : new List<int> { u.ProfilId.Value }).Concat(u.ProfilsSupplementaires.Select(x => x.ProfilId)).ToList(),
         Profil = u.Profil != null ? u.Profil.Nom : null,
+        Profils = (u.Profil == null ? new List<string>() : new List<string> { u.Profil.Nom }).Concat(u.ProfilsSupplementaires.Select(x => x.Profil!.Nom)).ToList(),
         Caisses = db.Caisses.Where(c => c.ResponsableId == u.Id || c.Utilisateurs.Any(x => x.UtilisateurId == u.Id))
             .Select(c => new { CaisseId = c.Id, Titulaire = c.ResponsableId == u.Id }).ToList()
     }).ToListAsync();
@@ -203,13 +205,19 @@ public class UtilisateursController(ErpDbContext db, Droits droits) : Controller
         var admin = await droits.EstAdmin();
         if (!admin && (s.Role == RoleUtilisateur.Admin || u.Role == RoleUtilisateur.Admin))
             throw new ErreurDroit("Seul un administrateur peut gérer un compte administrateur.");
-        if (u.Login == User.Identity?.Name && !admin && (s.ProfilId != u.ProfilId || s.Role != u.Role))
+        // Profils : liste (le premier est le profil principal) ; ProfilId seul reste accepté (anciens clients)
+        var ids = (s.ProfilIds is { Count: > 0 } ? s.ProfilIds : s.ProfilId is { } pid ? [pid] : []).Distinct().ToList();
+        var actuels = (u.ProfilId == null ? new List<int>() : [u.ProfilId.Value]).Concat(u.ProfilsSupplementaires.Select(x => x.ProfilId)).ToHashSet();
+        if (u.Login == User.Identity?.Name && !admin && (!actuels.SetEquals(ids) || s.Role != u.Role))
             throw new ErreurDroit("Vous ne pouvez pas modifier vos propres droits.");
-        if (s.Role != RoleUtilisateur.Admin && s.ProfilId == null)
-            throw new ErreurMetier("Choisissez le profil de droits de l'utilisateur.");
-        if (s.ProfilId != null && !await db.Profils.AnyAsync(p => p.Id == s.ProfilId)) throw new ErreurMetier("Profil introuvable.");
+        if (s.Role != RoleUtilisateur.Admin && ids.Count == 0)
+            throw new ErreurMetier("Choisissez au moins un profil de droits pour l'utilisateur.");
+        if (ids.Count > 0 && await db.Profils.CountAsync(p => ids.Contains(p.Id)) != ids.Count) throw new ErreurMetier("Profil introuvable.");
         u.Login = s.Login.Trim(); u.NomComplet = s.NomComplet; u.Role = s.Role; u.Actif = s.Actif;
-        u.ProfilId = s.Role == RoleUtilisateur.Admin ? null : s.ProfilId;
+        var admin2 = s.Role == RoleUtilisateur.Admin;
+        u.ProfilId = admin2 ? null : ids[0];
+        db.UtilisateurProfils.RemoveRange(u.ProfilsSupplementaires);
+        u.ProfilsSupplementaires = admin2 ? new() : ids.Skip(1).Select(i => new UtilisateurProfil { ProfilId = i }).ToList();
         u.TousDepots = s.Role == RoleUtilisateur.Admin || s.TousDepots;
         if (!u.TousDepots && s.DepotIds.Count == 0) throw new ErreurMetier("Affectez au moins un dépôt (ou cochez « tous les dépôts »).");
         db.UtilisateurDepots.RemoveRange(u.Depots);
@@ -236,7 +244,7 @@ public class UtilisateursController(ErpDbContext db, Droits droits) : Controller
     [HttpPut("{id:int}")]
     public async Task<IActionResult> Modifier(int id, UtilisateurSaisie s)
     {
-        var u = await db.Utilisateurs.Include(x => x.Depots).FirstOrDefaultAsync(x => x.Id == id);
+        var u = await db.Utilisateurs.Include(x => x.Depots).Include(x => x.ProfilsSupplementaires).FirstOrDefaultAsync(x => x.Id == id);
         if (u == null) return NotFound();
         if (u.Login == User.Identity?.Name && u.Role == RoleUtilisateur.Admin && (s.Role != RoleUtilisateur.Admin || !s.Actif))
             throw new ErreurMetier("Vous ne pouvez pas retirer vos propres droits d'administrateur.");
@@ -266,7 +274,7 @@ public class ProfilsController(ErpDbContext db, Droits droits) : ControllerBase
     {
         p.Id, p.Nom, p.Description,
         Droits = p.Droits.Select(d => new { d.Module, d.Lire, d.Creer, d.Modifier, d.Supprimer }).ToList(),
-        NbUtilisateurs = db.Utilisateurs.Count(u => u.ProfilId == p.Id)
+        NbUtilisateurs = db.Utilisateurs.Count(u => u.ProfilId == p.Id || u.ProfilsSupplementaires.Any(x => x.ProfilId == p.Id))
     }).ToListAsync();
 
     /// <summary>Modules soumis à droits et actions possibles.</summary>
@@ -329,7 +337,7 @@ public class ProfilsController(ErpDbContext db, Droits droits) : ControllerBase
     public async Task<IActionResult> Supprimer(int id)
     {
         await Admin();
-        if (await db.Utilisateurs.AnyAsync(u => u.ProfilId == id)) throw new ErreurMetier("Ce profil est attribué à des utilisateurs : changez d'abord leur profil.");
+        if (await db.Utilisateurs.AnyAsync(u => u.ProfilId == id || u.ProfilsSupplementaires.Any(x => x.ProfilId == id))) throw new ErreurMetier("Ce profil est attribué à des utilisateurs : changez d'abord leur profil.");
         var p = await db.Profils.FindAsync(id) ?? throw new ErreurMetier("Profil introuvable.");
         db.Profils.Remove(p);
         await db.SaveChangesAsync();

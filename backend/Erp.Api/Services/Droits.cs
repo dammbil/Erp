@@ -39,10 +39,11 @@ public class Droits(ErpDbContext db, IHttpContextAccessor http)
         _charge = true;
         var login = http.HttpContext?.User.Identity?.Name;
         var u = login == null ? null : await db.Utilisateurs.AsNoTracking().Include(x => x.Profil).ThenInclude(p => p!.Droits)
+            .Include(x => x.ProfilsSupplementaires).ThenInclude(x => x.Profil).ThenInclude(p => p!.Droits)
             .FirstOrDefaultAsync(x => x.Login == login);
         if (u == null || !u.Actif) throw new ErreurDroit("Compte désactivé ou inconnu : reconnectez-vous.");
         _admin = u.Role == RoleUtilisateur.Admin;
-        _droits = u.Profil?.Droits.ToDictionary(d => d.Module) ?? new();
+        _droits = ProfilDroit.Cumuler(u.TousProfils());
     }
 
     public async Task<bool> EstAdmin() { await Charger(); return _admin; }

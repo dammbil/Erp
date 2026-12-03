@@ -20,6 +20,13 @@ public class ProfilDroit : Entity
     public bool Modifier { get; set; }
     public bool Supprimer { get; set; }
 
+    /// <summary>Droits cumulés de plusieurs profils : une action est permise si l'un des profils l'accorde.</summary>
+    public static Dictionary<string, ProfilDroit> Cumuler(IEnumerable<Profil> profils) =>
+        profils.SelectMany(p => p.Droits).GroupBy(d => d.Module).ToDictionary(g => g.Key, g => new ProfilDroit
+        {
+            Module = g.Key, Lire = g.Any(d => d.Lire), Creer = g.Any(d => d.Creer), Modifier = g.Any(d => d.Modifier), Supprimer = g.Any(d => d.Supprimer),
+        });
+
     public bool Autorise(ActionDroit a) => a switch
     {
         ActionDroit.Lire => Lire || Creer || Modifier || Supprimer,
