@@ -28,6 +28,8 @@ const STATUTS_TYPE: Record<string, string[]> = {
 export const moduleDoc = (t: string) => t === "Devis" ? "devis" : t === "Commande" ? "commandes-clients" : "factures";
 
 const comptableListe = (t: string) => t === "Facture" || t === "Avoir";
+/** Devis et bon de commande : ni dépôt ni lot, ils se choisissent au bon de livraison. */
+const sansDepot = (t: string) => t === "Devis" || t === "Commande";
 
 export function DocumentsList() {
   const { slug = "factures" } = useParams();
@@ -177,9 +179,10 @@ export function DocumentForm() {
             setDoc({ ...doc, conditionPaiementId: c?.id ?? null, dateEcheance: c ? addDays(doc.date, c.jours) : doc.dateEcheance });
           }}><Options items={l.conditionsPaiement} /></select>
         </Field>
-        <Field label={doc.type === "Avoir" ? "Dépôt de retour" : "Dépôt de sortie"}>
+        {/* Devis et commande : pas de dépôt, il se choisit (ligne par ligne si besoin) sur le bon de livraison */}
+        {!sansDepot(doc.type) && <Field label={doc.type === "Avoir" ? "Dépôt de retour" : "Dépôt de sortie"}>
           <select {...b.select("depotId")}><Options items={l.depots} vide="(dépôt par défaut)" /></select>
-        </Field>
+        </Field>}
         <Field label="Référence client (BC…)"><input {...b.text("referenceClient")} /></Field>
         <Field label="Objet" large><input {...b.text("objet")} /></Field>
       </div>
@@ -201,12 +204,12 @@ export function DocumentForm() {
             {doc.lignes.map((x: any, i: number) => (
               <tr key={i}>
                 <td>
-                  <ArticlePicker label={x.codeArticle ?? ""} placeholder="(ligne libre)" depotId={doc.depotId} onChange={(a) => choisirArticle(i, a)} />
+                  <ArticlePicker label={x.codeArticle ?? ""} placeholder="(ligne libre)" depotId={sansDepot(doc.type) ? undefined : doc.depotId} onChange={(a) => choisirArticle(i, a)} />
                   {x.coutEstime > 0 && <small className={x.margeEstimee < 0 ? "rouge" : "aide"}>coût {money(x.coutEstime)} · marge {x.margeEstimee} %</small>}
                 </td>
                 <td>
                   <textarea rows={1} value={x.designation} onChange={(e) => majLigne(i, { designation: e.target.value })} />
-                  {x.article && x.article.suivi !== "Aucun" && x.article.gereStock !== false && (doc.type === "Avoir"
+                  {x.article && x.article.suivi !== "Aucun" && x.article.gereStock !== false && !sansDepot(doc.type) && (doc.type === "Avoir"
                     ? (x.article.suivi === "Serie"
                       ? <input placeholder="N° de série retournés (séparés par des virgules)" value={x.numerosSerie ?? ""} onChange={(e) => majLigne(i, { numerosSerie: e.target.value })} />
                       : <small className="aide">{x.lotId ? `Lot d'origine conservé (#${x.lotId})` : "Lot : à préciser sur l'avoir d'origine"}</small>)
