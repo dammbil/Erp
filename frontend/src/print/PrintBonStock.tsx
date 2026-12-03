@@ -72,7 +72,7 @@ export default function PrintBonStock() {
           {x.lignes.map((l: any) => (
             <tr key={l.id}>
               <td>{l.codeArticle}</td>
-              <td className="pre">{l.designation}{l.nonRecuperable && <b> (non récupérable)</b>}{(l.lot || l.numerosSerie) && <div className="trace-doc">{l.lot && `Lot ${l.lot}${l.dateExpiration ? ` — exp. ${date(l.dateExpiration)}` : ""}`}{l.numerosSerie && ` N° série : ${l.numerosSerie}`}</div>}
+              <td className="pre">{l.designation}{l.nonRecuperable && <b> (non récupérable)</b>}{l.depot && l.depotId !== x.depotId && <div className="trace-doc">Dépôt : {l.depot}</div>}{(l.lot || l.numerosSerie) && <div className="trace-doc">{l.lot && `Lot ${l.lot}${l.dateExpiration ? ` — exp. ${date(l.dateExpiration)}` : ""}`}{l.numerosSerie && ` N° série : ${l.numerosSerie}`}</div>}
                 {l.motif && <div className="trace-doc">Motif : {l.motif}</div>}</td>
               {x.type === "Correction" && <td>{l.sens < 0 ? "−" : "+"}</td>}
               <td className="n">{qte(l.quantite)}</td><td>{l.unite}</td>
