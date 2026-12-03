@@ -86,6 +86,7 @@ public class DocumentsController(ErpDbContext db, DocumentService service, Efact
                 .FirstOrDefaultAsync(),
             derives = await db.Documents.AsNoTracking().Where(x => x.DocumentOrigineId == id)
                 .Select(x => new { x.Id, x.Type, x.Numero, x.Statut, x.TotalTtc }).ToListAsync(),
+            ticket = await db.TicketsPos.AsNoTracking().Where(t => t.FactureId == id).Select(t => new { t.Id, t.Numero, t.Date, t.TotalTtc }).FirstOrDefaultAsync(),
             livraisons = await db.BonsStock.AsNoTracking().Where(b => b.DocumentOrigineId == id && b.Type == TypeBonStock.Livraison)
                 .OrderBy(b => b.Date).Select(b => new { b.Id, b.Numero, b.Date, b.Statut, b.FactureId,
                     Facture = db.Documents.Where(f => f.Id == b.FactureId).Select(f => f.Numero).FirstOrDefault(),

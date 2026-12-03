@@ -117,6 +117,8 @@ public class DocumentService(ErpDbContext db, SequenceService sequences, TierSer
         if (doc.Statut != StatutDocument.Brouillon)
             throw new ErreurMetier("Un document validé ne peut pas être supprimé (numérotation continue). Établissez un avoir ou annulez le devis.");
         db.Documents.Remove(doc);
+        // Facture d'un ticket de caisse : le ticket redevient facturable (et modifiable)
+        if (doc.TicketPosId != null) await db.TicketsPos.Where(t => t.FactureId == id).ExecuteUpdateAsync(x => x.SetProperty(t => t.FactureId, (int?)null));
         // Les bons de livraison repris par ce brouillon redeviennent à facturer
         await db.BonsStock.Where(b => b.FactureId == id).ExecuteUpdateAsync(x => x.SetProperty(b => b.FactureId, (int?)null));
         // Location : la période facturée par ce brouillon redevient à facturer
@@ -148,14 +150,14 @@ public class DocumentService(ErpDbContext db, SequenceService sequences, TierSer
         {
             if (t.EstProspect || !t.EstClient) { t.EstClient = true; t.EstProspect = false; } // facturé : le prospect devient client
             var enc = await tiers.Encours(t.Id, t.PlafondEncours);
-            if (p.BloquerDepassementEncours && t.PlafondEncours > 0 && enc.Encours + doc.TotalTtc > t.PlafondEncours)
+            if (doc.TicketPosId == null && p.BloquerDepassementEncours && t.PlafondEncours > 0 && enc.Encours + doc.TotalTtc > t.PlafondEncours)
                 throw new ErreurMetier($"Plafond d'encours dépassé ({enc.Encours:0.000} + {doc.TotalTtc:0.000} > {t.PlafondEncours:0.000}).");
         }
 
         // Prix plancher
         var ids = doc.Lignes.Where(l => l.ArticleId != null).Select(l => l.ArticleId!.Value).ToList();
         var arts = await db.Articles.AsNoTracking().Where(a => ids.Contains(a.Id)).ToDictionaryAsync(a => a.Id);
-        if (doc.Type != TypeDocument.Avoir)
+        if (doc.Type != TypeDocument.Avoir && doc.TicketPosId == null)   // ticket : vente déjà conclue au comptoir
             foreach (var l in doc.Lignes.Where(l => l.ArticleId != null && !l.Location))
             {
                 var a = arts[l.ArticleId!.Value];
@@ -184,6 +186,7 @@ public class DocumentService(ErpDbContext db, SequenceService sequences, TierSer
         doc.ClientNom = t.NomComplet;
         doc.ClientIdentifiant = t.IdentifiantFiscal;
         doc.ClientAdresse = t.AdresseComplete;
+        if (doc.TicketPosId != null) { doc.MontantRegle = doc.TotalTtc; doc.Statut = StatutDocument.Paye; }   // déjà encaissée au comptoir
         await db.SaveChangesAsync();
         await tx.CommitAsync();
         return doc;
@@ -198,8 +201,9 @@ public class DocumentService(ErpDbContext db, SequenceService sequences, TierSer
     {
         var doc = await db.Documents.FirstOrDefaultAsync(d => d.Id == id) ?? throw new ErreurMetier("Document introuvable.");
         if (doc.Statut == StatutDocument.Brouillon) throw new ErreurMetier("Ce document est déjà en brouillon.");
-        if (doc.Statut is StatutDocument.PayePartiel or StatutDocument.Paye || doc.MontantRegle != 0)
+        if (doc.TicketPosId == null && (doc.Statut is StatutDocument.PayePartiel or StatutDocument.Paye || doc.MontantRegle != 0))
             throw new ErreurMetier("Ce document a reçu des règlements ou des imputations : supprimez-les d'abord.");
+        if (doc.TicketPosId != null && doc.Statut == StatutDocument.Paye) { doc.MontantRegle = 0; doc.Statut = StatutDocument.Valide; }   // réglée par le ticket
         if (doc.Statut != StatutDocument.Valide) throw new ErreurMetier("Seul un document validé peut être rouvert (pas un devis transformé ou annulé).");
         if (await db.Imputations.AnyAsync(x => x.FactureId == id || x.AvoirId == id))
             throw new ErreurMetier("Ce document est lettré avec un règlement ou un avoir : supprimez d'abord l'imputation.");
@@ -278,6 +282,59 @@ public class DocumentService(ErpDbContext db, SequenceService sequences, TierSer
         return f;
     }
 
+    /// <summary>
+    /// Facture d'un ticket de caisse, à la demande du client : client existant ou créé à la volée (le ticket lui est rattaché),
+    /// lignes et remises du ticket (prix TTC ramenés en HT), sans timbre, validée et réglée d'office par le ticket.
+    /// </summary>
+    public async Task<Document> FacturerTicket(int ticketId, int? tierId, Tier? nouveau, string? utilisateur)
+    {
+        var t = await db.TicketsPos.Include(x => x.Lignes).Include(x => x.Paiements).ThenInclude(x => x.ModePaiement)
+            .FirstOrDefaultAsync(x => x.Id == ticketId) ?? throw new ErreurMetier("Ticket introuvable.");
+        if (t.Statut != StatutTicket.Valide) throw new ErreurMetier("Ticket annulé : il ne se facture pas.");
+        if (t.FactureId != null)
+        {
+            var num = await db.Documents.Where(d => d.Id == t.FactureId).Select(d => d.Numero).FirstOrDefaultAsync();
+            throw new ErreurMetier($"Ce ticket est déjà facturé ({num ?? "facture brouillon"}).");
+        }
+        var p = await db.Parametres.FirstAsync();
+        Tier client;
+        if (nouveau != null && !string.IsNullOrWhiteSpace(nouveau.RaisonSociale))
+        {
+            nouveau.EstClient = true; nouveau.EstProspect = false; nouveau.EstFournisseur = false;
+            client = await tiers.Creer(nouveau);
+        }
+        else
+        {
+            client = await db.Tiers.FindAsync(tierId ?? t.TierId ?? 0) ?? throw new ErreurMetier("Choisissez ou créez le client à facturer.");
+            if (client.Id == p.PosClientId) throw new ErreurMetier("Choisissez le client réel (pas le client comptant du point de vente) ou créez-le.");
+        }
+        if (!client.Actif) throw new ErreurMetier("Ce client est inactif.");
+
+        var taux = await db.TauxTva.AsNoTracking().ToListAsync();
+        var articles = t.Lignes.Select(l => l.ArticleId).Distinct().ToList();
+        var arts = await db.Articles.AsNoTracking().Include(a => a.Unite).Where(a => articles.Contains(a.Id)).ToDictionaryAsync(a => a.Id);
+        int? TauxId(LigneTicket l) =>
+            arts.TryGetValue(l.ArticleId, out var a) && a.TauxTvaId != null && taux.Any(x => x.Id == a.TauxTvaId && x.Taux == l.TauxTva)
+                ? a.TauxTvaId : taux.Where(x => x.Taux == l.TauxTva).OrderByDescending(x => x.ParDefaut).Select(x => (int?)x.Id).FirstOrDefault();
+        var modes = t.Paiements.Where(x => x.Montant > 0).OrderByDescending(x => x.Montant).ToList();
+        var notes = $"Facture du ticket de caisse {t.Numero} du {t.Date:dd/MM/yyyy}, réglé au comptoir"
+            + (modes.Count > 0 ? " (" + string.Join(", ", modes.Select(x => x.ModePaiement?.Libelle).Distinct()) + ")" : "") + ".";
+        var saisie = new DocumentSaisie(TypeDocument.Facture, client.Id, DateOnly.FromDateTime(DateTime.Today), null, modes.FirstOrDefault()?.ModePaiementId,
+            null, t.Numero, null, t.RemiseGlobalePct, false, notes, null,
+            t.Lignes.OrderBy(l => l.Ordre).Select(l => new LigneSaisie(l.ArticleId, l.Code, l.Designation,
+                arts.TryGetValue(l.ArticleId, out var a) ? a.Unite?.Code : null, l.Quantite,
+                Montant.A3(l.PrixUnitaireTtc / (1 + l.TauxTva / 100)), l.RemisePct, TauxId(l), null, l.NumerosSerie, l.CoutUnitaire)).ToList(),
+            t.DepotId);
+        var doc = await Creer(saisie, utilisateur);
+        doc.TicketPosId = t.Id;
+        t.FactureId = doc.Id;
+        t.TierId = client.Id;
+        t.ClientNom = client.NomComplet;
+        await db.SaveChangesAsync();
+        try { return await Valider(doc.Id); }
+        catch (ErreurMetier e) { throw new ErreurMetier($"Facture {doc.Reference} créée en brouillon mais non validée : {e.Message}"); }
+    }
+
     /// <summary>Devis validé → bon de commande client (brouillon) ; le devis passe « transformé ».</summary>
     public async Task<Document> TransformerEnCommande(int devisId, string? utilisateur)
     {
@@ -348,6 +405,8 @@ public class DocumentService(ErpDbContext db, SequenceService sequences, TierSer
     {
         var f = await Charger(factureId) ?? throw new ErreurMetier("Facture introuvable.");
         if (f.Type != TypeDocument.Facture || !f.EstComptable) throw new ErreurMetier("Un avoir s'établit sur une facture validée.");
+        if (f.TicketPosId != null)
+            throw new ErreurMetier("Facture d'un ticket de caisse : un retour ou un remboursement passe par le point de vente (modification ou annulation du ticket), après réouverture et suppression de la facture.");
         var p = await db.Parametres.FirstAsync();
         return await Creer(Copie(f, TypeDocument.Avoir) with { AppliquerTimbre = p.TimbreSurAvoir && f.AppliquerTimbre }, utilisateur);
     }

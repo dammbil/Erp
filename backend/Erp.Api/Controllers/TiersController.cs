@@ -114,6 +114,10 @@ public class TiersController(ErpDbContext db, TierService service) : ControllerB
                 && d.Statut != StatutDocument.Brouillon)
             .OrderBy(d => d.Date).Select(d => new { d.Id, d.Type, d.Numero, d.Date, d.DateEcheance, d.TotalTtc, d.MontantRegle, d.Statut })
             .ToListAsync(),
+        // factures de tickets de caisse : réglées au comptoir (crédit du montant réglé)
+        tickets = await db.Documents.AsNoTracking().Where(d => d.TierId == id && d.TicketPosId != null && d.MontantRegle != 0)
+            .Join(db.TicketsPos, d => d.TicketPosId, t => t.Id, (d, t) => new { d.Date, Facture = d.Numero, Ticket = t.Numero, d.MontantRegle })
+            .ToListAsync(),
         reglements = await db.Reglements.AsNoTracking().Where(r => r.TierId == id).OrderBy(r => r.Date)
             .Select(r => new { r.Id, r.Numero, r.Date, r.Montant, r.MontantRetenue, Mode = r.ModePaiement!.Libelle, r.Reference })
             .ToListAsync(),

@@ -40,6 +40,8 @@ public class TicketPos : Entity
     /// <summary>Ancien mode de correction (annulation + nouveau ticket) : ticket de remplacement.</summary>
     public int? RemplaceParId { get; set; }
     public int? RemplaceId { get; set; }
+    /// <summary>Facture établie pour ce ticket à la demande du client (le ticket ne se modifie ni ne s'annule tant qu'elle existe).</summary>
+    public int? FactureId { get; set; }
     public List<LigneTicket> Lignes { get; set; } = new();
     public List<PaiementTicket> Paiements { get; set; } = new();
 }

@@ -334,7 +334,7 @@ export function DocumentView() {
         {comptable && d.type === "Facture" && <>
           {d.statut !== "Paye" && <Link className="btn primaire dm-reglements-creer" to={`/reglements/nouveau?tierId=${d.tierId}&factureId=${d.id}`}>Encaisser</Link>}
           {d.statut !== "Paye" && <button className="btn dm-reglements-creer" onClick={() => setModal("traites")}>Générer des traites</button>}
-          <button className="btn d-creer" onClick={() => go(`/documents/${d.id}/avoir`, "Créer un avoir (brouillon) reprenant cette facture ?", true)}>Créer un avoir</button>
+          {!data.ticket && <button className="btn d-creer" onClick={() => go(`/documents/${d.id}/avoir`, "Créer un avoir (brouillon) reprenant cette facture ?", true)}>Créer un avoir</button>}
         </>}
         {comptable && d.type === "Avoir" && d.statut !== "Paye" && <button className="btn d-modifier" onClick={() => setModal("avoir")}>Imputer sur une facture</button>}
         {valide && <button className="btn d-creer" onClick={() => go(`/documents/${d.id}/dupliquer`, undefined, true)}>Dupliquer</button>}
@@ -363,6 +363,7 @@ export function DocumentView() {
             <dt>Référence client</dt><dd>{d.referenceClient}</dd>
             <dt>Objet</dt><dd>{d.objet}</dd>
             {d.documentOrigine && <><dt>Origine</dt><dd><Link to={`/documents/voir/${d.documentOrigineId}`}>{d.documentOrigine.type} {d.documentOrigine.numero}</Link></dd></>}
+            {data.ticket && <><dt>Ticket de caisse</dt><dd><a href={`/impression/ticket/${data.ticket.id}`} target="_blank" rel="noreferrer">{data.ticket.numero}</a> du {date(data.ticket.date)} — réglée au comptoir ({money(data.ticket.totalTtc)})</dd></>}
             {data.derives.map((x: any) => <Fragment key={x.id}><dt>{TYPES_DOC[x.type] ?? x.type}</dt><dd><Link to={`/documents/voir/${x.id}`}>{x.numero ?? `brouillon #${x.id}`}</Link></dd></Fragment>)}
             {data.livraisons?.map((b: any) => <Fragment key={`bl${b.id}`}><dt>Bon de livraison</dt><dd><Link to={`/stock/bons/voir/${b.id}`}>{b.numero ?? `brouillon #${b.id}`}</Link> — {date(b.date)} <Badge statut={b.statut} libelle={STATUTS_BL[b.statut] ?? b.statut} />{b.facture && <> — facture <Link to={`/documents/voir/${b.factureId}`}>{b.facture}</Link></>}</dd></Fragment>)}
           </dl>
