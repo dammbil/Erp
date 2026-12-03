@@ -22,19 +22,88 @@ public class SequenceService(ErpDbContext db)
         return seq;
     }
 
-    /// <summary>Réserve le numéro suivant d'une pièce. Doit être appelé dans une transaction (verrou de ligne FOR UPDATE).</summary>
+    /// <summary>Pièces numérotées par une séquence : sert à sauter les numéros déjà pris.</summary>
+    Func<string, Task<bool>>? Existe(string code) => code switch
+    {
+        "DEV" or "FAC" or "AVO" or "CMD" => n => db.Documents.AnyAsync(x => x.Numero == n),
+        "BT" or "BL" or "BRC" or "BLO" or "BRL" or "BCS" => n => db.BonsStock.AnyAsync(x => x.Numero == n),
+        "BC" or "DPX" => n => db.BonsCommande.AnyAsync(x => x.Numero == n),
+        "REC" => n => db.Receptions.AnyAsync(x => x.Numero == n),
+        "FFR" or "AFR" => n => db.FacturesAchat.AnyAsync(x => x.Numero == n),
+        "PFR" => n => db.PaiementsFournisseur.AnyAsync(x => x.Numero == n),
+        "REG" => n => db.Reglements.AnyAsync(x => x.Numero == n),
+        "TRA" => n => db.Traites.AnyAsync(x => x.Numero == n),
+        "BRQ" or "BRT" => n => db.Bordereaux.AnyAsync(x => x.Numero == n),
+        "TCK" => n => db.TicketsPos.AnyAsync(x => x.Numero == n),
+        "SPS" => n => db.SessionsPos.AnyAsync(x => x.Numero == n),
+        "INV" => n => db.Inventaires.AnyAsync(x => x.Numero == n),
+        "DTR" => n => db.DemandesTransfert.AnyAsync(x => x.Numero == n),
+        "CTL" => n => db.ContratsLocation.AnyAsync(x => x.Numero == n),
+        "OFA" => n => db.OrdresFabrication.AnyAsync(x => x.Numero == n),
+        "CHN" => n => db.Chantiers.AnyAsync(x => x.Numero == n),
+        "CSC" => n => db.ConsommationsChantier.AnyAsync(x => x.Numero == n),
+        "RST" => n => db.CommandesRestauration.AnyAsync(x => x.Numero == n),
+        "ANA" => n => db.PiecesAnalytiques.AnyAsync(x => x.Numero == n),
+        "MVB" => n => db.MouvementsBanque.AnyAsync(x => x.Numero == n),
+        "MVC" => n => db.MouvementsCaisse.AnyAsync(x => x.Numero == n),
+        "CTR" => n => db.ContratsTravail.AnyAsync(x => x.Numero == n),
+        "ABS" => n => db.DemandesAbsence.AnyAsync(x => x.Numero == n),
+        _ => null,
+    };
+
+    /// <summary>
+    /// Réserve le numéro suivant d'une pièce. Doit être appelé dans une transaction (verrou de ligne FOR UPDATE).
+    /// <para>Pièce antidatée sur une année close d'une séquence à remise à zéro annuelle : compteur propre à cette année
+    /// (« FAC#2025 »), pour ne pas remettre à 1 le compteur de l'année en cours.</para>
+    /// <para>Un numéro déjà pris (reprise de données, compteur modifié à la main) est sauté : recherche par bonds puis dichotomie.</para>
+    /// </summary>
     public async Task<string> Suivant(string code, DateOnly date)
     {
         var seq = await Verrouiller(code);
-        var numero = seq.Reserver(date);
+        var compteur = seq;
+        if (seq.RazAnnuelle && seq.AnneeCourante != 0 && date.Year < seq.AnneeCourante)
+        {
+            compteur = await Verrouiller($"{code}#{date.Year}", seq);
+            if (compteur.AnneeCourante == 0) { compteur.AnneeCourante = date.Year; compteur.ProchainNumero = 1; }
+        }
+        var n = compteur.ReserverNumero(date);
+        var existe = Existe(code);
+        string F(int x) => seq.Formater(x, date);
+        if (existe != null && await existe(F(n)))
+        {
+            int bas = n, pas = 1, haut;
+            while (true)
+            {
+                haut = bas + pas;
+                if (!await existe(F(haut))) break;
+                bas = haut;
+                if ((pas *= 2) > 1 << 24) throw new ErreurMetier($"Numérotation {code} : impossible de trouver un numéro libre, vérifiez la séquence.");
+            }
+            while (haut - bas > 1)
+            {
+                var m = bas + (haut - bas) / 2;
+                if (await existe(F(m))) bas = m; else haut = m;
+            }
+            n = haut;
+            compteur.ProchainNumero = n + 1;
+        }
         await db.SaveChangesAsync();
-        return numero;
+        return F(n);
     }
 
     /// <summary>Rend le dernier numéro d'une séquence s'il s'agit de celui-ci (dans une transaction). Faux si un numéro a été attribué depuis.</summary>
     public async Task<bool> Liberer(string code, string? numero, DateOnly date)
     {
         var seq = await Verrouiller(code);
+        if (seq.RazAnnuelle && seq.AnneeCourante != 0 && date.Year < seq.AnneeCourante)
+        {
+            // pièce d'une année close : compteur propre à cette année, s'il existe (format de la séquence principale)
+            var annee = await db.Sequences.FirstOrDefaultAsync(x => x.Code == $"{code}#{date.Year}");
+            if (annee == null || annee.ProchainNumero <= 1 || seq.Formater(annee.ProchainNumero - 1, date) != numero) return false;
+            annee.ProchainNumero--;
+            await db.SaveChangesAsync();
+            return true;
+        }
         if (!seq.Liberer(numero, date)) return false;
         await db.SaveChangesAsync();
         return true;

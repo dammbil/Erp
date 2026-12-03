@@ -4611,5 +4611,7 @@
   "Ce client est inactif.": "This customer is inactive.",
   "Ce ticket est facturé ({0}) : rouvrez puis supprimez la facture avant de le modifier ou de l'annuler.": "This ticket is invoiced ({0}): reopen then delete the invoice before changing or cancelling it.",
   "Facture d'un ticket de caisse : un retour ou un remboursement passe par le point de vente (modification ou annulation du ticket), après réouverture et suppression de la facture.": "Receipt invoice: a return or refund goes through the point of sale (changing or cancelling the ticket), after reopening and deleting the invoice.",
-  "Facture {0} créée en brouillon mais non validée : {1}": "Invoice {0} created as a draft but not validated: {1}"
+  "Facture {0} créée en brouillon mais non validée : {1}": "Invoice {0} created as a draft but not validated: {1}",
+  "Ce numéro de pièce existe déjà : vérifiez le prochain numéro de la séquence (Paramétrage › Numérotation).": "This document number already exists: check the next number of the sequence (Settings › Numbering).",
+  "Numérotation {0} : impossible de trouver un numéro libre, vérifiez la séquence.": "Numbering {0}: no free number found, check the sequence."
 }

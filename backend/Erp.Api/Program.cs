@@ -107,6 +107,8 @@ app.UseExceptionHandler(e => e.Run(async ctx =>
             (409, "Cette table est déjà occupée. Actualisez le plan de salle."),
         DbUpdateException { InnerException: Npgsql.PostgresException { SqlState: "23503" } } =>
             (409, "Opération impossible : cet élément est utilisé ailleurs. Désactivez-le plutôt."),
+        DbUpdateException { InnerException: Npgsql.PostgresException { SqlState: "23505", ConstraintName: { } c } } when c.EndsWith("_Numero") =>
+            (409, "Ce numéro de pièce existe déjà : vérifiez le prochain numéro de la séquence (Paramétrage › Numérotation)."),
         DbUpdateException { InnerException: Npgsql.PostgresException { SqlState: "23505" } } =>
             (409, "Ce code / numéro existe déjà."),
         _ => (500, "Erreur interne du serveur.")

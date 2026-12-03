@@ -4611,5 +4611,7 @@
   "Ce client est inactif.": "هذا العميل غير نشط.",
   "Ce ticket est facturé ({0}) : rouvrez puis supprimez la facture avant de le modifier ou de l'annuler.": "هذه التذكرة مفوترة ({0}): أعد فتح الفاتورة ثم احذفها قبل تعديلها أو إلغائها.",
   "Facture d'un ticket de caisse : un retour ou un remboursement passe par le point de vente (modification ou annulation du ticket), après réouverture et suppression de la facture.": "فاتورة تذكرة صندوق: يتم الإرجاع أو الاسترداد عبر نقطة البيع (تعديل التذكرة أو إلغاؤها) بعد إعادة فتح الفاتورة وحذفها.",
-  "Facture {0} créée en brouillon mais non validée : {1}": "أُنشئت الفاتورة {0} كمسودة دون اعتماد: {1}"
+  "Facture {0} créée en brouillon mais non validée : {1}": "أُنشئت الفاتورة {0} كمسودة دون اعتماد: {1}",
+  "Ce numéro de pièce existe déjà : vérifiez le prochain numéro de la séquence (Paramétrage › Numérotation).": "رقم الوثيقة هذا موجود مسبقاً: تحقق من الرقم التالي في التسلسل (الإعدادات › الترقيم).",
+  "Numérotation {0} : impossible de trouver un numéro libre, vérifiez la séquence.": "الترقيم {0}: تعذر إيجاد رقم متاح، تحقق من التسلسل."
 }
