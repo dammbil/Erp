@@ -133,6 +133,7 @@ public class ErpDbContext(DbContextOptions<ErpDbContext> options) : DbContext(op
     public DbSet<ClotureCaisse> CloturesCaisse => Set<ClotureCaisse>();
     public DbSet<Zone> Zones => Set<Zone>();
     public DbSet<UtilisateurDepot> UtilisateurDepots => Set<UtilisateurDepot>();
+    public DbSet<UtilisateurProfil> UtilisateurProfils => Set<UtilisateurProfil>();
     public DbSet<ArticleDepot> ArticleDepots => Set<ArticleDepot>();
     public DbSet<Lot> Lots => Set<Lot>();
     public DbSet<NumeroSerie> NumerosSerie => Set<NumeroSerie>();
@@ -346,6 +347,9 @@ public class ErpDbContext(DbContextOptions<ErpDbContext> options) : DbContext(op
         m.Entity<Famille>().HasIndex(x => x.Code).IsUnique();
         m.Entity<Utilisateur>().HasIndex(x => x.Login).IsUnique();
         m.Entity<Utilisateur>().HasOne(x => x.Profil).WithMany().HasForeignKey(x => x.ProfilId).OnDelete(DeleteBehavior.Restrict);
+        m.Entity<Utilisateur>().HasMany(x => x.ProfilsSupplementaires).WithOne().HasForeignKey(x => x.UtilisateurId).OnDelete(DeleteBehavior.Cascade);
+        m.Entity<UtilisateurProfil>().HasOne(x => x.Profil).WithMany().HasForeignKey(x => x.ProfilId).OnDelete(DeleteBehavior.Restrict);
+        m.Entity<UtilisateurProfil>().HasIndex(x => new { x.UtilisateurId, x.ProfilId }).IsUnique();
         m.Entity<Profil>().HasIndex(x => x.Nom).IsUnique();
         m.Entity<Profil>().HasMany(x => x.Droits).WithOne().HasForeignKey(x => x.ProfilId);
         m.Entity<ProfilDroit>().HasIndex(x => new { x.ProfilId, x.Module }).IsUnique();
@@ -660,7 +664,8 @@ public class ErpDbContext(DbContextOptions<ErpDbContext> options) : DbContext(op
                 || (fk.DeclaringEntityType.ClrType == typeof(LigneCleAnalytique) && fk.PrincipalEntityType.ClrType == typeof(CleAnalytique))
                 || (fk.DeclaringEntityType.ClrType == typeof(LignePieceAnalytique) && fk.PrincipalEntityType.ClrType == typeof(PieceAnalytique))
                 || (fk.DeclaringEntityType.ClrType == typeof(Imputation) && fk.PrincipalEntityType.ClrType == typeof(Reglement))
-                || (fk.DeclaringEntityType.ClrType == typeof(ImputationAchat) && fk.PrincipalEntityType.ClrType == typeof(PaiementFournisseur));
+                || (fk.DeclaringEntityType.ClrType == typeof(ImputationAchat) && fk.PrincipalEntityType.ClrType == typeof(PaiementFournisseur))
+                || (fk.DeclaringEntityType.ClrType == typeof(UtilisateurProfil) && fk.PrincipalEntityType.ClrType == typeof(Utilisateur));
             fk.DeleteBehavior = cascade ? DeleteBehavior.Cascade : DeleteBehavior.Restrict;
         }
 

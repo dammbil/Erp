@@ -495,3 +495,27 @@ select:not([multiple]):not([size]):not([data-natif]):disabled { cursor: not-allo
 .entete-tiers .et-coord small { color: var(--pale); }
 .ligne-impaye td { color: var(--rouge, #b91c1c); }
 .check-entete { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--doux); margin-inline: 6px; }
+
+/* ---- Fenêtres : hauteur limitée à l'écran, corps défilant, titre et boutons toujours visibles ---- */
+.modal { display: flex; flex-direction: column; max-height: calc(100vh - 120px); max-height: calc(100dvh - 120px); }
+.workspace-content .modal { max-height: calc(100vh - 7vh - 32px); max-height: calc(100dvh - 7vh - 32px); }
+.modal-titre { flex: none; }
+.modal-corps { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin: 0 -24px; padding: 0 24px 2px; }
+.modal-corps > .modal-actions:last-child { position: sticky; bottom: 0; z-index: 2; background: var(--surface); margin: 14px -24px 0; padding: 12px 24px 2px;
+  border-top: 1px solid var(--bord); }
+@media (max-width: 760px) {
+  .workspace-content .modal { max-height: calc(100dvh - 36px); }
+  .modal-corps { margin: 0 -18px; padding: 0 18px 2px; }
+  .modal-corps > .modal-actions:last-child { margin: 14px -18px 0; padding: 10px 18px 2px; }
+}
+/* Fiche utilisateur */
+.u-onglets { margin: 0 0 14px; position: sticky; top: 0; z-index: 3; background: var(--surface); }
+.u-profils { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px; }
+.u-profil { display: flex; gap: 10px; align-items: flex-start; border: 1px solid var(--bord); border-radius: 10px; padding: 10px 12px; cursor: pointer; background: var(--surface); }
+.u-profil:hover { border-color: var(--primaire-bord, var(--primaire)); }
+.u-profil.choisi { border-color: var(--primaire); background: var(--primaire-clair); }
+.u-profil input { width: auto; margin-top: 3px; }
+.u-profil b { display: block; font-size: 13px; }
+.u-profil small { color: var(--doux); font-size: 11.5px; line-height: 1.35; display: block; }
+.u-profil .u-principal { font-size: 10.5px; font-weight: 700; color: var(--primaire); text-transform: uppercase; letter-spacing: .04em; }
+.u-profil .btn.lien { padding: 0; font-size: 11.5px; }
