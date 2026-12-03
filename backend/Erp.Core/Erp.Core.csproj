@@ -9,6 +9,8 @@
 
   <ItemGroup>
     <None Include="Teif\xsd\*.*" Link="teif-xsd\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <!-- Traductions des réponses de l'assistant (clé : texte français) -->
+    <EmbeddedResource Include="Ressources\assistant-*.json" LogicalName="Erp.Core.Ressources.%(Filename)%(Extension)" />
   </ItemGroup>
 
 </Project>
