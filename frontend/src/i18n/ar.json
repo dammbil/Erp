@@ -4571,5 +4571,20 @@
   "choisi": "مختار",
   "choisis": "مختارة",
   "({0} choisi)": "({0} مختار)",
-  "({0} choisis)": "({0} مختارة)"
+  "({0} choisis)": "({0} مختارة)",
+  "Envoye": "مرسلة",
+  "Accepte": "مقبولة",
+  "NonGeneree": "غير مولّدة",
+  "Rejete": "مرفوضة",
+  "Genere": "مولّدة",
+  "Rechercher (nom, code, numéro fiscal, téléphone)…": "بحث (الاسم، الرمز، الرقم الضريبي، الهاتف)…",
+  "numéro fiscal": "الرقم الضريبي",
+  "7 chiffres + clé / code TVA / catégorie / établissement, ex. 1234567A/A/M/000": "7 أرقام + مفتاح / رمز الضريبة / الصنف / المؤسسة، مثلاً 1234567A/A/M/000",
+  "Timbre fiscal (Tunisie)": "الطابع الجبائي (تونس)",
+  "compte Clients": "حساب العملاء",
+  "compte Fournisseurs": "حساب الموردين",
+  "Identifie le tiers dans le grand livre et la balance auxiliaires. Vide : son code ({0}).": "يعرّف الطرف في دفتر الأستاذ المساعد والميزان المساعد. فارغ: رمزه ({0}).",
+  "attribué à la création": "يُخصص عند الإنشاء",
+  "Chèque impayé n° {0} (bordereau {1}){2}": "شيك غير مدفوع رقم {0} (الحافظة {1}){2}",
+  "Chèque n° {0} représenté": "الشيك رقم {0} أعيد تقديمه"
 }
