@@ -162,7 +162,7 @@ public class StockController(ErpDbContext db, AccesDepots acces, Droits droits) 
     [Module(Modules.Marges), HttpGet("~/api/marges/ventes")]
     public async Task<object> MargesVentes(DateOnly? du, DateOnly? au, string axe = "article")
     {
-        var docs = db.Documents.AsNoTracking().Where(d => (d.Type == TypeDocument.Facture || d.Type == TypeDocument.Avoir)
+        var docs = db.Documents.AsNoTracking().Where(d => (d.Type == TypeDocument.Facture || d.Type == TypeDocument.Avoir) && d.TicketPosId == null
             && (d.Statut == StatutDocument.Valide || d.Statut == StatutDocument.PayePartiel || d.Statut == StatutDocument.Paye));
         if (du != null) docs = docs.Where(d => d.Date >= du);
         if (au != null) docs = docs.Where(d => d.Date <= au);

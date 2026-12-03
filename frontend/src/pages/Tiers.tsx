@@ -358,6 +358,7 @@ function Releve({ tierId }: { tierId: number }) {
     ...data.documents.map((d: any) => ({ date: d.date, lib: `${d.type} ${d.numero}`, debit: d.type === "Facture" ? d.totalTtc : 0, credit: d.type === "Avoir" ? d.totalTtc : 0, id: d.id, statut: d.statut })),
     ...data.reglements.map((r: any) => ({ date: r.date, lib: `Règlement ${r.numero} (${r.mode}${r.reference ? " " + r.reference : ""})`, debit: 0, credit: r.montant + r.montantRetenue })),
     ...(data.impayes ?? []).map((x: any) => ({ date: x.dateImpaye, lib: `Chèque impayé n° ${x.numero} (bordereau ${x.bordereau})${x.motifImpaye ? " — " + x.motifImpaye : ""}`, debit: x.montant, credit: 0, impaye: true })),
+    ...(data.tickets ?? []).map((x: any) => ({ date: x.date, lib: `Ticket de caisse ${x.ticket} (facture ${x.facture})`, debit: 0, credit: x.montantRegle })),
     ...(data.impayes ?? []).filter((x: any) => x.etat === "Represente").map((x: any) => ({ date: x.dateSuite, lib: `Chèque n° ${x.numero} représenté`, debit: 0, credit: x.montant })),
   ].sort((a, b) => a.date.localeCompare(b.date));
   let solde = 0;

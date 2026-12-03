@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { api, qs } from "../api";
-import { date, money, qte, r3, today } from "../format";
+import { TYPES_ID, date, money, qte, r3, today } from "../format";
 import { locale } from "../i18n";
 import { Badge, Erreur, Field, Info, Modal, Options, PageHeader, action, useListes, useLoad, useLigneCiblee } from "../ui";
 import TierPicker from "../components/TierPicker";
@@ -94,6 +94,7 @@ function EncaissementRestaurant({ commandeId }: { commandeId: string }) {
 /** Écran de vente au comptoir : recherche / douchette, tuiles par famille, panier, paiement multiple, reçu. */
 function PointDeVenteLibre() {
   const { user } = useAuth();
+  const peut = usePeut();
   const nav = useNavigate();
   const [ctx, setCtx] = useState<any>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -109,6 +110,7 @@ function PointDeVenteLibre() {
   const [cloture, setCloture] = useState(false);
   const [depotId, setDepotId] = useState<number | null>(null);
   const [payer, setPayer] = useState(false);
+  const [factureFini, setFactureFini] = useState<any>(null);
   const [fini, setFini] = useState<any>(null);
   const [reglerModif, setReglerModif] = useState(false);
   const recherche = useRef<HTMLInputElement>(null);
@@ -333,7 +335,7 @@ function PointDeVenteLibre() {
         }), setErr);
         setPayer(false);
         if (r) {
-          setFini(r); setLignes([]); setClient(null); setQ(""); setRemiseGlobale(0); setSelection([]);
+          setFini({ ...r, tierId: client?.id ?? null, clientNom: client?.raisonSociale ?? null }); setLignes([]); setClient(null); setQ(""); setRemiseGlobale(0); setSelection([]);
           if (modifie) finModification();
           api.get("/pos/session").then((s) => setCtx((c: any) => ({ ...c, session: s })));
           if (ctx.ticketImpressionAuto) imprimerTicket(r.id);
@@ -342,7 +344,9 @@ function PointDeVenteLibre() {
       }} />}
       {!ctx.session && !sp.get("modifier") && <OuvertureSession ctx={ctx} onOuverte={(s) => setCtx({ ...ctx, session: s })} />}
       {cloture && ctx.session && <ClotureSessionModal session={ctx.session} onClose={() => setCloture(false)} onCloturee={() => { setCloture(false); setCtx({ ...ctx, session: null }); }} />}
-      {fini && (
+      {factureFini && <FactureTicketModal ticket={{ id: factureFini.id, numero: factureFini.numero, totalTtc: factureFini.totalTtc, tierId: factureFini.tierId, clientNom: factureFini.clientNom }}
+        onClose={() => { setFactureFini(null); setFini(null); recherche.current?.focus(); }} />}
+      {fini && !factureFini && (
         <Modal titre={`Ticket ${fini.numero}`} onClose={() => { setFini(null); recherche.current?.focus(); }}>
           <div className="pos-fini">
             <div>Total <b>{money(fini.totalTtc)}</b></div>
@@ -351,6 +355,7 @@ function PointDeVenteLibre() {
           </div>
           <div className="actions">
             <button className="btn" onClick={() => imprimerTicket(fini.id)}>Imprimer le reçu</button>
+            {!fini.modif && peut("factures", "creer") && <button className="btn" onClick={() => setFactureFini(fini)}>Facture</button>}
             <span style={{ flex: 1 }} />
             <button className="btn primaire" autoFocus onClick={() => { setFini(null); recherche.current?.focus(); }}>Nouveau ticket</button>
           </div>
@@ -601,14 +606,98 @@ function Paiement({ ctx, total, onClose, onValider, titre, libelle }: { ctx: any
   );
 }
 
-/** Liste des tickets : réimpression, annulation. */
+/**
+ * Facture d'un ticket de caisse à la demande du client : client existant (recherche) ou créé ici.
+ * La facture est validée et réglée d'office par le ticket (pas de nouvel encaissement, pas de sortie de stock).
+ */
+export function FactureTicketModal({ ticket, onClose, onFacture }: {
+  ticket: { id: number; numero: string; totalTtc: number; tierId?: number | null; clientNom?: string };
+  onClose: () => void; onFacture?: (f: any) => void;
+}) {
+  const peut = usePeut();
+  const [mode, setMode] = useState<"existant" | "nouveau">("existant");
+  // client choisi à la vente : proposé d'office
+  const [tier, setTier] = useState<{ id: number; label: string } | null>(ticket.tierId && ticket.clientNom ? { id: ticket.tierId, label: ticket.clientNom } : null);
+  const [c, setC] = useState<any>({ raisonSociale: "", prenom: "", typeIdentifiant: "MatriculeFiscal", matriculeFiscal: "", identifiant: "", adresse: "", ville: "", telephone: "", email: "" });
+  const [err, setErr] = useState<string | null>(null);
+  const [encours, setEncours] = useState(false);
+  const [facture, setFacture] = useState<any>(null);
+  const champ = (k: string) => ({ value: c[k] ?? "", onChange: (e: any) => setC({ ...c, [k]: e.target.value }) });
+
+  async function valider() {
+    setErr(null);
+    if (mode === "existant" && !tier) { setErr("Choisissez le client, ou créez-le."); return; }
+    if (mode === "nouveau" && !c.raisonSociale.trim()) { setErr("Le nom ou la raison sociale du client est obligatoire."); return; }
+    setEncours(true);
+    try {
+      const nouveau = mode === "nouveau" ? { ...c, estClient: true, prenom: c.prenom || null, matriculeFiscal: c.typeIdentifiant === "MatriculeFiscal" ? c.matriculeFiscal || null : null,
+        identifiant: c.typeIdentifiant !== "MatriculeFiscal" ? c.identifiant || null : null } : null;
+      const f = await api.post<any>(`/pos/tickets/${ticket.id}/facturer`, { tierId: mode === "existant" ? tier!.id : null, nouveauClient: nouveau });
+      setFacture(f);
+      onFacture?.(f);
+    } catch (e: any) { setErr(e.message); } finally { setEncours(false); }
+  }
+
+  if (facture) return (
+    <Modal titre={`Facture ${facture.numero}`} onClose={onClose}>
+      <Info>Facture {facture.numero} établie pour le ticket {ticket.numero} : {money(facture.totalTtc)}, déjà réglée par le ticket.</Info>
+      <div className="actions">
+        <a className="btn" href={`/impression/document/${facture.id}`} target="_blank" rel="noreferrer">Imprimer la facture</a>
+        <a className="btn" href={`/documents/voir/${facture.id}`} target="_blank" rel="noreferrer">Ouvrir la facture</a>
+        <span style={{ flex: 1 }} />
+        <button className="btn primaire" autoFocus onClick={onClose}>Fermer</button>
+      </div>
+    </Modal>
+  );
+  return (
+    <Modal titre={`Facturer le ticket ${ticket.numero}`} onClose={onClose}>
+      <p className="aide">Total {money(ticket.totalTtc)} TTC, déjà encaissé : la facture est réglée d'office, sans nouvel encaissement ni sortie de stock.</p>
+      <div className="onglets" role="tablist">
+        <button type="button" role="tab" className={mode === "existant" ? "actif" : ""} onClick={() => setMode("existant")}>Client existant</button>
+        {peut("tiers", "creer") && <button type="button" role="tab" className={mode === "nouveau" ? "actif" : ""} onClick={() => setMode("nouveau")}>Nouveau client</button>}
+      </div>
+      {mode === "existant" ? (
+        <div className="form-grille">
+          <Field label="Client *" large>
+            <TierPicker value={tier?.id ?? null} label={tier?.label ?? ""} onChange={(t) => setTier({ id: t.id, label: `${t.code} — ${t.raisonSociale}` })} />
+          </Field>
+          {ticket.clientNom && <p className="aide">Ticket établi au nom de « {ticket.clientNom} ».</p>}
+        </div>
+      ) : (
+        <div className="form-grille">
+          <Field label="Raison sociale ou nom *"><input autoFocus {...champ("raisonSociale")} /></Field>
+          <Field label="Prénom"><input {...champ("prenom")} /></Field>
+          <Field label="Type d'identifiant">
+            <select {...champ("typeIdentifiant")}>{Object.entries(TYPES_ID).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
+          </Field>
+          {c.typeIdentifiant === "MatriculeFiscal"
+            ? <Field label="Matricule fiscal"><input {...champ("matriculeFiscal")} /></Field>
+            : <Field label="N° d'identifiant"><input {...champ("identifiant")} /></Field>}
+          <Field label="Adresse" large><input {...champ("adresse")} /></Field>
+          <Field label="Ville"><input {...champ("ville")} /></Field>
+          <Field label="Téléphone"><input {...champ("telephone")} /></Field>
+          <Field label="Email"><input type="email" {...champ("email")} /></Field>
+        </div>
+      )}
+      <Erreur msg={err} />
+      <div className="modal-actions">
+        <button className="btn" onClick={onClose}>Annuler</button>
+        <button className="btn primaire" disabled={encours} onClick={valider}>{encours ? "Facturation…" : "Établir la facture"}</button>
+      </div>
+    </Modal>
+  );
+}
+
+/** Liste des tickets : réimpression, facture à la demande du client, annulation. */
 export function TicketsPos() {
   const [f, setF] = useState({ du: today(), au: today(), q: "" });
   const { data, error, reload } = useLoad<any[]>(`/pos/tickets${qs(f)}`, [f.du, f.au, f.q]);
   const [err, setErr] = useState<string | null>(null);
   const valides = data?.filter((t) => t.statut === "Valide") ?? [];
+  const [aFacturer, setAFacturer] = useState<any>(null);
   return (
     <>
+      {aFacturer && <FactureTicketModal ticket={aFacturer} onClose={() => { setAFacturer(null); reload(); }} />}
       <PageHeader titre="Tickets de caisse">
         <Link className="btn primaire" to="/pos">Ouvrir le point de vente</Link>
         <Link className="btn" to="/pos/rapport">Rapport Z</Link>
@@ -629,10 +718,13 @@ export function TicketsPos() {
               <td>{[...new Set(t.paiements)].join(", ")}</td><td className="num">{money(t.totalTtc)}</td>
               <td className="actions">
                 <a className="btn petit" href={`/impression/ticket/${t.id}`} target="_blank">Reçu</a>
-                {t.statut === "Valide" && <Link className="btn petit d-modifier" to={`/pos?modifier=${t.id}`}
+                {t.factureId ? <Link className="btn petit" to={`/documents/voir/${t.factureId}`} title="Facture établie pour ce ticket">Facture {t.facture ?? ""}</Link>
+                  : t.statut === "Valide" && <button className="btn petit dm-factures-creer" title="Établir une facture pour ce ticket, à la demande du client"
+                    onClick={() => setAFacturer(t)}>Facturer</button>}
+                {t.statut === "Valide" && !t.factureId && <Link className="btn petit d-modifier" to={`/pos?modifier=${t.id}`}
                   title={t.session?.statut === "Ouverte" ? "Différence réglée dans la session" : "Session clôturée : différence réglée par une caisse"}>Modifier</Link>}
                 {t.nbModifications > 0 && <Badge statut="Info" libelle={`Modifié ×${t.nbModifications}`} />}
-                {t.statut === "Annule" ? <Badge statut="Annule" libelle={t.remplaceParId ? "Modifié" : "Annulé"} /> : (!t.session || t.session.statut === "Ouverte") && <button className="btn lien d-supprimer" onClick={async () => {
+                {t.statut === "Annule" ? <Badge statut="Annule" libelle={t.remplaceParId ? "Modifié" : "Annulé"} /> : !t.factureId && (!t.session || t.session.statut === "Ouverte") && <button className="btn lien d-supprimer" onClick={async () => {
                   const motif = window.prompt(`Annuler le ticket ${t.numero} ? Le stock est remis en dépôt et l'encaissement retiré de la caisse. Motif :`);
                   if (motif === null) return;
                   if (await action(() => api.post(`/pos/tickets/${t.id}/annuler`, { motif }).then(() => true), setErr)) reload();

@@ -27,6 +27,11 @@ public class Document : Entity
     /// <summary>Facture d'origine d'un avoir, ou devis d'origine d'une facture.</summary>
     public int? DocumentOrigineId { get; set; }
     public Document? DocumentOrigine { get; set; }
+    /// <summary>
+    /// Facture établie à la demande du client pour un ticket de caisse déjà encaissé : réglée d'office, sans mouvement de stock,
+    /// hors chiffre d'affaires et hors comptabilisation (la vente est déjà comptée et comptabilisée par le point de vente).
+    /// </summary>
+    public int? TicketPosId { get; set; }
 
     public decimal RemiseGlobalePct { get; set; }
     public bool AppliquerTimbre { get; set; } = true;

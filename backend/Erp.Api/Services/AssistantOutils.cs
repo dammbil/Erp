@@ -81,7 +81,7 @@ public class AssistantOutils(ErpDbContext db, AccesDepots acces, Droits droits)
     {
         var dev = await Devise();
         var depots = await acces.Depots();
-        var q = db.Documents.AsNoTracking().Where(d => Comptables.Contains(d.Statut) && (d.Type == TypeDocument.Facture || d.Type == TypeDocument.Avoir)
+        var q = db.Documents.AsNoTracking().Where(d => Comptables.Contains(d.Statut) && (d.Type == TypeDocument.Facture || d.Type == TypeDocument.Avoir) && d.TicketPosId == null
             && d.Date >= a.Du && d.Date <= a.Au && (depots == null || d.DepotId == null || depots.Contains(d.DepotId.Value)));
         var fac = await q.Where(d => d.Type == TypeDocument.Facture).SumAsync(d => (decimal?)d.TotalHt) ?? 0;
         var av = await q.Where(d => d.Type == TypeDocument.Avoir).SumAsync(d => (decimal?)d.TotalHt) ?? 0;
@@ -251,7 +251,7 @@ public class AssistantOutils(ErpDbContext db, AccesDepots acces, Droits droits)
     {
         var dev = await Devise();
         var l = await db.LignesDocument.AsNoTracking().Where(x => x.ArticleId != null && db.Documents.Any(d => d.Id == x.DocumentId && Comptables.Contains(d.Statut)
-                && d.Type == TypeDocument.Facture && d.Date >= a.Du && d.Date <= a.Au))
+                && d.Type == TypeDocument.Facture && d.TicketPosId == null && d.Date >= a.Du && d.Date <= a.Au))
             .GroupBy(x => new { x.CodeArticle, x.Designation }).Select(g => new { g.Key.CodeArticle, g.Key.Designation, Q = g.Sum(x => x.Quantite), Ht = g.Sum(x => x.MontantHt) })
             .OrderByDescending(x => x.Ht).Take(a.Limite).ToListAsync();
         return new(T("Articles les plus vendus"), l.Count == 0 ? F($"Aucune vente facturée {P(a)}.") : F($"{l[0].Designation} est l'article le plus vendu {P(a)} ({M(l[0].Ht)} {dev} HT)."),
@@ -262,7 +262,7 @@ public class AssistantOutils(ErpDbContext db, AccesDepots acces, Droits droits)
     {
         var dev = await Devise();
         var parArticle = await db.LignesDocument.AsNoTracking()
-            .Join(db.Documents.Where(d => Comptables.Contains(d.Statut) && (d.Type == TypeDocument.Facture || d.Type == TypeDocument.Avoir) && d.Date >= a.Du && d.Date <= a.Au),
+            .Join(db.Documents.Where(d => Comptables.Contains(d.Statut) && (d.Type == TypeDocument.Facture || d.Type == TypeDocument.Avoir) && d.TicketPosId == null && d.Date >= a.Du && d.Date <= a.Au),
                 x => x.DocumentId, d => d.Id, (x, d) => new { Signe = d.Type == TypeDocument.Avoir ? -1m : 1m, x.MontantHt, Cout = x.CoutUnitaire * x.Quantite, x.Designation })
             .GroupBy(x => x.Designation).Select(g => new { A = g.Key, Ht = g.Sum(x => x.Signe * x.MontantHt), Mg = g.Sum(x => x.Signe * (x.MontantHt - x.Cout)) }).ToListAsync();
         var ventes = parArticle.Sum(x => x.Ht);
@@ -574,7 +574,7 @@ public class AssistantOutils(ErpDbContext db, AccesDepots acces, Droits droits)
         var auj = DateOnly.FromDateTime(DateTime.Today);
         var debutMois = new DateOnly(auj.Year, auj.Month, 1);
         var debutAn = new DateOnly(auj.Year, 1, 1);
-        var ventes = db.Documents.AsNoTracking().Where(d => Comptables.Contains(d.Statut) && (d.Type == TypeDocument.Facture || d.Type == TypeDocument.Avoir));
+        var ventes = db.Documents.AsNoTracking().Where(d => Comptables.Contains(d.Statut) && (d.Type == TypeDocument.Facture || d.Type == TypeDocument.Avoir) && d.TicketPosId == null);
         async Task<decimal> Ca(DateOnly du) => await ventes.Where(d => d.Date >= du).SumAsync(d => (decimal?)(d.Type == TypeDocument.Avoir ? -d.TotalHt : d.TotalHt)) ?? 0;
         var ouvertes = db.Documents.AsNoTracking().Where(d => d.Type == TypeDocument.Facture && (d.Statut == StatutDocument.Valide || d.Statut == StatutDocument.PayePartiel));
         var encours = await ouvertes.SumAsync(d => (decimal?)(d.TotalTtc - d.MontantRegle)) ?? 0;
@@ -702,8 +702,11 @@ public class AssistantOutils(ErpDbContext db, AccesDepots acces, Droits droits)
         if (t.EstClient || !t.EstFournisseur)
         {
             var docs = await db.Documents.AsNoTracking().Where(d => d.TierId == t.Id && Comptables.Contains(d.Statut) && (d.Type == TypeDocument.Facture || d.Type == TypeDocument.Avoir))
-                .Select(d => new { d.Date, d.Numero, d.Type, d.TotalTtc, d.MontantRegle, d.DateEcheance }).ToListAsync();
+                .Select(d => new { d.Date, d.Numero, d.Type, d.TotalTtc, d.MontantRegle, d.DateEcheance, d.TicketPosId,
+                    Ticket = db.TicketsPos.Where(x => x.Id == d.TicketPosId).Select(x => x.Numero).FirstOrDefault() }).ToListAsync();
             mouvements.AddRange(docs.Select(d => (d.Date, (d.Type == TypeDocument.Avoir ? T("Avoir ") : T("Facture ")) + d.Numero, d.Type == TypeDocument.Facture ? d.TotalTtc : 0, d.Type == TypeDocument.Avoir ? d.TotalTtc : 0)));
+            // facture d'un ticket de caisse : réglée au comptoir
+            mouvements.AddRange(docs.Where(d => d.TicketPosId != null).Select(d => (d.Date, T("Ticket de caisse ") + d.Ticket, 0m, d.MontantRegle)));
             var regs = await db.Reglements.AsNoTracking().Where(r => r.TierId == t.Id).Select(r => new { r.Date, r.Numero, Total = r.Montant + r.MontantRetenue }).ToListAsync();
             mouvements.AddRange(regs.Select(r => (r.Date, T("Règlement ") + r.Numero, 0m, r.Total)));
             var imp = await db.LignesBordereau.AsNoTracking().Where(l => l.DateImpaye != null && l.ReglementId != null && db.Reglements.Any(r => r.Id == l.ReglementId && r.TierId == t.Id))
@@ -766,7 +769,7 @@ public class AssistantOutils(ErpDbContext db, AccesDepots acces, Droits droits)
     async Task<ResultatOutil> TvaPeriode(ArgsOutil a)
     {
         var dev = await Devise();
-        var ventes = db.Documents.AsNoTracking().Where(d => Comptables.Contains(d.Statut) && (d.Type == TypeDocument.Facture || d.Type == TypeDocument.Avoir) && d.Date >= a.Du && d.Date <= a.Au);
+        var ventes = db.Documents.AsNoTracking().Where(d => Comptables.Contains(d.Statut) && (d.Type == TypeDocument.Facture || d.Type == TypeDocument.Avoir) && d.TicketPosId == null && d.Date >= a.Du && d.Date <= a.Au);
         var collectee = await ventes.SumAsync(d => (decimal?)(d.Type == TypeDocument.Avoir ? -d.TotalTva : d.TotalTva)) ?? 0;
         var pos = await db.TicketsPos.AsNoTracking().Where(t => t.Statut == StatutTicket.Valide && t.Date >= a.Du && t.Date <= a.Au).SumAsync(t => (decimal?)t.TotalTva) ?? 0;
         var deductible = await db.FacturesAchat.AsNoTracking().Where(f => f.Statut != StatutFactureAchat.Brouillon && f.Statut != StatutFactureAchat.Annulee && f.Date >= a.Du && f.Date <= a.Au)
@@ -798,7 +801,7 @@ public class AssistantOutils(ErpDbContext db, AccesDepots acces, Droits droits)
         var dev = await Devise();
         var depots = await acces.Depots();
         async Task<decimal> Ca(DateOnly du, DateOnly au) => await db.Documents.AsNoTracking()
-            .Where(d => Comptables.Contains(d.Statut) && (d.Type == TypeDocument.Facture || d.Type == TypeDocument.Avoir) && d.Date >= du && d.Date <= au
+            .Where(d => Comptables.Contains(d.Statut) && (d.Type == TypeDocument.Facture || d.Type == TypeDocument.Avoir) && d.TicketPosId == null && d.Date >= du && d.Date <= au
                 && (depots == null || d.DepotId == null || depots.Contains(d.DepotId.Value)))
             .SumAsync(d => (decimal?)(d.Type == TypeDocument.Avoir ? -d.TotalHt : d.TotalHt)) ?? 0;
         var jours = a.Au.DayNumber - a.Du.DayNumber;
