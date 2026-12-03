@@ -652,5 +652,29 @@ Eq(75m, StockCalculs.NouveauCmup(1, 100, 2, 62.5m), "CMUP exact : 1 × 100 + 2 �
     for (var i = 1; i <= 50; i++) c = StockCalculs.NouveauCmup(i * 7 % 13 + 1, c, i % 5 + 1, 75m);
     Eq(75m, c, "CMUP stable sur 50 entrées au même coût");
 }
+// ---- Assistant : langue de la réponse et traduction des textes du serveur
+{
+    Eq("ar", Traduction.Detecter("ما هو رقم المعاملات", "fr"), "Langue : question en arabe");
+    Eq("en", Traduction.Detecter("list of employees", "fr"), "Langue : question en anglais");
+    Eq("fr", Traduction.Detecter("liste des employés", "en"), "Langue : question en français");
+    Eq("en", Traduction.Detecter("ok", "en"), "Langue : question neutre → langue de l'interface");
+    Traduction.Langue = "en";
+    var nb = 3; var d = new DateOnly(2026, 12, 3);
+    Eq("3 active employee(s); 0 contract(s) ending within 60 days.", Traduction.F($"{nb} employé(s) actif(s) ; {0} contrat(s) arrivent à échéance dans les 60 jours."), "Traduction : gabarit interpolé");
+    Eq("as of 03/12/2026", Traduction.F($"au {d:dd/MM/yyyy}"), "Traduction : format de date conservé");
+    Eq(" (blocked)", Traduction.T(" (bloqué)"), "Traduction : espaces de bord conservés");
+    Eq("Inconnu", Traduction.T("Inconnu"), "Traduction : texte absent laissé en français");
+    Traduction.Langue = "fr";
+    Eq("3 employé(s) actif(s).", Traduction.F($"{nb} employé(s) actif(s)."), "Traduction : français inchangé");
+    // Toutes les questions d'exemple et descriptions du catalogue sont traduites
+    foreach (var l in new[] { "en", "ar" })
+    {
+        var dico = Traduction.Dictionnaire(l);
+        var manquants = AssistantRouteur.Catalogue.SelectMany(i => new[] { i.Description, i.Exemple }).Select(Traduction.Normaliser).Where(x => !dico.ContainsKey(x)).ToList();
+        Eq(0, manquants.Count, $"Assistant : catalogue traduit en {l}" + (manquants.Count > 0 ? " (manque : " + manquants[0] + ")" : ""));
+        var mal = dico.Where(x => System.Text.RegularExpressions.Regex.Matches(x.Key, @"\{\d+\}").Count != System.Text.RegularExpressions.Regex.Matches(x.Value, @"\{\d+\}").Count).Select(x => x.Key).ToList();
+        Eq(0, mal.Count, $"Assistant : emplacements {{n}} conservés en {l}" + (mal.Count > 0 ? " (" + mal[0] + ")" : ""));
+    }
+}
 Console.WriteLine(echecs == 0 ? "\nTous les contrôles passent." : $"\n{echecs} échec(s).");
 return echecs == 0 ? 0 : 1;
