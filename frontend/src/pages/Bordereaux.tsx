@@ -18,7 +18,6 @@ export function BordereauxList() {
   const t = TYPES[slug];
   const [f, setF] = useState({ du: addDays(today(), -90), au: today() });
   const { data, error, reload } = useLoad<any[]>(`/bordereaux${qs({ type: t.type, ...f })}`, [slug, f.du, f.au]);
-  const [err, setErr] = useState<string | null>(null);
   const [credit, setCredit] = useState<any>(null);
   return (
     <>
@@ -26,7 +25,7 @@ export function BordereauxList() {
         <Link className="btn" to={`/bordereaux/${slug}/impayes`}>Suivi des impayés</Link>
         <Link className="btn primaire d-creer" to={`/bordereaux/${slug}/nouveau`}>+ Bordereau</Link>
       </PageHeader>
-      <Erreur msg={error ?? err} />
+      <Erreur msg={error} />
       <div className="filtres">
         <label>Du <input type="date" value={f.du} onChange={(e) => setF({ ...f, du: e.target.value })} /></label>
         <label>Au <input type="date" value={f.au} onChange={(e) => setF({ ...f, au: e.target.value })} /></label>
@@ -36,44 +35,35 @@ export function BordereauxList() {
         <tbody>
           {data?.map((b) => (
             <tr key={b.id} className={b.statut === "Annule" ? "inactif" : ""}>
-              <td><a href={`/impression/bordereau/${b.id}`} target="_blank" rel="noreferrer" title="Ouvrir le bordereau">{b.numero}</a></td><td>{date(b.date)}</td><td>{b.compte}</td><td className="num">{b.nombre}</td>
+              <td><button className="lien-numero" title="Ouvrir le bordereau : contenu, crédit, impayés, suppression" onClick={() => setCredit(b)}>{b.numero}</button></td><td>{date(b.date)}</td><td>{b.compte}</td><td className="num">{b.nombre}</td>
               <td className="num">{money(b.total)}{b.statut === "Credite" && b.montantCredite !== b.total && <small className="aide" style={{ display: "block" }}>crédité {money(b.montantCredite)}</small>}</td>
               <td><Badge statut={BADGE_BORDEREAU[b.statut] ?? "Valide"} libelle={STATUTS_BORDEREAU[b.statut]} />
                 {b.statut === "Remis" && b.dateRemise && <small className="aide"> {date(b.dateRemise)}</small>}
                 {b.dateCredit && <small className="aide"> {date(b.dateCredit)}</small>}
                 {b.impayes > 0 && <Link to={`/bordereaux/${slug}/impayes`}><span className="badge rouge" style={{ marginInlineStart: 6 }}>{b.impayes} impayé(s)</span></Link>}</td>
               <td className="actions">
-                <a className="btn petit" href={`/impression/bordereau/${b.id}`} target="_blank">Imprimer</a>
-                {b.statut === "Prepare" && <>
-                  <button className="btn petit primaire d-modifier" onClick={async () => {
-                    const d = window.prompt("Date du dépôt en banque :", today());
-                    if (d === null) return;
-                    if (await action(() => api.post(`/bordereaux/${b.id}/remettre`, { date: d || null }), setErr)) reload();
-                  }}>Remettre en banque</button>
-                  <button className="btn lien danger d-supprimer" onClick={async () => {
-                    if (await action(() => api.del(`/bordereaux/${b.id}`).then(() => true), setErr, `Supprimer le bordereau ${b.numero} (pas encore remis en banque) ? Les ${t.elements} redeviennent disponibles.`)) reload();
-                  }}>Supprimer</button>
-                </>}
-                {b.statut === "Remis" && <>
-                  <button className="btn petit d-modifier" onClick={() => setCredit(b)}>Crédité…</button>
-                  <button className="btn lien d-modifier" onClick={async () => {
-                    if (await action(() => api.post(`/bordereaux/${b.id}/annuler`), setErr, `Annuler le bordereau ${b.numero} ? Les ${t.elements} redeviennent disponibles.`)) reload();
-                  }}>Annuler</button>
-                </>}
+                <a className="btn petit" href={`/impression/bordereau/${b.id}`} target="_blank" rel="noreferrer">Imprimer</a>
+                <button className={`btn petit ${b.statut === "Remis" ? "primaire" : ""}`} onClick={() => setCredit(b)}>{b.statut === "Remis" ? "Ouvrir / créditer" : "Ouvrir"}</button>
               </td>
             </tr>
           ))}
           {data?.length === 0 && <tr><td colSpan={7} className="vide">Aucun bordereau.</td></tr>}
         </tbody>
       </table>
-      {credit && <CreditBordereau bordereau={credit} t={t} onClose={() => setCredit(null)} onDone={() => { setCredit(null); reload(); }} />}
+      {credit && <FicheBordereau bordereau={credit} t={t} onClose={() => setCredit(null)} onDone={() => { setCredit(null); reload(); }} />}
     </>
   );
 }
 
-/** Crédit du bordereau : on coche ce que la banque a crédité ; le reste devient impayé et passe au suivi. */
-function CreditBordereau({ bordereau, t, onClose, onDone }: { bordereau: any; t: (typeof TYPES)[string]; onClose: () => void; onDone: () => void }) {
+/**
+ * Fiche du bordereau (ouverte depuis son numéro) : contenu, et toutes les actions selon le statut —
+ * imprimer, remettre en banque, créditer (on coche ce que la banque a crédité, le reste devient impayé), annuler, supprimer.
+ */
+function FicheBordereau({ bordereau, t, onClose, onDone }: { bordereau: any; t: (typeof TYPES)[string]; onClose: () => void; onDone: () => void }) {
+  const { slug = "cheques" } = useParams();
   const { data, error } = useLoad<any>(`/bordereaux/${bordereau.id}`);
+  const statut: string = data?.statut ?? bordereau.statut;
+  const [mode, setMode] = useState<"fiche" | "credit">("fiche");
   const [coches, setCoches] = useState<Set<number> | null>(null);
   const [f, setF] = useState({ date: today(), motif: "" });
   const [err, setErr] = useState<string | null>(null);
@@ -82,41 +72,88 @@ function CreditBordereau({ bordereau, t, onClose, onDone }: { bordereau: any; t:
   const credite = lignes.filter((l) => sel.has(l.id)).reduce((s, l) => s + l.montant, 0);
   const impayes = lignes.filter((l) => !sel.has(l.id));
   const basculer = (id: number) => { const n = new Set(sel); if (n.has(id)) n.delete(id); else n.add(id); setCoches(n); };
-  const valider = async () => {
-    const msg = impayes.length
-      ? `${impayes.length} ${t.element.toLowerCase()}(s) non coché(s) pour ${money(impayes.reduce((s, l) => s + l.montant, 0))} passeront impayé(s)${t.type === "Cheques" ? " : les factures correspondantes redeviennent dues" : ""}. Continuer ?`
-      : undefined;
-    if (await action(() => api.post(`/bordereaux/${bordereau.id}/crediter`, { date: f.date || null, credites: [...sel], motifImpaye: f.motif || null }), setErr, msg)) onDone();
-  };
+  const fait = async (appel: () => Promise<any>, confirmation?: string) => { if (await action(appel, setErr, confirmation)) onDone(); };
+  const valider = () => fait(() => api.post(`/bordereaux/${bordereau.id}/crediter`, { date: f.date || null, credites: [...sel], motifImpaye: f.motif || null }),
+    impayes.length ? `${impayes.length} ${t.element.toLowerCase()}(s) non coché(s) pour ${money(impayes.reduce((s, l) => s + l.montant, 0))} passeront impayé(s)`
+      + `${t.type === "Cheques" ? " : les factures correspondantes redeviennent dues" : ""}. Continuer ?` : undefined);
+  const enCredit = mode === "credit" && statut === "Remis";
   return (
-    <Modal titre={`Crédit du bordereau ${bordereau.numero}`} onClose={onClose} large>
+    <Modal titre={`${enCredit ? "Crédit du bordereau" : "Bordereau"} ${bordereau.numero}`} onClose={onClose} large>
       <Erreur msg={error ?? err} />
-      <p className="aide">Cochez les {t.elements} crédités par la banque. Les autres sont enregistrés impayés et suivis dans « Suivi des impayés »{t.type === "Traites" ? " ; les traites créditées passent « payées » avec leur règlement" : ""}.</p>
-      <div className="form-grille">
-        <Field label="Date du crédit en compte"><input type="date" value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} /></Field>
-        <Field label="Motif des impayés" aide="Ex. : provision insuffisante, signature non conforme"><input value={f.motif} disabled={!impayes.length} onChange={(e) => setF({ ...f, motif: e.target.value })} /></Field>
-      </div>
-      <table className="table">
-        <thead><tr>
-          <th style={{ width: 28 }}><input type="checkbox" aria-label="Tout cocher" checked={lignes.length > 0 && sel.size === lignes.length} onChange={(e) => setCoches(new Set(e.target.checked ? lignes.map((l) => l.id) : []))} /></th>
-          <th>{t.element}</th><th>Tireur</th><th>Banque</th><th>Échéance</th><th className="num">Montant</th><th>Résultat</th>
-        </tr></thead>
-        <tbody>{lignes.map((l) => (
-          <tr key={l.id} className={`clic ${sel.has(l.id) ? "" : "ligne-impaye"}`} onClick={() => basculer(l.id)}>
-            <td><input type="checkbox" readOnly checked={sel.has(l.id)} /></td>
-            <td>{l.numero}</td><td>{l.tireur}</td><td>{l.banque}</td><td>{date(l.dateEcheance)}</td><td className="num">{money(l.montant)}</td>
-            <td>{sel.has(l.id) ? <span className="badge vert">Crédité</span> : <span className="badge rouge">Impayé</span>}</td>
-          </tr>
-        ))}</tbody>
-        <tfoot>
-          <tr><td colSpan={5}>Crédité en compte ({sel.size})</td><td className="num"><b>{money(credite)}</b></td><td></td></tr>
-          {impayes.length > 0 && <tr className="ligne-impaye"><td colSpan={5}>Impayés ({impayes.length})</td><td className="num"><b>{money(impayes.reduce((s, l) => s + l.montant, 0))}</b></td><td></td></tr>}
-        </tfoot>
-      </table>
-      <div className="actions">
-        <button className="btn" onClick={onClose}>Annuler</button>
-        <button className="btn primaire" disabled={!data} onClick={valider}>Valider le crédit</button>
-      </div>
+      {data && (
+        <div className="fiche-bordereau-entete">
+          <Badge statut={BADGE_BORDEREAU[statut] ?? "Valide"} libelle={STATUTS_BORDEREAU[statut] ?? statut} />
+          <span>{bordereau.compte ?? data.compte?.libelle}</span>
+          <span>Du {date(data.date)}</span>
+          {data.dateRemise && <span>Remis le {date(data.dateRemise)}</span>}
+          {data.dateCredit && <span>Crédité le {date(data.dateCredit)} : <b>{money(data.montantCredite)}</b></span>}
+          <span>{lignes.length} {t.elements} · total <b>{money(data.total)}</b></span>
+          {data.utilisateur && <span className="aide">par {data.utilisateur}</span>}
+        </div>
+      )}
+      {enCredit ? (
+        <>
+          <p className="aide">Cochez les {t.elements} crédités par la banque. Les autres sont enregistrés impayés et suivis dans « Suivi des impayés »{t.type === "Traites" ? " ; les traites créditées passent « payées » avec leur règlement" : ""}.</p>
+          <div className="form-grille">
+            <Field label="Date du crédit en compte"><input type="date" value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} /></Field>
+            <Field label="Motif des impayés" aide="Ex. : provision insuffisante, signature non conforme"><input value={f.motif} disabled={!impayes.length} onChange={(e) => setF({ ...f, motif: e.target.value })} /></Field>
+          </div>
+          <table className="table">
+            <thead><tr>
+              <th style={{ width: 28 }}><input type="checkbox" aria-label="Tout cocher" checked={lignes.length > 0 && sel.size === lignes.length} onChange={(e) => setCoches(new Set(e.target.checked ? lignes.map((l) => l.id) : []))} /></th>
+              <th>{t.element}</th><th>Tireur</th><th>Banque</th><th>Échéance</th><th className="num">Montant</th><th>Résultat</th>
+            </tr></thead>
+            <tbody>{lignes.map((l) => (
+              <tr key={l.id} className={`clic ${sel.has(l.id) ? "" : "ligne-impaye"}`} onClick={() => basculer(l.id)}>
+                <td><input type="checkbox" readOnly checked={sel.has(l.id)} /></td>
+                <td>{l.numero}</td><td>{l.tireur}</td><td>{l.banque}</td><td>{date(l.dateEcheance)}</td><td className="num">{money(l.montant)}</td>
+                <td>{sel.has(l.id) ? <span className="badge vert">Crédité</span> : <span className="badge rouge">Impayé</span>}</td>
+              </tr>
+            ))}</tbody>
+            <tfoot>
+              <tr><td colSpan={5}>Crédité en compte ({sel.size})</td><td className="num"><b>{money(credite)}</b></td><td></td></tr>
+              {impayes.length > 0 && <tr className="ligne-impaye"><td colSpan={5}>Impayés ({impayes.length})</td><td className="num"><b>{money(impayes.reduce((s, l) => s + l.montant, 0))}</b></td><td></td></tr>}
+            </tfoot>
+          </table>
+          <div className="modal-actions">
+            <button className="btn" onClick={() => setMode("fiche")}>Retour</button>
+            <button className="btn primaire d-modifier" disabled={!data} onClick={valider}>Valider le crédit</button>
+          </div>
+        </>
+      ) : (
+        <>
+          <table className="table">
+            <thead><tr><th>{t.element}</th><th>Tireur</th><th>Banque</th><th>Échéance</th><th className="num">Montant</th><th>État</th></tr></thead>
+            <tbody>
+              {lignes.map((l) => (
+                <tr key={l.id} className={l.etat === "Impaye" ? "ligne-impaye" : ""}>
+                  <td>{l.reglementId ? <Link to={`/reglements/${l.reglementId}`}>{l.numero}</Link> : l.numero}</td><td>{l.tireur}</td><td>{l.banque}</td><td>{date(l.dateEcheance)}</td>
+                  <td className="num">{money(l.montant)}</td>
+                  <td><span className={`badge ${l.etat === "Credite" ? "vert" : l.etat === "Impaye" ? "rouge" : l.etat === "Represente" ? "bleu" : ""}`}>{ETATS_REMISE[l.etat] ?? l.etat}</span>
+                    {l.motifImpaye && <small className="aide"> {l.motifImpaye}</small>}</td>
+                </tr>
+              ))}
+              {data && lignes.length === 0 && <tr><td colSpan={6} className="vide">Aucun élément.</td></tr>}
+            </tbody>
+          </table>
+          {data?.notes && <p className="aide">Notes : {data.notes}</p>}
+          <div className="modal-actions fiche-bordereau-actions">
+            {statut !== "Credite" && <button className="btn lien danger d-supprimer" onClick={() => fait(() => api.del(`/bordereaux/${bordereau.id}`).then(() => true),
+              `Supprimer le bordereau ${bordereau.numero}${statut === "Remis" ? " (déjà remis en banque, pas encore crédité)" : ""} ? Les ${t.elements} redeviennent disponibles pour un autre bordereau.`)}>Supprimer</button>}
+            {(statut === "Remis" || statut === "Prepare") && <button className="btn lien d-modifier" onClick={() => fait(() => api.post(`/bordereaux/${bordereau.id}/annuler`),
+              `Annuler le bordereau ${bordereau.numero} ? Il reste dans l'historique et les ${t.elements} redeviennent disponibles.`)}>Annuler le bordereau</button>}
+            {statut === "Credite" && lignes.some((l) => l.etat === "Impaye") && <Link className="btn" to={`/bordereaux/${slug}/impayes`}>Suivi des impayés</Link>}
+            <span style={{ flex: 1 }} />
+            <a className="btn" href={`/impression/bordereau/${bordereau.id}`} target="_blank" rel="noreferrer">Imprimer</a>
+            {statut === "Prepare" && <button className="btn primaire d-modifier" onClick={() => {
+              const d = window.prompt("Date du dépôt en banque :", today());
+              if (d !== null) fait(() => api.post(`/bordereaux/${bordereau.id}/remettre`, { date: d || null }));
+            }}>Remettre en banque</button>}
+            {statut === "Remis" && <button className="btn primaire d-modifier" disabled={!data} onClick={() => setMode("credit")}>Crédité… (pointer les {t.elements})</button>}
+            {statut !== "Remis" && statut !== "Prepare" && <button className="btn primaire" onClick={onClose}>Fermer</button>}
+          </div>
+        </>
+      )}
     </Modal>
   );
 }
