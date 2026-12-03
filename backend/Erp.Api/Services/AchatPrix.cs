@@ -31,7 +31,7 @@ public static class AchatPrix
                 .OrderByDescending(x => x.Date).ThenByDescending(x => x.Id).FirstOrDefaultAsync();
             if (rec != null) candidats.Add(new(rec.CoutUnitaire, 0, "réception", rec.Date, af?.Reference));
             var bc = await db.LignesBonCommande.AsNoTracking()
-                .Where(l => l.ArticleId == articleId && db.BonsCommande.Any(b => b.Id == l.BonCommandeId && b.FournisseurId == fournisseurId && b.Statut != StatutBonCommande.Annule))
+                .Where(l => l.ArticleId == articleId && db.BonsCommande.Any(b => b.Id == l.BonCommandeId && b.FournisseurId == fournisseurId && b.Statut != StatutBonCommande.Annule && !b.EstDemandePrix))
                 .Select(l => new { l.PrixUnitaireHt, l.RemisePct, Date = db.BonsCommande.Where(b => b.Id == l.BonCommandeId).Select(b => b.Date).First(), l.Id })
                 .OrderByDescending(x => x.Date).ThenByDescending(x => x.Id).FirstOrDefaultAsync();
             if (bc != null) candidats.Add(new(bc.PrixUnitaireHt, bc.RemisePct, "commande", bc.Date, af?.Reference));

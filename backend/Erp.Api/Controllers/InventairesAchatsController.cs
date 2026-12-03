@@ -74,10 +74,10 @@ public record StatutBcSaisie(StatutBonCommande Statut);
 public class AchatsController(ErpDbContext db, AchatService service, AccesDepots acces, Droits droits) : ControllerBase
 {
     [HttpGet("commandes")]
-    public async Task<object> Commandes(StatutBonCommande? statut, int? fournisseurId, string? q, bool? enAttente)
+    public async Task<object> Commandes(StatutBonCommande? statut, int? fournisseurId, string? q, bool? enAttente, bool demandes = false)
     {
         var autorises = await acces.Depots();
-        var r = db.BonsCommande.AsNoTracking().Where(b => autorises == null || autorises.Contains(b.DepotId));
+        var r = db.BonsCommande.AsNoTracking().Where(b => (autorises == null || autorises.Contains(b.DepotId)) && b.EstDemandePrix == demandes);
         if (statut != null) r = r.Where(b => b.Statut == statut);
         if (enAttente == true) r = r.Where(b => b.Statut == StatutBonCommande.Valide || b.Statut == StatutBonCommande.PartiellementRecu);
         if (fournisseurId != null) r = r.Where(b => b.FournisseurId == fournisseurId);
@@ -99,7 +99,9 @@ public class AchatsController(ErpDbContext db, AchatService service, AccesDepots
         await acces.Verifier(b.DepotId);
         var receptions = await db.Receptions.AsNoTracking().Where(r => r.BonCommandeId == id)
             .Select(r => new { r.Id, r.Numero, r.Date, r.ReferenceBl, r.TotalHt }).ToListAsync();
-        return new { commande = b, receptions };
+        var demandePrix = b.DemandePrixId == null ? null : await db.BonsCommande.AsNoTracking().Where(x => x.Id == b.DemandePrixId).Select(x => new { x.Id, x.Numero }).FirstOrDefaultAsync();
+        var commandes = b.EstDemandePrix ? await db.BonsCommande.AsNoTracking().Where(x => x.DemandePrixId == id).Select(x => new { x.Id, x.Numero, x.Statut }).ToListAsync() : null;
+        return new { commande = b, receptions, demandePrix, commandes };
     }
 
     [HttpPost("commandes")]
@@ -110,6 +112,10 @@ public class AchatsController(ErpDbContext db, AchatService service, AccesDepots
 
     [HttpDelete("commandes/{id:int}")]
     public async Task<IActionResult> Supprimer(int id) { await service.Supprimer(id); return NoContent(); }
+
+    /// <summary>Demande de prix envoyée → bon de commande brouillon.</summary>
+    [HttpPost("commandes/{id:int}/commander")]
+    public async Task<BonCommande> Commander(int id) => await service.Commander(id);
 
     [HttpPost("commandes/{id:int}/statut")]
     public async Task<BonCommande> Statut(int id, StatutBcSaisie s) => await service.ChangerStatut(id, s.Statut);

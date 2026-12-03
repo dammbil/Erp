@@ -7,7 +7,7 @@ import { date, money } from "../format";
 import "./print.css";
 import QrCode from "../components/QrCode";
 
-const TITRES: Record<string, string> = { Devis: "DEVIS — عرض سعر", Facture: "FACTURE FISCALE — فاتورة ضريبية", Avoir: "AVOIR — إشعار دائن" };
+const TITRES: Record<string, string> = { Devis: "DEVIS — عرض سعر", Commande: "BON DE COMMANDE — أمر شراء", Facture: "FACTURE FISCALE — فاتورة ضريبية", Avoir: "AVOIR — إشعار دائن" };
 
 export default function PrintDocument() {
   const { id } = useParams();
@@ -43,7 +43,7 @@ export default function PrintDocument() {
             <tbody>
               <tr><td>N°</td><td><b>{d.numero ?? `Brouillon #${d.id}`}</b></td></tr>
               <tr><td>Date</td><td>{date(d.date)}</td></tr>
-              {d.dateEcheance && <tr><td>{d.type === "Devis" ? "Validité" : "Échéance"}</td><td>{date(d.dateEcheance)}</td></tr>}
+              {d.dateEcheance && <tr><td>{d.type === "Devis" ? "Validité" : d.type === "Commande" ? "Livraison prévue" : "Échéance"}</td><td>{date(d.dateEcheance)}</td></tr>}
               {d.referenceClient && <tr><td>Réf. client</td><td>{d.referenceClient}</td></tr>}
               {d.documentOrigine && <tr><td>{d.type === "Avoir" ? "Sur facture" : "Origine"}</td><td>{d.documentOrigine.numero}</td></tr>}
             </tbody>
@@ -76,7 +76,7 @@ export default function PrintDocument() {
             <thead><tr><th>Taux de taxe</th><th>Base HT</th><th>Montant de taxe</th></tr></thead>
             <tbody>{data.recapTva.map((r: any) => <tr key={r.taux}><td>{r.taux} %</td><td className="n">{money(r.base)}</td><td className="n">{money(r.montant)}</td></tr>)}</tbody>
           </table>
-          <p className="lettres">{d.type === "Devis" ? "Arrêté le présent devis à la somme de :" : d.type === "Avoir" ? "Arrêté le présent avoir à la somme de :" : "Arrêtée la présente facture à la somme de :"}<br /><b>{langue === "fr" ? data.montantEnLettres : montantEnLettres(d.totalTtc, langue)}</b></p>
+          <p className="lettres">{d.type === "Devis" ? "Arrêté le présent devis à la somme de :" : d.type === "Commande" ? "Arrêté le présent bon de commande à la somme de :" : d.type === "Avoir" ? "Arrêté le présent avoir à la somme de :" : "Arrêtée la présente facture à la somme de :"}<br /><b>{langue === "fr" ? data.montantEnLettres : montantEnLettres(d.totalTtc, langue)}</b></p>
           {d.mentionFiscale && <p className="mention">{d.mentionFiscale}</p>}
           {d.modePaiement && <p>Mode de paiement : {d.modePaiement.libelle}</p>}
           {d.notes && <p className="pre">{d.notes}</p>}
@@ -105,7 +105,7 @@ export default function PrintDocument() {
         <div className="ttn-ref imprime"><QrCode valeur={data.efacture.qrContenu || data.efacture.referenceTtn} taille={p.efactureQrTailleMm || 25} unite="mm" />
           <div>Facture électronique El Fatoora<br />Référence TTN : <b>{data.efacture.referenceTtn}</b></div></div>
       )}
-      <div className="signatures"><div>Cachet et signature</div>{d.type === "Devis" && <div>Bon pour accord (client)</div>}</div>
+      <div className="signatures"><div>Cachet et signature</div>{(d.type === "Devis" || d.type === "Commande") && <div>Bon pour accord (client)</div>}</div>
       <footer>
         {p?.mentionsFacture && <div>{p.mentionsFacture}</div>}
         {soc.rib && <div>{soc.banque} — RIB : {soc.rib} {soc.iban && `— IBAN : ${soc.iban}`}</div>}

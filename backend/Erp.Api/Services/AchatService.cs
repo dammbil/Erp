@@ -6,7 +6,8 @@ using Microsoft.EntityFrameworkCore;
 namespace Erp.Api.Services;
 
 public record LigneBcSaisie(int ArticleId, string? Designation, decimal Quantite, decimal PrixUnitaireHt, decimal RemisePct);
-public record BonCommandeSaisie(int FournisseurId, int DepotId, DateOnly Date, DateOnly? DateLivraisonPrevue, string? Notes, List<LigneBcSaisie> Lignes);
+public record BonCommandeSaisie(int FournisseurId, int DepotId, DateOnly Date, DateOnly? DateLivraisonPrevue, string? Notes, List<LigneBcSaisie> Lignes,
+    bool EstDemandePrix = false);
 
 public record LigneProposition(int ArticleId, string Code, string Designation, int DepotId, string Depot, decimal Stock, decimal EnCommande,
     decimal Min, decimal Max, decimal Proposee, int? FournisseurId, string? Fournisseur, decimal PrixAchat);
@@ -54,7 +55,7 @@ public class AchatService(ErpDbContext db, AccesDepots acces, StockService stock
 
     public async Task<BonCommande> Creer(BonCommandeSaisie s)
     {
-        var bc = new BonCommande { CreePar = acces.Login };
+        var bc = new BonCommande { CreePar = acces.Login, EstDemandePrix = s.EstDemandePrix };
         await Appliquer(bc, s);
         db.BonsCommande.Add(bc);
         await db.SaveChangesAsync();
@@ -75,6 +76,28 @@ public class AchatService(ErpDbContext db, AccesDepots acces, StockService stock
     {
         var bc = await db.BonsCommande.Include(b => b.Lignes).FirstOrDefaultAsync(b => b.Id == id) ?? throw new ErreurMetier("Bon de commande introuvable.");
         await acces.Verifier(bc.DepotId);
+        if (bc.EstDemandePrix)
+        {
+            switch (cible)
+            {
+                case StatutBonCommande.Envoyee when bc.Statut == StatutBonCommande.Brouillon:
+                    if (bc.Lignes.Count == 0) throw new ErreurMetier("La demande de prix est vide.");
+                    await using (var tx = await db.Database.BeginTransactionAsync())
+                    {
+                        bc.Numero = await sequences.Suivant("DPX", bc.Date);
+                        bc.Statut = StatutBonCommande.Envoyee;
+                        await db.SaveChangesAsync();
+                        await tx.CommitAsync();
+                    }
+                    return bc;
+                case StatutBonCommande.Annule when bc.Statut is StatutBonCommande.Brouillon or StatutBonCommande.Envoyee:
+                    bc.Statut = cible;
+                    await db.SaveChangesAsync();
+                    return bc;
+                default:
+                    throw new ErreurMetier($"Passage de « {bc.Statut} » à « {cible} » impossible pour une demande de prix.");
+            }
+        }
         switch (cible)
         {
             case StatutBonCommande.Valide when bc.Statut == StatutBonCommande.Brouillon:
@@ -95,6 +118,25 @@ public class AchatService(ErpDbContext db, AccesDepots acces, StockService stock
             default:
                 throw new ErreurMetier($"Passage de « {bc.Statut} » à « {cible} » impossible.");
         }
+    }
+
+    /// <summary>
+    /// Demande de prix envoyée → bon de commande brouillon (mêmes lignes, prix à ajuster selon la réponse du fournisseur) ;
+    /// la demande passe « transformée ».
+    /// </summary>
+    public async Task<BonCommande> Commander(int demandeId)
+    {
+        var dp = await db.BonsCommande.Include(b => b.Lignes.OrderBy(l => l.Ordre)).FirstOrDefaultAsync(b => b.Id == demandeId) ?? throw new ErreurMetier("Demande de prix introuvable.");
+        await acces.Verifier(dp.DepotId);
+        if (!dp.EstDemandePrix) throw new ErreurMetier("Ce document est déjà un bon de commande.");
+        if (dp.Statut != StatutBonCommande.Envoyee) throw new ErreurMetier("Seule une demande de prix envoyée (ni brouillon, ni annulée, ni transformée) se transforme en commande.");
+        var bc = await Creer(new BonCommandeSaisie(dp.FournisseurId, dp.DepotId, DateOnly.FromDateTime(DateTime.Today), dp.DateLivraisonPrevue,
+            string.Join("\n", new[] { $"Suite à la demande de prix {dp.Numero}", dp.Notes }.Where(x => !string.IsNullOrWhiteSpace(x))),
+            dp.Lignes.Select(l => new LigneBcSaisie(l.ArticleId, l.Designation, l.Quantite, l.PrixUnitaireHt, l.RemisePct)).ToList()));
+        bc.DemandePrixId = dp.Id;
+        dp.Statut = StatutBonCommande.Transformee;
+        await db.SaveChangesAsync();
+        return bc;
     }
 
     public async Task Supprimer(int id)

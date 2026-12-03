@@ -10,11 +10,24 @@ import ArticlePicker from "../components/ArticlePicker";
 import { ChoixTracabilite } from "./Stock";
 import EfactureFacture from "../components/EfactureFacture";
 import JoFotaraFacture from "../components/JoFotaraFacture";
-import { SLUG_TYPE, STATUTS_DOC, STATUTS_EF, STATUTS_TRAITE, TYPE_SLUG, addDays, date, money, r3, today } from "../format";
+import { SLUG_TYPE, STATUTS_DOC, STATUTS_EF, STATUTS_TRAITE, TYPES_DOC, TYPE_SLUG, addDays, date, money, r3, today } from "../format";
 import { EditeurEcheancier, LigneEcheance, TraiteModal, calculerEcheancier } from "./Traites";
 import { Badge, Erreur, Field, Info, Modal, Options, PageHeader, Pagination, action, bind, useListes, useLoad } from "../ui";
 
-const TITRE: Record<string, string> = { Devis: "Devis", Facture: "Factures", Avoir: "Avoirs" };
+const STATUTS_BL: Record<string, string> = { Brouillon: "Brouillon", Valide: "Validé", Facture: "Facturé", Annule: "Annulé" };
+
+const TITRE: Record<string, string> = { Devis: "Devis", Commande: "Bons de commande clients", Facture: "Factures", Avoir: "Avoirs" };
+const NOUVEAU: Record<string, string> = { Devis: "Nouveau devis", Commande: "Nouveau bon de commande", Facture: "Nouvelle facture" };
+/** Statuts proposés dans le filtre de la liste, selon le type de document. */
+const STATUTS_TYPE: Record<string, string[]> = {
+  Devis: ["Brouillon", "Valide", "Transforme", "Annule"],
+  Commande: ["Brouillon", "Valide", "PartiellementLivre", "Livre", "Transforme", "Annule"],
+  Facture: ["Brouillon", "Valide", "PayePartiel", "Paye"], Avoir: ["Brouillon", "Valide", "PayePartiel", "Paye"],
+};
+/** Module de droits d'un type de document. */
+export const moduleDoc = (t: string) => t === "Devis" ? "devis" : t === "Commande" ? "commandes-clients" : "factures";
+
+const comptableListe = (t: string) => t === "Facture" || t === "Avoir";
 
 export function DocumentsList() {
   const { slug = "factures" } = useParams();
@@ -27,13 +40,13 @@ export function DocumentsList() {
   return (
     <>
       <PageHeader titre={TITRE[type]}>
-        {type !== "Avoir" && <Link className="btn primaire d-creer" to={`/documents/${slug}/nouveau`}>+ {type === "Devis" ? "Nouveau devis" : "Nouvelle facture"}</Link>}
+        {type !== "Avoir" && <Link className="btn primaire d-creer" to={`/documents/${slug}/nouveau`}>+ {NOUVEAU[type]}</Link>}
       </PageHeader>
       <div className="filtres">
         <input placeholder="N°, client, objet…" {...b.text("q")} />
         <select {...b.select("statut", false)}>
           <option value="">Tous statuts</option>
-          {Object.entries(STATUTS_DOC).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+          {(STATUTS_TYPE[type] ?? Object.keys(STATUTS_DOC)).map((k) => <option key={k} value={k}>{STATUTS_DOC[k]}</option>)}
         </select>
         <label>Du <input {...b.date("du")} /></label>
         <label>Au <input {...b.date("au")} /></label>
@@ -42,16 +55,16 @@ export function DocumentsList() {
       <Erreur msg={error} />
       <table className="table">
         <thead><tr><th>N°</th><th>Date</th><th>Client</th><th>Échéance</th><th className="num">Total HT</th><th className="num">Total TTC</th>
-          {type !== "Devis" && <th className="num">Reste</th>}<th>Statut</th>{type !== "Devis" && <th>TEIF</th>}</tr></thead>
+          {comptableListe(type) && <th className="num">Reste</th>}<th>Statut</th>{comptableListe(type) && <th>TEIF</th>}</tr></thead>
         <tbody>
           {data?.items.map((d: any) => (
             <tr key={d.id}>
               <td><Link to={`/documents/voir/${d.id}`}>{d.numero ?? <i>Brouillon #{d.id}</i>}</Link></td>
               <td>{date(d.date)}</td><td>{d.tier}</td><td>{date(d.dateEcheance)}</td>
               <td className="num">{money(d.totalHt)}</td><td className="num">{money(d.totalTtc)}</td>
-              {type !== "Devis" && <td className="num">{d.statut === "Brouillon" ? "" : money(d.resteAPayer)}</td>}
+              {comptableListe(type) && <td className="num">{d.statut === "Brouillon" ? "" : money(d.resteAPayer)}</td>}
               <td><Badge statut={d.statut} libelle={STATUTS_DOC[d.statut]} /></td>
-              {type !== "Devis" && <td>{d.efacture && <Badge statut={d.efacture} libelle={STATUTS_EF[d.efacture]} />}</td>}
+              {comptableListe(type) && <td>{d.efacture && <Badge statut={d.efacture} libelle={STATUTS_EF[d.efacture]} />}</td>}
             </tr>
           ))}
         </tbody>
@@ -73,7 +86,7 @@ export function DocumentForm() {
   const l = useListes();
   const [doc, setDoc] = useState<any>(null);
   const [tier, setTier] = useState<any>(null);
-  useModulePage(doc ? (doc.type === "Devis" ? "devis" : "factures") : null);
+  useModulePage(doc ? moduleDoc(doc.type) : null);
   const [err, setErr] = useState<string | null>(null);
   const tierInitial = useRef<string | null>(null);
 
@@ -145,7 +158,7 @@ export function DocumentForm() {
 
   return (
     <>
-      <PageHeader titre={doc.type === "Devis" ? (doc.id ? "Modifier le devis" : "Nouveau devis") : doc.type === "Avoir" ? (doc.id ? "Modifier l'avoir" : "Nouvel avoir") : (doc.id ? "Modifier la facture" : "Nouvelle facture")}>
+      <PageHeader titre={doc.type === "Devis" ? (doc.id ? "Modifier le devis" : "Nouveau devis") : doc.type === "Commande" ? (doc.id ? "Modifier le bon de commande" : "Nouveau bon de commande") : doc.type === "Avoir" ? (doc.id ? "Modifier l'avoir" : "Nouvel avoir") : (doc.id ? "Modifier la facture" : "Nouvelle facture")}>
         <button className="btn" onClick={() => nav(-1)}>Annuler</button>
         <button className="btn" onClick={() => enregistrer(false)}>Enregistrer le brouillon</button>
         <button className="btn primaire" onClick={() => enregistrer(true)}>Enregistrer et valider</button>
@@ -227,7 +240,7 @@ export function DocumentForm() {
       <div className="grille2">
         <div className="carte form-grille">
           <Field label="Remise globale (%)"><input {...b.num("remiseGlobalePct")} /></Field>
-          {doc.type !== "Devis" && (
+          {comptableListe(doc.type) && (
             <div className="field checks"><span>Timbre fiscal</span><label><input {...b.check("appliquerTimbre")} /> Appliquer ({money(l.parametres.timbreMontant)})</label></div>
           )}
           <Field label="Notes (imprimées)" large><textarea {...b.text("notes")} /></Field>
@@ -268,11 +281,11 @@ export function DocumentView() {
   const [err, setErr] = useState<string | null>(null);
   const [modal, setModal] = useState<"traites" | "avoir" | null>(null);
   const [traiteOuverte, setTraiteOuverte] = useState<number | null>(null);
-  useModulePage(data ? (data.document.type === "Devis" ? "devis" : "factures") : null);
+  useModulePage(data ? moduleDoc(data.document.type) : null);
   if (!data) return <Erreur msg={error} />;
   const d = data.document;
   const valide = !["Brouillon", "Annule"].includes(d.statut);
-  const comptable = d.type !== "Devis" && ["Valide", "PayePartiel", "Paye"].includes(d.statut);
+  const comptable = comptableListe(d.type) && ["Valide", "PayePartiel", "Paye"].includes(d.statut);
   const tot = { brut: d.totalBrutHt, remLignes: d.totalRemiseLignes, remGlobale: d.totalRemiseGlobale, ht: d.totalHt,
     recap: data.recapTva, timbre: d.montantTimbre, ttc: d.totalTtc };
 
@@ -284,7 +297,7 @@ export function DocumentView() {
 
   return (
     <>
-      <PageHeader titre={<>{d.type} {d.numero ?? `(brouillon #${d.id})`} <Badge statut={d.statut} libelle={STATUTS_DOC[d.statut]} /></>}>
+      <PageHeader titre={<>{TYPES_DOC[d.type] ?? d.type} {d.numero ?? `(brouillon #${d.id})`} <Badge statut={d.statut} libelle={STATUTS_DOC[d.statut]} /></>}>
         <Link className="btn" to={`/documents/${TYPE_SLUG[d.type]}`}>← Liste</Link>
         <a className="btn" href={`/impression/document/${d.id}`} target="_blank">Imprimer</a>
         {d.statut === "Brouillon" && <>
@@ -295,8 +308,26 @@ export function DocumentView() {
         {d.type === "Devis" && d.statut === "Valide" && <>
           <button className="btn" onClick={() => go(`/documents/${d.id}/annuler`, "Annuler ce devis ?")}>Annuler</button>
           <button className="btn dm-livraisons-creer" onClick={async () => { const r = await action(() => api.post(`/bons-stock/depuis-devis/${d.id}`), setErr, "Créer un bon de livraison (brouillon) reprenant ce devis ?"); if (r) nav(`/stock/bons/modifier/${r.id}`); }}>Créer un bon de livraison</button>
+          <button className="btn dm-commandes-clients-creer" onClick={() => go(`/documents/${d.id}/commander`, "Transformer ce devis en bon de commande client (brouillon) ?", true)}>Transformer en commande</button>
           <button className="btn primaire d-creer" onClick={() => go(`/documents/${d.id}/transformer`, "Transformer ce devis en facture ?", true)}>Transformer en facture</button>
         </>}
+        {d.type === "Commande" && ["Valide", "PartiellementLivre"].includes(d.statut) && <>
+          {d.statut === "Valide" && !data.livraisons?.some((b: any) => b.statut !== "Annule") && <>
+            <button className="btn" onClick={() => go(`/documents/${d.id}/annuler`, "Annuler ce bon de commande ?")}>Annuler</button>
+            <button className="btn dm-factures-creer" title="Facturation directe, sans bon de livraison (prestations, vente sans sortie de stock séparée)"
+              onClick={() => go(`/documents/${d.id}/transformer`, "Facturer directement cette commande, sans bon de livraison ?", true)}>Facturer sans livraison</button>
+          </>}
+          {d.statut === "PartiellementLivre" && <button className="btn" title="Abandonner le reliquat non livré"
+            onClick={() => go(`/documents/${d.id}/solder`, "Solder cette commande ? Le reliquat non livré est abandonné.")}>Solder</button>}
+          <button className="btn primaire dm-livraisons-creer" onClick={async () => { const r = await action(() => api.post(`/bons-stock/depuis-devis/${d.id}`), setErr, "Créer un bon de livraison (brouillon) pour le reliquat à livrer ?"); if (r) nav(`/stock/bons/modifier/${r.id}`); }}>Livrer</button>
+        </>}
+        {d.type === "Commande" && data.livraisons?.some((b: any) => b.statut === "Valide" && !b.factureId) &&
+          <button className="btn dm-factures-creer" title="Facture brouillon regroupant les bons de livraison validés et non facturés de cette commande"
+            onClick={async () => {
+              const ids = data.livraisons.filter((b: any) => b.statut === "Valide" && !b.factureId).map((b: any) => b.id);
+              const r = await action(() => api.post(`/bons-stock/facturer`, { ids }), setErr, `Facturer ${ids.length} bon(s) de livraison de cette commande ?`);
+              if (r?.id) nav(`/documents/voir/${r.id}`);
+            }}>Facturer les livraisons</button>}
         {comptable && d.type === "Facture" && <>
           {d.statut !== "Paye" && <Link className="btn primaire dm-reglements-creer" to={`/reglements/nouveau?tierId=${d.tierId}&factureId=${d.id}`}>Encaisser</Link>}
           {d.statut !== "Paye" && <button className="btn dm-reglements-creer" onClick={() => setModal("traites")}>Générer des traites</button>}
@@ -329,18 +360,21 @@ export function DocumentView() {
             <dt>Référence client</dt><dd>{d.referenceClient}</dd>
             <dt>Objet</dt><dd>{d.objet}</dd>
             {d.documentOrigine && <><dt>Origine</dt><dd><Link to={`/documents/voir/${d.documentOrigineId}`}>{d.documentOrigine.type} {d.documentOrigine.numero}</Link></dd></>}
-            {data.derives.map((x: any) => <Fragment key={x.id}><dt>{x.type}</dt><dd><Link to={`/documents/voir/${x.id}`}>{x.numero ?? `brouillon #${x.id}`}</Link></dd></Fragment>)}
+            {data.derives.map((x: any) => <Fragment key={x.id}><dt>{TYPES_DOC[x.type] ?? x.type}</dt><dd><Link to={`/documents/voir/${x.id}`}>{x.numero ?? `brouillon #${x.id}`}</Link></dd></Fragment>)}
+            {data.livraisons?.map((b: any) => <Fragment key={`bl${b.id}`}><dt>Bon de livraison</dt><dd><Link to={`/stock/bons/voir/${b.id}`}>{b.numero ?? `brouillon #${b.id}`}</Link> — {date(b.date)} <Badge statut={b.statut} libelle={STATUTS_BL[b.statut] ?? b.statut} />{b.facture && <> — facture <Link to={`/documents/voir/${b.factureId}`}>{b.facture}</Link></>}</dd></Fragment>)}
           </dl>
         </div>
       </div>
 
       <div className="carte">
         <table className="table">
-          <thead><tr><th>Code</th><th>Désignation</th><th className="num">Qté</th><th>U.</th><th className="num">PU HT</th><th className="num">Rem. %</th><th className="num">TVA %</th><th className="num">Total HT</th></tr></thead>
+          <thead><tr><th>Code</th><th>Désignation</th><th className="num">Qté</th><th>U.</th><th className="num">PU HT</th><th className="num">Rem. %</th><th className="num">TVA %</th><th className="num">Total HT</th>{d.type === "Commande" && d.statut !== "Brouillon" && <><th className="num">Livré</th><th className="num">Reste</th></>}</tr></thead>
           <tbody>
             {d.lignes.map((x: any) => (
               <tr key={x.id}><td>{x.codeArticle}</td><td className="pre">{x.designation}{(x.lot || x.numerosSerie) && <div className="trace-doc">{x.lot && `Lot ${x.lot.numero}${x.lot.dateExpiration ? ` — exp. ${date(x.lot.dateExpiration)}` : ""}`}{x.numerosSerie && ` N° série : ${x.numerosSerie}`}</div>}</td><td className="num">{x.quantite}</td><td>{x.unite}</td>
-                <td className="num">{money(x.prixUnitaireHt)}</td><td className="num">{x.remisePct || ""}</td><td className="num">{x.tauxTvaValeur}</td><td className="num">{money(x.montantHt)}</td></tr>
+                <td className="num">{money(x.prixUnitaireHt)}</td><td className="num">{x.remisePct || ""}</td><td className="num">{x.tauxTvaValeur}</td><td className="num">{money(x.montantHt)}</td>
+                {d.type === "Commande" && d.statut !== "Brouillon" && <><td className="num">{x.quantiteLivree || ""}</td>
+                  <td className={"num" + (x.quantite - x.quantiteLivree > 0 && d.statut !== "Livre" ? " rouge" : "")}>{x.quantite - x.quantiteLivree > 0 ? r3(x.quantite - x.quantiteLivree) : "✓"}</td></>}</tr>
             ))}
           </tbody>
         </table>

@@ -237,7 +237,8 @@ public class InventaireLigne : Entity
 }
 
 // ------------------------------------------------------------------ Achats
-public enum StatutBonCommande { Brouillon, Valide, PartiellementRecu, Recu, Cloture, Annule }
+/// <summary>Envoyee / Transformee : statuts propres aux demandes de prix (jamais en attente de réception).</summary>
+public enum StatutBonCommande { Brouillon, Valide, PartiellementRecu, Recu, Cloture, Annule, Envoyee, Transformee }
 
 public class BonCommande : Entity
 {
@@ -250,6 +251,10 @@ public class BonCommande : Entity
     public DateOnly? DateLivraisonPrevue { get; set; }
     public StatutBonCommande Statut { get; set; } = StatutBonCommande.Brouillon;
     public bool GenereAutomatiquement { get; set; }
+    /// <summary>Demande de prix (devis fournisseur) : numérotée DP, ne se réceptionne pas ; se transforme en bon de commande.</summary>
+    public bool EstDemandePrix { get; set; }
+    /// <summary>Bon de commande : demande de prix dont il est issu.</summary>
+    public int? DemandePrixId { get; set; }
     public string? Notes { get; set; }
     public decimal TotalHt { get; set; }
     public decimal TotalTva { get; set; }

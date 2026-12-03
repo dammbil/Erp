@@ -114,7 +114,7 @@ public static class JoFotaraBuilder
         var taxe = piste != 1;
         var lignes = Lignes(d, categories);
 
-        if (d.Type == TypeDocument.Devis) err.Add("Un devis ne se déclare pas à JoFotara.");
+        if (d.Type is TypeDocument.Devis or TypeDocument.Commande) err.Add("Un devis ou une commande ne se déclare pas à JoFotara.");
         if (string.IsNullOrWhiteSpace(d.Numero)) err.Add("La pièce doit être validée (numéro attribué) avant l'envoi à JoFotara.");
         if (lignes.Count == 0) err.Add("La pièce ne comporte aucune ligne.");
         var tin = Chiffres(soc.MatriculeFiscal);
