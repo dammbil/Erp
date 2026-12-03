@@ -278,7 +278,7 @@ public class ComptabiliteService(ErpDbContext db, Droits droits, AccesDepots acc
         await Actif();
         var cles = await db.Ecritures.AsNoTracking().Where(e => e.CleSource != null && e.Date >= du.AddDays(-31) && e.Date <= au.AddDays(31)).Select(e => e.CleSource!).ToListAsync();
         var set = cles.ToHashSet();
-        var fv = await db.Documents.AsNoTracking().Where(d => Comptables.Contains(d.Statut) && (d.Type == TypeDocument.Facture || d.Type == TypeDocument.Avoir) && d.Date >= du && d.Date <= au).Select(d => d.Id).ToListAsync();
+        var fv = await db.Documents.AsNoTracking().Where(d => Comptables.Contains(d.Statut) && (d.Type == TypeDocument.Facture || d.Type == TypeDocument.Avoir) && d.TicketPosId == null && d.Date >= du && d.Date <= au).Select(d => d.Id).ToListAsync();
         var fa = await db.FacturesAchat.AsNoTracking().Where(f => f.Statut != StatutFactureAchat.Brouillon && f.Statut != StatutFactureAchat.Annulee && f.Date >= du && f.Date <= au).Select(f => f.Id).ToListAsync();
         var rg = await db.Reglements.AsNoTracking().Where(r => r.Date >= du && r.Date <= au).Select(r => r.Id).ToListAsync();
         var pf = await db.PaiementsFournisseur.AsNoTracking().Where(r => r.Date >= du && r.Date <= au).Select(r => r.Id).ToListAsync();
@@ -320,7 +320,8 @@ public class ComptabiliteService(ErpDbContext db, Droits droits, AccesDepots acc
         if (sources.Contains("ventes"))
         {
             var docs = await db.Documents.AsNoTracking().Include(d => d.Lignes).ThenInclude(l => l.Article).Include(d => d.Tier)
-                .Where(d => Comptables.Contains(d.Statut) && (d.Type == TypeDocument.Facture || d.Type == TypeDocument.Avoir) && d.Date >= s.Du && d.Date <= s.Au)
+                // facture d'un ticket de caisse : la vente est comptabilisée par le journal du point de vente
+                .Where(d => Comptables.Contains(d.Statut) && (d.Type == TypeDocument.Facture || d.Type == TypeDocument.Avoir) && d.TicketPosId == null && d.Date >= s.Du && d.Date <= s.Au)
                 .OrderBy(d => d.Date).ThenBy(d => d.Id).ToListAsync();
             foreach (var d in docs) await Generer($"FV:{d.Id}", () => Vente(d, k));
         }

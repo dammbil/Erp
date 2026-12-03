@@ -76,7 +76,8 @@ public class PosController(ErpDbContext db, PosService service, CaisseService ca
         return await r.OrderByDescending(t => t.Id).Take(500).Select(t => new
         {
             t.Id, t.Numero, t.Date, t.DateHeure, t.ClientNom, t.TotalTtc, t.Statut, t.Utilisateur, Caisse = t.Caisse == null ? null : t.Caisse.Libelle,
-            t.RemplaceParId, t.RemplaceId, t.NbModifications, Session = db.SessionsPos.Where(x => x.Id == t.SessionPosId).Select(x => new { x.Numero, x.Statut }).FirstOrDefault(),
+            t.RemplaceParId, t.RemplaceId, t.NbModifications, t.FactureId, t.TierId,
+            Facture = db.Documents.Where(d => d.Id == t.FactureId).Select(d => d.Numero).FirstOrDefault(), Session = db.SessionsPos.Where(x => x.Id == t.SessionPosId).Select(x => new { x.Numero, x.Statut }).FirstOrDefault(),
             Articles = t.Lignes.Count, Paiements = t.Paiements.Select(x => x.ModePaiement!.Libelle).ToList()
         }).ToListAsync();
     }
@@ -94,7 +95,8 @@ public class PosController(ErpDbContext db, PosService service, CaisseService ca
         {
             t.Id, t.Numero, t.Date, t.DateHeure, t.ClientNom, ClientMf = t.Tier?.MatriculeFiscal, t.Statut, t.TotalHt, t.TotalTva, t.TotalRemise, t.TotalTtc,
             t.MontantRecu, t.MontantRendu, t.Notes, t.MotifAnnulation, Caisse = t.Caisse?.Libelle, Caissier = caissier ?? t.Utilisateur,
-            t.RemiseGlobalePct, t.TierId, t.RemplaceId, t.RemplaceParId, t.SessionPosId, t.NbModifications, t.ModifieLe,
+            t.RemiseGlobalePct, t.TierId, t.RemplaceId, t.RemplaceParId, t.SessionPosId, t.NbModifications, t.ModifieLe, t.FactureId,
+            Facture = await db.Documents.Where(d => d.Id == t.FactureId).Select(d => d.Numero).FirstOrDefaultAsync(),
             Session = await db.SessionsPos.Where(x => x.Id == t.SessionPosId).Select(x => x.Numero).FirstOrDefaultAsync(),
             SessionStatut = await db.SessionsPos.Where(x => x.Id == t.SessionPosId).Select(x => (StatutSessionPos?)x.Statut).FirstOrDefaultAsync(),
             SessionCourante = await service.SessionCourante(t.SessionPosId),
@@ -117,6 +119,20 @@ public class PosController(ErpDbContext db, PosService service, CaisseService ca
     }
 
     public record AnnulationSaisie(string? Motif);
+
+    /// <summary>Client de la facture d'un ticket : existant (TierId) ou créé à la volée (NouveauClient).</summary>
+    public record FactureTicketSaisie(int? TierId, Tier? NouveauClient);
+
+    /// <summary>Facture du ticket à la demande du client (droit de création des factures ; création du client avec le droit Tiers).</summary>
+    [HttpPost("tickets/{id:int}/facturer")]
+    public async Task<object> Facturer(int id, FactureTicketSaisie s, [FromServices] DocumentService documents, [FromServices] Droits droits)
+    {
+        await service.VerifierActif();
+        await droits.Exiger(Modules.Factures, ActionDroit.Creer);
+        if (s.NouveauClient != null && !string.IsNullOrWhiteSpace(s.NouveauClient.RaisonSociale)) await droits.Exiger(Modules.Tiers, ActionDroit.Creer);
+        var f = await documents.FacturerTicket(id, s.TierId, s.NouveauClient, User.Identity?.Name);
+        return new { f.Id, f.Numero, f.TotalTtc, f.Statut };
+    }
 
     [Droit(ActionDroit.Supprimer), HttpPost("tickets/{id:int}/annuler")]
     public async Task<object> Annuler(int id, AnnulationSaisie s) { var t = await service.Annuler(id, s.Motif); return new { t.Id, t.Statut }; }
