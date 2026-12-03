@@ -178,13 +178,13 @@ public class BordereauxController(ErpDbContext db, Droits droits, SequenceServic
         return new { b.Id, b.Statut, b.DateRemise };
     }
 
-    /// <summary>Suppression d'un bordereau pas encore remis en banque : les chèques et traites redeviennent disponibles.</summary>
+    /// <summary>Suppression d'un bordereau non crédité (préparé, remis ou annulé) : les chèques et traites redeviennent disponibles.</summary>
     [HttpDelete("{id:int}")]
     public async Task<IActionResult> Supprimer(int id)
     {
         var b = await db.Bordereaux.Include(x => x.Lignes).FirstOrDefaultAsync(x => x.Id == id) ?? throw new ErreurMetier("Bordereau introuvable.");
         await Verifier(b.Type, ActionDroit.Supprimer);
-        if (b.Statut != StatutBordereau.Prepare) throw new ErreurMetier("Un bordereau remis en banque ne se supprime pas : annulez-le (s'il n'est pas crédité).");
+        if (b.Statut == StatutBordereau.Credite) throw new ErreurMetier("Un bordereau crédité ne se supprime pas : ses impayés se gèrent dans le suivi des impayés.");
         await using var tx = await db.Database.BeginTransactionAsync();
         foreach (var l in b.Lignes.Where(l => l.TraiteId != null))
             if (await db.Traites.FindAsync(l.TraiteId) is { Statut: StatutTraite.RemiseEncaissement } t) t.Statut = l.StatutAvant ?? StatutTraite.Acceptee;
