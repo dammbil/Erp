@@ -63,7 +63,7 @@ public class EfactureService(ErpDbContext db, DocumentService documents, TtnClie
 
     public static bool Concernee(Document d, Parametres p)
     {
-        if (d.Type == TypeDocument.Devis || d.Tier?.FactureElectronique == false) return false;
+        if (d.Type is TypeDocument.Devis or TypeDocument.Commande || d.Tier?.FactureElectronique == false) return false;
         return p.EfacturePerimetre switch
         {
             PerimetreEfacture.Manuel => false,
@@ -414,7 +414,7 @@ public class EfactureService(ErpDbContext db, DocumentService documents, TtnClie
             try
             {
                 var num = XDocument.Parse(f.Xml.TrimStart('﻿')).Root?.Element("InvoiceBody")?.Element("Bgm")?.Element("DocumentIdentifier")?.Value.Trim();
-                var id = await db.Documents.Where(d => d.Numero == num && d.Type != TypeDocument.Devis).Select(d => (int?)d.Id).FirstOrDefaultAsync()
+                var id = await db.Documents.Where(d => d.Numero == num && (d.Type == TypeDocument.Facture || d.Type == TypeDocument.Avoir)).Select(d => (int?)d.Id).FirstOrDefaultAsync()
                          ?? throw new ErreurMetier($"aucune facture n° {num}.");
                 await ImporterSigne(id, f.Xml);
                 ok++;

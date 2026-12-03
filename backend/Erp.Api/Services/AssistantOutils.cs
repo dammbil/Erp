@@ -142,7 +142,7 @@ public class AssistantOutils(ErpDbContext db, AccesDepots acces, Droits droits)
         var ca = await ventes.Where(d => d.Date >= a.Du && d.Date <= a.Au).SumAsync(d => (decimal?)(d.Type == TypeDocument.Facture ? d.TotalHt : d.Type == TypeDocument.Avoir ? -d.TotalHt : 0)) ?? 0;
         var dette = await db.FacturesAchat.AsNoTracking().Where(f => voirAchats && f.FournisseurId == t.Id && !f.EstAvoir && (f.Statut == StatutFactureAchat.Validee || f.Statut == StatutFactureAchat.PayeePartiel))
             .SumAsync(f => (decimal?)(f.TotalTtc - f.MontantRegle)) ?? 0;
-        var der = await ventes.Where(d => d.Type != TypeDocument.Devis).OrderByDescending(d => d.Date).Take(a.Limite)
+        var der = await ventes.Where(d => (d.Type == TypeDocument.Facture || d.Type == TypeDocument.Avoir)).OrderByDescending(d => d.Date).Take(a.Limite)
             .Select(d => new { d.Numero, d.Type, d.Date, d.TotalTtc, Reste = d.TotalTtc - d.MontantRegle }).ToListAsync();
         var role = string.Join(" et ", new[] { t.EstClient ? "client" : null, t.EstFournisseur ? "fournisseur" : null }.Where(x => x != null));
         return new($"{t.RaisonSociale} ({t.Code})",
@@ -449,7 +449,7 @@ public class AssistantOutils(ErpDbContext db, AccesDepots acces, Droits droits)
 
     async Task<ResultatOutil> Efacture(ArgsOutil a)
     {
-        var q = db.Documents.AsNoTracking().Where(d => d.Type != TypeDocument.Devis && Comptables.Contains(d.Statut) && d.Date >= a.Du && d.Date <= a.Au);
+        var q = db.Documents.AsNoTracking().Where(d => (d.Type == TypeDocument.Facture || d.Type == TypeDocument.Avoir) && Comptables.Contains(d.Statut) && d.Date >= a.Du && d.Date <= a.Au);
         var etats = await q.Select(d => db.FacturesElectroniques.Where(e => e.DocumentId == d.Id).Select(e => (StatutEfacture?)e.Statut).FirstOrDefault())
             .GroupBy(s => s).Select(g => new { g.Key, Nb = g.Count() }).ToListAsync();
         var refus = await q.Where(d => db.FacturesElectroniques.Any(e => e.DocumentId == d.Id && (e.Statut == StatutEfacture.Rejete || e.Statut == StatutEfacture.Erreur)))
@@ -583,11 +583,12 @@ public class AssistantOutils(ErpDbContext db, AccesDepots acces, Droits droits)
             .SumAsync(f => (decimal?)(f.TotalTtc - f.MontantRegle)) ?? 0;
         var devis = await db.Documents.CountAsync(d => d.Type == TypeDocument.Devis && d.Statut == StatutDocument.Valide);
         var cmd = await db.BonsCommande.CountAsync(b => b.Statut == StatutBonCommande.Valide || b.Statut == StatutBonCommande.PartiellementRecu);
+        var cmdClients = await db.Documents.CountAsync(d => d.Type == TypeDocument.Commande && (d.Statut == StatutDocument.Valide || d.Statut == StatutDocument.PartiellementLivre));
         var caMois = await Ca(debutMois); var caAn = await Ca(debutAn);
         List<object?[]> l =
         [
             ["CA HT du mois", caMois], ["CA HT de l'année", caAn], ["Encours clients", encours], ["Dont échu", echu],
-            ["Dettes fournisseurs", dettes], ["Devis en cours", devis], ["Commandes fournisseurs en attente", cmd],
+            ["Dettes fournisseurs", dettes], ["Devis en cours", devis], ["Commandes clients à livrer", cmdClients], ["Commandes fournisseurs en attente", cmd],
         ];
         return new("Résumé de l'activité", $"CA du mois {M(caMois)} {dev} HT, de l'année {M(caAn)} {dev} HT ; encours clients {M(encours)} {dev} dont {M(echu)} {dev} échu ; "
             + $"dettes fournisseurs {M(dettes)} {dev}.", ["Indicateur", "Valeur"], l, "/");
@@ -860,6 +861,8 @@ public class AssistantOutils(ErpDbContext db, AccesDepots acces, Droits droits)
             (await db.Stocks.AsNoTracking().Where(x => x.Quantite > 0 && x.Lot != null && x.Lot.DateExpiration != null && x.Lot.DateExpiration <= auj.AddDays(30)).Select(x => x.LotId).Distinct().CountAsync(), null));
         await Si(Modules.Devis, "Devis à relancer (validés depuis plus de 15 jours)", async () =>
             (await db.Documents.AsNoTracking().CountAsync(d => d.Type == TypeDocument.Devis && d.Statut == StatutDocument.Valide && d.Date <= auj.AddDays(-15)), null));
+        await Si(Modules.CommandesClients, "Commandes clients à livrer depuis plus de 7 jours", async () =>
+            (await db.Documents.AsNoTracking().CountAsync(d => d.Type == TypeDocument.Commande && (d.Statut == StatutDocument.Valide || d.Statut == StatutDocument.PartiellementLivre) && d.Date <= auj.AddDays(-7)), null));
         await Si(Modules.Commandes, "Commandes fournisseurs en retard de livraison", async () =>
             (await db.BonsCommande.AsNoTracking().CountAsync(b => (b.Statut == StatutBonCommande.Valide || b.Statut == StatutBonCommande.PartiellementRecu) && b.DateLivraisonPrevue < auj), null));
         if (await db.Parametres.AsNoTracking().Select(p => p.CaisseActive).FirstAsync())

@@ -18,7 +18,7 @@ public class DashboardController(ErpDbContext db) : ControllerBase
         var debutMois = new DateOnly(today.Year, today.Month, 1);
         var debutAnnee = new DateOnly(today.Year, 1, 1);
         var comptables = new[] { StatutDocument.Valide, StatutDocument.PayePartiel, StatutDocument.Paye };
-        var ventes = db.Documents.Where(d => comptables.Contains(d.Statut) && d.Type != TypeDocument.Devis);
+        var ventes = db.Documents.Where(d => comptables.Contains(d.Statut) && (d.Type == TypeDocument.Facture || d.Type == TypeDocument.Avoir));
 
         async Task<decimal> Ca(DateOnly du) =>
             await ventes.Where(d => d.Date >= du && d.Type == TypeDocument.Facture).SumAsync(d => d.TotalHt)

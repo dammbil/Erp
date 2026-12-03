@@ -14,7 +14,7 @@ public record ImputationAvoir(int FactureId, decimal Montant);
 [ModuleDynamique]
 public class DocumentsController(ErpDbContext db, DocumentService service, EfactureService efacture, Droits droits) : ControllerBase
 {
-    static string ModuleDe(TypeDocument t) => t == TypeDocument.Devis ? Modules.Devis : Modules.Factures;
+    static string ModuleDe(TypeDocument t) => t switch { TypeDocument.Devis => Modules.Devis, TypeDocument.Commande => Modules.CommandesClients, _ => Modules.Factures };
 
     async Task Exiger(int id, ActionDroit a)
     {
@@ -34,6 +34,7 @@ public class DocumentsController(ErpDbContext db, DocumentService service, Efact
         {
             var visibles = new List<TypeDocument>();
             if (await droits.Peut(Modules.Devis, ActionDroit.Lire)) visibles.Add(TypeDocument.Devis);
+            if (await droits.Peut(Modules.CommandesClients, ActionDroit.Lire)) visibles.Add(TypeDocument.Commande);
             if (await droits.Peut(Modules.Factures, ActionDroit.Lire)) visibles.AddRange([TypeDocument.Facture, TypeDocument.Avoir]);
             if (visibles.Count == 0) await droits.Exiger(Modules.Factures, ActionDroit.Lire);
             r = r.Where(d => visibles.Contains(d.Type));
@@ -84,7 +85,11 @@ public class DocumentsController(ErpDbContext db, DocumentService service, Efact
                     e.DerniereConsultation, e.Signataire, e.TtnRetour, e.TtnDate, Signe = e.XmlSigne != null, RetourTtn = e.XmlTtn != null })
                 .FirstOrDefaultAsync(),
             derives = await db.Documents.AsNoTracking().Where(x => x.DocumentOrigineId == id)
-                .Select(x => new { x.Id, x.Type, x.Numero, x.Statut, x.TotalTtc }).ToListAsync()
+                .Select(x => new { x.Id, x.Type, x.Numero, x.Statut, x.TotalTtc }).ToListAsync(),
+            livraisons = await db.BonsStock.AsNoTracking().Where(b => b.DocumentOrigineId == id && b.Type == TypeBonStock.Livraison)
+                .OrderBy(b => b.Date).Select(b => new { b.Id, b.Numero, b.Date, b.Statut, b.FactureId,
+                    Facture = db.Documents.Where(f => f.Id == b.FactureId).Select(f => f.Numero).FirstOrDefault(),
+                    Quantite = b.Lignes.Sum(l => l.Quantite) }).ToListAsync()
         };
     }
 
@@ -116,6 +121,19 @@ public class DocumentsController(ErpDbContext db, DocumentService service, Efact
 
     [HttpPost("{id:int}/transformer")]
     public async Task<Document> Transformer(int id) { await Exiger(id, ActionDroit.Modifier); await droits.Exiger(Modules.Factures, ActionDroit.Creer); return await service.TransformerEnFacture(id, Utilisateur); }
+
+    /// <summary>Devis validé → bon de commande client (brouillon).</summary>
+    [HttpPost("{id:int}/commander")]
+    public async Task<Document> Commander(int id)
+    {
+        await Exiger(id, ActionDroit.Modifier);
+        await droits.Exiger(Modules.CommandesClients, ActionDroit.Creer);
+        return await service.TransformerEnCommande(id, Utilisateur);
+    }
+
+    /// <summary>Commande partiellement livrée : solde (reliquat abandonné).</summary>
+    [HttpPost("{id:int}/solder")]
+    public async Task<Document> Solder(int id) { await Exiger(id, ActionDroit.Modifier); return await service.SolderCommande(id); }
 
     [HttpPost("{id:int}/dupliquer")]
     public async Task<Document> Dupliquer(int id) { await Exiger(id, ActionDroit.Creer); return await service.Dupliquer(id, Utilisateur); }

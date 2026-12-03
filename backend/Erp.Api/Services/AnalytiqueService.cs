@@ -360,7 +360,7 @@ public class AnalytiqueService(ErpDbContext db, AccesDepots acces, Droits droits
         IQueryable<SourceCandidate> query;
         if (type == TypeSourceAnalytique.FactureVente)
         {
-            query = db.Documents.AsNoTracking().Where(d => d.Type != TypeDocument.Devis
+            query = db.Documents.AsNoTracking().Where(d => (d.Type == TypeDocument.Facture || d.Type == TypeDocument.Avoir)
                 && (d.Statut == StatutDocument.Valide || d.Statut == StatutDocument.PayePartiel || d.Statut == StatutDocument.Paye)
                 && (depots == null || d.DepotId != null && depots.Contains(d.DepotId.Value))
                 && (depotId == null || d.DepotId == null || d.DepotId == depotId))

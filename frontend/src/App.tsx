@@ -95,10 +95,10 @@ const MENU: ModuleMenu[] = [
     { titre: "Déclarations", liens: [["/paie/etats", "États et déclarations"]] },
     { titre: "Outils et réglages", liens: [["/paie/simulateur", "Simulateur net ↔ brut"], ["/paie/parametres", "Taux, barème et rubriques"]] }] },
   { id: "achats", titre: "Achats", icone: "achats", sections: [
-    { titre: "Approvisionnement", liens: [["/achats/proposition", "Réapprovisionnement"], ["/achats/commandes", "Bons de commande"], ["/achats/receptions", "Réceptions"], ["/achats/a-facturer", "Réceptions à facturer"]] },
+    { titre: "Approvisionnement", liens: [["/achats/proposition", "Réapprovisionnement"], ["/achats/demandes", "Demandes de prix"], ["/achats/commandes", "Bons de commande"], ["/achats/receptions", "Réceptions"], ["/achats/a-facturer", "Réceptions à facturer"]] },
     { titre: "Factures & charges", liens: [["/achats/factures", "Factures fournisseurs"], ["/achats/factures?avoirs=1", "Avoirs fournisseurs"], ["/achats/charges", "Charges récurrentes"], ["/achats/analyse-charges", "Analyse des charges"]] }] },
   { id: "ventes", titre: "Ventes", icone: "ventes", sections: [
-    { liens: [["/documents/devis", "Devis"], ["/documents/factures", "Factures"], ["/documents/avoirs", "Avoirs"]] },
+    { liens: [["/documents/devis", "Devis"], ["/documents/commandes", "Bons de commande"], ["/documents/factures", "Factures"], ["/documents/avoirs", "Avoirs"]] },
     { titre: "Point de vente", liens: [["/pos", "Ouvrir le point de vente"], ["/pos/tickets", "Tickets de caisse"], ["/pos/sessions", "Sessions de caisse"], ["/pos/rapport", "Rapport journalier (Z)"]] },
     { titre: "Facture électronique", liens: [["/efactures", "El Fatoora (TTN)"]] }] },
   { id: "restauration", titre: "Restauration, café et traiteur", icone: "restauration", sections: [
@@ -395,6 +395,8 @@ export default function App() {
                 <Route path="/stock/expirations" element={<Expirations />} />
                 <Route path="/stock/inventaires" element={<InventairesList />} />
                 <Route path="/stock/inventaires/:id" element={<InventaireSaisie />} />
+                <Route path="/achats/demandes" element={<CommandesList demandes />} />
+                <Route path="/achats/demandes/nouveau" element={<CommandeForm demandes />} />
                 <Route path="/achats/commandes" element={<CommandesList />} />
                 <Route path="/achats/commandes/nouveau" element={<CommandeForm />} />
                 <Route path="/achats/commandes/:id" element={<CommandeView />} />

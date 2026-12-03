@@ -132,7 +132,7 @@ public class TierService(ErpDbContext db, SequenceService sequences)
 
     public async Task<EncoursTier> Encours(int tierId, decimal plafond)
     {
-        var docs = await db.Documents.Where(d => d.TierId == tierId && Comptables.Contains(d.Statut) && d.Type != TypeDocument.Devis)
+        var docs = await db.Documents.Where(d => d.TierId == tierId && Comptables.Contains(d.Statut) && (d.Type == TypeDocument.Facture || d.Type == TypeDocument.Avoir))
             .Select(d => new { d.Type, Reste = d.TotalTtc - d.MontantRegle, d.DateEcheance }).ToListAsync();
         var f = docs.Where(d => d.Type == TypeDocument.Facture).Sum(d => d.Reste);
         var a = docs.Where(d => d.Type == TypeDocument.Avoir).Sum(d => d.Reste);
