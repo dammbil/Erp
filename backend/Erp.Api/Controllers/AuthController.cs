@@ -48,7 +48,9 @@ public class AuthController(ErpDbContext db) : ControllerBase
     [AllowAnonymous, HttpPost("login")]
     public async Task<IActionResult> Login(Connexion c)
     {
-        var u = await db.Utilisateurs.Include(x => x.Profil).ThenInclude(p => p!.Droits).FirstOrDefaultAsync(x => x.Login == c.Login && x.Actif);
+        var u = await db.Utilisateurs.Include(x => x.Profil).ThenInclude(p => p!.Droits)
+            .Include(x => x.ProfilsSupplementaires).ThenInclude(x => x.Profil).ThenInclude(p => p!.Droits)
+            .FirstOrDefaultAsync(x => x.Login == c.Login && x.Actif);
         if (u == null || Hasher.VerifyHashedPassword(u, u.PasswordHash, c.MotDePasse) == PasswordVerificationResult.Failed)
             return Unauthorized(new { message = "Identifiant ou mot de passe incorrect." });
         var id = new ClaimsIdentity(new[]
@@ -72,8 +74,8 @@ public class AuthController(ErpDbContext db) : ControllerBase
 
     static object Infos(Utilisateur u) => new
     {
-        login = u.Login, nom = u.NomComplet, role = u.Role.ToString(), profil = u.Profil?.Nom,
-        droits = Droits.Calculer(u.Role == RoleUtilisateur.Admin, u.Profil?.Droits.ToDictionary(d => d.Module) ?? new())
+        login = u.Login, nom = u.NomComplet, role = u.Role.ToString(), profil = string.Join(" + ", u.TousProfils().Select(p => p.Nom)),
+        droits = Droits.Calculer(u.Role == RoleUtilisateur.Admin, ProfilDroit.Cumuler(u.TousProfils()))
     };
 
     /// <summary>Utilisateur connecté, rôle et droits relus en base (un changement s'applique sans reconnexion).</summary>
@@ -81,6 +83,7 @@ public class AuthController(ErpDbContext db) : ControllerBase
     public async Task<IActionResult> Moi()
     {
         var u = await db.Utilisateurs.AsNoTracking().Include(x => x.Profil).ThenInclude(p => p!.Droits)
+            .Include(x => x.ProfilsSupplementaires).ThenInclude(x => x.Profil).ThenInclude(p => p!.Droits)
             .FirstOrDefaultAsync(x => x.Login == User.Identity!.Name && x.Actif);
         if (u == null) { await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme); return Unauthorized(); }
         return Ok(Infos(u));

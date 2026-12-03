@@ -472,5 +472,18 @@ public class Utilisateur : Entity
     /// <summary>Profil de droits (les administrateurs ont tous les droits).</summary>
     public int? ProfilId { get; set; }
     public Profil? Profil { get; set; }
+    /// <summary>Profils supplémentaires : les droits s'additionnent à ceux du profil principal (ex. Vendeur + Caissier).</summary>
+    public List<UtilisateurProfil> ProfilsSupplementaires { get; set; } = new();
     public bool Actif { get; set; } = true;
+
+    /// <summary>Tous les profils de l'utilisateur (principal puis supplémentaires), chargés.</summary>
+    public IEnumerable<Profil> TousProfils() =>
+        (Profil == null ? [] : new[] { Profil }).Concat(ProfilsSupplementaires.Where(x => x.Profil != null).Select(x => x.Profil!)).DistinctBy(p => p.Id);
+}
+
+public class UtilisateurProfil : Entity
+{
+    public int UtilisateurId { get; set; }
+    public int ProfilId { get; set; }
+    public Profil? Profil { get; set; }
 }

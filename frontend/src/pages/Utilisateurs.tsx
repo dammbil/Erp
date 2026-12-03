@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { api } from "../api";
 import { useAuth } from "../App";
-import { Badge, Erreur, Field, Info, Modal, Options, PageHeader, action, bind, useListes, useLoad } from "../ui";
+import { Badge, Erreur, Field, Info, Modal, PageHeader, action, bind, useListes, useLoad } from "../ui";
 
 const ACTIONS: [string, string][] = [["lire", "Lecture"], ["creer", "Création"], ["modifier", "Modification"], ["supprimer", "Suppression"]];
 const CLE_ACTION: Record<string, string> = { lire: "Lire", creer: "Creer", modifier: "Modifier", supprimer: "Supprimer" };
@@ -31,50 +31,67 @@ function ListeUtilisateurs() {
   const { data: caisses } = useLoad<any[]>(caisseActive ? "/utilisateurs/caisses" : null, [caisseActive]);
   const [edit, setEdit] = useState<any>(null);
   const [err, setErr] = useState<string | null>(null);
+  const [onglet, setOnglet] = useState<"compte" | "depots" | "caisses" | "droits">("compte");
   const b = edit ? bind(edit, setEdit) : null;
+  const ouvrir = (u: any) => { setErr(null); setOnglet("compte"); setEdit(u); };
   const listeDepots = depots ?? l?.depots ?? [];
   const nomDepot = (id: number) => listeDepots.find((d: any) => d.id === id)?.code ?? id;
   return (
     <>
       <div className="actions" style={{ justifyContent: "flex-end" }}>
-        <button className="btn primaire d-creer" onClick={() => { setErr(null); setEdit({ id: 0, login: "", nomComplet: "", role: "Utilisateur", actif: true, tousDepots: false, depotIds: [], motDePasse: "", profilId: profils?.[0]?.id ?? null, caisses: [] }); }}>+ Utilisateur</button>
+        <button className="btn primaire d-creer" onClick={() => ouvrir({ id: 0, login: "", nomComplet: "", role: "Utilisateur", actif: true, tousDepots: false, depotIds: [], motDePasse: "", profilIds: [], caisses: [] })}>+ Utilisateur</button>
       </div>
-      <Info>Les droits de chaque utilisateur viennent de son profil (lecture, création, modification, suppression par module) ; les administrateurs ont tous les droits. Un utilisateur ne voit en outre que les dépôts qui lui sont affectés et les articles présents dans ces dépôts.</Info>
+      <Info>Les droits de chaque utilisateur viennent de ses profils (lecture, création, modification, suppression par module) : avec plusieurs profils, les droits s'additionnent. Les administrateurs ont tous les droits. Un utilisateur ne voit en outre que les dépôts qui lui sont affectés et les articles présents dans ces dépôts.</Info>
       <table className="table">
         <thead><tr><th>Identifiant</th><th>Nom</th><th>Rôle / profil</th><th>Dépôts</th><th>État</th></tr></thead>
         <tbody>
           {data?.map((u) => (
-            <tr key={u.id} className={`clic ${u.actif ? "" : "inactif"}`} onClick={() => { setErr(null); setEdit({ ...u, motDePasse: "" }); }}>
+            <tr key={u.id} className={`clic ${u.actif ? "" : "inactif"}`} onClick={() => ouvrir({ ...u, motDePasse: "", profilIds: u.profilIds ?? (u.profilId ? [u.profilId] : []) })}>
               <td>{u.login}</td><td>{u.nomComplet}</td>
-              <td>{u.role === "Admin" ? <span className="badge b-bleu">Administrateur</span> : u.profil ?? <span className="badge b-orange">sans profil</span>}</td>
+              <td>{u.role === "Admin" ? <span className="badge b-bleu">Administrateur</span> : (u.profils ?? (u.profil ? [u.profil] : [])).length
+                ? (u.profils ?? [u.profil]).map((n: string, i: number) => <span key={n} className={`badge ${i === 0 ? "b-vert" : ""}`} style={{ marginInlineEnd: 4 }}>{n}</span>)
+                : <span className="badge b-orange">sans profil</span>}</td>
               <td>{u.tousDepots ? <i>Tous</i> : u.depotIds.map(nomDepot).join(", ")}</td><td>{u.actif ? "Actif" : "Désactivé"}</td>
             </tr>
           ))}
         </tbody>
       </table>
       {edit && b && (
-        <Modal titre={edit.id ? edit.login : "Nouvel utilisateur"} onClose={() => setEdit(null)} large>
-          <Erreur msg={err} />
-          <div className="form-grille">
-            <Field label="Identifiant"><input {...b.text("login")} /></Field>
-            <Field label="Nom complet"><input {...b.text("nomComplet")} /></Field>
-            <Field label="Rôle"><select {...b.select("role", false)}><option value="Utilisateur">Utilisateur</option><option value="Admin">Administrateur (tous les droits)</option></select></Field>
-            {edit.role !== "Admin" && <Field label="Profil de droits *"><select {...b.select("profilId")}><Options items={profils ?? undefined} label="nom" vide="Choisir…" /></select></Field>}
-            <Field label={edit.id ? "Nouveau mot de passe (vide = inchangé)" : "Mot de passe"}><input type="password" {...b.text("motDePasse")} autoComplete="new-password" /></Field>
-            <div className="field checks"><span>Accès</span>
-              <label><input {...b.check("tousDepots")} disabled={edit.role === "Admin"} /> Tous les dépôts</label>
-              <label><input {...b.check("actif")} /> Compte actif</label>
-            </div>
-            {!edit.tousDepots && edit.role !== "Admin" && (
-              <ChoixDepots depots={listeDepots} valeur={edit.depotIds} onChange={(depotIds) => setEdit({ ...edit, depotIds })} />
-            )}
-            {caisseActive && caisses && <ChoixCaisses caisses={caisses} userId={edit.id} valeur={edit.caisses ?? []} onChange={(c) => setEdit({ ...edit, caisses: c })} />}
-            <ResumeAcces edit={edit} profils={profils ?? []} depots={listeDepots} caisses={caisses ?? []} />
+        <Modal titre={edit.id ? `${edit.login}${edit.nomComplet ? " — " + edit.nomComplet : ""}` : "Nouvel utilisateur"} onClose={() => setEdit(null)} large>
+          <div className="onglets u-onglets">
+            <button className={onglet === "compte" ? "actif" : ""} onClick={() => setOnglet("compte")}>Compte et profils</button>
+            {edit.role !== "Admin" && <button className={onglet === "depots" ? "actif" : ""} onClick={() => setOnglet("depots")}>
+              Dépôts <small className="aide">({edit.tousDepots ? "tous" : edit.depotIds.length})</small></button>}
+            {caisseActive && caisses && <button className={onglet === "caisses" ? "actif" : ""} onClick={() => setOnglet("caisses")}>
+              Caisses <small className="aide">({(edit.caisses ?? []).length})</small></button>}
+            <button className={onglet === "droits" ? "actif" : ""} onClick={() => setOnglet("droits")}>Droits effectifs</button>
           </div>
+          <Erreur msg={err} />
+          {onglet === "compte" && (
+            <div className="form-grille">
+              <Field label="Identifiant"><input {...b.text("login")} autoFocus={!edit.id} /></Field>
+              <Field label="Nom complet"><input {...b.text("nomComplet")} /></Field>
+              <Field label="Rôle"><select {...b.select("role", false)}><option value="Utilisateur">Utilisateur</option><option value="Admin">Administrateur (tous les droits)</option></select></Field>
+              <Field label={edit.id ? "Nouveau mot de passe (vide = inchangé)" : "Mot de passe (8 caractères min.)"}><input type="password" {...b.text("motDePasse")} autoComplete="new-password" /></Field>
+              <div className="field checks"><span>Accès</span>
+                <label><input {...b.check("tousDepots")} disabled={edit.role === "Admin"} /> Tous les dépôts</label>
+                <label><input {...b.check("actif")} /> Compte actif</label>
+              </div>
+              {edit.role !== "Admin" && <ChoixProfils profils={profils ?? []} valeur={edit.profilIds ?? []} onChange={(profilIds) => setEdit({ ...edit, profilIds })} />}
+            </div>
+          )}
+          {onglet === "depots" && edit.role !== "Admin" && (edit.tousDepots
+            ? <Info>Cet utilisateur a accès à tous les dépôts (case « Tous les dépôts » de l'onglet Compte).</Info>
+            : <div className="form-grille"><ChoixDepots depots={listeDepots} valeur={edit.depotIds} onChange={(depotIds) => setEdit({ ...edit, depotIds })} plein /></div>)}
+          {onglet === "caisses" && caisseActive && caisses && <div className="form-grille"><ChoixCaisses caisses={caisses} userId={edit.id} valeur={edit.caisses ?? []} onChange={(c) => setEdit({ ...edit, caisses: c })} /></div>}
+          {onglet === "droits" && <div className="form-grille"><ResumeAcces edit={edit} profils={profils ?? []} depots={listeDepots} caisses={caisses ?? []} /></div>}
           <div className="modal-actions">
             <button className="btn" onClick={() => setEdit(null)}>Annuler</button>
             <button className="btn primaire" onClick={async () => {
-              if (await action(() => (edit.id ? api.put(`/utilisateurs/${edit.id}`, edit) : api.post("/utilisateurs", edit)).then(() => true), setErr)) { setEdit(null); reload(); }
+              if (edit.role !== "Admin" && !(edit.profilIds ?? []).length) { setOnglet("compte"); setErr("Choisissez au moins un profil de droits."); return; }
+              if (edit.role !== "Admin" && !edit.tousDepots && !edit.depotIds.length) { setOnglet("depots"); setErr("Affectez au moins un dépôt (ou cochez « Tous les dépôts »)."); return; }
+              const corps = { ...edit, profilId: edit.profilIds?.[0] ?? null };
+              if (await action(() => (edit.id ? api.put(`/utilisateurs/${edit.id}`, corps) : api.post("/utilisateurs", corps)).then(() => true), setErr)) { setEdit(null); reload(); }
             }}>Enregistrer</button>
           </div>
         </Modal>
@@ -207,8 +224,34 @@ function Profils({ admin }: { admin: boolean }) {
   );
 }
 
+/** Profils de l'utilisateur : plusieurs possibles, droits cumulés ; le premier coché est le profil principal. */
+function ChoixProfils({ profils, valeur, onChange }: { profils: any[]; valeur: number[]; onChange: (ids: number[]) => void }) {
+  return (
+    <div className="field large">
+      <span>Profils de droits * <small className="aide">— plusieurs possibles : les droits s'additionnent ({valeur.length} choisi{valeur.length > 1 ? "s" : ""})</small></span>
+      <div className="u-profils">
+        {profils.map((p) => {
+          const i = valeur.indexOf(p.id);
+          return (
+            <label key={p.id} className={`u-profil ${i >= 0 ? "choisi" : ""}`}>
+              <input type="checkbox" checked={i >= 0} onChange={(e) => onChange(e.target.checked ? [...valeur, p.id] : valeur.filter((x) => x !== p.id))} />
+              <span>
+                <b>{p.nom}</b>
+                {i === 0 && valeur.length > 1 && <span className="u-principal">Principal</span>}
+                {i > 0 && <button type="button" className="btn lien" onClick={(e) => { e.preventDefault(); onChange([p.id, ...valeur.filter((x) => x !== p.id)]); }}>Définir comme principal</button>}
+                {p.description && <small>{p.description}</small>}
+              </span>
+            </label>
+          );
+        })}
+        {profils.length === 0 && <span className="aide">Aucun profil : créez-les dans l'onglet « Profils de droits ».</span>}
+      </div>
+    </div>
+  );
+}
+
 /** Dépôts affectés : liste en colonnes avec recherche, tout cocher / décocher, défilement si nombreux. */
-function ChoixDepots({ depots, valeur, onChange }: { depots: any[]; valeur: number[]; onChange: (ids: number[]) => void }) {
+function ChoixDepots({ depots, valeur, onChange, plein }: { depots: any[]; valeur: number[]; onChange: (ids: number[]) => void; plein?: boolean }) {
   const [q, setQ] = useState("");
   const s = q.trim().toLowerCase();
   const visibles = depots.filter((d) => !s || `${d.code} ${d.libelle}`.toLowerCase().includes(s));
@@ -220,7 +263,7 @@ function ChoixDepots({ depots, valeur, onChange }: { depots: any[]; valeur: numb
         <button type="button" className="btn lien" onClick={() => onChange([...new Set([...valeur, ...visibles.map((d) => d.id)])])}>Tout cocher</button>
         <button type="button" className="btn lien" onClick={() => onChange(valeur.filter((id) => !visibles.some((d) => d.id === id)))}>Tout décocher</button>
       </div>
-      <div className="choix-depots-liste">
+      <div className="choix-depots-liste" style={plein ? { maxHeight: "none" } : undefined}>
         {visibles.map((d) => (
           <label key={d.id} title={`${d.code} — ${d.libelle}`}>
             <input type="checkbox" checked={valeur.includes(d.id)} onChange={(e) => onChange(e.target.checked ? [...valeur, d.id] : valeur.filter((x) => x !== d.id))} />
@@ -268,7 +311,13 @@ function ResumeAcces({ edit, profils, depots, caisses }: { edit: any; profils: a
   if (!l) return null;
   const p = l.parametres;
   const admin = edit.role === "Admin";
-  const profil = profils.find((x) => x.id === edit.profilId);
+  // Droits cumulés de tous les profils choisis : une action est permise si l'un des profils l'accorde
+  const choisis = profils.filter((x) => (edit.profilIds ?? (edit.profilId ? [edit.profilId] : [])).includes(x.id));
+  const modules = [...new Set(choisis.flatMap((x) => x.droits.map((d: any) => d.module)))];
+  const profil = { droits: modules.map((m) => {
+    const ds = choisis.flatMap((x) => x.droits.filter((d: any) => d.module === m));
+    return { module: m, lire: ds.some((d: any) => d.lire || d.creer || d.modifier || d.supprimer), creer: ds.some((d: any) => d.creer), modifier: ds.some((d: any) => d.modifier), supprimer: ds.some((d: any) => d.supprimer) };
+  }) };
   const droit = (m: string) => admin || !!profil?.droits.find((d: any) => d.module === m && d.lire);
   const ecrit = (m: string) => admin || !!profil?.droits.find((d: any) => d.module === m && d.creer);
   const depotsVente = admin || edit.tousDepots ? "tous les dépôts" : depots.filter((d) => edit.depotIds.includes(d.id)).map((d) => d.libelle).join(", ") || "aucun dépôt";
@@ -276,48 +325,48 @@ function ResumeAcces({ edit, profils, depots, caisses }: { edit: any; profils: a
   const lignes: [string, boolean, string][] = [];
   if (p.posActive) lignes.push(["Point de vente", droit("pos") && ecrit("pos"),
     droit("pos") && ecrit("pos") ? `vend depuis : ${depotsVente}` + (p.caisseActive ? ` · espèces dans : ${sesCaisses.join(", ") || "aucune caisse (à affecter)"}` : "")
-      : droit("pos") ? "consultation seulement (pas de droit « création » sur le POS)" : "pas de droit « Point de vente » dans le profil"]);
+      : droit("pos") ? "consultation seulement (pas de droit « création » sur le POS)" : "pas de droit « Point de vente » dans les profils"]);
   if (p.caisseActive) lignes.push(["Caisse", droit("caisse") && sesCaisses.length > 0 || admin,
-    admin ? "toutes les caisses" : !droit("caisse") ? "pas de droit « Caisse » dans le profil" : sesCaisses.length ? sesCaisses.join(", ") : "droit présent mais aucune caisse affectée"]);
-  if (p.etiquettesActive) lignes.push(["Étiquettes", droit("etiquettes"), droit("etiquettes") ? "peut imprimer" : "pas de droit « Étiquettes » dans le profil"]);
-  if (p.bordereauChequesActive) lignes.push(["Bordereaux de chèques", droit("bordereaux-cheques"), droit("bordereaux-cheques") ? "accès" : "pas de droit dans le profil"]);
-  if (p.bordereauTraitesActive) lignes.push(["Bordereaux de traites", droit("bordereaux-traites"), droit("bordereaux-traites") ? "accès" : "pas de droit dans le profil"]);
+    admin ? "toutes les caisses" : !droit("caisse") ? "pas de droit « Caisse » dans les profils" : sesCaisses.length ? sesCaisses.join(", ") : "droit présent mais aucune caisse affectée"]);
+  if (p.etiquettesActive) lignes.push(["Étiquettes", droit("etiquettes"), droit("etiquettes") ? "peut imprimer" : "pas de droit « Étiquettes » dans les profils"]);
+  if (p.bordereauChequesActive) lignes.push(["Bordereaux de chèques", droit("bordereaux-cheques"), droit("bordereaux-cheques") ? "accès" : "pas de droit dans les profils"]);
+  if (p.bordereauTraitesActive) lignes.push(["Bordereaux de traites", droit("bordereaux-traites"), droit("bordereaux-traites") ? "accès" : "pas de droit dans les profils"]);
   const peut = (m: string, a: string) => admin || !!profil?.droits.find((d: any) => d.module === m && d[a]);
   const actions = (m: string, libs: [string, string][]) => libs.filter(([a]) => peut(m, a)).map(([, l]) => l).join(", ");
   if (p.posActive) lignes.push(["Tickets POS", peut("pos", "modifier") || peut("pos", "supprimer"),
     [peut("pos", "modifier") && "modifier un ticket sans l'annuler", peut("pos", "supprimer") && "annuler un ticket"].filter(Boolean).join(" · ") || "ni modification ni annulation de ticket"]);
-  if (p.fabricationActive) lignes.push(["Fabrication", droit("fabrication"), droit("fabrication") ? actions("fabrication", [["lire", "consulter"], ["creer", "créer OF et nomenclatures"], ["modifier", "lancer, pointer, terminer"], ["supprimer", "annuler"]]) : "pas de droit « Fabrication » dans le profil"]);
+  if (p.fabricationActive) lignes.push(["Fabrication", droit("fabrication"), droit("fabrication") ? actions("fabrication", [["lire", "consulter"], ["creer", "créer OF et nomenclatures"], ["modifier", "lancer, pointer, terminer"], ["supprimer", "annuler"]]) : "pas de droit « Fabrication » dans les profils"]);
   if (p.rhActive) {
-    lignes.push(["RH : employés", droit("rh"), droit("rh") ? actions("rh", [["lire", "consulter les dossiers et salaires"], ["creer", "créer"], ["modifier", "modifier, contrats, sorties"], ["supprimer", "supprimer"]]) : "pas de droit « RH » dans le profil"]);
-    lignes.push(["RH : présence", droit("rh-presence"), droit("rh-presence") ? actions("rh-presence", [["lire", "consulter"], ["creer", "pointages manuels, imports"], ["modifier", "planning, corrections, validation, clôture"], ["supprimer", "supprimer"]]) : "pas de droit « RH : présence » dans le profil"]);
-    lignes.push(["RH : congés", droit("rh-conges"), droit("rh-conges") ? actions("rh-conges", [["lire", "consulter"], ["creer", "saisir des demandes"], ["modifier", "approuver / refuser"], ["supprimer", "supprimer"]]) : "pas de droit « RH : congés » dans le profil"]);
+    lignes.push(["RH : employés", droit("rh"), droit("rh") ? actions("rh", [["lire", "consulter les dossiers et salaires"], ["creer", "créer"], ["modifier", "modifier, contrats, sorties"], ["supprimer", "supprimer"]]) : "pas de droit « RH » dans les profils"]);
+    lignes.push(["RH : présence", droit("rh-presence"), droit("rh-presence") ? actions("rh-presence", [["lire", "consulter"], ["creer", "pointages manuels, imports"], ["modifier", "planning, corrections, validation, clôture"], ["supprimer", "supprimer"]]) : "pas de droit « RH : présence » dans les profils"]);
+    lignes.push(["RH : congés", droit("rh-conges"), droit("rh-conges") ? actions("rh-conges", [["lire", "consulter"], ["creer", "saisir des demandes"], ["modifier", "approuver / refuser"], ["supprimer", "supprimer"]]) : "pas de droit « RH : congés » dans les profils"]);
   }
-  if (p.paieActive) lignes.push(["Paie", droit("rh-paie"), droit("rh-paie") ? actions("rh-paie", [["lire", "consulter les bulletins et états"], ["creer", "éléments variables, prêts"], ["modifier", "calculer, valider, payer, clôturer"], ["supprimer", "supprimer"]]) : "pas de droit « Paie » dans le profil"]);
+  if (p.paieActive) lignes.push(["Paie", droit("rh-paie"), droit("rh-paie") ? actions("rh-paie", [["lire", "consulter les bulletins et états"], ["creer", "éléments variables, prêts"], ["modifier", "calculer, valider, payer, clôturer"], ["supprimer", "supprimer"]]) : "pas de droit « Paie » dans les profils"]);
   if (p.restaurationActive) {
-    lignes.push(["Restauration", droit("restauration"), droit("restauration") ? actions("restauration", [["lire", "salle, carte, commandes"], ["creer", "prendre des commandes"], ["modifier", "envoyer en cuisine, servir, encaisser (avec POS : création)"], ["supprimer", "annuler une commande"]]) : "pas de droit « Restauration » dans le profil"]);
-    lignes.push(["Cuisine", droit("restauration-cuisine"), droit("restauration-cuisine") ? actions("restauration-cuisine", [["lire", "bons à préparer"], ["modifier", "démarrer, marquer prête"]]) : "pas de droit « Cuisine » dans le profil"]);
+    lignes.push(["Restauration", droit("restauration"), droit("restauration") ? actions("restauration", [["lire", "salle, carte, commandes"], ["creer", "prendre des commandes"], ["modifier", "envoyer en cuisine, servir, encaisser (avec POS : création)"], ["supprimer", "annuler une commande"]]) : "pas de droit « Restauration » dans les profils"]);
+    lignes.push(["Cuisine", droit("restauration-cuisine"), droit("restauration-cuisine") ? actions("restauration-cuisine", [["lire", "bons à préparer"], ["modifier", "démarrer, marquer prête"]]) : "pas de droit « Cuisine » dans les profils"]);
   }
   if (p.btpActive) {
-    lignes.push(["BTP", droit("btp"), droit("btp") ? actions("btp", [["lire", "chantiers, budgets, coûts"], ["creer", "chantiers, lots, dépenses, consommations"], ["modifier", "valider, suivre les états"], ["supprimer", "annuler"]]) : "pas de droit « BTP » dans le profil"]);
-    lignes.push(["Suivi de chantier", droit("btp-terrain"), droit("btp-terrain") ? actions("btp-terrain", [["lire", "planning et journal"], ["creer", "rédiger le journal"], ["modifier", "avancement"]]) : "pas de droit « Suivi de chantier » dans le profil"]);
+    lignes.push(["BTP", droit("btp"), droit("btp") ? actions("btp", [["lire", "chantiers, budgets, coûts"], ["creer", "chantiers, lots, dépenses, consommations"], ["modifier", "valider, suivre les états"], ["supprimer", "annuler"]]) : "pas de droit « BTP » dans les profils"]);
+    lignes.push(["Suivi de chantier", droit("btp-terrain"), droit("btp-terrain") ? actions("btp-terrain", [["lire", "planning et journal"], ["creer", "rédiger le journal"], ["modifier", "avancement"]]) : "pas de droit « Suivi de chantier » dans les profils"]);
   }
-  if (p.comptabiliteActive) lignes.push(["Comptabilité générale", droit("comptabilite"), droit("comptabilite") ? actions("comptabilite", [["lire", "écritures, grand livre, états"], ["creer", "saisir, comptabiliser"], ["modifier", "valider, contre-passer, lettrer, clôturer"], ["supprimer", "supprimer le brouillard"]]) : "pas de droit « Comptabilité générale » dans le profil"]);
+  if (p.comptabiliteActive) lignes.push(["Comptabilité générale", droit("comptabilite"), droit("comptabilite") ? actions("comptabilite", [["lire", "écritures, grand livre, états"], ["creer", "saisir, comptabiliser"], ["modifier", "valider, contre-passer, lettrer, clôturer"], ["supprimer", "supprimer le brouillard"]]) : "pas de droit « Comptabilité générale » dans les profils"]);
   if (p.analytiqueActive) {
-    lignes.push(["Analytique", droit("analytique"), droit("analytique") ? actions("analytique", [["lire", "journal, budgets, rapports"], ["creer", "saisir, importer"], ["modifier", "modifier, valider"], ["supprimer", "supprimer, extourner"]]) : "pas de droit « Analytique » dans le profil"]);
-    lignes.push(["Analytique : paramétrage", droit("analytique-parametrage"), droit("analytique-parametrage") ? actions("analytique-parametrage", [["lire", "consulter"], ["creer", "créer les référentiels"], ["modifier", "modifier, clôturer les périodes"]]) : "pas de droit dans le profil"]);
+    lignes.push(["Analytique", droit("analytique"), droit("analytique") ? actions("analytique", [["lire", "journal, budgets, rapports"], ["creer", "saisir, importer"], ["modifier", "modifier, valider"], ["supprimer", "supprimer, extourner"]]) : "pas de droit « Analytique » dans les profils"]);
+    lignes.push(["Analytique : paramétrage", droit("analytique-parametrage"), droit("analytique-parametrage") ? actions("analytique-parametrage", [["lire", "consulter"], ["creer", "créer les référentiels"], ["modifier", "modifier, clôturer les périodes"]]) : "pas de droit dans les profils"]);
   }
-  lignes.push(["Banque", droit("banque"), droit("banque") ? actions("banque", [["lire", "soldes et relevés"], ["creer", "écritures et virements"], ["modifier", "pointage"], ["supprimer", "supprimer des écritures"]]) : "pas de droit « Banque » dans le profil"]);
-  if (p.locationActive) lignes.push(["Location", droit("location"), droit("location") ? "accès" : "pas de droit dans le profil"]);
-  if (p.efactureActive) lignes.push(["El Fatoora", droit("efacture"), droit("efacture") ? (peut("efacture", "modifier") ? "générer et déposer" : "consultation") : "pas de droit dans le profil"]);
-  if (p.tejActif) lignes.push(["TEJ", droit("tej"), droit("tej") ? "accès" : "pas de droit dans le profil"]);
-  lignes.push(["Demandes de transfert", droit("demandes-transfert"), droit("demandes-transfert") ? "peut demander vers ses dépôts" + (admin || profil?.droits.find((d: any) => d.module === "demandes-transfert" && d.modifier) ? " et accepter / refuser pour ses dépôts" : "") : "pas de droit dans le profil"]);
+  lignes.push(["Banque", droit("banque"), droit("banque") ? actions("banque", [["lire", "soldes et relevés"], ["creer", "écritures et virements"], ["modifier", "pointage"], ["supprimer", "supprimer des écritures"]]) : "pas de droit « Banque » dans les profils"]);
+  if (p.locationActive) lignes.push(["Location", droit("location"), droit("location") ? "accès" : "pas de droit dans les profils"]);
+  if (p.efactureActive) lignes.push(["El Fatoora", droit("efacture"), droit("efacture") ? (peut("efacture", "modifier") ? "générer et déposer" : "consultation") : "pas de droit dans les profils"]);
+  if (p.tejActif) lignes.push(["TEJ", droit("tej"), droit("tej") ? "accès" : "pas de droit dans les profils"]);
+  lignes.push(["Demandes de transfert", droit("demandes-transfert"), droit("demandes-transfert") ? "peut demander vers ses dépôts" + (admin || profil?.droits.find((d: any) => d.module === "demandes-transfert" && d.modifier) ? " et accepter / refuser pour ses dépôts" : "") : "pas de droit dans les profils"]);
   return (
     <div className="field large">
       <span>Accès aux modules activables et aux privilèges</span>
       <table className="table compacte"><tbody>
         {lignes.map(([m, ok, t]) => <tr key={m}><td style={{ width: 190 }}>{ok ? "✔" : "✖"} <b>{m}</b></td><td className={ok ? "" : "aide"}>{t}</td></tr>)}
       </tbody></table>
-      <small className="aide">Les droits se règlent dans l'onglet « Profils de droits ».</small>
+      <small className="aide">Droits cumulés des profils choisis ; ils se règlent dans l'onglet « Profils de droits ».</small>
     </div>
   );
 }
