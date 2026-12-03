@@ -3,12 +3,15 @@ import { Link, useLocation } from "react-router-dom";
 import { api } from "../api";
 import { useAuth, usePeut } from "../App";
 import { date, money } from "../format";
+import { langue } from "../i18n";
 import { Erreur, Field, Info, PageHeader, useListes, useLoad } from "../ui";
 import "./assistant.css";
 
 type Reponse = {
   reponse: string; titre?: string | null; colonnes: string[]; lignes: unknown[][]; lien?: string | null; outil?: string | null;
   source: "local" | "raccourci" | "cache" | "ia" | "aucun"; jetons: number; du?: string | null; au?: string | null; suggestions?: string[] | null; recherche?: string | null;
+  /** Langue de la réponse : ses textes viennent déjà traduits du serveur (pas de traduction de l'interface par-dessus). */
+  langue?: "fr" | "en" | "ar";
 };
 type Message = { cle: string; id?: number; date?: string; question: string; reponse?: Reponse; erreur?: string };
 
@@ -36,7 +39,7 @@ const EVENEMENT = "assistant:conversation";
  * Utilisée par la page « Assistant IA » et par la bulle flottante (compact).
  */
 export function ConversationAssistant({ compact = false, onLien }: { compact?: boolean; onLien?: () => void }) {
-  const { data: cap } = useLoad<any>("/assistant/capacites");
+  const { data: cap } = useLoad<any>(`/assistant/capacites?langue=${langue}`);
   const [messages, setMessages] = useState<Message[]>([]);
   const [charge, setCharge] = useState(false);
   const [texte, setTexte] = useState("");
@@ -65,7 +68,7 @@ export function ConversationAssistant({ compact = false, onLien }: { compact?: b
     const cle = `n${++seq.current}`;
     setMessages((m) => [...m, { cle, question }]); setTexte(""); setEnvoi(true); setErr(null);
     try {
-      const r = await api.post<any>("/assistant/question", { question });
+      const r = await api.post<any>("/assistant/question", { question, langue });
       setMessages((m) => m.map((x) => x.cle === cle ? { ...x, id: r.id, date: r.date, reponse: r.reponse } : x));
       if (r.reponse?.source === "ia") setAppels((a) => (a ?? 0) + 1);
       window.dispatchEvent(new CustomEvent(EVENEMENT, { detail: moi.current }));
@@ -102,6 +105,7 @@ export function ConversationAssistant({ compact = false, onLien }: { compact?: b
               {!m.reponse && !m.erreur && <span className="aide assistant-attente">Recherche…</span>}
               <Erreur msg={m.erreur ?? null} />
               {m.reponse && <>
+                <div {...(m.reponse.langue ? { "data-no-i18n": true, lang: m.reponse.langue, dir: m.reponse.langue === "ar" ? "rtl" : "ltr" } : {})}>
                 {m.reponse.titre && <h4>{m.reponse.titre}</h4>}
                 <p style={{ whiteSpace: "pre-wrap" }}>{m.reponse.reponse}</p>
                 {m.reponse.colonnes?.length > 0 && m.reponse.lignes?.length > 0 && (
@@ -110,6 +114,7 @@ export function ConversationAssistant({ compact = false, onLien }: { compact?: b
                       <Cellule v={v} montant={/\(/.test(m.reponse!.colonnes[j] ?? "")} /></td>)}</tr>)}</tbody></table></div>
                 )}
                 {m.reponse.suggestions && <div className="assistant-puces">{m.reponse.suggestions.map((s) => <button key={s} className="assistant-puce" onClick={() => poser(s)}>{s}</button>)}</div>}
+                </div>
                 <div className="assistant-pied">
                   {m.reponse.source !== "aucun" && <span className={`assistant-source ${m.reponse.source}`} title={SOURCES[m.reponse.source]?.[1]}>
                     {SOURCES[m.reponse.source]?.[0]}{m.reponse.jetons > 0 ? ` · ${m.reponse.jetons} jetons` : ""}</span>}
