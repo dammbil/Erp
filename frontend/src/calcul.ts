@@ -19,7 +19,7 @@ export function calculer(doc: any, parametres: any, tier: any) {
   const htLignes = lignes.reduce((s: number, l: any) => s + l.ht, 0);
   const ht = recap.reduce((s, r) => s + r.base, 0);
   const tva = recap.reduce((s, r) => s + r.montant, 0);
-  const timbreOk = parametres?.timbreActif && doc.type !== "Devis" && (doc.type !== "Avoir" || parametres?.timbreSurAvoir)
+  const timbreOk = parametres?.timbreActif && doc.type !== "Devis" && doc.type !== "Commande" && (doc.type !== "Avoir" || parametres?.timbreSurAvoir)
     && (tier ? tier.soumisTimbre && !tier.regimeFiscal?.exonereTimbre : true);
   const timbre = timbreOk && doc.appliquerTimbre ? parametres.timbreMontant : 0;
   return { lignes, recap, brut: r3(brut), remLignes: r3(remLignes), remGlobale: r3(htLignes - ht), ht: r3(ht), tva: r3(tva), timbre, ttc: r3(ht + tva + timbre) };
