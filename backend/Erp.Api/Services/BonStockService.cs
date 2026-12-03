@@ -7,7 +7,8 @@ namespace Erp.Api.Services;
 
 public record LigneBonSaisie(int? ArticleId, string? CodeArticle, string Designation, string? Unite, decimal Quantite, int Sens,
     int? ZoneId, int? LotId, string? NumeroLot, DateOnly? DateExpiration, string? NumerosSerie, decimal? CoutUnitaire,
-    decimal PrixUnitaireHt, decimal RemisePct, int? TauxTvaId, string? Motif, bool NonRecuperable = false, int? LigneContratId = null);
+    decimal PrixUnitaireHt, decimal RemisePct, int? TauxTvaId, string? Motif, bool NonRecuperable = false, int? LigneContratId = null,
+    int? DepotId = null);
 
 public record BonStockSaisie(TypeBonStock Type, DateOnly Date, int DepotId, int? ZoneId, int? DepotCibleId, int? ZoneCibleId, int? TierId,
     string? AdresseLivraison, string? Motif, bool StockInitial, string? Reference, string? Notes, List<LigneBonSaisie> Lignes, int? ContratLocationId = null,
@@ -37,6 +38,12 @@ public class BonStockService(ErpDbContext db, StockService stock, SequenceServic
     }
 
     public static bool EstLocation(TypeBonStock t) => t is TypeBonStock.LocationSortie or TypeBonStock.LocationRetour;
+    /// <summary>Types de bons dont les lignes peuvent sortir (ou rentrer) dans des dépôts différents.</summary>
+    public static bool DepotsParLigne(TypeBonStock t) => t is TypeBonStock.Livraison or TypeBonStock.RetourClient;
+
+    /// <summary>Dépôt effectif d'une ligne et sa zone (la zone du bon ne vaut que pour le dépôt du bon).</summary>
+    static (int Depot, int? Zone) Emplacement(BonStock b, LigneBonStock l) =>
+        l.DepotId != null && l.DepotId != b.DepotId ? (l.DepotId.Value, l.ZoneId) : (b.DepotId, l.ZoneId ?? b.ZoneId);
 
     /// <summary>Dépôt virtuel « Matériel chez les clients » (créé au premier besoin).</summary>
     public async Task<int> DepotClients()
@@ -108,6 +115,14 @@ public class BonStockService(ErpDbContext db, StockService stock, SequenceServic
         }
         var ids = s.Lignes.Where(l => l.ArticleId != null).Select(l => l.ArticleId!.Value).Distinct().ToList();
         var arts = await db.Articles.AsNoTracking().Include(a => a.Unite).Where(a => ids.Contains(a.Id)).ToDictionaryAsync(a => a.Id);
+        // Livraison / retour client : chaque ligne peut venir d'un autre dépôt, parmi ceux auxquels l'utilisateur a accès
+        var multiDepots = DepotsParLigne(s.Type);
+        int? DepotLigne(LigneBonSaisie l) => multiDepots && l.DepotId != null && l.DepotId != s.DepotId ? l.DepotId : null;
+        foreach (var d in s.Lignes.Select(DepotLigne).Where(d => d != null).Distinct())
+        {
+            if (!await db.Depots.AnyAsync(x => x.Id == d && x.Actif && !x.Virtuel)) throw new ErreurMetier("Dépôt de ligne introuvable ou inactif.");
+            await acces.Verifier(d);
+        }
         b.ContratLocationId = EstLocation(s.Type) ? s.ContratLocationId : null;
         db.LignesBonStock.RemoveRange(b.Lignes);
         b.Lignes = s.Lignes.Where(l => l.Quantite != 0 && (l.ArticleId != null || !string.IsNullOrWhiteSpace(l.Designation))).Select((l, i) =>
@@ -121,7 +136,7 @@ public class BonStockService(ErpDbContext db, StockService stock, SequenceServic
             {
                 Ordre = i + 1, ArticleId = a?.Id, CodeArticle = a?.Code ?? l.CodeArticle, Designation = string.IsNullOrWhiteSpace(l.Designation) ? a!.Designation : l.Designation,
                 Unite = l.Unite ?? a?.Unite?.Code, Quantite = l.Quantite, Sens = s.Type == TypeBonStock.Correction ? (l.Sens < 0 ? -1 : 1) : 1,
-                ZoneId = l.ZoneId, LotId = l.LotId, NumeroLot = string.IsNullOrWhiteSpace(l.NumeroLot) ? null : l.NumeroLot.Trim(), DateExpiration = l.DateExpiration,
+                DepotId = DepotLigne(l), ZoneId = l.ZoneId, LotId = l.LotId, NumeroLot = string.IsNullOrWhiteSpace(l.NumeroLot) ? null : l.NumeroLot.Trim(), DateExpiration = l.DateExpiration,
                 NumerosSerie = string.IsNullOrWhiteSpace(l.NumerosSerie) ? null : string.Join(",", StockCalculs.DecouperSeries(l.NumerosSerie)),
                 CoutUnitaire = l.CoutUnitaire, PrixUnitaireHt = l.PrixUnitaireHt, RemisePct = l.RemisePct, TauxTvaId = l.TauxTvaId ?? a?.TauxTvaId,
                 Motif = l.Motif, NonRecuperable = s.Type == TypeBonStock.LocationSortie && l.NonRecuperable, LigneContratId = l.LigneContratId
@@ -164,6 +179,7 @@ public class BonStockService(ErpDbContext db, StockService stock, SequenceServic
         if (b.Statut != StatutBonStock.Brouillon) throw new ErreurMetier("Ce bon est déjà validé.");
         if (b.DemandeTransfertId != null && b.DepotCibleId != null) acces.AutoriserTemporairement(b.DepotCibleId.Value);
         if (b.Lignes.Count == 0) throw new ErreurMetier("Le bon ne contient aucune ligne.");
+        foreach (var d in b.Lignes.Where(l => l.DepotId != null).Select(l => l.DepotId).Distinct()) await acces.Verifier(d);
         if (b.Type == TypeBonStock.Correction && string.IsNullOrWhiteSpace(b.Motif) && b.Lignes.Any(l => string.IsNullOrWhiteSpace(l.Motif)))
             throw new ErreurMetier("Le motif de la correction est obligatoire.");
         if (b.Type is TypeBonStock.Livraison or TypeBonStock.LocationSortie && b.Tier?.Bloque == true) throw new ErreurMetier("Ce client est bloqué.");
@@ -218,12 +234,14 @@ public class BonStockService(ErpDbContext db, StockService stock, SequenceServic
                         b.Numero, motif, b.Id);
                     break;
                 case TypeBonStock.Livraison:
-                    l.CoutUnitaire = await stock.Sortir(new SortieStock(a.Id, b.DepotId, l.Quantite, l.LotId, l.ZoneId ?? b.ZoneId, series),
+                    var (depotSortie, zoneSortie) = Emplacement(b, l);
+                    l.CoutUnitaire = await stock.Sortir(new SortieStock(a.Id, depotSortie, l.Quantite, l.LotId, zoneSortie, series),
                         new Contexte(TypeMouvement.Vente, b.Numero, $"Livraison {refClient}", BonStockId: b.Id));
                     break;
                 case TypeBonStock.RetourClient:
                     var coutRetour = l.CoutUnitaire ?? StockCalculs.CoutReference(a);
-                    await stock.Entrer(new EntreeStock(a.Id, b.DepotId, l.ZoneId ?? b.ZoneId, l.Quantite, coutRetour, l.LotId, l.NumeroLot, l.DateExpiration, Series: series),
+                    var (depotRetour, zoneRetour) = Emplacement(b, l);
+                    await stock.Entrer(new EntreeStock(a.Id, depotRetour, zoneRetour, l.Quantite, coutRetour, l.LotId, l.NumeroLot, l.DateExpiration, Series: series),
                         new Contexte(TypeMouvement.RetourClient, b.Numero, $"Retour {refClient}", BonStockId: b.Id, MajCoutMoyen: true));
                     l.CoutUnitaire = coutRetour;
                     break;
@@ -279,6 +297,7 @@ public class BonStockService(ErpDbContext db, StockService stock, SequenceServic
         if (b.FactureId != null) throw new ErreurMetier("Ce bon de livraison est repris sur une facture : supprimez le brouillon de facture ou établissez un avoir et un bon de retour.");
         var mvts = await db.Mouvements.AsNoTracking().Include(m => m.NumeroSerie).Where(m => m.BonStockId == id)
             .OrderByDescending(m => m.Id).ToListAsync();
+        if (DepotsParLigne(b.Type)) foreach (var d in mvts.Select(m => m.DepotId).Distinct().Where(d => d != b.DepotId)) await acces.Verifier(d);
         await using var tx = await db.Database.BeginTransactionAsync();
         var reference = $"ANN {b.Numero}";
         var lib = $"Annulation {b.Numero}" + (string.IsNullOrWhiteSpace(motif) ? "" : $" : {motif}");
@@ -352,7 +371,7 @@ public class BonStockService(ErpDbContext db, StockService stock, SequenceServic
             null, null, false, bl.Numero, $"Retour sur {bl.Numero}",
             bl.Lignes.Where(l => l.ArticleId != null && l.Article!.Stockable).Select(l => new LigneBonSaisie(l.ArticleId, l.CodeArticle, l.Designation, l.Unite,
                 l.Quantite, 1, l.ZoneId, l.LotId ?? lots.GetValueOrDefault(l.ArticleId!.Value), null, null, l.NumerosSerie, l.CoutUnitaire,
-                l.PrixUnitaireHt, l.RemisePct, l.TauxTvaId, null)).ToList()));
+                l.PrixUnitaireHt, l.RemisePct, l.TauxTvaId, null, DepotId: l.DepotId)).ToList()));
         r.BonOrigineId = bl.Id;
         await db.SaveChangesAsync();
         return r;

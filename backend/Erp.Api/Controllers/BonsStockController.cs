@@ -33,7 +33,8 @@ public class BonsStockController(ErpDbContext db, BonStockService service, Acces
     {
         var autorises = await acces.Depots();
         var r = db.BonsStock.AsNoTracking().Where(b => autorises == null || autorises.Contains(b.DepotId)
-            || (b.DepotCibleId != null && autorises.Contains(b.DepotCibleId.Value)));
+            || (b.DepotCibleId != null && autorises.Contains(b.DepotCibleId.Value))
+            || b.Lignes.Any(l => l.DepotId != null && autorises.Contains(l.DepotId.Value)));
         if (type != null) { await droits.Exiger(ModuleDe(type.Value), ActionDroit.Lire); r = r.Where(b => b.Type == type); }
         else
         {
@@ -43,7 +44,7 @@ public class BonsStockController(ErpDbContext db, BonStockService service, Acces
             r = r.Where(b => visibles.Contains(b.Type));
         }
         if (statut != null) r = r.Where(b => b.Statut == statut);
-        if (depotId != null) r = r.Where(b => b.DepotId == depotId || b.DepotCibleId == depotId);
+        if (depotId != null) r = r.Where(b => b.DepotId == depotId || b.DepotCibleId == depotId || b.Lignes.Any(l => l.DepotId == depotId));
         if (tierId != null) r = r.Where(b => b.TierId == tierId);
         if (nonFactures == true) r = r.Where(b => b.FactureId == null);
         if (!string.IsNullOrWhiteSpace(q))
@@ -68,8 +69,12 @@ public class BonsStockController(ErpDbContext db, BonStockService service, Acces
         var b = await service.Charger(id);
         if (b == null) return NotFound();
         await droits.Exiger(ModuleDe(b.Type), ActionDroit.Lire);
-        await acces.Verifier(b.DepotId);
-        var zones = await db.Zones.AsNoTracking().Where(z => z.DepotId == b.DepotId || z.DepotId == b.DepotCibleId).ToDictionaryAsync(z => z.Id, z => z.Code);
+        var depotsLignes = b.Lignes.Where(l => l.DepotId != null).Select(l => l.DepotId!.Value).Distinct().ToList();
+        var autorises = await acces.Depots();
+        if (autorises != null && !autorises.Contains(b.DepotId) && !depotsLignes.Any(autorises.Contains)) await acces.Verifier(b.DepotId);
+        var zones = await db.Zones.AsNoTracking().Where(z => z.DepotId == b.DepotId || z.DepotId == b.DepotCibleId || depotsLignes.Contains(z.DepotId))
+            .ToDictionaryAsync(z => z.Id, z => z.Code);
+        var libDepots = await db.Depots.AsNoTracking().Where(d => depotsLignes.Contains(d.Id)).ToDictionaryAsync(d => d.Id, d => d.Libelle);
         var mouvements = await db.Mouvements.AsNoTracking().Where(m => m.BonStockId == id).OrderBy(m => m.Id).Select(m => new
         {
             m.Id, m.Date, m.Type, Article = m.Article!.Code, Depot = m.Depot!.Code, m.ZoneId, Lot = m.Lot != null ? m.Lot.Numero : null,
@@ -87,7 +92,8 @@ public class BonsStockController(ErpDbContext db, BonStockService service, Acces
             b.CreePar, b.CreeLe, b.ValidePar, b.ValideLe,
             Lignes = b.Lignes.OrderBy(l => l.Ordre).Select(l => new
             {
-                l.Id, l.Ordre, l.ArticleId, l.CodeArticle, l.Designation, l.Unite, l.Quantite, l.Sens, l.ZoneId,
+                l.Id, l.Ordre, l.ArticleId, l.CodeArticle, l.Designation, l.Unite, l.Quantite, l.Sens, l.DepotId,
+                Depot = l.DepotId != null ? libDepots.GetValueOrDefault(l.DepotId.Value) : null, l.ZoneId,
                 Zone = l.ZoneId != null ? zones.GetValueOrDefault(l.ZoneId.Value) : null, l.LotId, Lot = l.Lot?.Numero ?? l.NumeroLot,
                 l.NumeroLot, DateExpiration = l.Lot?.DateExpiration ?? l.DateExpiration, l.NumerosSerie, l.CoutUnitaire, l.PrixUnitaireHt,
                 l.RemisePct, l.TauxTvaId, l.Motif, Suivi = l.Article?.Suivi, Stockable = l.Article?.Stockable ?? false,

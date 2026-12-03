@@ -117,6 +117,10 @@ export function BonStockForm() {
   const avecPrix = type === "Livraison" || type === "RetourClient";
   const location = estLocation(type);
   const depotTrace = type === "LocationRetour" ? l.parametres?.locationDepotClientsId : bon.depotId;
+  // Livraison / retour client : chaque ligne peut sortir (rentrer) d'un dépôt différent parmi ceux accessibles
+  const multiDepots = type === "Livraison" || type === "RetourClient";
+  const depotLigne = (x: any) => (multiDepots && x.depotId) || bon.depotId;
+  const traceLigne = (x: any) => (multiDepots ? depotLigne(x) : depotTrace);
   const entrante = (x: any) => type === "RetourClient" || (type === "Correction" && x.sens > 0);
   const prixLigne = (x: any) => avecPrix || (type === "LocationSortie" && x.nonRecuperable);
   const majLigne = (i: number, v: any) => setBon((o: any) => ({ ...o, lignes: o.lignes.map((x: any, j: number) => (j === i ? { ...x, ...v } : x)) }));
@@ -154,7 +158,7 @@ export function BonStockForm() {
       <Erreur msg={err} />
       <div className="carte form-grille">
         <Field label="Date"><input {...b.date("date")} /></Field>
-        <Field label={type === "Transfert" ? "Dépôt source *" : "Dépôt *"}>
+        <Field label={type === "Transfert" ? "Dépôt source *" : multiDepots ? "Dépôt principal *" : "Dépôt *"} aide={multiDepots ? "Chaque ligne peut venir d'un autre dépôt (colonne Dépôt)" : undefined}>
           <select value={bon.depotId ?? ""} onChange={(e) => setBon({ ...bon, depotId: Number(e.target.value), zoneId: null })}><Options items={l.depots} vide={false} /></select>
         </Field>
         <Field label={type === "Transfert" ? "Zone source" : "Zone"}><select {...b.select("zoneId")}><Options items={zones(bon.depotId)} label={(z) => `${z.code} — ${z.libelle}`} vide="(sans zone / toutes)" /></select></Field>
@@ -181,13 +185,13 @@ export function BonStockForm() {
 
       <table className="table lignes-saisie">
         <thead><tr><th style={{ width: 220 }}>Article</th><th>Désignation / traçabilité</th>{type === "Correction" && <th>Sens</th>}{type === "LocationSortie" && <th title="Consommable / accessoire cédé : sorti définitivement et facturé">Non récup.</th>}<th style={{ width: 90 }}>Qté</th>
-          <th>Zone</th>{type !== "Transfert" && type !== "Livraison" && <th style={{ width: 110 }}>Coût unit.</th>}
+          {multiDepots && <th>Dépôt</th>}<th>Zone</th>{type !== "Transfert" && type !== "Livraison" && <th style={{ width: 110 }}>Coût unit.</th>}
           {(avecPrix || type === "LocationSortie") && <><th style={{ width: 110 }}>PU HT</th><th style={{ width: 70 }}>Rem.%</th><th>TVA</th></>}
           {type === "Correction" && <th>Motif ligne</th>}<th></th></tr></thead>
         <tbody>
           {bon.lignes.map((x: any, i: number) => (
             <tr key={i}>
-              <td><ArticlePicker label={x.codeArticle ?? ""} stockable={type !== "Livraison" && !(type === "LocationSortie" && x.nonRecuperable)} depotId={depotTrace} onChange={(a) => choisirArticle(i, a)} /></td>
+              <td><ArticlePicker label={x.codeArticle ?? ""} stockable={type !== "Livraison" && !(type === "LocationSortie" && x.nonRecuperable)} depotId={traceLigne(x)} onChange={(a) => choisirArticle(i, a)} /></td>
               <td>
                 <textarea rows={1} value={x.designation} onChange={(e) => majLigne(i, { designation: e.target.value })} />
                 {x.article && x.article.suivi !== "Aucun" && (entrante(x)
@@ -198,7 +202,7 @@ export function BonStockForm() {
                         <input placeholder={x.lotId ? `Lot d'origine #${x.lotId}` : "N° de lot (nouveau ou existant)"} value={x.numeroLot} onChange={(e) => majLigne(i, { numeroLot: e.target.value })} />
                         <input type="date" value={x.dateExpiration ?? ""} onChange={(e) => majLigne(i, { dateExpiration: e.target.value || null })} />
                       </div>)
-                  : <ChoixTracabilite article={x.article} depotId={depotTrace} value={x}
+                  : <ChoixTracabilite key={traceLigne(x)} article={x.article} depotId={traceLigne(x)} value={x}
                       onChange={(v) => majLigne(i, x.article.suivi === "Serie" ? { numerosSerie: v.numerosSerie, quantite: v.quantite || x.quantite } : { lotId: v.lotId })} />)}
               </td>
               {type === "LocationSortie" && <td><input type="checkbox" checked={!!x.nonRecuperable} onChange={(e) => majLigne(i, { nonRecuperable: e.target.checked, ligneContratId: null })} /></td>}
@@ -208,7 +212,12 @@ export function BonStockForm() {
                 </select>
               </td>}
               <td><input type="number" step="any" min={0} value={x.quantite} onChange={(e) => majLigne(i, { quantite: Number(e.target.value) })} /></td>
-              <td><select value={x.zoneId ?? ""} onChange={(e) => majLigne(i, { zoneId: e.target.value ? Number(e.target.value) : null })}><Options items={zones(bon.depotId)} label="code" vide="—" /></select></td>
+              {multiDepots && <td><select value={x.depotId && x.depotId !== bon.depotId ? x.depotId : ""}
+                onChange={(e) => majLigne(i, { depotId: e.target.value ? Number(e.target.value) : null, zoneId: null, lotId: null, numerosSerie: entrante(x) ? x.numerosSerie : "" })}>
+                <option value="">{l.depots.find((d: any) => d.id === bon.depotId)?.code ?? "(dépôt du bon)"}</option>
+                {l.depots.filter((d: any) => d.id !== bon.depotId).map((d: any) => <option key={d.id} value={d.id}>{d.code}</option>)}
+              </select></td>}
+              <td><select value={x.zoneId ?? ""} onChange={(e) => majLigne(i, { zoneId: e.target.value ? Number(e.target.value) : null })}><Options items={zones(depotLigne(x))} label="code" vide="—" /></select></td>
               {type !== "Transfert" && type !== "Livraison" && <td>{entrante(x)
                 ? <input type="number" step="any" placeholder="coût actuel" value={x.coutUnitaire ?? ""} onChange={(e) => majLigne(i, { coutUnitaire: e.target.value === "" ? null : Number(e.target.value) })} />
                 : <small className="aide">coût du stock</small>}</td>}
@@ -223,7 +232,7 @@ export function BonStockForm() {
             </tr>
           ))}
         </tbody>
-        {avecPrix && <tfoot><tr><td colSpan={type === "Livraison" ? 6 : 7}>Total HT indicatif</td><td className="num" colSpan={3}>{money(totalHt)}</td></tr></tfoot>}
+        {avecPrix && <tfoot><tr><td colSpan={(type === "Livraison" ? 6 : 7) + (multiDepots ? 1 : 0)}>Total HT indicatif</td><td className="num" colSpan={3}>{money(totalHt)}</td></tr></tfoot>}
       </table>
       <div className="actions">
         <button className="btn" onClick={() => setBon({ ...bon, lignes: [...bon.lignes, ligneVide()] })}>+ Ligne</button>
@@ -243,6 +252,7 @@ export function BonStockView() {
   useModulePage(x ? moduleBon(x.type) : null);
   if (!x) return <p>Chargement…</p>;
   const slug = BON_SLUG[x.type];
+  const multi = x.lignes.some((y: any) => y.depotId && y.depotId !== x.depotId);
 
   const go = async (url: string, conf: string, body: any = undefined, redirect?: (r: any) => string) => {
     const r = await action(() => api.post(url, body), setErr, conf);
@@ -274,7 +284,7 @@ export function BonStockView() {
         <div className="carte">
           <h2>{x.type === "Transfert" ? "Mouvement" : x.tier ? "Client" : "Dépôt"}</h2>
           {x.tier && <p><Link to={`/tiers/${x.tier.id}`}><b>{x.tier.nom}</b></Link><br />{x.adresseLivraison ?? x.tier.adresse}<br />{x.tier.matriculeFiscal}</p>}
-          <p>Dépôt : <b>{x.depot}</b>{x.zone && ` / ${x.zone}`}{x.depotCible && <> → <b>{x.depotCible}</b>{x.zoneCible && ` / ${x.zoneCible}`}</>}</p>
+          <p>Dépôt{multi ? " principal" : ""} : <b>{x.depot}</b>{x.zone && ` / ${x.zone}`}{x.depotCible && <> → <b>{x.depotCible}</b>{x.zoneCible && ` / ${x.zoneCible}`}</>}</p>
           {x.motif && <p>Motif : <b>{x.motif}</b>{x.stockInitial && " (stock initial)"}</p>}
         </div>
         <div className="carte">
@@ -293,7 +303,7 @@ export function BonStockView() {
         </div>
       </div>
       <table className="table">
-        <thead><tr><th>Code</th><th>Désignation</th><th>Lot / séries</th>{x.type === "Correction" && <th>Sens</th>}{x.type === "LocationSortie" && <th>Nature</th>}<th className="num">Qté</th><th>Zone</th>
+        <thead><tr><th>Code</th><th>Désignation</th><th>Lot / séries</th>{x.type === "Correction" && <th>Sens</th>}{x.type === "LocationSortie" && <th>Nature</th>}<th className="num">Qté</th>{multi && <th>Dépôt</th>}<th>Zone</th>
           <th className="num">Coût unit.</th>{x.type === "Livraison" && <><th className="num">PU HT</th><th className="num">Rem.</th></>}{x.type === "Correction" && <th>Motif</th>}</tr></thead>
         <tbody>
           {x.lignes.map((y: any) => (
@@ -302,7 +312,7 @@ export function BonStockView() {
               <td>{y.lot}{y.dateExpiration && <small> exp. {date(y.dateExpiration)}</small>} {y.numerosSerie && <small>{y.numerosSerie}</small>}</td>
               {x.type === "LocationSortie" && <td>{y.nonRecuperable ? <span className="badge b-orange">non récupérable{y.factureId ? " · facturé" : ""}</span> : <span className="badge b-bleu">loué</span>}</td>}
               {x.type === "Correction" && <td className={y.sens < 0 ? "rouge" : ""}>{y.sens < 0 ? "− Diminution" : "+ Ajout"}</td>}
-              <td className="num">{qte(y.quantite)} {y.unite}</td><td>{y.zone}</td><td className="num">{y.coutUnitaire != null ? money(y.coutUnitaire) : ""}</td>
+              <td className="num">{qte(y.quantite)} {y.unite}</td>{multi && <td>{y.depot ?? x.depot}</td>}<td>{y.zone}</td><td className="num">{y.coutUnitaire != null ? money(y.coutUnitaire) : ""}</td>
               {x.type === "Livraison" && <><td className="num">{money(y.prixUnitaireHt)}</td><td className="num">{y.remisePct || ""}</td></>}
               {x.type === "Correction" && <td>{y.motif}</td>}
             </tr>

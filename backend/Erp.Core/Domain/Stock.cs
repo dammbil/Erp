@@ -420,6 +420,11 @@ public class LigneBonStock : Entity
     public decimal Quantite { get; set; } = 1;
     /// <summary>Correction : +1 ajout, −1 diminution.</summary>
     public int Sens { get; set; } = 1;
+    /// <summary>
+    /// Livraison / retour client : dépôt de la ligne quand il diffère du dépôt du bon (livraison depuis plusieurs dépôts).
+    /// Vide = dépôt du bon.
+    /// </summary>
+    public int? DepotId { get; set; }
     public int? ZoneId { get; set; }
     /// <summary>Sortie : lot imposé (vide = FEFO/FIFO). Entrée : lot existant.</summary>
     public int? LotId { get; set; }
