@@ -56,9 +56,12 @@ public class DocumentService(ErpDbContext db, SequenceService sequences, TierSer
         doc.TauxRetenueId = tier.SoumisRetenue ? tier.TauxRetenueId : null;
         doc.TauxRetenue = tier.SoumisRetenue ? tier.TauxRetenue : null;
 
-        if (s.DepotId != null) await acces.Verifier(s.DepotId);
+        // Devis et commande ne touchent pas au stock : pas de dépôt (il se choisit au bon de livraison),
+        // et un commercial sans accès aux dépôts peut les préparer.
+        var sansDepot = s.Type is TypeDocument.Devis or TypeDocument.Commande;
+        if (s.DepotId != null && !sansDepot) await acces.Verifier(s.DepotId);
         var autorises = await acces.Depots();
-        doc.DepotId = s.DepotId ?? await db.Depots.Where(d => d.Actif && (autorises == null || autorises.Contains(d.Id)))
+        doc.DepotId = sansDepot ? null : s.DepotId ?? await db.Depots.Where(d => d.Actif && (autorises == null || autorises.Contains(d.Id)))
             .OrderByDescending(d => d.ParDefaut).Select(d => (int?)d.Id).FirstOrDefaultAsync();
 
         var tvas = await db.TauxTva.ToDictionaryAsync(t => t.Id);
