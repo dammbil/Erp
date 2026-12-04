@@ -523,3 +523,22 @@ select:not([multiple]):not([size]):not([data-natif]):disabled { cursor: not-allo
 .fiche-bordereau-actions { flex-wrap: wrap; }
 .lien-numero { background: none; border: 0; padding: 0; font: inherit; color: var(--primaire); font-weight: 600; cursor: pointer; text-decoration: none; }
 .lien-numero:hover { text-decoration: underline; }
+
+/* ---- Contrats : texte, rédaction ---- */
+.contrat-texte { font-family: Georgia, "Times New Roman", serif; font-size: 14px; line-height: 1.6; max-width: 820px; margin: 0 auto; text-align: justify; }
+.contrat-texte .contrat-titre { text-align: center; font-size: 18px; letter-spacing: .04em; margin: 8px 0 18px; }
+.contrat-texte h3 { font-size: 14px; margin: 16px 0 4px; }
+.contrat-texte p { margin: 0 0 4px; white-space: pre-wrap; }
+.contrat-texte .contrat-intitule { font-weight: 700; }
+.contrat-texte .contrat-espace { height: 8px; }
+.contrat-texte mark.contrat-blanc { background: #fff1b8; color: inherit; }
+.contrat-redaction { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 16px; align-items: start; }
+.contrat-redaction .contrat-variables { position: sticky; top: 12px; max-height: calc(100vh - 40px); overflow: auto; }
+.contrat-variables .variable { display: block; width: 100%; text-align: left; border: 1px solid var(--bordure, #ddd); background: transparent; border-radius: 6px; padding: 4px 8px; margin: 0 0 4px; font-size: 12px; cursor: pointer; }
+.contrat-variables .variable:hover { background: var(--survol, #f2f5f4); }
+.contrat-article { border: 1px solid var(--bordure, #e3e3e3); border-radius: 8px; padding: 8px; margin: 10px 0; }
+.contrat-article-tete { display: flex; gap: 6px; align-items: center; margin-bottom: 6px; }
+.contrat-article-tete input { flex: 1; font-weight: 600; }
+.contrat-article textarea { width: 100%; font-family: inherit; }
+tr.ligne-alerte td { background: #fff4f2; }
+@media (max-width: 1000px) { .contrat-redaction { grid-template-columns: 1fr; } .contrat-redaction .contrat-variables { position: static; } }

@@ -32,6 +32,8 @@ public class Document : Entity
     /// hors chiffre d'affaires et hors comptabilisation (la vente est déjà comptée et comptabilisée par le point de vente).
     /// </summary>
     public int? TicketPosId { get; set; }
+    /// <summary>Facture issue de la facturation périodique d'un contrat (module Contrats).</summary>
+    public int? ContratCommercialId { get; set; }
 
     public decimal RemiseGlobalePct { get; set; }
     public bool AppliquerTimbre { get; set; } = true;

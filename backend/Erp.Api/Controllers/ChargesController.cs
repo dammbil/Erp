@@ -149,7 +149,7 @@ public class PiecesJointesController(ErpDbContext db, Droits droits) : Controlle
     static readonly Dictionary<string, string> Entites = new()
     {
         ["FactureAchat"] = Modules.FacturesFournisseurs, ["Document"] = Modules.Factures, ["Tier"] = Modules.Tiers,
-        ["ContratLocation"] = Modules.Location, ["BonCommande"] = Modules.Commandes, ["Reception"] = Modules.Receptions,
+        ["ContratLocation"] = Modules.Location, ["ContratCommercial"] = Modules.Contrats, ["BonCommande"] = Modules.Commandes, ["Reception"] = Modules.Receptions,
         ["Employe"] = Modules.Rh, ["ContratTravail"] = Modules.Rh, ["DemandeAbsence"] = Modules.RhConges,
     };
 
