@@ -241,6 +241,25 @@ public class Parametres : Entity
     public bool RhActive { get; set; }
     /// <summary>Module Paie (paie tunisienne) : nécessite le module Ressources humaines (employés, contrats, présence).</summary>
     public bool PaieActive { get; set; }
+    /// <summary>Module Contrats : rédaction (modèles, clauses), approbation, signature, échéances, renouvellements, facturation périodique.</summary>
+    public bool ContratsActive { get; set; }
+    /// <summary>Contrats : revue et approbation obligatoires avant signature.</summary>
+    public bool ContratsApprobation { get; set; }
+    /// <summary>Contrats : alerte avant la date limite de préavis (jours).</summary>
+    public int ContratsAlerteJours { get; set; } = 30;
+    /// <summary>Contrats : reconduction tacite appliquée automatiquement à l'échéance (sinon le contrat passe « à renouveler »).</summary>
+    public bool ContratsReconductionAuto { get; set; } = true;
+    /// <summary>Contrats : factures brouillon générées automatiquement à chaque échéance de facturation.</summary>
+    public bool ContratsFacturationAuto { get; set; }
+    /// <summary>Contrats : loi applicable (vide = selon le pays de la société).</summary>
+    public string? ContratsLoi { get; set; }
+    /// <summary>Contrats : juridiction compétente (vide = selon le pays de la société).</summary>
+    public string? ContratsJuridiction { get; set; }
+    /// <summary>Contrats : signataire et qualité par défaut pour la société, lieu de signature, nombre d'exemplaires.</summary>
+    public string? ContratsSignataire { get; set; }
+    public string? ContratsQualiteSignataire { get; set; }
+    public string? ContratsLieuSignature { get; set; }
+    public int ContratsExemplaires { get; set; } = 2;
     /// <summary>Modules déjà pris en compte dans les profils types (les nouveaux modules d'une mise à jour y sont ajoutés une seule fois).</summary>
     public string? ModulesProfilsConnus { get; set; }
     /// <summary>Dépôt dont sort le stock vendu au POS (vide = dépôt par défaut).</summary>

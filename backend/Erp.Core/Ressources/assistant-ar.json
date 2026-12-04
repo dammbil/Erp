@@ -484,5 +484,21 @@
  "⚠ {0} à découvert": "⚠ {0} مكشوف",
  "✅ Rien à signaler aujourd'hui : pas d'échéance dépassée, de rupture ni d'impayé.": "✅ لا شيء للإبلاغ اليوم: لا استحقاق متجاوز ولا نفاد ولا غير مدفوع.",
  "📈 L'activité progresse.": "📈 النشاط في تحسن.",
- "📉 L'activité recule : voyez les meilleurs clients et articles pour comprendre l'écart.": "📉 النشاط في تراجع: راجع أفضل العملاء والأصناف لفهم الفارق."
+ "📉 L'activité recule : voyez les meilleurs clients et articles pour comprendre l'écart.": "📉 النشاط في تراجع: راجع أفضل العملاء والأصناف لفهم الفارق.",
+ "Approuve": "معتمد",
+ "Cocontractant": "الطرف المتعاقد",
+ "Contrats": "العقود",
+ "Contrats clients et fournisseurs : en vigueur, échéances et préavis à venir, expirés, en attente d'approbation": "عقود العملاء والموردين: السارية، الاستحقاقات ومهل الإشعار القادمة، المنتهية، في انتظار الموافقة",
+ "EnRevue": "قيد المراجعة",
+ "EnVigueur": "ساري",
+ "Expire": "منتهٍ",
+ "Expiré": "منتهٍ",
+ "Non": "لا",
+ "Objet": "الموضوع",
+ "Préavis avant le": "الإشعار قبل",
+ "Quels contrats clients arrivent à échéance ?": "ما هي عقود العملاء التي تقترب من نهايتها؟",
+ "Reconduction": "التجديد",
+ "Resilie": "مفسوخ",
+ "Tacite": "ضمني",
+ "{0} contrat(s) en vigueur ; {1} arrivent à échéance dans les 60 jours, {2} expiré(s) à renouveler, {3} en attente d'approbation.": "{0} عقد ساري؛ {1} ينتهي خلال 60 يوماً، {2} منتهٍ للتجديد، {3} في انتظار الموافقة."
 }

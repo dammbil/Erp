@@ -676,5 +676,29 @@ Eq(75m, StockCalculs.NouveauCmup(1, 100, 2, 62.5m), "CMUP exact : 1 × 100 + 2 �
         Eq(0, mal.Count, $"Assistant : emplacements {{n}} conservés en {l}" + (mal.Count > 0 ? " (" + mal[0] + ")" : ""));
     }
 }
+// ---- Contrats : modèles, variables, calendrier
+{
+    foreach (var pays in new[] { "TN", "JO" })
+    {
+        var clauses = ContratsTypes.Clauses(pays);
+        var inconnues = clauses.SelectMany(c => RedactionContrat.Inconnues(c.Texte + " " + c.Titre))
+            .Concat(ContratsTypes.Modeles().SelectMany(m => RedactionContrat.Inconnues(m.Preambule))).Distinct().ToList();
+        Eq(0, inconnues.Count, $"Contrats {pays} : variables des modèles connues" + (inconnues.Count > 0 ? " (" + inconnues[0] + ")" : ""));
+        var absentes = ContratsTypes.Modeles().SelectMany(m => m.Clauses).Where(c => clauses.All(x => x.Code != c)).Distinct().ToList();
+        Eq(0, absentes.Count, $"Contrats {pays} : clauses des modèles présentes" + (absentes.Count > 0 ? " (" + absentes[0] + ")" : ""));
+        Eq(clauses.Count, clauses.Select(c => c.Code).Distinct().Count(), $"Contrats {pays} : codes de clauses uniques");
+    }
+    Eq(0, ContratsTypes.Categories().Count(c => ContratsTypes.Modeles().All(m => m.Code != c.Modele)), "Contrats : modèle de chaque catégorie présent");
+    var manquantes = new List<string>();
+    var t = RedactionContrat.Fusionner("Entre {{tiers.raison_sociale}} et {{societe.capital}}.", new Dictionary<string, string?> { ["tiers.raison_sociale"] = "ACME" }, manquantes);
+    Eq("Entre ACME et " + RedactionContrat.Blanc + ".", t, "Contrats : fusion, blanc pour une donnée manquante");
+    Eq(1, manquantes.Count, "Contrats : variable manquante signalée");
+    Eq(new DateOnly(2026, 12, 31), RedactionContrat.Echeance(new DateOnly(2026, 1, 1), 12), "Contrats : échéance d'un contrat d'un an");
+    Eq((new DateOnly(2026, 1, 1), new DateOnly(2026, 3, 31)), RedactionContrat.Periode(new DateOnly(2026, 1, 1), PeriodiciteContrat.Trimestrielle, null), "Contrats : période trimestrielle");
+    Eq((new DateOnly(2026, 10, 1), new DateOnly(2026, 11, 15)), RedactionContrat.Periode(new DateOnly(2026, 10, 1), PeriodiciteContrat.Trimestrielle, new DateOnly(2026, 11, 15)), "Contrats : période bornée par l'échéance");
+    Eq<DateOnly?>(null, RedactionContrat.Suivante(new DateOnly(2026, 12, 1), PeriodiciteContrat.Mensuelle, new DateOnly(2026, 12, 31)), "Contrats : plus de période après l'échéance");
+    Eq(new DateOnly(2026, 11, 1), RedactionContrat.LimitePreavis(new DateOnly(2026, 12, 31), 60), "Contrats : date limite de préavis");
+    Eq("une durée de vingt-quatre (24) mois".Replace("vingt-quatre (24) mois", "deux (2) ans"), RedactionContrat.TexteDuree(24), "Contrats : durée en années");
+}
 Console.WriteLine(echecs == 0 ? "\nTous les contrôles passent." : $"\n{echecs} échec(s).");
 return echecs == 0 ? 0 : 1;

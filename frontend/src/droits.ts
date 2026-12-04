@@ -20,7 +20,7 @@ const ROUTES: [string, string][] = [
   ["/achats/dettes", "paiements-fournisseurs"], ["/achats/tej", "tej"],
   ["/achats/charges", "factures-fournisseurs"], ["/achats/analyse-charges", "factures-fournisseurs"],
   ["/achats/echeancier", "paiements-fournisseurs"], ["/achats/releve", "paiements-fournisseurs"],
-  ["/locations", "location"], ["/caisse", "caisse"], ["/fabrication", "fabrication"], ["/rh", "rh"], ["/rh/presence", "rh-presence"], ["/rh/conges", "rh-conges"], ["/paie", "rh-paie"], ["/banque", "banque"], ["/pos", "pos"], ["/bordereaux/cheques", "bordereaux-cheques"], ["/bordereaux/traites", "bordereaux-traites"], ["/marges", "marges"], ["/tiers", "tiers"],
+  ["/locations", "location"], ["/contrats", "contrats"], ["/caisse", "caisse"], ["/fabrication", "fabrication"], ["/rh", "rh"], ["/rh/presence", "rh-presence"], ["/rh/conges", "rh-conges"], ["/paie", "rh-paie"], ["/banque", "banque"], ["/pos", "pos"], ["/bordereaux/cheques", "bordereaux-cheques"], ["/bordereaux/traites", "bordereaux-traites"], ["/marges", "marges"], ["/tiers", "tiers"],
   ["/parametrage", "parametrage"], ["/utilisateurs", "utilisateurs"], ["/profils", "utilisateurs"], ["/reprise", "reprise"], ["/parametrage/migration", "reprise"],
 ];
 

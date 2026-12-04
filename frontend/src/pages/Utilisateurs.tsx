@@ -357,6 +357,7 @@ function ResumeAcces({ edit, profils, depots, caisses }: { edit: any; profils: a
   }
   lignes.push(["Banque", droit("banque"), droit("banque") ? actions("banque", [["lire", "soldes et relevés"], ["creer", "écritures et virements"], ["modifier", "pointage"], ["supprimer", "supprimer des écritures"]]) : "pas de droit « Banque » dans les profils"]);
   if (p.locationActive) lignes.push(["Location", droit("location"), droit("location") ? "accès" : "pas de droit dans les profils"]);
+  if (p.contratsActive) lignes.push(["Contrats", droit("contrats"), droit("contrats") ? actions("contrats", [["lire", "contrats, échéances, historique"], ["creer", "rédiger, avenants, modèles"], ["modifier", "soumettre, approuver, signer, renouveler, résilier, facturer"], ["supprimer", "supprimer les brouillons"]]) : "pas de droit « Contrats » dans les profils"]);
   if (p.efactureActive) lignes.push(["El Fatoora", droit("efacture"), droit("efacture") ? (peut("efacture", "modifier") ? "générer et déposer" : "consultation") : "pas de droit dans les profils"]);
   if (p.joFotaraActive) lignes.push(["JoFotara", droit("jofotara"), droit("jofotara") ? (peut("jofotara", "modifier") ? "générer et envoyer" : "consultation") : "pas de droit dans les profils"]);
   if (p.tejActif) lignes.push(["TEJ", droit("tej"), droit("tej") ? "accès" : "pas de droit dans les profils"]);

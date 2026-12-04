@@ -484,5 +484,21 @@
  "⚠ {0} à découvert": "⚠ {0} overdrawn",
  "✅ Rien à signaler aujourd'hui : pas d'échéance dépassée, de rupture ni d'impayé.": "✅ Nothing to report today: no overdue item, stock-out or unpaid item.",
  "📈 L'activité progresse.": "📈 Activity is growing.",
- "📉 L'activité recule : voyez les meilleurs clients et articles pour comprendre l'écart.": "📉 Activity is declining: check the top customers and items to understand the gap."
+ "📉 L'activité recule : voyez les meilleurs clients et articles pour comprendre l'écart.": "📉 Activity is declining: check the top customers and items to understand the gap.",
+ "Approuve": "Approved",
+ "Cocontractant": "Counterparty",
+ "Contrats": "Contracts",
+ "Contrats clients et fournisseurs : en vigueur, échéances et préavis à venir, expirés, en attente d'approbation": "Customer and supplier contracts: in force, upcoming end dates and notice periods, expired, awaiting approval",
+ "EnRevue": "In review",
+ "EnVigueur": "In force",
+ "Expire": "Expired",
+ "Expiré": "Expired",
+ "Non": "No",
+ "Objet": "Subject",
+ "Préavis avant le": "Notice before",
+ "Quels contrats clients arrivent à échéance ?": "Which customer contracts are ending?",
+ "Reconduction": "Renewal",
+ "Resilie": "Terminated",
+ "Tacite": "Automatic",
+ "{0} contrat(s) en vigueur ; {1} arrivent à échéance dans les 60 jours, {2} expiré(s) à renouveler, {3} en attente d'approbation.": "{0} contract(s) in force; {1} ending within 60 days, {2} expired to renew, {3} awaiting approval."
 }
