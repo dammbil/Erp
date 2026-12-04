@@ -170,6 +170,7 @@ public static class Seed
             new Sequence { Code = "BCS", Libelle = "Bons de correction de stock", Prefixe = "CS" },
             new Sequence { Code = "INV", Libelle = "Inventaires", Prefixe = "INV" },
             new Sequence { Code = "CTL", Libelle = "Contrats de location", Prefixe = "CL" },
+            new Sequence { Code = "CTC", Libelle = "Contrats (clients, fournisseurs, partenaires)", Prefixe = "CN" },
             new Sequence { Code = "BLO", Libelle = "Bons de location (sortie)", Prefixe = "BLO" },
             new Sequence { Code = "BRL", Libelle = "Bons de retour de location", Prefixe = "BRL" },
             new Sequence { Code = "BC", Libelle = "Bons de commande fournisseur", Prefixe = "BC" },
@@ -360,7 +361,7 @@ public static class Seed
         "Commercial" => m.Code switch
         {
             Modules.TableauDeBord or Modules.Articles or Modules.Stock or Modules.Etiquettes => "L",
-            Modules.Tiers or Modules.Factures or Modules.Livraisons or Modules.Location or Modules.Pos => "LCM",
+            Modules.Tiers or Modules.Factures or Modules.Livraisons or Modules.Location or Modules.Pos or Modules.Contrats => "LCM",
             Modules.Devis or Modules.CommandesClients => "LCMS", Modules.Reglements or Modules.Caisse => "LC", _ => "",
         },
         "Magasinier" => m.Code switch
@@ -432,6 +433,12 @@ public static class Seed
             Modules.Factures or Modules.FacturesFournisseurs or Modules.Btp or Modules.Depots => "L", _ => "",
         },
         "Consultation analytique" => m.Code is Modules.Analytique or Modules.AnalytiqueParametrage ? "L" : "",
+        "Gestionnaire des contrats" => m.Code switch
+        {
+            Modules.Contrats => "LCMS", Modules.Tiers => "LCM",
+            Modules.TableauDeBord or Modules.Articles or Modules.Devis or Modules.CommandesClients or Modules.Factures or Modules.Reglements
+                or Modules.FacturesFournisseurs => "L", _ => "",
+        },
         _ => "",
     };
 
@@ -455,6 +462,7 @@ public static class Seed
         ("Responsable analytique", "Configuration analytique (tous dépôts), journal, validations, extournes, budgets et rapports"),
         ("Comptable analytique", "Saisie et import des pièces, ventilation, validation, budgets et rapports des dépôts affectés"),
         ("Consultation analytique", "Lecture du journal, des référentiels, des budgets et des rapports analytiques des dépôts affectés"),
+        ("Gestionnaire des contrats", "Rédaction, approbation, signature, suivi des échéances, renouvellements et facturation des contrats ; consultation des pièces commerciales"),
     ];
 
     /// <summary>

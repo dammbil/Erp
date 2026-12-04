@@ -35,6 +35,8 @@ import NavigationSearch, { type NavigationItem } from "./components/NavigationSe
 import { moduleDeRoute, styleDroits, type Droits, type DroitsModule } from "./droits";
 import { ContratForm, ContratView, ContratsList, LocationsAFacturer, MaterielChezClients } from "./pages/Locations";
 import PrintContrat from "./print/PrintContrat";
+import PrintContratCommercial from "./print/PrintContratCommercial";
+import { ContratCommercialForm, ContratCommercialView, ContratsCommerciauxList, ContratsParametres } from "./pages/Contrats";
 import { InventaireSaisie, InventairesList } from "./pages/Inventaires";
 import { CommandeForm, CommandeView, CommandesList, Proposition, ReceptionForm, ReceptionView, ReceptionsList } from "./pages/Achats";
 import { DocumentForm, DocumentView, DocumentsList } from "./pages/Documents";
@@ -108,6 +110,8 @@ const MENU: ModuleMenu[] = [
   { id: "btp", titre: "BTP et gestion de chantiers", icone: "btp", sections: [
     { titre: "Pilotage des chantiers", liens: [["/btp", "Tableau de bord BTP"], ["/btp/chantiers", "Chantiers"], ["/btp/chantiers/nouveau", "Nouveau chantier"]] },
     { titre: "Organisation et terrain", liens: [["/btp/planning", "Planning des chantiers"], ["/btp/terrain", "Suivi terrain"]] }] },
+  { id: "contrats", titre: "Contrats", icone: "contrat", sections: [
+    { liens: [["/contrats", "Contrats"], ["/contrats/nouveau", "Nouveau contrat"], ["/contrats?echeance=60", "Échéances à 60 jours"], ["/contrats/parametres", "Modèles et clauses"]] }] },
   { id: "location", titre: "Location", icone: "location", sections: [{ liens: [["/locations", "Contrats de location"], ["/stock/bons/location-sorties", "Bons de location"], ["/stock/bons/location-retours", "Retours de location"],
     ["/locations/a-facturer", "Locations à facturer"], ["/locations/chez-clients", "Matériel chez les clients"]] }] },
   { id: "tresorerie", titre: "Encaissement & décaissement", icone: "encaissements", sections: [
@@ -177,6 +181,7 @@ function Layout({ children }: { children: React.ReactNode }) {
     || (to.startsWith("/assistant") && listes && !listes.parametres.assistantActive)
     || (to.startsWith("/rh") && listes && !listes.parametres.rhActive)
     || (to.startsWith("/paie") && listes && !(listes.parametres.paieActive && listes.parametres.rhActive))
+    || (to.startsWith("/contrats") && listes && !listes.parametres.contratsActive)
     || ((to.startsWith("/locations") || to.startsWith("/stock/bons/location-")) && listes && !listes.parametres.locationActive);
   const visible = (to: string) => {
     const module = moduleDeRoute(to);
@@ -327,6 +332,7 @@ export default function App() {
         <Route path="/impression/traites" element={<PrintTraites />} />
         <Route path="/impression/bon-stock/:id" element={<PrintBonStock />} />
         <Route path="/impression/contrat-location/:id" element={<PrintContrat />} />
+        <Route path="/impression/contrat/:id" element={<PrintContratCommercial />} />
         <Route path="/impression/certificat/:id" element={<PrintCertificat />} />
         <Route path="/impression/rh/bulletin/:id" element={<PrintPaie />} />
         <Route path="/impression/rh/retenue/:id" element={<PrintPaie />} />
@@ -382,6 +388,11 @@ export default function App() {
                 <Route path="/analytique/journal" element={<AnalytiqueJournal />} />
                 <Route path="/analytique/budgets" element={<AnalytiqueBudgets />} />
                 <Route path="/analytique/rapports" element={<AnalytiqueRapports />} />
+                <Route path="/contrats" element={<ContratsCommerciauxList />} />
+                <Route path="/contrats/nouveau" element={<ContratCommercialForm />} />
+                <Route path="/contrats/parametres" element={<ContratsParametres />} />
+                <Route path="/contrats/:id/modifier" element={<ContratCommercialForm />} />
+                <Route path="/contrats/:id" element={<ContratCommercialView />} />
                 <Route path="/locations" element={<ContratsList />} />
                 <Route path="/locations/nouveau" element={<ContratForm />} />
                 <Route path="/locations/modifier/:id" element={<ContratForm />} />

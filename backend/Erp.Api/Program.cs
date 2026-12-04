@@ -22,6 +22,7 @@ builder.Services.AddScoped<TierService>();
 builder.Services.AddScoped<DocumentService>();
 builder.Services.AddScoped<BonStockService>();
 builder.Services.AddScoped<LocationService>();
+builder.Services.AddScoped<ContratService>();
 builder.Services.AddHttpClient<DolibarrClient>();
 builder.Services.AddSingleton<EtatReprise>();
 builder.Services.AddSingleton<RepriseDolibarr>();
@@ -59,6 +60,7 @@ builder.Services.AddSingleton<Secrets>();
 builder.Services.AddHttpClient<TtnClient>(c => c.Timeout = TimeSpan.FromSeconds(60));
 builder.Services.AddHostedService<EfactureConsultationJob>();
 builder.Services.AddHostedService<ChargesRecurrentesJob>();
+builder.Services.AddHostedService<ContratsJob>();
 
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<Droits>();

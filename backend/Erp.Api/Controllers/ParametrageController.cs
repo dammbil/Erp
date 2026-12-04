@@ -105,6 +105,8 @@ public class ParametrageController(ErpDbContext db, Erp.Api.Services.AccesDepots
         p.AssistantQuotaJour = Math.Clamp(p.AssistantQuotaJour, 0, 1000);
         p.AssistantCacheMinutes = Math.Clamp(p.AssistantCacheMinutes, 0, 1440);
         p.AssistantBudgetJetonsMois = Math.Max(0, p.AssistantBudgetJetonsMois);
+        p.ContratsAlerteJours = Math.Clamp(p.ContratsAlerteJours, 0, 365);
+        p.ContratsExemplaires = Math.Clamp(p.ContratsExemplaires, 1, 10);
         if (p.PaieActive && !p.RhActive)
             throw new ErreurMetier(ex.RhActive ? "Le module Paie utilise les employés du module Ressources humaines : désactivez d'abord la Paie."
                 : "Le module Paie utilise les employés, contrats et la présence du module Ressources humaines : activez d'abord Ressources humaines.");

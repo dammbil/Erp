@@ -170,3 +170,16 @@
 .bp-net td { font-size: 14px; font-weight: 800; background: #e3efe9 !important; }
 .bp-lettres { margin: 3mm 0; }
 .bp-pied { margin-top: 6mm; color: #555; font-size: 10px; }
+
+/* ---- Contrat ---- */
+.contrat-print { font-size: 12px; }
+.contrat-print .contrat-entete { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #bbb; padding-bottom: 3mm; margin-bottom: 6mm; font-size: 10px; color: #444; }
+.contrat-print .contrat-entete .logo { max-height: 16mm; max-width: 50mm; object-fit: contain; }
+.contrat-print .contrat-texte { max-width: none; font-size: 12px; }
+.contrat-print .contrat-texte h3 { page-break-after: avoid; }
+.contrat-print .contrat-cloture { margin: 8mm 0 4mm; font-family: Georgia, "Times New Roman", serif; }
+.contrat-print .contrat-signatures { display: flex; justify-content: space-between; gap: 10mm; page-break-inside: avoid; font-family: Georgia, "Times New Roman", serif; }
+.contrat-print .contrat-signatures > div { width: 80mm; min-height: 45mm; line-height: 1.6; }
+.contrat-print .contrat-signatures .mention { margin-top: 3mm; font-size: 10px; color: #555; font-style: italic; }
+.contrat-print .contrat-pied { margin-top: auto; border-top: 1px solid #bbb; padding-top: 2mm; text-align: center; color: #666; font-size: 9px; }
+@media print { .contrat-print .contrat-pied { position: fixed; bottom: 6mm; left: 14mm; right: 14mm; background: #fff; } }
