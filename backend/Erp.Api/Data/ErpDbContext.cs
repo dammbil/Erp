@@ -161,6 +161,13 @@ public class ErpDbContext(DbContextOptions<ErpDbContext> options) : DbContext(op
     public DbSet<BonStock> BonsStock => Set<BonStock>();
     public DbSet<LigneBonStock> LignesBonStock => Set<LigneBonStock>();
     public DbSet<ContratLocation> ContratsLocation => Set<ContratLocation>();
+    public DbSet<CategorieContrat> CategoriesContrat => Set<CategorieContrat>();
+    public DbSet<ClauseContrat> ClausesContrat => Set<ClauseContrat>();
+    public DbSet<ModeleContrat> ModelesContrat => Set<ModeleContrat>();
+    public DbSet<ContratCommercial> ContratsCommerciaux => Set<ContratCommercial>();
+    public DbSet<ArticleContrat> ArticlesContrat => Set<ArticleContrat>();
+    public DbSet<VersionContrat> VersionsContrat => Set<VersionContrat>();
+    public DbSet<EcheanceContrat> EcheancesContrat => Set<EcheanceContrat>();
     public DbSet<LigneContratLocation> LignesContratLocation => Set<LigneContratLocation>();
     public DbSet<FactureLocation> FacturesLocation => Set<FactureLocation>();
 
@@ -596,6 +603,20 @@ public class ErpDbContext(DbContextOptions<ErpDbContext> options) : DbContext(op
             e.HasOne(x => x.Depot).WithMany().HasForeignKey(x => x.DepotId);
             e.HasMany(x => x.Lignes).WithOne().HasForeignKey(x => x.ContratLocationId);
         });
+        m.Entity<CategorieContrat>(e => { e.HasIndex(x => x.Code).IsUnique(); e.HasOne<ModeleContrat>().WithMany().HasForeignKey(x => x.ModeleId).OnDelete(DeleteBehavior.SetNull); });
+        m.Entity<ClauseContrat>(e => e.HasIndex(x => x.Code).IsUnique());
+        m.Entity<ModeleContrat>(e => e.HasIndex(x => x.Code).IsUnique());
+        m.Entity<ContratCommercial>(e =>
+        {
+            e.HasIndex(x => x.Numero).IsUnique();
+            e.HasIndex(x => new { x.Statut, x.DateFin });
+            e.HasOne(x => x.Tier).WithMany().HasForeignKey(x => x.TierId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.Categorie).WithMany().HasForeignKey(x => x.CategorieId).OnDelete(DeleteBehavior.SetNull);
+            e.HasOne<ContratCommercial>().WithMany().HasForeignKey(x => x.ContratParentId).OnDelete(DeleteBehavior.Restrict);
+            e.HasMany(x => x.Articles).WithOne().HasForeignKey(x => x.ContratId).OnDelete(DeleteBehavior.Cascade);
+        });
+        m.Entity<VersionContrat>(e => { e.HasIndex(x => x.ContratId); e.HasOne<ContratCommercial>().WithMany().HasForeignKey(x => x.ContratId).OnDelete(DeleteBehavior.Cascade); });
+        m.Entity<EcheanceContrat>(e => { e.HasIndex(x => new { x.Fait, x.Date }); e.HasOne<ContratCommercial>().WithMany().HasForeignKey(x => x.ContratId).OnDelete(DeleteBehavior.Cascade); });
         m.Entity<FactureLocation>(e =>
         {
             e.HasIndex(x => x.DocumentId);

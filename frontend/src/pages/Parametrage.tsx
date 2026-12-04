@@ -278,6 +278,42 @@ export function ParamGeneraux() {
 
 type ModuleActivable = { cle: string; titre: string; icone: string; resume: string; reglages?: (b: ReturnType<typeof bind>, o: any, set: (o: any) => void) => React.ReactNode };
 
+function ReglagesContrats({ b }: { b: ReturnType<typeof bind> }) {
+  return (
+    <>
+      <div className="form-grille">
+        <div className="field checks"><span>Approbation</span><label><input {...b.check("contratsApprobation")} /> Revue et approbation obligatoires avant la signature (par un autre utilisateur que le rédacteur)</label></div>
+        <div className="field checks"><span>Reconduction</span><label><input {...b.check("contratsReconductionAuto")} /> Appliquer automatiquement la tacite reconduction à l'échéance (sinon le contrat passe « expiré »)</label></div>
+        <div className="field checks"><span>Facturation</span><label><input {...b.check("contratsFacturationAuto")} /> Générer automatiquement les factures brouillon des périodes échues (contrats clients)</label></div>
+        <Field label="Alerte avant la limite de préavis (jours)"><input {...b.num("contratsAlerteJours")} /></Field>
+        <Field label="Loi applicable" large aide="Variable {{loi_applicable}} — vide : selon le pays de la société (droit tunisien / jordanien)"><input {...b.text("contratsLoi")} placeholder="le droit tunisien, notamment le Code des obligations et des contrats" /></Field>
+        <Field label="Juridiction compétente" large aide="Variable {{juridiction}} — vide : tribunaux de Tunis / d'Amman"><input {...b.text("contratsJuridiction")} placeholder="les tribunaux de Tunis" /></Field>
+        <Field label="Signataire par défaut de la société"><input {...b.text("contratsSignataire")} /></Field>
+        <Field label="Qualité du signataire"><input {...b.text("contratsQualiteSignataire")} placeholder="Gérant, Directeur général…" /></Field>
+        <Field label="Lieu de signature par défaut"><input {...b.text("contratsLieuSignature")} /></Field>
+        <Field label="Exemplaires originaux"><input {...b.num("contratsExemplaires")} /></Field>
+      </div>
+      <div className="cartes-param">
+        <div className="carte">
+          <h2>Mise en route</h2>
+          <Link to="/parametrage/societe">1. Fiche société : forme juridique, capital, registre, matricule fiscal (repris dans la comparution des parties)</Link>
+          <Link to="/contrats/parametres">2. Relire et adapter les modèles, clauses et catégories</Link>
+          <Link to="/contrats/nouveau">3. Rédiger un contrat à partir d'un modèle</Link>
+          <Link to="/contrats">4. Suivre les échéances, préavis, renouvellements et facturations</Link>
+          <Link to="/parametrage/numerotation">Numérotation des contrats (CN)</Link>
+          <Link to="/utilisateurs">Droits : module « Contrats » ; profil type « Gestionnaire des contrats »</Link>
+        </div>
+        <div className="carte">
+          <h2>Règles</h2>
+          <p>Un contrat se rédige à partir d'un modèle (préambule et clauses types avec variables), se soumet à la revue si elle est exigée, puis se signe : le texte est alors figé et toute modification passe par un avenant numéroté.</p>
+          <p>À l'échéance, un contrat à tacite reconduction est prolongé sauf dénonciation avant la limite de préavis ; les autres expirent. Les obligations et échéances suivies apparaissent dans les points d'attention.</p>
+          <p>Les modèles fournis suivent les usages tunisiens ou jordaniens selon le pays de la société ; faites-les valider par votre conseil juridique.</p>
+        </div>
+      </div>
+    </>
+  );
+}
+
 function ReglagesLocation({ b }: { b: ReturnType<typeof bind> }) {
   const listes = useListes();
   const depotsLocation = listes?.depots?.filter((d: any) => d.location) ?? [];
@@ -641,6 +677,9 @@ const MODULES_ACTIVABLES: ModuleActivable[] = [
   { cle: "bordereauTraitesActive", titre: "Bordereaux de remise de traites", icone: "traite",
     resume: "Remise des traites clients à l'encaissement par bordereau ; au crédit, les traites passent payées avec leur règlement.",
     reglages: () => <LiensBordereaux /> },
+  { cle: "contratsActive", titre: "Gestion des contrats", icone: "contrat",
+    resume: "Contrats clients, fournisseurs et partenaires : rédaction à partir de modèles et de clauses types, revue et approbation, signature, avenants, échéances et obligations, préavis, tacite reconduction, résiliation, facturation périodique et pièces jointes.",
+    reglages: (b) => <ReglagesContrats b={b} /> },
   { cle: "locationActive", titre: "Location de matériel", icone: "location",
     resume: "Contrats de location, bons de sortie et de retour, matériel chez les clients, facturation par période.",
     reglages: (b) => <ReglagesLocation b={b} /> },
