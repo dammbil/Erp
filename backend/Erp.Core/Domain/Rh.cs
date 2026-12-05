@@ -10,7 +10,7 @@ public class ParametresRh : Entity
 {
     public string? NumeroCnssEmployeur { get; set; }
     public string? CodeBureauCnss { get; set; }
-    public string? RegimeCnss { get; set; } = "Régime général (non agricole)";
+    public string? RegimeCnss { get; set; } = "Sécurité sociale (SSC) — loi n° 1 de 2014";
     public decimal TauxAccidentTravail { get; set; }
     public string? ConventionCollective { get; set; }
     public string? SecteurActivite { get; set; }
@@ -21,11 +21,11 @@ public class ParametresRh : Entity
     public string? MedecineTravail { get; set; }
     public string? CaisseRetraiteComplementaire { get; set; }
     public string? AssuranceGroupe { get; set; }
-    /// <summary>Régime horaire légal ou conventionnel (heures par semaine) : 40 ou 48 en Tunisie.</summary>
+    /// <summary>Régime horaire légal ou conventionnel (heures par semaine) : 48 au plus en Jordanie (Code du travail, art. 56).</summary>
     public decimal HeuresHebdomadaires { get; set; } = 48;
     public decimal HeuresJour { get; set; } = 8;
     /// <summary>Jours de repos hebdomadaire par défaut (0 = dimanche … 6 = samedi), séparés par des virgules.</summary>
-    public string JoursRepos { get; set; } = "0";
+    public string JoursRepos { get; set; } = "5,6";
     /// <summary>Tolérances avant de compter un retard / un départ anticipé (minutes).</summary>
     public int ToleranceRetardMin { get; set; } = 10;
     public int ToleranceDepartMin { get; set; } = 10;
@@ -34,9 +34,10 @@ public class ParametresRh : Entity
     /// <summary>Deux pointages du même badge à moins de N minutes = doublon ignoré.</summary>
     public int AntiDoublonMin { get; set; } = 2;
     /// <summary>Acquisition de congés payés par mois de travail effectif (jours).</summary>
-    public decimal CongesParMois { get; set; } = 1;
+    /// <summary>Jordanie : 14 jours ouvrables par an (21 après 5 ans de service), soit 14/12 par mois.</summary>
+    public decimal CongesParMois { get; set; } = 1.167m;
     public decimal CongesMaxReport { get; set; } = 0;
-    public bool CompterSamediConge { get; set; } = true;
+    public bool CompterSamediConge { get; set; }
     /// <summary>Jours avant échéance d'un contrat ou d'une période d'essai pour alerter.</summary>
     public int AlerteContratJours { get; set; } = 30;
     public string PrefixeMatricule { get; set; } = "E";
@@ -80,7 +81,7 @@ public class Employe : Entity
     public Sexe Sexe { get; set; }
     public DateOnly? DateNaissance { get; set; }
     public string? LieuNaissance { get; set; }
-    public string Nationalite { get; set; } = "Tunisienne";
+    public string Nationalite { get; set; } = "Jordanienne";
     public string? Cin { get; set; }
     public DateOnly? CinDelivreLe { get; set; }
     public string? CinDelivreA { get; set; }
@@ -92,6 +93,8 @@ public class Employe : Entity
     public bool ChefDeFamille { get; set; }
     public string? NomConjoint { get; set; }
     public bool ConjointSalarie { get; set; }
+    /// <summary>Jordanie : exonérations supplémentaires annuelles déclarées (santé, études, loyer, intérêts du logement), plafonnées.</summary>
+    public decimal ExonerationsSupplementaires { get; set; }
     // Coordonnées
     public string? Adresse { get; set; }
     public string? Ville { get; set; }

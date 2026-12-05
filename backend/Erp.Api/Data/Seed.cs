@@ -38,8 +38,22 @@ public static class Seed
         await Si(db.Apparences, new Apparence { Id = 1 });
         await Si(db.ParametresRh, new ParametresRh { Id = 1 });
         await Si(db.ParametresPaie, new ParametresPaie { Id = 1 });
+        // Base tunisienne mise à jour par rattrapage : la colonne Pays reçoit la valeur de l'initialiseur (« JO ») alors que les taux
+        // déjà enregistrés sont tunisiens (CNSS 9,18 %) et la société en « TN » : on conserve la législation tunisienne.
+        if (await db.ParametresPaie.FirstOrDefaultAsync() is { } ppTn && ppTn.Pays != "TN"
+            && (string.IsNullOrEmpty(ppTn.Pays) || (ppTn.TauxCnssSalarie == 9.18m && await db.Societes.AnyAsync(x => x.Pays == "TN"))))
+        { ppTn.Pays = "TN"; await db.SaveChangesAsync(); }
+        if (await db.Parametres.FirstOrDefaultAsync() is { } prJo && (prJo.JoFotaraProchainIcv <= 0 || string.IsNullOrEmpty(prJo.JoFotaraUrl) || prJo.JoFotaraSeuilAcheteurNomme <= 0))
+        {
+            var d = new Parametres();
+            if (prJo.JoFotaraProchainIcv <= 0) prJo.JoFotaraProchainIcv = 1;
+            if (string.IsNullOrEmpty(prJo.JoFotaraUrl)) prJo.JoFotaraUrl = d.JoFotaraUrl;
+            if (string.IsNullOrEmpty(prJo.JoFotaraRegime)) prJo.JoFotaraRegime = d.JoFotaraRegime;
+            if (prJo.JoFotaraSeuilAcheteurNomme <= 0) prJo.JoFotaraSeuilAcheteurNomme = d.JoFotaraSeuilAcheteurNomme;
+            await db.SaveChangesAsync();
+        }
         // Comptabilité générale : plan du pays de la société (Tunisie NC 01, Jordanie IFRS), journaux, exercice en cours
-        var paysCompta = await db.Societes.Select(x => x.Pays).FirstOrDefaultAsync() ?? "TN";
+        var paysCompta = await db.Societes.Select(x => x.Pays).FirstOrDefaultAsync() ?? "JO";
         if (!await db.ComptesComptables.AnyAsync())
         {
             var plan = PlansComptables.Pour(paysCompta);
@@ -77,11 +91,13 @@ public static class Seed
                 R("PIECE", "Rémunération à la pièce / rendement", TypeRubrique.Gain, 280, mode: ModeRubrique.QuantiteTaux),
                 R("HSMAN", "Heures supplémentaires (saisies)", TypeRubrique.Gain, 290, mode: ModeRubrique.QuantiteTaux),
                 R("AVN", "Avantage en nature (véhicule, logement)", TypeRubrique.Gain, 300),
+                R("COLA", "Indemnité de vie chère (علاوة غلاء معيشة)", TypeRubrique.Gain, 255),
                 R("13M", "Prime de fin d'année / 13e mois", TypeRubrique.Gain, 400, exc: true),
                 R("BILAN", "Prime de bilan / intéressement", TypeRubrique.Gain, 410, exc: true),
                 R("RAPPEL", "Rappel de salaire", TypeRubrique.Gain, 420, exc: true),
                 R("CONGP", "Indemnité compensatrice de congés payés", TypeRubrique.Gain, 430, exc: true),
                 R("INDLIC", "Indemnité de licenciement (non imposable dans la limite légale)", TypeRubrique.Gain, 440, cnss: false, irpp: false, exc: true),
+                R("FINSERV", "Indemnité de fin de service (مكافأة نهاية الخدمة, art. 32 du Code du travail)", TypeRubrique.Gain, 445, cnss: false, irpp: false, exc: true),
                 R("REMB", "Remboursement de frais (non soumis)", TypeRubrique.Gain, 450, cnss: false, irpp: false),
                 R("ABS", "Retenue diverse (soumise)", TypeRubrique.Gain, 500),
                 R("OPPO", "Retenue sur opposition / saisie-arrêt", TypeRubrique.Retenue, 800, cnss: false, irpp: false),
@@ -93,9 +109,10 @@ public static class Seed
         if (!await db.TypesAbsence.AnyAsync())
         {
             db.TypesAbsence.AddRange(
-                new TypeAbsence { Code = "CP", Libelle = "Congé payé annuel", DecompteConges = true, Couleur = "#16a34a" },
-                new TypeAbsence { Code = "MAL", Libelle = "Maladie", JustificatifRequis = true, Couleur = "#dc2626" },
-                new TypeAbsence { Code = "MAT", Libelle = "Maternité / paternité", JustificatifRequis = true, Couleur = "#db2777" },
+                new TypeAbsence { Code = "CP", Libelle = "Congé annuel (14 jours, 21 après 5 ans)", DecompteConges = true, Couleur = "#16a34a" },
+                new TypeAbsence { Code = "MAL", Libelle = "Congé maladie (14 jours payés par an, 14 de plus en hospitalisation)", JustificatifRequis = true, Couleur = "#dc2626" },
+                new TypeAbsence { Code = "MAT", Libelle = "Maternité (90 jours, SSC) / paternité (3 jours)", JustificatifRequis = true, Couleur = "#db2777" },
+                new TypeAbsence { Code = "HAJ", Libelle = "Congé de pèlerinage (14 jours, une fois, après 5 ans)", JustificatifRequis = true, Couleur = "#065f46" },
                 new TypeAbsence { Code = "AT", Libelle = "Accident du travail", JustificatifRequis = true, Couleur = "#b91c1c" },
                 new TypeAbsence { Code = "SS", Libelle = "Congé sans solde", Paye = false, Couleur = "#6b7280" },
                 new TypeAbsence { Code = "EXC", Libelle = "Congé exceptionnel (mariage, naissance, décès…)", JustificatifRequis = true, Couleur = "#0891b2" },
@@ -110,7 +127,8 @@ public static class Seed
         {
             db.HorairesTravail.AddRange(
                 new HoraireTravail { Code = "J", Libelle = "Journée 8 h – 17 h", Debut = new(8, 0), Fin = new(17, 0), PauseMin = 60, Couleur = "#2f6f9f" },
-                new HoraireTravail { Code = "SAM", Libelle = "Samedi matin 8 h – 13 h", Debut = new(8, 0), Fin = new(13, 0), PauseMin = 0, Couleur = "#64748b" },
+                new HoraireTravail { Code = "SAM", Libelle = "Demi-journée 8 h – 13 h", Debut = new(8, 0), Fin = new(13, 0), PauseMin = 0, Couleur = "#64748b" },
+                new HoraireTravail { Code = "RAM", Libelle = "Ramadan 9 h – 15 h", Debut = new(9, 0), Fin = new(15, 0), PauseMin = 0, Couleur = "#0f766e" },
                 new HoraireTravail { Code = "M", Libelle = "Matin 6 h – 14 h", Debut = new(6, 0), Fin = new(14, 0), PauseMin = 30, Couleur = "#d97706" },
                 new HoraireTravail { Code = "S", Libelle = "Soir 14 h – 22 h", Debut = new(14, 0), Fin = new(22, 0), PauseMin = 30, Couleur = "#7c3aed" },
                 new HoraireTravail { Code = "N", Libelle = "Nuit 22 h – 6 h", Debut = new(22, 0), Fin = new(6, 0), PauseMin = 30, Couleur = "#1e293b" });
@@ -122,19 +140,27 @@ public static class Seed
             var sam = await db.HorairesTravail.Where(h => h.Code == "SAM").Select(h => (int?)h.Id).FirstOrDefaultAsync();
             if (j != null)
             {
-                var pt = new PlanningType { Code = "SEM", Libelle = "Semaine : lundi – vendredi 8 h – 17 h, samedi matin" };
-                for (var d = 1; d <= 5; d++) pt.Jours.Add(new JourPlanningType { Jour = d, HoraireId = j });
-                if (sam != null) pt.Jours.Add(new JourPlanningType { Jour = 6, HoraireId = sam });
+                // Jordanie : semaine du dimanche au jeudi, repos vendredi et samedi (secteur public et la plupart des entreprises)
+                var pt = new PlanningType { Code = "SEM", Libelle = "Semaine : dimanche – jeudi 8 h – 17 h (repos vendredi et samedi)" };
+                for (var d = 0; d <= 4; d++) pt.Jours.Add(new JourPlanningType { Jour = d, HoraireId = j });
                 db.PlanningsType.Add(pt);
+                if (sam != null)
+                {
+                    var p6 = new PlanningType { Code = "SEM6", Libelle = "Six jours : samedi – jeudi, jeudi après-midi libre (48 h max.)" };
+                    foreach (var d in new[] { 6, 0, 1, 2, 3 }) p6.Jours.Add(new JourPlanningType { Jour = d, HoraireId = j });
+                    p6.Jours.Add(new JourPlanningType { Jour = 4, HoraireId = sam });
+                    db.PlanningsType.Add(p6);
+                }
                 await db.SaveChangesAsync();
             }
         }
         if (!await db.JoursFeries.AnyAsync())
         {
-            // Fêtes nationales tunisiennes à date fixe ; les fêtes religieuses (calendrier lunaire) s'ajoutent chaque année
+            // Jours fériés jordaniens à date fixe ; les fêtes religieuses (calendrier lunaire : Aïd al-Fitr, Aïd al-Adha, jour d'Arafat,
+            // Nouvel an de l'Hégire, Mawlid, Isra et Miraj) sont fixées chaque année par le Premier ministère et s'ajoutent au calendrier
             foreach (var an in new[] { DateTime.Today.Year, DateTime.Today.Year + 1 })
-                foreach (var (m, j, lib) in new[] { (1, 1, "Jour de l'an"), (1, 14, "Fête de la Révolution et de la Jeunesse"), (3, 20, "Fête de l'Indépendance"),
-                    (4, 9, "Journée des Martyrs"), (5, 1, "Fête du Travail"), (7, 25, "Fête de la République"), (8, 13, "Fête de la Femme"), (10, 15, "Fête de l'Évacuation") })
+                foreach (var (m, j, lib) in new[] { (1, 1, "Jour de l'an"), (5, 1, "Fête du Travail"), (5, 25, "Fête de l'Indépendance"),
+                    (12, 25, "Noël") })
                     db.JoursFeries.Add(new JourFerie { Date = new DateOnly(an, m, j), Libelle = lib });
             await db.SaveChangesAsync();
         }
@@ -219,17 +245,25 @@ public static class Seed
         await db.SaveChangesAsync();
 
         await Si(db.TauxTva,
-            new TauxTva { Code = "T19", Libelle = "TVA 19 %", Taux = 19, ParDefaut = true },
-            new TauxTva { Code = "T13", Libelle = "TVA 13 %", Taux = 13 },
-            new TauxTva { Code = "T7", Libelle = "TVA 7 %", Taux = 7 },
-            new TauxTva { Code = "EXO", Libelle = "Exonéré / suspendu (0 %)", Taux = 0 });
+            // Taxe générale sur les ventes (GST, loi n° 6 de 1994 modifiée) : 16 % taux général, taux réduits, taux zéro (export), exonéré
+            new TauxTva { Code = "GST16", Libelle = "Taxe générale sur les ventes 16 %", Taux = 16, ParDefaut = true, CategorieTaxe = "S" },
+            new TauxTva { Code = "GST10", Libelle = "Taux réduit 10 %", Taux = 10, CategorieTaxe = "S" },
+            new TauxTva { Code = "GST8", Libelle = "Taux réduit 8 %", Taux = 8, CategorieTaxe = "S" },
+            new TauxTva { Code = "GST5", Libelle = "Taux réduit 5 %", Taux = 5, CategorieTaxe = "S" },
+            new TauxTva { Code = "GST4", Libelle = "Taux réduit 4 %", Taux = 4, CategorieTaxe = "S" },
+            new TauxTva { Code = "GST2", Libelle = "Taux réduit 2 %", Taux = 2, CategorieTaxe = "S" },
+            new TauxTva { Code = "GST1", Libelle = "Taux réduit 1 %", Taux = 1, CategorieTaxe = "S" },
+            new TauxTva { Code = "ZERO", Libelle = "Taux zéro (export, biens soumis au taux 0)", Taux = 0, CategorieTaxe = "O" },
+            new TauxTva { Code = "EXO", Libelle = "Exonéré de taxe sur les ventes", Taux = 0, CategorieTaxe = "Z" });
 
         await Si(db.ModesPaiement,
             new ModePaiement { Code = "ESP", Libelle = "Espèces", Especes = true },
             new ModePaiement { Code = "CHQ", Libelle = "Chèque", NecessiteReference = true, Cheque = true },
             new ModePaiement { Code = "VIR", Libelle = "Virement bancaire", NecessiteReference = true },
-            new ModePaiement { Code = "TRA", Libelle = "Traite (lettre de change)", GenereTraite = true, NbEcheances = 1, IntervalleJours = 30 },
-            new ModePaiement { Code = "CB", Libelle = "Carte bancaire", Carte = true });
+            new ModePaiement { Code = "TRA", Libelle = "Lettre de change (كمبيالة)", GenereTraite = true, NbEcheances = 1, IntervalleJours = 30 },
+            new ModePaiement { Code = "CB", Libelle = "Carte bancaire", Carte = true },
+            new ModePaiement { Code = "CLIQ", Libelle = "CliQ (paiement instantané)", NecessiteReference = true },
+            new ModePaiement { Code = "EFAW", Libelle = "eFAWATEERcom", NecessiteReference = true });
         await Si(db.ModelesEtiquette,
             new ModeleEtiquette { Nom = "Planche A4 — 3 × 7 (63,5 × 38,1 mm)", ParDefaut = true },
             new ModeleEtiquette { Nom = "Planche A4 — 4 × 10 (48,5 × 25,4 mm)", LargeurMm = 48.5m, HauteurMm = 25.4m, Colonnes = 4, Lignes = 10,
@@ -248,42 +282,50 @@ public static class Seed
 
         // Exemples à vérifier selon la loi de finances en vigueur : tous les taux et seuils sont modifiables.
         await Si(db.TauxRetenue,
-            new TauxRetenue { Code = "RS15", Libelle = "Retenue 1,5 % — achats / marchés ≥ 1 000 DT", Taux = 1.5m, Seuil = 1000, Base = BaseRetenue.TTC },
-            new TauxRetenue { Code = "RS3", Libelle = "Retenue 3 % — honoraires (régime réel)", Taux = 3, Base = BaseRetenue.TTC },
-            new TauxRetenue { Code = "RS10", Libelle = "Retenue 10 % — honoraires", Taux = 10, Base = BaseRetenue.TTC },
-            new TauxRetenue { Code = "RTVA25", Libelle = "Retenue 25 % de la TVA — organismes publics", Taux = 25, Seuil = 1000, Base = BaseRetenue.TVA });
+            // Retenues à la source jordaniennes (loi 34/2014, art. 12) : non-résidents 10 %, commissions et services 5 %
+            new TauxRetenue { Code = "WHT5", Libelle = "Retenue 5 % — commissions, services, honoraires (résidents)", Taux = 5, Base = BaseRetenue.HT },
+            new TauxRetenue { Code = "WHT10", Libelle = "Retenue 10 % — paiements à des non-résidents", Taux = 10, Base = BaseRetenue.HT },
+            new TauxRetenue { Code = "WHT7", Libelle = "Retenue 7 % — intérêts et commissions bancaires", Taux = 7, Base = BaseRetenue.HT });
 
         await Si(db.FormesJuridiques,
-            new FormeJuridique { Code = "PP", Libelle = "Personne physique", TypePersonne = TypePersonne.Physique },
-            new FormeJuridique { Code = "SARL", Libelle = "SARL" },
-            new FormeJuridique { Code = "SUARL", Libelle = "SUARL" },
-            new FormeJuridique { Code = "SA", Libelle = "SA" },
-            new FormeJuridique { Code = "SNC", Libelle = "SNC" },
-            new FormeJuridique { Code = "ASSOC", Libelle = "Association" },
+            // Loi jordanienne sur les sociétés n° 22 de 1997 et ses modifications
+            new FormeJuridique { Code = "PP", Libelle = "Personne physique / entreprise individuelle (مؤسسة فردية)", TypePersonne = TypePersonne.Physique },
+            new FormeJuridique { Code = "LLC", Libelle = "Société à responsabilité limitée (ذات مسؤولية محدودة)" },
+            new FormeJuridique { Code = "PSC", Libelle = "Société privée par actions (مساهمة خاصة)" },
+            new FormeJuridique { Code = "PLC", Libelle = "Société anonyme publique (مساهمة عامة)" },
+            new FormeJuridique { Code = "GP", Libelle = "Société en nom collectif (تضامن)" },
+            new FormeJuridique { Code = "LP", Libelle = "Société en commandite simple (توصية بسيطة)" },
+            new FormeJuridique { Code = "LPS", Libelle = "Société en commandite par actions (توصية بالأسهم)" },
+            new FormeJuridique { Code = "NPC", Libelle = "Société à but non lucratif (غير ربحية)" },
+            new FormeJuridique { Code = "ASSOC", Libelle = "Association (جمعية)" },
             new FormeJuridique { Code = "ADM", Libelle = "Administration / établissement public" },
-            new FormeJuridique { Code = "ETR", Libelle = "Société étrangère" });
+            new FormeJuridique { Code = "ETR", Libelle = "Société étrangère (succursale / bureau régional)" });
 
         await Si(db.RegimesFiscaux,
-            new RegimeFiscal { Code = "ASS", Libelle = "Assujetti TVA" },
-            new RegimeFiscal { Code = "NASS", Libelle = "Non assujetti" },
-            new RegimeFiscal { Code = "SUS", Libelle = "Suspension de TVA", ExonereTva = true, MentionFacture = "Vente en suspension de TVA — attestation n° …" },
-            new RegimeFiscal { Code = "EXO", Libelle = "Exonéré de TVA", ExonereTva = true, MentionFacture = "Exonéré de TVA" },
-            new RegimeFiscal { Code = "EXP", Libelle = "Export", ExonereTva = true, ExonereTimbre = true, MentionFacture = "Exportation — exonération de TVA" });
+            new RegimeFiscal { Code = "GST", Libelle = "Enregistré à la taxe générale sur les ventes", ExonereTimbre = true },
+            new RegimeFiscal { Code = "NREG", Libelle = "Non enregistré (consommateur, petite activité)", ExonereTimbre = true },
+            new RegimeFiscal { Code = "EXO", Libelle = "Exonéré de taxe sur les ventes", ExonereTva = true, ExonereTimbre = true, MentionFacture = "Vente exonérée de la taxe générale sur les ventes" },
+            new RegimeFiscal { Code = "ZONE", Libelle = "Zone franche / zone de développement / ASEZA (Aqaba)", ExonereTva = true, ExonereTimbre = true, MentionFacture = "Vente en zone franche / zone économique spéciale — taxe sur les ventes au taux zéro" },
+            new RegimeFiscal { Code = "EXP", Libelle = "Export", ExonereTva = true, ExonereTimbre = true, MentionFacture = "Exportation — taxe sur les ventes au taux zéro" });
 
-        // Codes banque = 2 premiers chiffres du RIB (à compléter / vérifier).
+        // Banques agréées par la Banque centrale de Jordanie : code = 4 lettres de l'IBAN jordanien (JOkk BBBB …), BIC (à vérifier).
         await Si(db.Banques,
-            new Banque { Code = "01", Nom = "Arab Tunisian Bank", Sigle = "ATB" },
-            new Banque { Code = "03", Nom = "Banque Nationale Agricole", Sigle = "BNA" },
-            new Banque { Code = "04", Nom = "Attijari Bank", Sigle = "Attijari" },
-            new Banque { Code = "05", Nom = "Banque de Tunisie", Sigle = "BT" },
-            new Banque { Code = "07", Nom = "Amen Bank", Sigle = "Amen" },
-            new Banque { Code = "08", Nom = "Banque Internationale Arabe de Tunisie", Sigle = "BIAT" },
-            new Banque { Code = "10", Nom = "Société Tunisienne de Banque", Sigle = "STB" },
-            new Banque { Code = "11", Nom = "Union Bancaire pour le Commerce et l'Industrie", Sigle = "UBCI" },
-            new Banque { Code = "12", Nom = "Union Internationale de Banques", Sigle = "UIB" },
-            new Banque { Code = "14", Nom = "BH Bank", Sigle = "BH" },
-            new Banque { Code = "17", Nom = "La Poste Tunisienne", Sigle = "CCP" },
-            new Banque { Code = "25", Nom = "Banque Zitouna", Sigle = "Zitouna" });
+            new Banque { Code = "ARAB", Nom = "Arab Bank", Sigle = "Arab Bank", Bic = "ARABJOAX" },
+            new Banque { Code = "HBHO", Nom = "Housing Bank for Trade and Finance", Sigle = "HBTF", Bic = "HBHOJOAX" },
+            new Banque { Code = "JONB", Nom = "Jordan Ahli Bank", Sigle = "Ahli", Bic = "JONBJOAX" },
+            new Banque { Code = "BJOR", Nom = "Bank of Jordan", Sigle = "BOJ", Bic = "BJORJOAX" },
+            new Banque { Code = "CAAB", Nom = "Cairo Amman Bank", Sigle = "CAB", Bic = "CAABJOAM" },
+            new Banque { Code = "JKBA", Nom = "Jordan Kuwait Bank", Sigle = "JKB", Bic = "JKBAJOAM" },
+            new Banque { Code = "EFBK", Nom = "Capital Bank of Jordan", Sigle = "Capital", Bic = "EFBKJOAM" },
+            new Banque { Code = "UBSI", Nom = "Bank al Etihad", Sigle = "Etihad", Bic = "UBSIJOAX" },
+            new Banque { Code = "AJIB", Nom = "Arab Jordan Investment Bank", Sigle = "AJIB", Bic = "AJIBJOAX" },
+            new Banque { Code = "JGBA", Nom = "Jordan Commercial Bank", Sigle = "JCB", Bic = "JGBAJOAM" },
+            new Banque { Code = "JIFB", Nom = "Invest Bank", Sigle = "Invest", Bic = "JIFBJOAM" },
+            new Banque { Code = "MEIN", Nom = "Société Générale de Banque – Jordanie", Sigle = "SGBJ", Bic = "MEINJOAX" },
+            new Banque { Code = "ABCJ", Nom = "Bank ABC Jordan", Sigle = "ABC", Bic = "ABCJJOAX" },
+            new Banque { Code = "JIBA", Nom = "Jordan Islamic Bank", Sigle = "JIB", Bic = "JIBAJOAM" },
+            new Banque { Code = "IIBA", Nom = "Islamic International Arab Bank", Sigle = "IIAB", Bic = "IIBAJOAM" },
+            new Banque { Code = "JDIB", Nom = "Safwa Islamic Bank", Sigle = "Safwa", Bic = "JDIBJOAM" });
 
         await Si(db.ConditionsPaiement,
             new ConditionPaiement { Code = "CPT", Libelle = "Comptant", Jours = 0 },
@@ -375,7 +417,7 @@ public static class Seed
             Modules.Utilisateurs or Modules.Reprise => "",
             Modules.Reglements or Modules.FacturesFournisseurs or Modules.PaiementsFournisseurs or Modules.Caisse or Modules.Banque
                 or Modules.BordereauxCheques or Modules.BordereauxTraites or Modules.Comptabilite => "LCMS",
-            Modules.Tej => "LCM", Modules.Efacture => "LM", Modules.Communication => "LC", _ => "L",
+            Modules.Tej => "LCM", Modules.Efacture or Modules.JoFotara => "LM", Modules.Communication => "LC", _ => "L",
         },
         "Consultation" => m.Groupe == "Administration" || m.Code == Modules.RhPaie ? "" : "L",
         "Responsable RH" => m.Code switch

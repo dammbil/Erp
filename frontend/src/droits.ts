@@ -8,7 +8,7 @@ const ROUTES: [string, string][] = [
   ["/btp/terrain", "btp-terrain"], ["/btp", "btp"],
   ["/restauration/cuisine", "restauration-cuisine"], ["/restauration", "restauration"],
   ["/documents/devis", "devis"], ["/documents/commandes", "commandes-clients"], ["/documents/factures", "factures"], ["/documents/avoirs", "factures"],
-  ["/reglements", "reglements"], ["/traites", "reglements"], ["/efactures", "efacture"],
+  ["/reglements", "reglements"], ["/traites", "reglements"], ["/efactures", "efacture"], ["/jofotara", "jofotara"],
   ["/articles", "articles"], ["/stock/familles", "articles"], ["/stock/attributs", "articles"],
   ["/stock/bons/voir", ""], ["/stock/bons/modifier", ""],
   ["/stock/bons/livraisons", "livraisons"], ["/stock/bons/retours", "livraisons"], ["/stock/bons/location-", "location"],

@@ -36,7 +36,7 @@ export function PaieMois() {
     if (r !== undefined) { setMsg(texte.replace("{n}", r?.n ?? "")); reload(); }
   }
   function exporter() {
-    telecharger(csv([["Matricule", "Nom", "Service", "Contrat", "Jours", "Brut", "CNSS", "Net imposable", "IRPP", "CSS", "Autres retenues", "Net à payer", "CNSS patronale", "AT", "TFP", "FOPROLOS", "Coût employeur", "Statut"],
+    telecharger(csv([["Matricule", "Nom", "Service", "Contrat", "Jours", "Brut", "SSC", "Net imposable", "Impôt", "Contribution nationale", "Autres retenues", "Net à payer", "SSC employeur", "AT", "TFP", "FOPROLOS", "Coût employeur", "Statut"],
       ...lignes.map((l) => [l.matricule, l.nomComplet, l.service, TYPES_CONTRAT[l.typeContrat] ?? "", l.joursTravailles, l.brut, l.cnssSalarie, l.netImposable, l.irpp, l.css, l.autresRetenues,
         l.netAPayer, l.cnssPatronal, l.accidentTravail, l.tfp, l.foprolos, l.coutEmployeur, STATUTS_BULLETIN[l.statut]])]), `paie-${m.annee}-${String(m.mois).padStart(2, "0")}.csv`);
   }
@@ -64,8 +64,8 @@ export function PaieMois() {
         {data?.sansBulletin?.length > 0 && <Info>{data.sansBulletin.length} employé(s) présent(s) dans le mois sans bulletin : {data.sansBulletin.slice(0, 8).map((e: any) => e.nom).join(", ")}{data.sansBulletin.length > 8 ? "…" : ""} — « Calculer la paie » les ajoute.</Info>}
         <div className="kpis petit">
           <div className="kpi"><span>Masse salariale brute</span><b>{m3(tot("brut"))}</b></div>
-          <div className="kpi"><span>CNSS (salarié + employeur + AT)</span><b>{m3(tot("cnssSalarie") + tot("cnssPatronal") + tot("accidentTravail"))}</b></div>
-          <div className="kpi"><span>IRPP + CSS retenus</span><b>{m3(tot("irpp") + tot("css"))}</b></div>
+          <div className="kpi"><span>SSC (salarié + employeur + AT)</span><b>{m3(tot("cnssSalarie") + tot("cnssPatronal") + tot("accidentTravail"))}</b></div>
+          <div className="kpi"><span>Impôt + contribution nationale retenus</span><b>{m3(tot("irpp") + tot("css"))}</b></div>
           <div className="kpi"><span>Net à payer</span><b>{m3(tot("netAPayer"))}</b></div>
           <div className="kpi"><span>Coût employeur</span><b>{m3(tot("coutEmployeur"))}</b></div>
           <div className="kpi"><span>Validés · payés</span><b>{lignes.filter((l) => l.statut === "Valide").length} · {lignes.filter((l) => l.paye).length} / {lignes.length}</b></div>
@@ -82,8 +82,8 @@ export function PaieMois() {
           <table className="table">
             <thead><tr>
               <th><input type="checkbox" checked={lignes.length > 0 && lignes.every((l) => sel.has(l.id))} onChange={(e) => setSel(new Set(e.target.checked ? lignes.map((l) => l.id) : []))} /></th>
-              <th>Employé</th><th>Service</th><th className="num">Jours</th><th className="num">Brut</th><th className="num">CNSS</th><th className="num">Imposable</th><th className="num">IRPP</th>
-              <th className="num">CSS</th><th className="num">Retenues</th><th className="num">Net à payer</th><th className="num">Coût employeur</th><th>Statut</th></tr></thead>
+              <th>Employé</th><th>Service</th><th className="num">Jours</th><th className="num">Brut</th><th className="num">SSC</th><th className="num">Imposable</th><th className="num">Impôt</th>
+              <th className="num">Contrib. nat.</th><th className="num">Retenues</th><th className="num">Net à payer</th><th className="num">Coût employeur</th><th>Statut</th></tr></thead>
             <tbody>
               {lignes.map((l) => (
                 <tr key={l.id} className="clic" onClick={() => setOuvert(l.id)}>
@@ -134,7 +134,7 @@ export function BulletinModal({ id, onClose, onChange }: { id: number; onClose: 
         <tbody>
           {b.lignes.map((l: any) => (
             <tr key={l.id} className={l.type === "Cotisation" ? "ligne-cotisation" : ""}>
-              <td>{l.libelle}{l.type === "Gain" && (!l.soumisCnss || !l.soumisIrpp) && <span className="aide"> ({!l.soumisCnss && !l.soumisIrpp ? "non soumis" : !l.soumisCnss ? "hors CNSS" : "non imposable"})</span>}</td>
+              <td>{l.libelle}{l.type === "Gain" && (!l.soumisCnss || !l.soumisIrpp) && <span className="aide"> ({!l.soumisCnss && !l.soumisIrpp ? "non soumis" : !l.soumisCnss ? "hors SSC" : "non imposable"})</span>}</td>
               <td className="num">{l.base != null ? m3(l.base) : ""}</td>
               <td className="num">{l.taux != null ? `${l.taux} %` : ""}{l.quantite != null ? `${l.taux != null ? " · " : ""}${l.quantite}` : ""}</td>
               <td className="num">{l.gain ? m3(l.gain) : ""}</td><td className="num">{l.retenue ? m3(l.retenue) : ""}</td><td className="num">{l.patronal ? m3(l.patronal) : ""}</td>
@@ -147,7 +147,7 @@ export function BulletinModal({ id, onClose, onChange }: { id: number; onClose: 
           <tr className="net"><td colSpan={4}>Net à payer</td><td className="num" colSpan={2}><b>{m3(b.netAPayer)}</b></td></tr>
         </tfoot>
       </table>
-      {data.cumul && <div className="aide">Cumuls {b.annee} : brut {m3(data.cumul.brut)} · CNSS {m3(data.cumul.cnss)} · imposable {m3(data.cumul.imposable)} · IRPP {m3(data.cumul.irpp)} · CSS {m3(data.cumul.css)} · net {m3(data.cumul.net)}
+      {data.cumul && <div className="aide">Cumuls {b.annee} : brut {m3(data.cumul.brut)} · SSC {m3(data.cumul.cnss)} · imposable {m3(data.cumul.imposable)} · impôt {m3(data.cumul.irpp)} · contribution {m3(data.cumul.css)} · net {m3(data.cumul.net)}
         {data.soldeConges != null && <> · solde de congés {Number(data.soldeConges).toFixed(2)} j</>} · coût employeur du mois {m3(b.coutEmployeur)}</div>}
       {ajout && (
         <div className="form-grille carte">
@@ -290,7 +290,7 @@ export function PaieEmploye({ employeId }: { employeId: number }) {
       <PretsSalaries employeId={employeId} />
       <h3>Bulletins</h3>
       <table className="table">
-        <thead><tr><th>Mois</th><th className="num">Brut</th><th className="num">CNSS</th><th className="num">IRPP + CSS</th><th className="num">Net</th><th>Statut</th><th></th></tr></thead>
+        <thead><tr><th>Mois</th><th className="num">Brut</th><th className="num">SSC</th><th className="num">Impôt + contrib.</th><th className="num">Net</th><th>Statut</th><th></th></tr></thead>
         <tbody>
           {bulletins.data?.map((b) => <tr key={b.id} className="clic" onClick={() => setOuvert(b.id)}><td>{MOIS[b.mois]} {b.annee}</td><td className="num">{m3(b.brut)}</td><td className="num">{m3(b.cnssSalarie)}</td>
             <td className="num">{m3(b.irpp + b.css)}</td><td className="num"><b>{m3(b.netAPayer)}</b></td><td><Badge statut={b.statut === "Valide" ? "Valide" : "Brouillon"} libelle={STATUTS_BULLETIN[b.statut]} />{b.paye && <span className="vert aide"> payé</span>}</td>
@@ -342,23 +342,39 @@ function TauxPaie() {
   const tranches = String(p.baremeIrpp).split(";").map((x) => x.split(":"));
   const setTranches = (t: string[][]) => setP({ ...p, baremeIrpp: t.map((x) => x.join(":")).join(";") });
   const N = (k: string, l: string, aide?: string) => <Field key={k} label={l} aide={aide}><input {...b.num(k)} /></Field>;
+  const jo = p.pays !== "TN";
   return (
     <>
       <Erreur msg={err} />
       {ok && <Info>Paramètres enregistrés : ils s'appliquent aux prochains calculs (les bulletins validés ne changent pas).</Info>}
-      <Info>Valeurs livrées : loi de finances 2026 (barème IRPP de la LF 2025, CSS 0,5 % pour 2026), CNSS régime général non agricole, SMIG du décret n° 67-2026. Vérifiez-les avec votre expert-comptable et à chaque loi de finances.</Info>
-      <h3>Sécurité sociale et taxes patronales (%)</h3>
       <div className="form-grille">
-        {N("tauxCnssSalarie", "CNSS salarié")}{N("tauxPerteEmploiSalarie", "Perte d'emploi salarié")}{N("tauxCnssPatronal", "CNSS employeur")}{N("tauxPerteEmploiPatronal", "Perte d'emploi employeur")}
-        {N("tauxTfp", "TFP", "1 % industries manufacturières, 2 % autres")}{N("tauxFoprolos", "FOPROLOS")}
-        <Field label="Contrats sans CNSS" aide="Codes séparés par des virgules (Sivp, Stage…)"><input {...b.text("contratsSansCnss")} /></Field>
-        <Field label="Contrats sans part patronale"><input {...b.text("contratsSansCnssPatronale")} /></Field>
-        <Field label="Contrats sans TFP / FOPROLOS"><input {...b.text("contratsSansTaxes")} /></Field>
+        <Field label="Législation appliquée">
+          <select value={p.pays ?? "JO"} onChange={(e) => setP({ ...p, pays: e.target.value })}>
+            <option value="JO">Jordanie — SSC, impôt sur le revenu, contribution nationale</option>
+            <option value="TN">Tunisie — CNSS, IRPP, CSS, TFP, FOPROLOS</option>
+          </select>
+        </Field>
       </div>
-      <div className="aide">Taux d'accident du travail : fiche employeur (Paramètres RH). Codes de contrat : {Object.keys(TYPES_CONTRAT).join(", ")}.</div>
+      {jo ? <Info>Valeurs livrées (Jordanie, 2026) : sécurité sociale salarié 7,5 % (vieillesse 6,5 % + chômage 1 %) et employeur 14,25 % (vieillesse 11 %,
+        accident du travail 2 %, maternité 0,75 %, chômage 0,5 %) dans la limite du salaire plafond ; impôt sur le revenu (loi 38/2018) 5 / 10 / 15 / 20 / 25 / 30 %,
+        exonérations 9 000 (personnelle) + 9 000 (personnes à charge) + 3 000 au plus sur justificatifs ; contribution nationale 1 % au-delà de 200 000 ;
+        salaire minimum 290 JOD ; heures sup. +25 %, repos et fériés +50 %. Vérifiez chaque année le plafond SSC et les décisions du gouvernement.</Info>
+        : <Info>Valeurs tunisiennes : loi de finances 2026 (barème IRPP de la LF 2025, CSS 0,5 %), CNSS régime général, SMIG du décret n° 67-2026.</Info>}
+      <h3>Sécurité sociale{jo ? " (SSC)" : ""} et taxes patronales (%)</h3>
+      <div className="form-grille">
+        {jo ? <>{N("tauxCnssSalarie", "SSC salarié — vieillesse, invalidité, décès")}{N("tauxPerteEmploiSalarie", "SSC salarié — chômage")}
+          {N("tauxCnssPatronal", "SSC employeur — vieillesse, accident du travail, maternité")}{N("tauxPerteEmploiPatronal", "SSC employeur — chômage")}
+          {N("plafondCnssMensuel", "Salaire plafond mensuel soumis (JOD)", "3 733 en 2026, indexé chaque année ; 0 = sans plafond")}</>
+          : <>{N("tauxCnssSalarie", "CNSS salarié")}{N("tauxPerteEmploiSalarie", "Perte d'emploi salarié")}{N("tauxCnssPatronal", "CNSS employeur")}{N("tauxPerteEmploiPatronal", "Perte d'emploi employeur")}
+          {N("tauxTfp", "TFP", "1 % industries manufacturières, 2 % autres")}{N("tauxFoprolos", "FOPROLOS")}</>}
+        <Field label={jo ? "Contrats sans sécurité sociale" : "Contrats sans CNSS"} aide="Codes séparés par des virgules (Stage…)"><input {...b.text("contratsSansCnss")} /></Field>
+        <Field label="Contrats sans part patronale"><input {...b.text("contratsSansCnssPatronale")} /></Field>
+        {!jo && <Field label="Contrats sans TFP / FOPROLOS"><input {...b.text("contratsSansTaxes")} /></Field>}
+      </div>
+      <div className="aide">Taux complémentaire d'accident du travail : fiche employeur (Paramètres RH). Codes de contrat : {Object.keys(TYPES_CONTRAT).join(", ")}.</div>
       <h3>Impôt sur le revenu (barème annuel)</h3>
       <table className="table" style={{ maxWidth: 460 }}>
-        <thead><tr><th>À partir de (TND / an)</th><th>Taux %</th><th></th></tr></thead>
+        <thead><tr><th>À partir de ({jo ? "JOD" : "TND"} / an)</th><th>Taux %</th><th></th></tr></thead>
         <tbody>
           {tranches.map((t, i) => (
             <tr key={i}>
@@ -370,20 +386,31 @@ function TauxPaie() {
         </tbody>
       </table>
       <button className="btn petit" onClick={() => setTranches([...tranches, ["", ""]])}>+ Tranche</button>
-      <div className="form-grille" style={{ marginTop: 10 }}>
-        {N("tauxCss", "CSS (%)", "0,5 % en 2026, 1 % de droit commun")}{N("seuilExonerationAnnuel", "Revenu annuel exonéré (CSS)")}
-        {N("tauxFraisProfessionnels", "Frais professionnels (%)")}{N("plafondFraisProfessionnels", "Plafond annuel des frais professionnels")}
-        {N("deductionChefFamille", "Déduction chef de famille / an")}{N("deductionEnfant", "Déduction par enfant / an")}{N("nbEnfantsMax", "Nombre d'enfants maximum")}
-        {N("deductionEtudiant", "Enfant étudiant non boursier / an")}{N("deductionHandicape", "Enfant handicapé / an")}
-        {N("tauxDeductionParent", "Parent à charge (% du revenu)")}{N("plafondDeductionParent", "Plafond par parent / an")}
-      </div>
+      {jo ? (
+        <div className="form-grille" style={{ marginTop: 10 }}>
+          {N("exonerationPersonnelle", "Exonération personnelle / an", "9 000 JOD")}{N("exonerationPersonnesACharge", "Exonération personnes à charge / an", "9 000 JOD, une fois par famille (conjoint, enfants, parents)")}
+          {N("plafondExonerationsSupplementaires", "Plafond des exonérations sur justificatifs / an", "3 000 JOD : santé, études, loyer, intérêts du logement")}
+          {N("tauxCss", "Contribution nationale (%)", "1 %")}{N("seuilExonerationAnnuel", "Seuil de la contribution nationale (revenu imposable / an)", "200 000 JOD")}
+          <Field label="Déduire les cotisations SSC du revenu imposable"><input {...b.check("deduireCotisationsImposable")} /></Field>
+        </div>
+      ) : (
+        <div className="form-grille" style={{ marginTop: 10 }}>
+          {N("tauxCss", "CSS (%)", "0,5 % en 2026, 1 % de droit commun")}{N("seuilExonerationAnnuel", "Revenu annuel exonéré (CSS)")}
+          {N("tauxFraisProfessionnels", "Frais professionnels (%)")}{N("plafondFraisProfessionnels", "Plafond annuel des frais professionnels")}
+          {N("deductionChefFamille", "Déduction chef de famille / an")}{N("deductionEnfant", "Déduction par enfant / an")}{N("nbEnfantsMax", "Nombre d'enfants maximum")}
+          {N("deductionEtudiant", "Enfant étudiant non boursier / an")}{N("deductionHandicape", "Enfant handicapé / an")}
+          {N("tauxDeductionParent", "Parent à charge (% du revenu)")}{N("plafondDeductionParent", "Plafond par parent / an")}
+        </div>
+      )}
       <h3>Salaire minimum, durée et majorations</h3>
       <div className="form-grille">
-        {N("smigMensuel48", "SMIG mensuel 48 h")}{N("smigMensuel40", "SMIG mensuel 40 h")}{N("smigHoraire48", "SMIG horaire 48 h")}{N("smigHoraire40", "SMIG horaire 40 h")}
-        {N("joursMois", "Jours ouvrables du mois", "Base des retenues pour absence (26)")}
-        {N("majorationHeuresSup", "Majoration heures sup. (%)", "Régime 48 h : 75 %")}{N("majorationHeuresComplementaires", "Heures complémentaires (%)", "Régime 40 h, au-delà de 40 h")}
-        {N("majorationFerieTravaille", "Férié travaillé (%)")}{N("majorationNuit", "Majoration de nuit (%)")}
-        {N("arrondiNet", "Arrondi du net", "0 = au millime ; 0,1 ; 1")}
+        {jo ? <>{N("smigMensuel48", "Salaire minimum mensuel (JOD)", "290 JOD depuis le 01/01/2025, gelé jusqu'à fin 2027")}{N("smigHoraire48", "Salaire minimum horaire (JOD)")}</>
+          : <>{N("smigMensuel48", "SMIG mensuel 48 h")}{N("smigMensuel40", "SMIG mensuel 40 h")}{N("smigHoraire48", "SMIG horaire 48 h")}{N("smigHoraire40", "SMIG horaire 40 h")}</>}
+        {N("joursMois", jo ? "Jours du mois (salaire journalier)" : "Jours ouvrables du mois", jo ? "Jordanie : salaire mensuel / 30" : "Base des retenues pour absence (26)")}
+        {N("majorationHeuresSup", "Majoration heures sup. (%)", jo ? "Code du travail, art. 59 : 125 % du salaire, soit +25 %" : "Régime 48 h : 75 %")}
+        {!jo && N("majorationHeuresComplementaires", "Heures complémentaires (%)", "Régime 40 h, au-delà de 40 h")}
+        {N("majorationFerieTravaille", jo ? "Repos hebdomadaire, fêtes et fériés travaillés (%)" : "Férié travaillé (%)", jo ? "150 % du salaire, soit +50 %" : undefined)}{N("majorationNuit", "Majoration de nuit (%)")}
+        {N("arrondiNet", "Arrondi du net", jo ? "0 = au fils ; 0,005 ; 0,1 ; 1" : "0 = au millime ; 0,1 ; 1")}
         <Field label="Retenir les absences de la présence"><input {...b.check("retenirAbsences")} /></Field>
         <Field label="Payer les heures sup. de la présence"><input {...b.check("payerHeuresSup")} /></Field>
       </div>
@@ -400,10 +427,10 @@ function Rubriques() {
   return (
     <>
       <div className="filtres"><button className="btn primaire d-creer" onClick={() => setR({ code: "", libelle: "", type: "Gain", mode: "Montant", valeur: 0, soumisCnss: true, soumisIrpp: true, ordre: 300, actif: true })}>+ Rubrique</button>
-        <span className="aide">Le salaire de base, les absences, les heures sup., les cotisations, l'IRPP et les prêts sont calculés automatiquement.</span></div>
+        <span className="aide">Le salaire de base, les absences, les heures sup., les cotisations, l'impôt sur le revenu et les prêts sont calculés automatiquement.</span></div>
       <Erreur msg={err} />
       <table className="table">
-        <thead><tr><th>Code</th><th>Libellé</th><th>Type</th><th>Calcul</th><th className="num">Valeur</th><th>CNSS</th><th>IRPP</th><th>Proratisée</th><th>Exceptionnelle</th><th>Active</th><th></th></tr></thead>
+        <thead><tr><th>Code</th><th>Libellé</th><th>Type</th><th>Calcul</th><th className="num">Valeur</th><th>SSC</th><th>Impôt</th><th>Proratisée</th><th>Exceptionnelle</th><th>Active</th><th></th></tr></thead>
         <tbody>
           {data?.map((x) => (
             <tr key={x.id} className={`clic${x.actif ? "" : " inactif"}`} onClick={() => setR(x)}>
@@ -425,8 +452,8 @@ function Rubriques() {
             <Field label={r.mode === "PourcentageBase" ? "Taux par défaut (%)" : r.mode === "QuantiteTaux" ? "Taux unitaire par défaut" : "Montant par défaut"}><input {...b.num("valeur")} /></Field>
             <Field label="Ordre sur le bulletin"><input {...b.num("ordre")} /></Field>
             {r.type === "Gain" && <>
-              <Field label="Soumis à la CNSS"><input {...b.check("soumisCnss")} /></Field>
-              <Field label="Soumis à l'IRPP"><input {...b.check("soumisIrpp")} /></Field>
+              <Field label="Soumis à la sécurité sociale"><input {...b.check("soumisCnss")} /></Field>
+              <Field label="Soumis à l'impôt sur le revenu"><input {...b.check("soumisIrpp")} /></Field>
               <Field label="Proratisée selon la présence"><input {...b.check("proratisee")} /></Field>
               <Field label="Prime exceptionnelle (non mensuelle)" aide="Impôt calculé sans annualisation"><input {...b.check("exceptionnelle")} /></Field>
               <Field label="Avantage en nature"><input {...b.check("avantageNature")} /></Field>
@@ -444,7 +471,7 @@ function Rubriques() {
 
 /** Simulateur dans les deux sens : brut → net, ou net → brut (salaire de base à proposer pour un net garanti). */
 export function SimulateurPaie() {
-  const [s, setS] = useState<any>({ sens: "netVersBrut", brut: 1500, net: 1200, primes: 0, primeExceptionnelle: 0, primesNonSoumises: 0, retenues: 0, chefDeFamille: false,
+  const [s, setS] = useState<any>({ sens: "netVersBrut", brut: 1000, net: 900, primes: 0, primeExceptionnelle: 0, primesNonSoumises: 0, retenues: 0, chefDeFamille: false, exonerationsSupplementaires: 0,
     enfants: 0, etudiants: 0, handicapes: 0, parents: 0, typeContrat: "Cdi", heuresHebdomadaires: 48, tauxAccidentTravail: null });
   const [r, setR] = useState<any>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -477,16 +504,17 @@ export function SimulateurPaie() {
           </div>
           <h3>Contrat</h3>
           <div className="form-grille">
-            <Field label="Type de contrat" aide="SIVP, stage : sans CNSS ; Karama : sans part patronale (paramétrable)">
+            <Field label="Type de contrat" aide="Stage : sans sécurité sociale (paramétrable)">
               <select {...b.text("typeContrat")}>{Object.entries(TYPES_CONTRAT).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></Field>
             <Field label="Régime horaire"><select value={s.heuresHebdomadaires} onChange={(e) => setS({ ...s, heuresHebdomadaires: Number(e.target.value) })}><option value={48}>48 h / semaine</option><option value={40}>40 h / semaine</option></select></Field>
             <Field label="Taux accident du travail (%)" aide="Vide = taux de la fiche employeur"><input type="number" step="0.1" value={s.tauxAccidentTravail ?? ""} onChange={(e) => setS({ ...s, tauxAccidentTravail: e.target.value === "" ? null : Number(e.target.value) })} /></Field>
           </div>
           <h3>Situation familiale</h3>
           <div className="form-grille">
-            <Field label="Chef de famille"><input {...b.check("chefDeFamille")} /></Field>
-            <Field label="Enfants à charge (moins de 20 ans)"><input {...b.num("enfants")} /></Field>
-            <Field label="Enfants étudiants non boursiers"><input {...b.num("etudiants")} /></Field>
+            <Field label="Marié(e) / personnes à charge" aide="Exonération personnes à charge (9 000 JOD / an)"><input {...b.check("chefDeFamille")} /></Field>
+            <Field label="Exonérations sur justificatifs (JOD / an)" aide="Santé, études, loyer, intérêts du logement : 3 000 au plus"><input {...b.num("exonerationsSupplementaires")} /></Field>
+            <Field label="Enfants à charge"><input {...b.num("enfants")} /></Field>
+            <Field label="Enfants étudiants"><input {...b.num("etudiants")} /></Field>
             <Field label="Enfants handicapés"><input {...b.num("handicapes")} /></Field>
             <Field label="Parents à charge"><input {...b.num("parents")} /></Field>
           </div>
@@ -498,16 +526,16 @@ export function SimulateurPaie() {
             <tbody>
               <tr className={inverse ? "net" : ""}><td><b>Salaire de base brut{inverse ? " à proposer" : ""}</b></td><td className="num"><b>{m3(r.salaireBase)}</b></td></tr>
               {x.brut !== r.salaireBase && <tr><td>Salaire brut total (primes comprises)</td><td className="num">{m3(x.brut)}</td></tr>}
-              <tr><td>CNSS salarié</td><td className="num">− {m3(x.cnssSalarie)}</td></tr>
-              <tr><td className="aide">Frais professionnels · déductions familiales (mois)</td><td className="num aide">{m3(x.fraisProfessionnels)} · {m3(x.deductions)}</td></tr>
+              <tr><td>Sécurité sociale salarié (SSC)</td><td className="num">− {m3(x.cnssSalarie)}</td></tr>
+              <tr><td className="aide">Exonérations (mois)</td><td className="num aide">{m3(x.fraisProfessionnels)} · {m3(x.deductions)}</td></tr>
               <tr><td className="aide">Net imposable (mois) · base annuelle</td><td className="num aide">{m3(x.netImposable)} · {m3(x.netImposableAnnuel)}</td></tr>
-              <tr><td>IRPP</td><td className="num">− {m3(x.irpp)}</td></tr>
-              <tr><td>CSS</td><td className="num">− {m3(x.css)}</td></tr>
+              <tr><td>Impôt sur le revenu</td><td className="num">− {m3(x.irpp)}</td></tr>
+              <tr><td>Contribution nationale</td><td className="num">− {m3(x.css)}</td></tr>
               {x.autresRetenues > 0 && <tr><td>Retenues sur le net</td><td className="num">− {m3(x.autresRetenues)}</td></tr>}
               <tr className={!inverse ? "net" : ""}><td><b>Net à payer</b></td><td className="num"><b>{m3(x.netAPayer)}</b></td></tr>
-              <tr><td className="aide">Taux de prélèvement salarié (CNSS + IRPP + CSS)</td><td className="num aide">{r.tauxPrelevement} %</td></tr>
-              <tr><td>CNSS patronale · accident du travail</td><td className="num">{m3(x.cnssPatronal)} · {m3(x.accidentTravail)}</td></tr>
-              <tr><td>TFP · FOPROLOS</td><td className="num">{m3(x.tfp)} · {m3(x.foprolos)}</td></tr>
+              <tr><td className="aide">Taux de prélèvement salarié (SSC + impôt + contribution)</td><td className="num aide">{r.tauxPrelevement} %</td></tr>
+              <tr><td>SSC employeur · accident du travail complémentaire</td><td className="num">{m3(x.cnssPatronal)} · {m3(x.accidentTravail)}</td></tr>
+              {(x.tfp > 0 || x.foprolos > 0) && <tr><td>TFP · FOPROLOS</td><td className="num">{m3(x.tfp)} · {m3(x.foprolos)}</td></tr>}
               <tr><td><b>Coût employeur mensuel</b></td><td className="num"><b>{m3(x.coutEmployeur)}</b></td></tr>
               <tr><td className="aide">Coût employeur annuel (× 12, hors prime exceptionnelle)</td><td className="num aide">{m3((x.coutEmployeur - s.primeExceptionnelle * (1 + (x.cnssPatronal + x.accidentTravail + x.tfp + x.foprolos) / Math.max(1, x.brut))) * 12)}</td></tr>
             </tbody>
@@ -534,14 +562,14 @@ export function EtatsPaie() {
     if (!data) return;
     let l: any[][] = [];
     try {
-    if (onglet === "journal") l = [["Matricule", "Nom", "Service", "Brut", "CNSS", "Net imposable", "IRPP", "CSS", "Retenues", "Net", "Coût employeur"],
+    if (onglet === "journal") l = [["Matricule", "Nom", "Service", "Brut", "SSC", "Net imposable", "Impôt", "Contribution nationale", "Retenues", "Net", "Coût employeur"],
       ...data.employes.map((e: any) => [e.matricule, e.nomComplet, e.service, e.brut, e.cnss, e.imposable, e.irpp, e.css, e.retenues, e.net, e.cout])];
-    if (onglet === "cnss") l = [["N° assuré CNSS", "CIN", "Matricule", "Nom et prénom", `Salaire ${MOIS[(trim - 1) * 3 + 1]}`, `Salaire ${MOIS[(trim - 1) * 3 + 2]}`, `Salaire ${MOIS[(trim - 1) * 3 + 3]}`, "Total trimestre", "Cotisation salariale", "Cotisation patronale", "AT"],
+    if (onglet === "cnss") l = [["N° assuré SSC", "N° national", "Matricule", "Nom et prénom", `Salaire ${MOIS[(trim - 1) * 3 + 1]}`, `Salaire ${MOIS[(trim - 1) * 3 + 2]}`, `Salaire ${MOIS[(trim - 1) * 3 + 3]}`, "Total trimestre", "Cotisation salariale", "Cotisation patronale", "AT"],
       ...data.lignes.map((e: any) => [e.numeroCnss, e.cin, e.matricule, e.nomComplet, e.mois1, e.mois2, e.mois3, e.total, e.salarie, e.patronal, e.at])];
-    if (onglet === "retenues") l = [["Mois", "Salariés", "Brut", "Net imposable", "IRPP", "CSS", "TFP", "FOPROLOS", "CNSS totale"], ...data.map((x: any) => [MOIS[x.mois], x.nb, x.brut, x.imposable, x.irpp, x.css, x.tfp, x.foprolos, x.cnss])];
-    if (onglet === "annuel") l = [["Matricule", "Nom", "CIN", "N° CNSS", "Situation", "Enfants", "Période", "Brut", "CNSS", "Imposable", "Frais pro.", "Déductions", "Net imposable", "IRPP", "CSS", "Net"],
+    if (onglet === "retenues") l = [["Mois", "Salariés", "Brut", "Net imposable", "Impôt", "Contribution nationale", "TFP", "FOPROLOS", "SSC totale"], ...data.map((x: any) => [MOIS[x.mois], x.nb, x.brut, x.imposable, x.irpp, x.css, x.tfp, x.foprolos, x.cnss])];
+    if (onglet === "annuel") l = [["Matricule", "Nom", "N° national", "N° SSC", "Situation", "Enfants", "Période", "Brut", "SSC", "Imposable", "Frais pro.", "Déductions", "Net imposable", "Impôt", "Contribution nationale", "Net"],
       ...data.map((e: any) => [e.matricule, e.nomComplet, e.cin, e.numeroCnss, e.situationFamiliale, e.enfantsACharge, `${e.duMois}-${e.auMois}`, e.brut, e.cnss, e.imposable, e.frais, e.deductions, e.netImposable, e.irpp, e.css, e.net])];
-    if (onglet === "virements") l = [["Matricule", "Nom", "CIN", "Banque", "RIB", "Montant", "Mode"], ...data.map((e: any) => [e.matricule, e.nomComplet, e.cin, e.banque, e.rib, e.netAPayer, e.modePaiement])];
+    if (onglet === "virements") l = [["Matricule", "Nom", "N° national", "Banque", "RIB", "Montant", "Mode"], ...data.map((e: any) => [e.matricule, e.nomComplet, e.cin, e.banque, e.rib, e.netAPayer, e.modePaiement])];
     } catch { return; }
     telecharger(csv(l), `paie-${onglet}-${annee}.csv`);
   }
@@ -552,7 +580,7 @@ export function EtatsPaie() {
         <button className="btn" onClick={exporter} disabled={!data}>Exporter (CSV)</button>
         <button className="btn" onClick={() => window.print()}>Imprimer</button>
       </PageHeader>
-      <div className="onglets">{([["journal", "Livre de paie"], ["cnss", "Déclaration CNSS trimestrielle"], ["retenues", "Retenues à la source (mensuel)"], ["annuel", "Récapitulatif annuel / certificats"], ["virements", "Ordre de virement"]] as [string, string][]).map(([k, l]) =>
+      <div className="onglets">{([["journal", "Livre de paie"], ["cnss", "Déclaration SSC (sécurité sociale)"], ["retenues", "Retenues à la source (mensuel)"], ["annuel", "Récapitulatif annuel / certificats"], ["virements", "Ordre de virement"]] as [string, string][]).map(([k, l]) =>
         <button key={k} className={onglet === k ? "actif" : ""} onClick={() => setOnglet(k)}>{l}</button>)}</div>
       <div className="filtres">
         <input type="number" value={annee} onChange={(e) => setAnnee(Number(e.target.value))} style={{ width: 90 }} />
@@ -572,7 +600,7 @@ export function EtatsPaie() {
             <tbody>{data.rubriques.map((r: any) => <tr key={r.code + r.type}><td>{r.libelle}</td><td className="num">{r.gain ? m3(r.gain) : ""}</td><td className="num">{r.retenue ? m3(r.retenue) : ""}</td><td className="num">{r.patronal ? m3(r.patronal) : ""}</td></tr>)}</tbody>
           </table>
           <table className="table">
-            <thead><tr><th>Employé</th><th className="num">Brut</th><th className="num">IRPP + CSS</th><th className="num">Net</th></tr></thead>
+            <thead><tr><th>Employé</th><th className="num">Brut</th><th className="num">Impôt + contrib.</th><th className="num">Net</th></tr></thead>
             <tbody>{data.employes.map((e: any) => <tr key={e.employeId}><td>{e.nomComplet} <span className="aide">{e.matricule}</span></td><td className="num">{m3(e.brut)}</td><td className="num">{m3(e.irpp + e.css)}</td><td className="num">{m3(e.net)}</td></tr>)}</tbody>
           </table>
         </div>
@@ -580,16 +608,16 @@ export function EtatsPaie() {
       {data?.lignes && !data.totaux && onglet === "cnss" && <>
         <Info>Employeur n° {data.numeroEmployeur || "— (à renseigner dans la fiche employeur)"}{data.codeBureau ? `, bureau ${data.codeBureau}` : ""} — salaires soumis du {trim}{trim === 1 ? "er" : "e"} trimestre {annee}. À reporter sur la déclaration trimestrielle (télédéclaration CNSS) ; vérifiez les numéros d'assuré manquants.</Info>
         <table className="table">
-          <thead><tr><th>N° assuré</th><th>CIN</th><th>Nom et prénom</th><th className="num">{MOIS[(trim - 1) * 3 + 1]}</th><th className="num">{MOIS[(trim - 1) * 3 + 2]}</th><th className="num">{MOIS[(trim - 1) * 3 + 3]}</th><th className="num">Total</th><th className="num">Salariale</th><th className="num">Patronale + AT</th></tr></thead>
+          <thead><tr><th>N° assuré</th><th>N° national</th><th>Nom et prénom</th><th className="num">{MOIS[(trim - 1) * 3 + 1]}</th><th className="num">{MOIS[(trim - 1) * 3 + 2]}</th><th className="num">{MOIS[(trim - 1) * 3 + 3]}</th><th className="num">Total</th><th className="num">Salariale</th><th className="num">Patronale + AT</th></tr></thead>
           <tbody>{data.lignes.map((e: any) => <tr key={e.employeId}><td className={e.numeroCnss ? "" : "rouge"}>{e.numeroCnss || "manquant"}</td><td>{e.cin}</td><td>{e.nomComplet}</td>
             <td className="num">{m3(e.mois1)}</td><td className="num">{m3(e.mois2)}</td><td className="num">{m3(e.mois3)}</td><td className="num"><b>{m3(e.total)}</b></td><td className="num">{m3(e.salarie)}</td><td className="num">{m3(e.patronal + e.at)}</td></tr>)}</tbody>
           <tfoot><tr><td colSpan={6}>Total ({data.lignes.length} salariés)</td><td className="num">{m3(data.total)}</td><td className="num">{m3(data.salarie)}</td><td className="num">{m3(data.patronal + data.at)}</td></tr></tfoot>
         </table>
       </>}
       {Array.isArray(data) && data[0]?.mois != null && onglet === "retenues" && <>
-        <Info>Montants à reporter chaque mois sur la déclaration mensuelle des impôts (retenue à la source sur salaires, CSS, TFP, FOPROLOS).</Info>
+        <Info>Montants à reporter chaque mois sur la déclaration de retenue à la source sur salaires de l'ISTD (impôt et contribution nationale), à verser dans les 30 jours suivant la fin du mois.</Info>
         <table className="table">
-          <thead><tr><th>Mois</th><th className="num">Salariés</th><th className="num">Brut</th><th className="num">Net imposable</th><th className="num">IRPP retenu</th><th className="num">CSS</th><th className="num">TFP</th><th className="num">FOPROLOS</th><th className="num">CNSS totale</th></tr></thead>
+          <thead><tr><th>Mois</th><th className="num">Salariés</th><th className="num">Brut</th><th className="num">Net imposable</th><th className="num">Impôt retenu</th><th className="num">Contrib. nat.</th><th className="num">TFP</th><th className="num">FOPROLOS</th><th className="num">CNSS totale</th></tr></thead>
           <tbody>{data.map((x: any) => <tr key={x.mois}><td>{MOIS[x.mois]}</td><td className="num">{x.nb || ""}</td><td className="num">{x.nb ? m3(x.brut) : ""}</td><td className="num">{x.nb ? m3(x.imposable) : ""}</td>
             <td className="num">{x.nb ? m3(x.irpp) : ""}</td><td className="num">{x.nb ? m3(x.css) : ""}</td><td className="num">{x.nb ? m3(x.tfp) : ""}</td><td className="num">{x.nb ? m3(x.foprolos) : ""}</td><td className="num">{x.nb ? m3(x.cnss) : ""}</td></tr>)}</tbody>
         </table>
@@ -597,7 +625,7 @@ export function EtatsPaie() {
       {Array.isArray(data) && (data.length === 0 || data[0]?.duMois != null) && onglet === "annuel" && <>
         <Info>Base des certificats de retenue d'impôt remis aux salariés et de l'annexe I de la déclaration d'employeur.</Info>
         <table className="table">
-          <thead><tr><th>Salarié</th><th>CIN</th><th>Période</th><th className="num">Brut</th><th className="num">CNSS</th><th className="num">Net imposable</th><th className="num">IRPP</th><th className="num">CSS</th><th className="num">Net</th><th></th></tr></thead>
+          <thead><tr><th>Salarié</th><th>N° national</th><th>Période</th><th className="num">Brut</th><th className="num">SSC</th><th className="num">Net imposable</th><th className="num">Impôt</th><th className="num">Contrib. nat.</th><th className="num">Net</th><th></th></tr></thead>
           <tbody>{data.map((e: any) => <tr key={e.employeId}><td>{e.nomComplet} <span className="aide">{e.matricule}</span></td><td>{e.cin}</td><td>{MOIS[e.duMois]} – {MOIS[e.auMois]}</td>
             <td className="num">{m3(e.brut)}</td><td className="num">{m3(e.cnss)}</td><td className="num">{m3(e.netImposable)}</td><td className="num">{m3(e.irpp)}</td><td className="num">{m3(e.css)}</td><td className="num">{m3(e.net)}</td>
             <td><a href={`/impression/rh/retenue/${e.employeId}?annee=${annee}`} target="_blank" rel="noreferrer">Certificat</a></td></tr>)}</tbody>
@@ -605,7 +633,7 @@ export function EtatsPaie() {
       </>}
       {Array.isArray(data) && (data.length === 0 || data[0]?.netAPayer != null) && onglet === "virements" && <>
         <table className="table">
-          <thead><tr><th>Salarié</th><th>CIN</th><th>Banque</th><th>RIB</th><th>Mode</th><th className="num">Montant</th><th>Payé</th></tr></thead>
+          <thead><tr><th>Salarié</th><th>N° national</th><th>Banque</th><th>RIB</th><th>Mode</th><th className="num">Montant</th><th>Payé</th></tr></thead>
           <tbody>{data.map((e: any) => <tr key={e.id}><td>{e.nomComplet}</td><td>{e.cin}</td><td>{e.banque}</td><td className={e.modePaiement === "Virement" && !e.rib ? "rouge" : ""}>{e.rib || (e.modePaiement === "Virement" ? "RIB manquant" : "")}</td>
             <td>{e.modePaiement}</td><td className="num">{m3(e.netAPayer)}</td><td>{e.paye ? "✓" : ""}</td></tr>)}</tbody>
           <tfoot><tr><td colSpan={5}>Total virements</td><td className="num">{m3(data.filter((e: any) => e.modePaiement === "Virement").reduce((s: number, e: any) => s + e.netAPayer, 0))}</td><td></td></tr></tfoot>

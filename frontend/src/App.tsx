@@ -44,6 +44,7 @@ import { DocumentForm, DocumentView, DocumentsList } from "./pages/Documents";
 import { EtatRetenues, ReglementPage, ReglementsList } from "./pages/Reglements";
 import Traites from "./pages/Traites";
 import Efactures from "./pages/Efactures";
+import JoFotara from "./pages/JoFotara";
 import Tej from "./pages/Tej";
 import { invaliderListes, useListes } from "./ui";
 import { ParamGeneraux, ParamIndex, ParamModules, ParamApparence, ParamSociete, ParamTraites, ParamTable } from "./pages/Parametrage";
@@ -103,7 +104,7 @@ const MENU: ModuleMenu[] = [
   { id: "ventes", titre: "Ventes", icone: "ventes", sections: [
     { liens: [["/documents/devis", "Devis"], ["/documents/commandes", "Bons de commande"], ["/documents/factures", "Factures"], ["/documents/avoirs", "Avoirs"]] },
     { titre: "Point de vente", liens: [["/pos", "Ouvrir le point de vente"], ["/pos/tickets", "Tickets de caisse"], ["/pos/sessions", "Sessions de caisse"], ["/pos/rapport", "Rapport journalier (Z)"]] },
-    { titre: "Facture électronique", liens: [["/efactures", "El Fatoora (TTN)"]] }] },
+    { titre: "Facture électronique", liens: [["/jofotara", "JoFotara (Jordanie)"], ["/efactures", "El Fatoora (TTN)"]] }] },
   { id: "restauration", titre: "Restauration, café et traiteur", icone: "restauration", sections: [
     { titre: "Service", liens: [["/restauration/salle", "Plan de salle"], ["/restauration/commandes", "Commandes restauration"], ["/restauration/cuisine", "Écran cuisine"]] },
     { titre: "Traiteur", liens: [["/restauration/traiteur", "Événements traiteur"], ["/restauration/besoins", "Besoins en ingrédients"]] },
@@ -170,6 +171,7 @@ function Layout({ children }: { children: React.ReactNode }) {
   const navRef = useRef<HTMLElement>(null);
   const menuRef = useRef<HTMLButtonElement>(null);
   const masque = (to: string) => (to === "/efactures" && listes && !listes.parametres.efactureActive)
+    || (to === "/jofotara" && listes && !listes.parametres.joFotaraActive)
     || (to === "/achats/tej" && listes && !listes.parametres.tejActif)
     || (to.startsWith("/caisse") && listes && !listes.parametres.caisseActive)
     || (to === "/caisse/sessions-pos" && listes && !listes.parametres.posActive)
@@ -451,6 +453,7 @@ export default function App() {
                 <Route path="/reglements/:id" element={<ReglementPage />} />
                 <Route path="/traites" element={<Traites />} />
                 <Route path="/efactures" element={<Efactures />} />
+                <Route path="/jofotara" element={<JoFotara />} />
                 <Route path="/parametrage" element={<ParamIndex />} />
                 <Route path="/parametrage/societe" element={<ParamSociete />} />
                 <Route path="/parametrage/apparence" element={<ParamApparence />} />

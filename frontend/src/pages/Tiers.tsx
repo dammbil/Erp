@@ -7,6 +7,7 @@ import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom"
 import { api, qs } from "../api";
 import { STATUTS_DOC, TYPES_ID, date, money } from "../format";
 import CodeAuto from "../components/CodeAuto";
+import SelectGouvernorat from "../components/SelectGouvernorat";
 import { Badge, Erreur, Field, Info, Options, PageHeader, Pagination, action, bind, useListes, useLoad } from "../ui";
 
 const TITRES: Record<string, string> = { client: "Clients", fournisseur: "Fournisseurs", prospect: "Prospects", multi: "Tiers à plusieurs rôles" };
@@ -35,7 +36,7 @@ export function TiersList() {
         <Link className="btn primaire d-creer" to={`/tiers/nouveau${type && type !== "multi" ? `?type=${type}` : ""}`}>+ Nouveau</Link>
       </PageHeader>
       <div className="filtres">
-        <input placeholder="Rechercher (nom, code, matricule fiscal, téléphone)…" value={q} onChange={(e) => setQ(e.target.value)} />
+        <input placeholder="Rechercher (nom, code, numéro fiscal, téléphone)…" value={q} onChange={(e) => setQ(e.target.value)} />
         <select value={type} onChange={(e) => setSp(e.target.value ? { type: e.target.value } : {})}>
           <option value="">Tous les rôles</option><option value="client">Clients</option><option value="fournisseur">Fournisseurs</option>
           <option value="prospect">Prospects</option><option value="multi">Plusieurs rôles</option>
@@ -65,7 +66,7 @@ export function TiersList() {
 
 const vide = (type: string | null) => ({
   id: 0, code: "", estClient: type !== "fournisseur" && type !== "prospect", estFournisseur: type === "fournisseur",
-  estProspect: type === "prospect", raisonSociale: "", typeIdentifiant: "MatriculeFiscal", pays: "TN", soumisTimbre: true, timbreAchat: true,
+  estProspect: type === "prospect", raisonSociale: "", typeIdentifiant: "MatriculeFiscal", pays: "JO", soumisTimbre: false, timbreAchat: false,
   soumisRetenue: false, remisePct: 0, plafondEncours: 0, bloque: false, actif: true, contacts: [], comptes: [],
 });
 
@@ -147,7 +148,7 @@ export function TierForm() {
       {ok && <Info>{ok}</Info>}
       {doublons.length > 0 && (
         <div className="alerte avertissement">
-          <b>Ce tiers existe déjà</b> avec le même {t.typeIdentifiant === "MatriculeFiscal" ? "matricule fiscal" : "identifiant"}. Un tiers ne se crée qu'une fois : ajoutez-lui le rôle voulu.
+          <b>Ce tiers existe déjà</b> avec le même {t.typeIdentifiant === "MatriculeFiscal" ? "numéro fiscal" : "identifiant"}. Un tiers ne se crée qu'une fois : ajoutez-lui le rôle voulu.
           {doublons.map((d) => (
             <div key={d.id} style={{ marginTop: 6 }}>
               <Link to={`/tiers/${d.id}`}>{d.code} — {d.nom}</Link> <Roles t={d} />{!d.actif && <small> (inactif)</small>}{" "}
@@ -191,7 +192,7 @@ export function TierForm() {
           <Field label="Adresse" large><input {...b.text("adresse")} /></Field>
           <Field label="Code postal"><input {...b.text("codePostal")} /></Field>
           <Field label="Ville"><input {...b.text("ville")} /></Field>
-          <Field label="Gouvernorat"><input {...b.text("gouvernorat")} /></Field>
+          <Field label="Gouvernorat">{(t.pays ?? "JO") === "JO" ? <SelectGouvernorat value={t.gouvernorat} onChange={(v) => setT({ ...t, gouvernorat: v })} /> : <input {...b.text("gouvernorat")} />}</Field>
           <Field label="Pays (ISO)"><input {...b.text("pays")} maxLength={2} /></Field>
           <Field label="Téléphone"><input {...b.text("telephone")} /></Field>
           <Field label="Mobile"><input {...b.text("mobile")} /></Field>
@@ -213,19 +214,21 @@ export function TierForm() {
             </select>
           </Field>
           {t.typeIdentifiant === "MatriculeFiscal" ? (
-            <Field label="Matricule fiscal" aide="7 chiffres + clé / code TVA / catégorie / établissement, ex. 1234567A/A/M/000 (avec ou sans barres)"><input {...b.text("matriculeFiscal")} /></Field>
+            t.pays === "TN"
+              ? <Field label="Matricule fiscal" aide="7 chiffres + clé / code TVA / catégorie / établissement, ex. 1234567A/A/M/000"><input {...b.text("matriculeFiscal")} /></Field>
+              : <Field label="Numéro fiscal (TIN)" aide="Numéro de l'ISTD, chiffres seulement — transmis à JoFotara (schéma TN)"><input {...b.text("matriculeFiscal")} /></Field>
           ) : (
-            <Field label="N° d'identifiant"><input {...b.text("identifiant")} /></Field>
+            <Field label={t.typeIdentifiant === "Cin" ? "Numéro national (NIN)" : "N° d'identifiant"} aide={t.typeIdentifiant === "Cin" ? "Numéro national jordanien à 10 chiffres (JoFotara : schéma NIN)" : "Non-Jordanien : numéro personnel (JoFotara : schéma PN)"}><input {...b.text("identifiant")} /></Field>
           )}
           <Field label="Régime fiscal">
             <select {...b.select("regimeFiscalId")}><Options items={l?.regimesFiscaux} /></select>
           </Field>
           <div className="field checks">
-            <span>Timbre fiscal</span>
+            <span>Timbre fiscal (Tunisie)</span>
             {(t.estClient || t.estProspect) && <label><input {...b.check("soumisTimbre")} /> Ses factures (ventes) portent le timbre</label>}
             {t.estFournisseur && <label><input {...b.check("timbreAchat")} /> Ses factures (achats) comportent le timbre</label>}
           </div>
-          {t.estClient && <div className="field checks"><span>Facture électronique</span><label><input {...b.check("factureElectronique")} /> Destinataire El Fatoora</label></div>}
+          {t.estClient && <div className="field checks"><span>Facture électronique</span><label><input {...b.check("factureElectronique")} /> Ses factures sont déclarées à JoFotara</label></div>}
           <div className="field checks">
             <span>Retenue à la source</span>
             <label><input {...b.check("soumisRetenue")} /> Le client pratique la retenue</label>

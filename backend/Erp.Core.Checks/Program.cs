@@ -397,6 +397,7 @@ Eq(true, netOk, "TEJ net servi = TTC − RS");
 {
     // ---------------------------------------------------------------- Paie tunisienne 2026
     var pp = new ParametresPaie();
+    pp.AppliquerTunisie();
     var seul = new SituationPaie(false, []);
     ElementCalcul Base(decimal m) => new("SB", "Salaire de base", TypeRubrique.Gain, m, true, true);
     var b1 = PaieTunisie.Calculer(pp, seul, [Base(1500)]);
@@ -426,6 +427,98 @@ Eq(true, netOk, "TEJ net servi = TTC − RS");
     Eq(true, Math.Abs(inv.Base - 1500m) <= 0.002m && inv.Resultat.NetAPayer == 1189.706m, "Paie : net → brut retrouve 1 500 (au millime)");
     var inv2 = PaieTunisie.BrutPourNet(pp, fam, 2000m, [new("NS", "Transport non soumis", TypeRubrique.Gain, 50, false, false)]);
     Eq(true, inv2.Resultat.NetAPayer >= 2000m && inv2.Resultat.NetAPayer < 2000.002m, "Paie : net → brut au millime avec famille et indemnité non soumise");
+}
+
+
+// ---------------------------------------------------------------- Jordanie : identifiants, lettres, JoFotara
+Eq(null, Validateurs.ErreurIdentifiantFiscal("12345678", "JO"), "TIN JO : 8 chiffres");
+Eq("12345678", Validateurs.NormaliserIdentifiantFiscal("1234-5678", "JO"), "TIN JO : séparateurs retirés");
+Eq(true, Validateurs.ErreurIdentifiantFiscal("1234567A", "JO") != null, "TIN JO : lettres refusées");
+Eq(true, Validateurs.ErreurIdentifiantFiscal("1234567A", "TN") == null, "pays TN : matricule tunisien toujours contrôlé");
+Eq("Mille deux cent trente-quatre dinars jordaniens et cinq cents fils", MontantEnLettres.EnLettres(1234.5m, "JOD"), "lettres JOD");
+Eq("Un dinar jordanien et un fils", MontantEnLettres.EnLettres(1.001m, "JOD"), "lettres JOD singulier");
+Eq("JO-AM", JoFotaraBuilder.CodeGouvernorat("Amman"), "gouvernorat Amman");
+Eq("JO-MN", JoFotaraBuilder.CodeGouvernorat("معان"), "gouvernorat en arabe");
+{
+    var pj = new Parametres { JoFotaraActive = true, JoFotaraSequenceRevenu = "4412345", JoFotaraRegime = "Ventes" };
+    var sj = new Societe { RaisonSociale = "Shams Trading LLC", MatriculeFiscal = "12345678", NumeroTaxeVentes = "9988776" };
+    var tj = new Tier { Id = 3, RaisonSociale = "Petra Foods", TypeIdentifiant = TypeIdentifiant.MatriculeFiscal, MatriculeFiscal = "87654321", Gouvernorat = "Irbid" };
+    var dj = new Document { Id = 1, Type = TypeDocument.Facture, Numero = "FA2026-00007", Statut = StatutDocument.Valide, Tier = tj, TierId = 3,
+        Date = new DateOnly(2026, 12, 1), RemiseGlobalePct = 10 };
+    dj.Lignes.Add(new LigneDocument { Ordre = 1, Designation = "Huile d'olive 1 L", Quantite = 10, PrixUnitaireHt = 5, TauxTvaId = 1, TauxTvaValeur = 16 });
+    dj.Lignes.Add(new LigneDocument { Ordre = 2, Designation = "Pain", Quantite = 4, PrixUnitaireHt = 2.5m, RemisePct = 20, TauxTvaId = 2, TauxTvaValeur = 0 });
+    CalculDocument.Recalculer(dj, pj, tj);
+    var cats = new Dictionary<int, string> { [1] = "S", [2] = "Z" };
+    var rj = JoFotaraBuilder.Generer(dj, sj, pj, "6f1c2b4e-1111-4a7b-9c3d-123456789abc", 7, cats);
+    Eq("", string.Join(" | ", rj.Erreurs), "JoFotara : facture conforme");
+    Eq("012", rj.TypeNom, "JoFotara : ventes générales au comptant (012)");
+    Eq(dj.TotalTtc, Montant.A3(rj.Total), "JoFotara : total = total de la facture (remise globale répartie)");
+    Eq(60m, rj.HorsTaxe, "JoFotara : TaxExclusive = Σ prix × qté");
+    Eq(true, rj.Lignes.All(l => l.Quantite * l.PrixUnitaire - l.Remise == l.Montant), "JoFotara : montant ligne = prix × qté − remise");
+    var xj = System.Xml.Linq.XDocument.Parse(rj.Xml!);
+    var cbc = JoFotaraBuilder.Cbc;
+    Eq("reporting:1.0", xj.Root!.Element(cbc + "ProfileID")?.Value, "JoFotara : ProfileID");
+    Eq("388", xj.Root!.Element(cbc + "InvoiceTypeCode")?.Value, "JoFotara : type 388");
+    Eq("JO-IR", xj.Descendants(cbc + "CountrySubentityCode").FirstOrDefault()?.Value, "JoFotara : gouvernorat de l'acheteur");
+    Eq("TN", xj.Descendants(cbc + "ID").First(e => e.Attribute("schemeID")?.Value is "TN" or "NIN" or "PN").Attribute("schemeID")!.Value, "JoFotara : acheteur identifié par son TIN");
+    Eq("7", xj.Descendants(cbc + "UUID").Skip(1).First().Value, "JoFotara : compteur ICV");
+    Eq(true, xj.Descendants().Where(e => e.Attribute("currencyID") != null).All(e => e.Attribute("currencyID")!.Value == "JO"), "JoFotara : montants en currencyID JO");
+    var ordre = xj.Root!.Elements().Select(e => e.Name.LocalName).Distinct().ToList();
+    Eq("ProfileID,ID,UUID,IssueDate,InvoiceTypeCode,DocumentCurrencyCode,TaxCurrencyCode,AdditionalDocumentReference,AccountingSupplierParty,AccountingCustomerParty,SellerSupplierParty,AllowanceCharge,TaxTotal,LegalMonetaryTotal,InvoiceLine",
+        string.Join(",", ordre), "JoFotara : ordre des éléments UBL");
+    // À crédit : nom obligatoire, type 022
+    dj.DateEcheance = dj.Date.AddDays(30);
+    Eq("022", JoFotaraBuilder.Generer(dj, sj, pj, "u", 8, cats).TypeNom, "JoFotara : à crédit (022)");
+    // Taux non autorisé
+    dj.Lignes[0].TauxTvaValeur = 19; CalculDocument.Recalculer(dj, pj, tj);
+    Eq(true, JoFotaraBuilder.Generer(dj, sj, pj, "u", 8, cats).Erreurs.Any(e => e.Contains("refusé")), "JoFotara : taux 19 % refusé");
+    // Avoir sans facture d'origine acceptée
+    var avj = new Document { Type = TypeDocument.Avoir, Numero = "AV2026-00001", Statut = StatutDocument.Valide, Tier = tj, Date = new DateOnly(2026, 12, 2), Objet = "Retour" };
+    avj.Lignes.Add(new LigneDocument { Ordre = 1, Designation = "Huile", Quantite = 1, PrixUnitaireHt = 5, TauxTvaValeur = 16, TauxTvaId = 1 });
+    CalculDocument.Recalculer(avj, pj, tj);
+    Eq(true, JoFotaraBuilder.Generer(avj, sj, pj, "u", 9, cats).Erreurs.Any(e => e.Contains("origine")), "JoFotara : avoir exige la facture d'origine");
+    var ra = JoFotaraBuilder.Generer(avj, sj, pj, "u", 9, cats, new OrigineJo("FA2026-00007", "6f1c2b4e-1111-4a7b-9c3d-123456789abc", 100m, new DateOnly(2026, 12, 1), "012"));
+    Eq("", string.Join(" | ", ra.Erreurs), "JoFotara : avoir conforme");
+    Eq(true, ra.Xml!.Contains("PrepaidAmount") && ra.Xml.Contains("BaseQuantity") && ra.Xml.Contains("InstructionNote"), "JoFotara : retour ventes (PrepaidAmount, BaseQuantity, motif)");
+    // Régime revenu : pas de TaxTotal
+    pj.JoFotaraRegime = "Revenu"; dj.Lignes[0].TauxTvaValeur = 16; dj.DateEcheance = null; CalculDocument.Recalculer(dj, pj, tj);
+    var ri = JoFotaraBuilder.Generer(dj, sj, pj, "u", 10, cats);
+    Eq("011", ri.TypeNom, "JoFotara : régime revenu (011)");
+    Eq(false, ri.Xml!.Contains("TaxTotal"), "JoFotara : revenu sans TaxTotal");
+    Eq("Accepte", JoFotaraBuilder.LireReponse(200, "{\"EINV_STATUS\":\"SUBMITTED\",\"EINV_QR\":\"QR==\",\"EINV_RESULTS\":{\"status\":\"PASS\"}}").Etat, "JoFotara : réponse acceptée");
+    Eq("Rejete", JoFotaraBuilder.LireReponse(200, "{\"EINV_STATUS\":\"NOT_SUBMITTED\",\"EINV_RESULTS\":{\"status\":\"ERROR\",\"ERRORS\":[{\"EINV_CODE\":\"E1\",\"EINV_MESSAGE\":\"x\"}]}}").Etat, "JoFotara : réponse refusée");
+    Eq("Inconnu", JoFotaraBuilder.LireReponse(502, "<html>").Etat, "JoFotara : réponse inconnue");
+}
+
+// ---------------------------------------------------------------- Paie jordanienne
+{
+    var pj = new ParametresPaie();
+    ElementCalcul SB(decimal m) => new("SB", "Salaire de base", TypeRubrique.Gain, m, true, true);
+    var seul = new SituationPaie(false, []);
+    var marie = new SituationPaie(true, [new EnfantCalcul(), new EnfantCalcul()]);
+    var j1 = MoteurPaie.Calculer(pj, seul, [SB(1000)]);
+    Eq(75m, j1.CnssSalarie, "Paie JO : SSC salarié 7,5 %");
+    Eq(142.5m, j1.CnssPatronal, "Paie JO : SSC employeur 14,25 %");
+    Eq(12.5m, j1.Irpp, "Paie JO : impôt (12 000 − 9 000) × 5 % / 12");
+    Eq(912.5m, j1.NetAPayer, "Paie JO : net 1 000 célibataire");
+    Eq(0m, j1.Tfp + j1.Foprolos, "Paie JO : pas de TFP / FOPROLOS");
+    var j2 = MoteurPaie.Calculer(pj, marie, [SB(2000)]);
+    Eq(29.167m, j2.Irpp, "Paie JO : exonération personnes à charge (18 000), impôt 350 / 12");
+    Eq(1820.833m, j2.NetAPayer, "Paie JO : net 2 000 marié");
+    var j3 = MoteurPaie.Calculer(pj, seul, [SB(5000)]);
+    Eq(3733m, j3.BaseCnss, "Paie JO : base SSC plafonnée à 3 733");
+    Eq(279.975m, j3.CnssSalarie, "Paie JO : SSC sur le plafond");
+    Eq(854.167m, j3.Irpp, "Paie JO : barème 5 → 25 %");
+    var j4 = MoteurPaie.Calculer(pj, seul, [SB(20000)]);
+    Eq(25.833m, j4.Css, "Paie JO : contribution nationale 1 % au-delà de 200 000");
+    var j5 = MoteurPaie.Calculer(pj, new SituationPaie(false, [], ExonerationsSupplementaires: 5000), [SB(1000)]);
+    Eq(0m, j5.Irpp, "Paie JO : exonérations supplémentaires plafonnées à 3 000 (impôt nul)");
+    var j6 = MoteurPaie.Calculer(pj, seul, [SB(1000), new("BON", "Bonus", TypeRubrique.Gain, 1000, true, true, Exceptionnelle: true)]);
+    Eq(true, j6.Irpp > j1.Irpp && j6.Irpp < j1.Irpp + 1000m * 0.10m + 0.01m, "Paie JO : prime exceptionnelle imposée à la marge");
+    var invj = MoteurPaie.BrutPourNet(pj, seul, 912.5m, []);
+    Eq(true, Math.Abs(invj.Base - 1000m) <= 0.002m, "Paie JO : net → brut retrouve 1 000");
+    var stage = MoteurPaie.Calculer(pj, new SituationPaie(false, [], TypeContrat: "Stage"), [SB(300)]);
+    Eq(0m, stage.CnssSalarie + stage.CnssPatronal, "Paie JO : stage sans SSC");
 }
 
 

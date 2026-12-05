@@ -1,62 +1,93 @@
 namespace Erp.Core.Domain;
 
 /// <summary>
-/// Paramètres de la paie tunisienne (une ligne) : taux CNSS, barème IRPP, CSS, déductions familiales, SMIG,
-/// majorations, taxes patronales. Valeurs par défaut : loi de finances 2026 et décret n° 67-2026.
+/// Paramètres de la paie (une ligne). Branche Jordanie : sécurité sociale (SSC, loi 1/2014 modifiée), impôt sur le revenu
+/// (loi 34/2014 modifiée par la loi 38/2018), contribution nationale, salaire minimum 290 JOD (2025 – 2027), Code du travail
+/// (loi 8/1996 : 48 h, heures sup. +25 %, jours de repos et fériés +50 %). Le moteur tunisien reste disponible (Pays = « TN »).
 /// </summary>
 public class ParametresPaie : Entity
 {
-    // Sécurité sociale (régime général non agricole)
-    public decimal TauxCnssSalarie { get; set; } = 9.18m;
-    public decimal TauxPerteEmploiSalarie { get; set; } = 0.5m;
-    public decimal TauxCnssPatronal { get; set; } = 16.57m;
+    /// <summary>Législation appliquée : « JO » Jordanie (défaut de la branche), « TN » Tunisie.</summary>
+    public string Pays { get; set; } = "JO";
+
+    // Sécurité sociale — SSC jordanienne : salarié 7,5 % (vieillesse 6,5 % + chômage 1 %),
+    // employeur 14,25 % (vieillesse 11 % + accident du travail 2 % + maternité 0,75 % + chômage 0,5 %)
+    public decimal TauxCnssSalarie { get; set; } = 6.5m;
+    public decimal TauxPerteEmploiSalarie { get; set; } = 1m;
+    public decimal TauxCnssPatronal { get; set; } = 13.75m;
     public decimal TauxPerteEmploiPatronal { get; set; } = 0.5m;
-    /// <summary>Taxe de formation professionnelle (1 % industries manufacturières, 2 % autres).</summary>
-    public decimal TauxTfp { get; set; } = 2m;
-    public decimal TauxFoprolos { get; set; } = 1m;
-    /// <summary>Contrats sans cotisation CNSS (salarié et employeur), codes séparés par des virgules.</summary>
-    public string? ContratsSansCnss { get; set; } = "Sivp,Stage";
+    /// <summary>Plafond mensuel du salaire soumis à la sécurité sociale (0 = aucun). SSC 2026 : 3 733 JOD, indexé chaque année.</summary>
+    public decimal PlafondCnssMensuel { get; set; } = 3733m;
+    /// <summary>Taxe de formation professionnelle (Tunisie ; 0 en Jordanie).</summary>
+    public decimal TauxTfp { get; set; }
+    public decimal TauxFoprolos { get; set; }
+    /// <summary>Contrats sans cotisation sociale (salarié et employeur), codes séparés par des virgules.</summary>
+    public string? ContratsSansCnss { get; set; } = "Stage";
     /// <summary>Contrats dont la part patronale est prise en charge par l'État.</summary>
-    public string? ContratsSansCnssPatronale { get; set; } = "Karama";
-    /// <summary>Contrats exonérés de TFP et FOPROLOS.</summary>
-    public string? ContratsSansTaxes { get; set; } = "Sivp,Stage,Karama";
+    public string? ContratsSansCnssPatronale { get; set; }
+    /// <summary>Contrats exonérés de taxes patronales.</summary>
+    public string? ContratsSansTaxes { get; set; } = "Stage";
 
     // Impôt
-    /// <summary>Barème annuel IRPP « seuil:taux » séparés par « ; » (LF 2025, en vigueur en 2026).</summary>
-    public string BaremeIrpp { get; set; } = "0:0;5000:15;10000:25;20000:30;30000:33;40000:36;50000:38;70000:40";
-    /// <summary>Contribution sociale de solidarité (0,5 % en 2026, 1 % de droit commun).</summary>
-    public decimal TauxCss { get; set; } = 0.5m;
-    public decimal SeuilExonerationAnnuel { get; set; } = 5000m;
-    public decimal TauxFraisProfessionnels { get; set; } = 10m;
-    public decimal PlafondFraisProfessionnels { get; set; } = 2000m;
-    public decimal DeductionChefFamille { get; set; } = 300m;
-    public decimal DeductionEnfant { get; set; } = 100m;
+    /// <summary>
+    /// Barème annuel « seuil:taux » séparés par « ; ». Jordanie (loi 38/2018) : 5 % jusqu'à 5 000, 10 %, 15 %, 20 % par tranche
+    /// de 5 000, 25 % jusqu'à 1 000 000, 30 % au-delà.
+    /// </summary>
+    public string BaremeIrpp { get; set; } = "0:5;5000:10;10000:15;15000:20;20000:25;1000000:30";
+    /// <summary>Tunisie : contribution sociale de solidarité. Jordanie : contribution nationale (1 % au-delà de 200 000 JOD imposables).</summary>
+    public decimal TauxCss { get; set; } = 1m;
+    public decimal SeuilExonerationAnnuel { get; set; } = 200000m;
+    /// <summary>Les cotisations salariales sont déduites du revenu imposable (oui en Tunisie ; non en Jordanie).</summary>
+    public bool DeduireCotisationsImposable { get; set; }
+    public decimal TauxFraisProfessionnels { get; set; }
+    public decimal PlafondFraisProfessionnels { get; set; }
+    /// <summary>Jordanie : exonération personnelle annuelle du contribuable.</summary>
+    public decimal ExonerationPersonnelle { get; set; } = 9000m;
+    /// <summary>Jordanie : exonération annuelle pour les personnes à charge (conjoint, enfants, parents), une seule fois par famille.</summary>
+    public decimal ExonerationPersonnesACharge { get; set; } = 9000m;
+    /// <summary>Jordanie : exonérations supplémentaires sur justificatifs (santé, études, loyer, intérêts du logement), plafond annuel.</summary>
+    public decimal PlafondExonerationsSupplementaires { get; set; } = 3000m;
+    public decimal DeductionChefFamille { get; set; }
+    public decimal DeductionEnfant { get; set; }
     public int NbEnfantsMax { get; set; } = 4;
-    public decimal DeductionEtudiant { get; set; } = 1000m;
-    public decimal DeductionHandicape { get; set; } = 2000m;
-    public decimal TauxDeductionParent { get; set; } = 5m;
-    public decimal PlafondDeductionParent { get; set; } = 150m;
+    public decimal DeductionEtudiant { get; set; }
+    public decimal DeductionHandicape { get; set; }
+    public decimal TauxDeductionParent { get; set; }
+    public decimal PlafondDeductionParent { get; set; }
 
-    // Salaire minimum et durée
-    public decimal SmigMensuel48 { get; set; } = 554.736m;
-    public decimal SmigMensuel40 { get; set; } = 470.251m;
-    public decimal SmigHoraire48 { get; set; } = 2.667m;
-    public decimal SmigHoraire40 { get; set; } = 2.713m;
-    /// <summary>Jours ouvrables d'un mois (base des retenues pour absence d'un salarié mensuel).</summary>
-    public decimal JoursMois { get; set; } = 26m;
+    // Salaire minimum et durée — Jordanie : 290 JOD par mois pour tous les secteurs (décision du 01/01/2025, gelé jusqu'à fin 2027)
+    public decimal SmigMensuel48 { get; set; } = 290m;
+    public decimal SmigMensuel40 { get; set; } = 290m;
+    public decimal SmigHoraire48 { get; set; } = 1.394m;
+    public decimal SmigHoraire40 { get; set; } = 1.673m;
+    /// <summary>Jours du mois servant de base au salaire journalier (Jordanie : salaire mensuel / 30).</summary>
+    public decimal JoursMois { get; set; } = 30m;
 
-    // Majorations (en %)
-    public decimal MajorationHeuresSup { get; set; } = 75m;
+    // Majorations (en %) — Code du travail jordanien, art. 59
+    public decimal MajorationHeuresSup { get; set; } = 25m;
     public decimal MajorationHeuresComplementaires { get; set; } = 25m;
-    public decimal MajorationFerieTravaille { get; set; } = 100m;
+    public decimal MajorationFerieTravaille { get; set; } = 50m;
     public decimal MajorationNuit { get; set; } = 0m;
 
-    /// <summary>Arrondi du net à payer (0 = au millime, 0,1, 1…).</summary>
+    /// <summary>Arrondi du net à payer (0 = au fils, 0,1, 1…).</summary>
     public decimal ArrondiNet { get; set; }
     /// <summary>Les retenues pour absences injustifiées et absences non payées sont calculées depuis la présence.</summary>
     public bool RetenirAbsences { get; set; } = true;
     /// <summary>Les heures supplémentaires de la présence sont payées automatiquement.</summary>
     public bool PayerHeuresSup { get; set; } = true;
+
+    /// <summary>Valeurs de la législation tunisienne (LF 2026, décret n° 67-2026) : à appliquer quand Pays = « TN ».</summary>
+    public void AppliquerTunisie()
+    {
+        Pays = "TN"; TauxCnssSalarie = 9.18m; TauxPerteEmploiSalarie = 0.5m; TauxCnssPatronal = 16.57m; TauxPerteEmploiPatronal = 0.5m;
+        PlafondCnssMensuel = 0; TauxTfp = 2m; TauxFoprolos = 1m; ContratsSansCnss = "Sivp,Stage"; ContratsSansCnssPatronale = "Karama";
+        ContratsSansTaxes = "Sivp,Stage,Karama"; BaremeIrpp = "0:0;5000:15;10000:25;20000:30;30000:33;40000:36;50000:38;70000:40";
+        TauxCss = 0.5m; SeuilExonerationAnnuel = 5000m; DeduireCotisationsImposable = true; TauxFraisProfessionnels = 10m; PlafondFraisProfessionnels = 2000m;
+        ExonerationPersonnelle = 0; ExonerationPersonnesACharge = 0; PlafondExonerationsSupplementaires = 0;
+        DeductionChefFamille = 300m; DeductionEnfant = 100m; NbEnfantsMax = 4; DeductionEtudiant = 1000m; DeductionHandicape = 2000m;
+        TauxDeductionParent = 5m; PlafondDeductionParent = 150m; SmigMensuel48 = 554.736m; SmigMensuel40 = 470.251m; SmigHoraire48 = 2.667m;
+        SmigHoraire40 = 2.713m; JoursMois = 26m; MajorationHeuresSup = 75m; MajorationHeuresComplementaires = 25m; MajorationFerieTravaille = 100m;
+    }
 }
 
 public enum TypeRubrique { Gain, Retenue, Cotisation }
