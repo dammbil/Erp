@@ -1,3 +1,4 @@
+import { BoutonMessage } from "../components/EnvoiMessage";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { api, qs } from "../api";
@@ -308,6 +309,7 @@ export function ContratCommercialView() {
       <PageHeader titre={<><span data-no-i18n>{c.titre} {c.numero}</span> <Badge statut={c.statut} libelle={STATUTS_CONTRAT[c.statut]} /></>}>
         <Link className="btn" to="/contrats">← Liste</Link>
         <a className="btn" href={`/impression/contrat/${c.id}`} target="_blank" rel="noreferrer">{c.signe ? "Imprimer" : "Imprimer le projet"}</a>
+        {c.statut !== "Annule" && <BoutonMessage objet="Contrat" tierId={c.tierId} sourceType="ContratCommercial" sourceId={c.id} />}
         {c.statut === "Brouillon" && <>
           <Link className="btn d-modifier" to={`/contrats/${c.id}/modifier`}>Rédiger / modifier</Link>
           {data.approbation ? <button className="btn primaire d-modifier" onClick={() => go("soumettre", "Soumettre ce contrat à la revue ?")}>Soumettre à la revue</button>
