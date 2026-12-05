@@ -1,3 +1,4 @@
+import { BoutonMessage } from "../components/EnvoiMessage";
 import Icone from "../components/Icone";
 import ArticlePicker from "../components/ArticlePicker";
 import CompteSelect from "../components/CompteSelect";
@@ -134,6 +135,8 @@ export function TierForm() {
         {t.id > 0 && (t.estClient || t.estProspect) && <Link className="btn dm-devis-creer" to={`/documents/devis/nouveau?tierId=${t.id}`}>+ Devis</Link>}
         {t.id > 0 && t.estClient && <Link className="btn dm-commandes-clients-creer" to={`/documents/commandes/nouveau?tierId=${t.id}`}>+ Commande</Link>}
         {t.id > 0 && l?.parametres?.contratsActive && <Link className="btn dm-contrats-lire" to={`/contrats?tierId=${t.id}`}>Contrats</Link>}
+        {t.id > 0 && <BoutonMessage objet={t.estProspect && !t.estClient ? "Prospection" : "Libre"} tierId={t.id} tiers={t.raisonSociale} />}
+        {t.id > 0 && l?.parametres?.communicationActive && <Link className="btn dm-communication-lire" to={`/communication?tierId=${t.id}`}>Messages</Link>}
         {t.id > 0 && t.estClient && <Link className="btn dm-factures-creer" to={`/documents/factures/nouveau?tierId=${t.id}`}>+ Facture</Link>}
         {t.id > 0 && t.estFournisseur && <Link className="btn dm-factures-fournisseurs-lire" to={`/achats/factures?fournisseurId=${t.id}`}>Factures fournisseur</Link>}
         {t.id > 0 && t.estFournisseur && <Link className="btn dm-paiements-fournisseurs-lire" to={`/achats/releve?fournisseurId=${t.id}`}>Relevé fournisseur</Link>}

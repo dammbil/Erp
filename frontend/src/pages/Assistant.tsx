@@ -5,13 +5,35 @@ import { useAuth, usePeut } from "../App";
 import { date, money } from "../format";
 import { langue } from "../i18n";
 import { Erreur, Field, Info, PageHeader, useListes, useLoad } from "../ui";
+import { EnvoiMessage } from "../components/EnvoiMessage";
+import { OBJETS_MESSAGE } from "../format";
 import "./assistant.css";
+
+/** Brouillon préparé par l'assistant : aperçu, puis relecture et envoi dans la fenêtre d'envoi (jamais d'envoi direct). */
+function BrouillonMessage({ b }: { b: any }) {
+  const [ouvert, setOuvert] = useState(false);
+  const [envoye, setEnvoye] = useState(false);
+  const sms = b.canal === "Sms";
+  return (
+    <div className="assistant-brouillon">
+      <div><b>{sms ? "💬 SMS" : "✉ Email"} · {OBJETS_MESSAGE[b.objet] ?? b.objet}</b> — {b.tiers}{b.reference ? ` (${b.reference})` : ""}</div>
+      <small>{sms ? "Numéro" : "À"} : {b.destinataire || "à compléter"}</small>
+      {!sms && b.sujet && <div><small>Objet : </small><span data-no-i18n dir="auto">{b.sujet}</span></div>}
+      <div className="message-corps" dir="auto" data-no-i18n>{b.corps}</div>
+      {envoye ? <span className="aide">Message envoyé ✓</span>
+        : <button className="btn primaire petit" onClick={() => setOuvert(true)}>Vérifier et envoyer…</button>}
+      {ouvert && <EnvoiMessage init={{ brouillon: b, origine: "assistant" }} onClose={() => setOuvert(false)} onEnvoye={() => setEnvoye(true)} />}
+    </div>
+  );
+}
 
 type Reponse = {
   reponse: string; titre?: string | null; colonnes: string[]; lignes: unknown[][]; lien?: string | null; outil?: string | null;
   source: "local" | "raccourci" | "cache" | "ia" | "aucun"; jetons: number; du?: string | null; au?: string | null; suggestions?: string[] | null; recherche?: string | null;
   /** Langue de la réponse : ses textes viennent déjà traduits du serveur (pas de traduction de l'interface par-dessus). */
   langue?: "fr" | "en" | "ar";
+  /** Brouillon d'email ou de SMS (module Communication), envoyé seulement après relecture par l'utilisateur. */
+  message?: any;
 };
 type Message = { cle: string; id?: number; date?: string; question: string; reponse?: Reponse; erreur?: string };
 
@@ -113,6 +135,7 @@ export function ConversationAssistant({ compact = false, onLien }: { compact?: b
                     <tbody>{m.reponse.lignes.map((ligne, i) => <tr key={i}>{ligne.map((v, j) => <td key={j} className={typeof v === "number" ? "num" : ""}>
                       <Cellule v={v} montant={/\(/.test(m.reponse!.colonnes[j] ?? "")} /></td>)}</tr>)}</tbody></table></div>
                 )}
+                {m.reponse.message && <BrouillonMessage b={m.reponse.message} />}
                 {m.reponse.suggestions && <div className="assistant-puces">{m.reponse.suggestions.map((s) => <button key={s} className="assistant-puce" onClick={() => poser(s)}>{s}</button>)}</div>}
                 </div>
                 <div className="assistant-pied">

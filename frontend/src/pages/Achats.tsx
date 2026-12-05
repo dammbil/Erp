@@ -1,3 +1,4 @@
+import { BoutonMessage } from "../components/EnvoiMessage";
 import { usePeut } from "../App";
 import { Fragment, useEffect, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
@@ -146,6 +147,7 @@ export function CommandeView() {
       <PageHeader titre={<>Demande de prix {c.numero ?? `(brouillon #${c.id})`} <Badge statut={c.statut} libelle={STATUTS_BC[c.statut]} /></>}>
         <Link className="btn" to={liste}>← Liste</Link>
         <button className="btn" onClick={() => window.print()}>Imprimer</button>
+        {c.statut !== "Annule" && <BoutonMessage objet="DemandePrix" tierId={c.fournisseurId} sourceType="BonCommande" sourceId={c.id} />}
         {c.statut === "Brouillon" && <>
           <Link className="btn d-modifier" to={`/achats/commandes/${c.id}/modifier`}>Modifier</Link>
           <button className="btn danger d-supprimer" onClick={async () => { if (await action(() => api.del(`/achats/commandes/${c.id}`).then(() => true), setErr, "Supprimer ce brouillon ?")) nav(liste); }}>Supprimer</button>
@@ -181,6 +183,7 @@ export function CommandeView() {
       <PageHeader titre={<>Bon de commande {c.numero ?? `(brouillon #${c.id})`} <Badge statut={c.statut} libelle={STATUTS_BC[c.statut]} /></>}>
         <Link className="btn" to="/achats/commandes">← Liste</Link>
         <button className="btn" onClick={() => window.print()}>Imprimer</button>
+        {c.statut !== "Annule" && <BoutonMessage objet="BonCommandeFournisseur" tierId={c.fournisseurId} sourceType="BonCommande" sourceId={c.id} />}
         {c.statut === "Brouillon" && <>
           <Link className="btn d-modifier" to={`/achats/commandes/${c.id}/modifier`}>Modifier</Link>
           <button className="btn danger d-supprimer" onClick={async () => { if (await action(() => api.del(`/achats/commandes/${c.id}`).then(() => true), setErr, "Supprimer ce brouillon ?")) nav("/achats/commandes"); }}>Supprimer</button>

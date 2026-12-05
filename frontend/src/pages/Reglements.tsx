@@ -1,3 +1,4 @@
+import { BoutonMessage } from "../components/EnvoiMessage";
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { EditeurEcheancier, LigneEcheance, calculerEcheancier } from "./Traites";
@@ -174,6 +175,7 @@ export function ReglementForm() {
       <PageHeader titre={edition ? `Règlement ${existant?.numero ?? ""}` : parTraites ? "Encaissement par traites" : "Nouveau règlement"}>
         <button className="btn" onClick={() => nav(retour)}>{edition ? "Fermer" : "Annuler"}</button>
         {edition && existant && !verrou && <button className="btn danger d-supprimer" onClick={supprimer}>Supprimer</button>}
+        {edition && existant && <BoutonMessage libelle="✉ Remercier…" objet="ConfirmationReglement" tierId={existant.tierId} sourceType="Reglement" sourceId={existant.id} />}
         {!verrou && <button className={`btn primaire ${edition ? "d-modifier" : ""}`} onClick={enregistrer}>{parTraites ? `Créer les ${traites.length} traite(s)` : "Enregistrer"}</button>}
       </PageHeader>
       <Erreur msg={err} />

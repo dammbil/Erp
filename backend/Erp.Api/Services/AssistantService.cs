@@ -23,6 +23,8 @@ public record ReponseAssistant(string Reponse, string? Titre, string[] Colonnes,
     public string Langue { get; init; } = "fr";
     /// <summary>Texte rédigé par le modèle d'IA (déjà dans la langue demandée).</summary>
     public bool Redige { get; init; }
+    /// <summary>Brouillon d'email ou de SMS préparé (module Communication) : relu et envoyé par l'utilisateur, jamais envoyé par l'assistant.</summary>
+    public object? Message { get; init; }
 }
 
 /// <summary>
@@ -173,6 +175,42 @@ public class AssistantLlm(HttpClient http)
         static JsonNode? Lire(string s) { try { return JsonNode.Parse(s); } catch (JsonException) { return null; } }
     }
 
+    /// <summary>Appel simple (consigne système + demande) : texte rendu par le modèle et jetons consommés.</summary>
+    public async Task<(string Texte, int Entree, int Sortie)> Completer(Parametres p, string cle, string systeme, string demande, int maxJetons, CancellationToken ct)
+    {
+        var anthropic = p.AssistantFournisseur == "Anthropic";
+        using var req = new HttpRequestMessage(HttpMethod.Post, anthropic ? Url(p, "https://api.anthropic.com/v1") + "/messages"
+            : Url(p, p.AssistantFournisseur == "Ollama" ? "http://localhost:11434/v1" : "https://api.openai.com/v1") + "/chat/completions");
+        JsonObject corps;
+        if (anthropic)
+        {
+            req.Headers.Add("x-api-key", cle); req.Headers.Add("anthropic-version", "2023-06-01");
+            corps = new JsonObject
+            {
+                ["model"] = p.AssistantModele ?? "claude-haiku-5-5", ["max_tokens"] = Math.Clamp(maxJetons, 50, 2000), ["system"] = systeme,
+                ["messages"] = new JsonArray(new JsonObject { ["role"] = "user", ["content"] = demande }),
+            };
+        }
+        else
+        {
+            if (!string.IsNullOrWhiteSpace(cle)) req.Headers.Authorization = new("Bearer", cle);
+            corps = new JsonObject
+            {
+                ["model"] = p.AssistantModele ?? (p.AssistantFournisseur == "Ollama" ? "llama3.2" : "gpt-4o-mini"), ["max_tokens"] = Math.Clamp(maxJetons, 50, 2000), ["temperature"] = 0.3,
+                ["messages"] = new JsonArray(new JsonObject { ["role"] = "system", ["content"] = systeme }, new JsonObject { ["role"] = "user", ["content"] = demande }),
+            };
+        }
+        req.Content = new StringContent(corps.ToJsonString(), System.Text.Encoding.UTF8, "application/json");
+        using var res = await http.SendAsync(req, ct);
+        var brut = await res.Content.ReadAsStringAsync(ct);
+        if (!res.IsSuccessStatusCode) throw new ErreurMetier($"Le service d'IA a répondu {(int)res.StatusCode}" + (brut.Length > 0 ? " : " + brut[..Math.Min(200, brut.Length)] : "."));
+        var j = JsonNode.Parse(brut)!;
+        var texte = anthropic ? j["content"]?[0]?["text"]?.GetValue<string>() : j["choices"]?[0]?["message"]?["content"]?.GetValue<string>();
+        if (string.IsNullOrWhiteSpace(texte)) throw new ErreurMetier("Le service d'IA n'a rien rédigé.");
+        return (texte.Trim(), j["usage"]?[anthropic ? "input_tokens" : "prompt_tokens"]?.GetValue<int>() ?? 0,
+            j["usage"]?[anthropic ? "output_tokens" : "completion_tokens"]?.GetValue<int>() ?? 0);
+    }
+
     /// <summary>Rédaction facultative (deuxième appel) à partir du seul résumé et de 8 lignes au plus.</summary>
     public async Task<(string Texte, int Entree, int Sortie)> Rediger(Parametres p, string cle, string question, ResultatOutil r, string langue, CancellationToken ct)
     {
@@ -217,7 +255,7 @@ public class AssistantLlm(HttpClient http)
 /// envoyés au fournisseur d'IA (aucune donnée de l'ERP, sauf si la rédaction par l'IA est activée : résumé de 8 lignes au plus).
 /// </summary>
 public class AssistantService(ErpDbContext db, Droits droits, AccesDepots acces, AssistantOutils outils, AssistantLlm llm, Secrets secrets,
-    IMemoryCache cache, ILogger<AssistantService> log)
+    IMemoryCache cache, ILogger<AssistantService> log, IServiceProvider services)
 {
     async Task<Parametres> Actif()
     {
@@ -305,6 +343,15 @@ public class AssistantService(ErpDbContext db, Droits droits, AccesDepots acces,
         var conversation = AssistantRouteur.Catalogue.Where(i => i.Module == "").ToList();
         var analyse = AssistantRouteur.Analyser(question, auj, autorisees.Concat(conversation));
         var login = acces.Login ?? "";
+
+        // 0. Demande d'écriture d'un email ou d'un SMS (module Communication) : brouillon à relire, jamais envoyé sans l'utilisateur
+        if (p.CommunicationActive && Messagerie.Demande(question) is { } demande && await droits.Peut(Modules.Communication, ActionDroit.Creer))
+        {
+            var com = services.GetRequiredService<CommunicationService>();
+            var (texteMsg, brouillon) = await com.PreparerPourAssistant(question, demande, langue);
+            await Journaliser(question, "communication", "local", 0, 0, sw);
+            return new ReponseAssistant(texteMsg, null, [], [], brouillon == null ? null : "/communication", "communication", "local", 0, null, null) { Message = brouillon };
+        }
 
         // 1. Cache : même utilisateur, même question normalisée, même jour
         var cleCache = $"assistant|{login}|{langue}|{auj:yyyyMMdd}|{analyse.Normalisee}";

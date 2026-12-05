@@ -168,6 +168,9 @@ public class ErpDbContext(DbContextOptions<ErpDbContext> options) : DbContext(op
     public DbSet<ArticleContrat> ArticlesContrat => Set<ArticleContrat>();
     public DbSet<VersionContrat> VersionsContrat => Set<VersionContrat>();
     public DbSet<EcheanceContrat> EcheancesContrat => Set<EcheanceContrat>();
+    public DbSet<ModeleMessage> ModelesMessage => Set<ModeleMessage>();
+    public DbSet<MessageCommunication> MessagesCommunication => Set<MessageCommunication>();
+    public DbSet<PieceJointeMessage> PiecesJointesMessage => Set<PieceJointeMessage>();
     public DbSet<LigneContratLocation> LignesContratLocation => Set<LigneContratLocation>();
     public DbSet<FactureLocation> FacturesLocation => Set<FactureLocation>();
 
@@ -617,6 +620,13 @@ public class ErpDbContext(DbContextOptions<ErpDbContext> options) : DbContext(op
         });
         m.Entity<VersionContrat>(e => { e.HasIndex(x => x.ContratId); e.HasOne<ContratCommercial>().WithMany().HasForeignKey(x => x.ContratId).OnDelete(DeleteBehavior.Cascade); });
         m.Entity<EcheanceContrat>(e => { e.HasIndex(x => new { x.Fait, x.Date }); e.HasOne<ContratCommercial>().WithMany().HasForeignKey(x => x.ContratId).OnDelete(DeleteBehavior.Cascade); });
+        m.Entity<ModeleMessage>(e => { e.HasIndex(x => x.Code).IsUnique(); e.HasIndex(x => new { x.Objet, x.Canal, x.Langue }); });
+        m.Entity<MessageCommunication>(e =>
+        {
+            e.HasIndex(x => x.CreeLe); e.HasIndex(x => new { x.TierId, x.Objet }); e.HasIndex(x => new { x.SourceType, x.SourceId }); e.HasIndex(x => x.Statut);
+            e.HasOne(x => x.Tier).WithMany().HasForeignKey(x => x.TierId).OnDelete(DeleteBehavior.SetNull);
+            e.HasMany(x => x.PiecesJointes).WithOne().HasForeignKey(x => x.MessageId).OnDelete(DeleteBehavior.Cascade);
+        });
         m.Entity<FactureLocation>(e =>
         {
             e.HasIndex(x => x.DocumentId);

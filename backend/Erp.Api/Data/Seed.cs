@@ -403,7 +403,7 @@ public static class Seed
         "Commercial" => m.Code switch
         {
             Modules.TableauDeBord or Modules.Articles or Modules.Stock or Modules.Etiquettes => "L",
-            Modules.Tiers or Modules.Factures or Modules.Livraisons or Modules.Location or Modules.Pos or Modules.Contrats => "LCM",
+            Modules.Tiers or Modules.Factures or Modules.Livraisons or Modules.Location or Modules.Pos or Modules.Contrats or Modules.Communication => "LCM",
             Modules.Devis or Modules.CommandesClients => "LCMS", Modules.Reglements or Modules.Caisse => "LC", _ => "",
         },
         "Magasinier" => m.Code switch
@@ -417,7 +417,7 @@ public static class Seed
             Modules.Utilisateurs or Modules.Reprise => "",
             Modules.Reglements or Modules.FacturesFournisseurs or Modules.PaiementsFournisseurs or Modules.Caisse or Modules.Banque
                 or Modules.BordereauxCheques or Modules.BordereauxTraites or Modules.Comptabilite => "LCMS",
-            Modules.Tej => "LCM", Modules.Efacture or Modules.JoFotara => "LM", _ => "L",
+            Modules.Tej => "LCM", Modules.Efacture or Modules.JoFotara => "LM", Modules.Communication => "LC", _ => "L",
         },
         "Consultation" => m.Groupe == "Administration" || m.Code == Modules.RhPaie ? "" : "L",
         "Responsable RH" => m.Code switch
@@ -477,7 +477,7 @@ public static class Seed
         "Consultation analytique" => m.Code is Modules.Analytique or Modules.AnalytiqueParametrage ? "L" : "",
         "Gestionnaire des contrats" => m.Code switch
         {
-            Modules.Contrats => "LCMS", Modules.Tiers => "LCM",
+            Modules.Contrats => "LCMS", Modules.Tiers => "LCM", Modules.Communication => "LC",
             Modules.TableauDeBord or Modules.Articles or Modules.Devis or Modules.CommandesClients or Modules.Factures or Modules.Reglements
                 or Modules.FacturesFournisseurs => "L", _ => "",
         },

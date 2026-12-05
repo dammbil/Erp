@@ -91,6 +91,9 @@ public class ParametrageController(ErpDbContext db, Erp.Api.Services.AccesDepots
         if (!string.IsNullOrEmpty(p.EfactureP12)) p.EfactureP12 = Masque;
         if (!string.IsNullOrEmpty(p.JoFotaraSecretKey)) p.JoFotaraSecretKey = Masque;
         if (!string.IsNullOrEmpty(p.AssistantCle)) p.AssistantCle = Masque;
+        if (!string.IsNullOrEmpty(p.SmtpMotDePasse)) p.SmtpMotDePasse = Masque;
+        if (!string.IsNullOrEmpty(p.SmsGateMotDePasse)) p.SmsGateMotDePasse = Masque;
+        if (!string.IsNullOrEmpty(p.SmsApiCle)) p.SmsApiCle = Masque;
         return p;
     }
 
@@ -116,6 +119,23 @@ public class ParametrageController(ErpDbContext db, Erp.Api.Services.AccesDepots
         p.AssistantBudgetJetonsMois = Math.Max(0, p.AssistantBudgetJetonsMois);
         p.ContratsAlerteJours = Math.Clamp(p.ContratsAlerteJours, 0, 365);
         p.ContratsExemplaires = Math.Clamp(p.ContratsExemplaires, 1, 10);
+        p.SmtpMotDePasse = string.IsNullOrEmpty(p.SmtpMotDePasse) || p.SmtpMotDePasse == Masque ? ex.SmtpMotDePasse : secrets.Chiffrer(p.SmtpMotDePasse);
+        p.SmsGateMotDePasse = string.IsNullOrEmpty(p.SmsGateMotDePasse) || p.SmsGateMotDePasse == Masque ? ex.SmsGateMotDePasse : secrets.Chiffrer(p.SmsGateMotDePasse.Trim());
+        p.SmsApiCle = string.IsNullOrEmpty(p.SmsApiCle) || p.SmsApiCle == Masque ? ex.SmsApiCle : secrets.Chiffrer(p.SmsApiCle.Trim());
+        if (p.SmtpSecurite is not ("StartTls" or "Ssl" or "Aucune")) p.SmtpSecurite = "StartTls";
+        if (p.SmsFournisseur is not ("SmsGate" or "PostApi")) p.SmsFournisseur = "SmsGate";
+        if (p.SmsApiMethode is not ("POST" or "GET")) p.SmsApiMethode = "POST";
+        if (p.SmsApiFormat is not ("json" or "form")) p.SmsApiFormat = "json";
+        if (p.RelancesCanal is not ("Email" or "Sms" or "Les2")) p.RelancesCanal = "Email";
+        if (p.CommunicationLangue is not ("fr" or "en" or "ar")) p.CommunicationLangue = "fr";
+        p.SmtpPort = Math.Clamp(p.SmtpPort, 1, 65535);
+        p.SmsGateSim = Math.Clamp(p.SmsGateSim, 0, 4);
+        p.SmsLongueurMax = Math.Clamp(p.SmsLongueurMax, 70, 1600);
+        p.SmsIndicatif = new string((p.SmsIndicatif ?? "").Where(char.IsDigit).ToArray());
+        p.RelancesMontantMin = Math.Max(0, p.RelancesMontantMin);
+        foreach (var url in new[] { p.SmsGateUrl, p.SmsApiUrl }.Where(u => !string.IsNullOrWhiteSpace(u)))
+            if (!Uri.TryCreate(url!.Replace("{{", "").Replace("}}", ""), UriKind.Absolute, out var u) || u.Scheme is not ("http" or "https"))
+                throw new ErreurMetier($"Adresse invalide : {url} (http:// ou https://).");
         if (p.PaieActive && !p.RhActive)
             throw new ErreurMetier(ex.RhActive ? "Le module Paie utilise les employés du module Ressources humaines : désactivez d'abord la Paie."
                 : "Le module Paie utilise les employés, contrats et la présence du module Ressources humaines : activez d'abord Ressources humaines.");

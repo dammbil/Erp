@@ -86,6 +86,15 @@ export const PERIODICITES_CONTRAT: Record<string, string> = {
   Semestrielle: "Semestrielle", Annuelle: "Annuelle",
 };
 export const ECHEANCES_CONTRAT: Record<string, string> = { Obligation: "Obligation", Livraison: "Livraison", Paiement: "Paiement", Revision: "Révision", Rappel: "Rappel" };
+export const OBJETS_MESSAGE: Record<string, string> = {
+  Libre: "Message libre", Devis: "Devis", CommandeClient: "Commande client", Facture: "Facture", Avoir: "Avoir", RappelPaiement: "Rappel de paiement",
+  ConfirmationReglement: "Règlement reçu", BonLivraison: "Livraison", BonCommandeFournisseur: "Bon de commande fournisseur", DemandePrix: "Demande de prix",
+  Prospection: "Prospection", Contrat: "Contrat",
+};
+export const STATUTS_MESSAGE: Record<string, string> = { Brouillon: "Brouillon", EnAttente: "En attente", Envoye: "Envoyé", Echec: "Échec", Annule: "Annulé" };
+/** Couleur des badges de statut de message (classes partagées avec les autres statuts). */
+export const BADGE_MESSAGE: Record<string, string> = { Brouillon: "Brouillon", EnAttente: "EnCours", Envoye: "Paye", Echec: "Annule", Annule: "Annule" };
+export const LANGUES_MESSAGE: Record<string, string> = { fr: "Français", en: "English", ar: "العربية" };
 export const STATUTS_CTL: Record<string, string> = { Brouillon: "Brouillon", EnCours: "En cours", Termine: "Terminé", Annule: "Annulé" };
 export const qte = (v: number | null | undefined) => (v ?? 0).toLocaleString(locale, { maximumFractionDigits: 3 });
 export const pct = (v: number | null | undefined) => `${(v ?? 0).toLocaleString(locale, { maximumFractionDigits: 2 })} %`;

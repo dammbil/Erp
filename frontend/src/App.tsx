@@ -37,6 +37,7 @@ import { ContratForm, ContratView, ContratsList, LocationsAFacturer, MaterielChe
 import PrintContrat from "./print/PrintContrat";
 import PrintContratCommercial from "./print/PrintContratCommercial";
 import { ContratCommercialForm, ContratCommercialView, ContratsCommerciauxList, ContratsParametres } from "./pages/Contrats";
+import { CommunicationJournal, CommunicationModeles, CommunicationRelances } from "./pages/Communication";
 import { InventaireSaisie, InventairesList } from "./pages/Inventaires";
 import { CommandeForm, CommandeView, CommandesList, Proposition, ReceptionForm, ReceptionView, ReceptionsList } from "./pages/Achats";
 import { DocumentForm, DocumentView, DocumentsList } from "./pages/Documents";
@@ -113,6 +114,8 @@ const MENU: ModuleMenu[] = [
     { titre: "Organisation et terrain", liens: [["/btp/planning", "Planning des chantiers"], ["/btp/terrain", "Suivi terrain"]] }] },
   { id: "contrats", titre: "Contrats", icone: "contrat", sections: [
     { liens: [["/contrats", "Contrats"], ["/contrats/nouveau", "Nouveau contrat"], ["/contrats?echeance=60", "Échéances à 60 jours"], ["/contrats/parametres", "Modèles et clauses"]] }] },
+  { id: "communication", titre: "Communication", icone: "message", sections: [
+    { liens: [["/communication", "Messages envoyés"], ["/communication/relances", "Relances de paiement"], ["/communication/modeles", "Modèles d'emails et de SMS"]] }] },
   { id: "location", titre: "Location", icone: "location", sections: [{ liens: [["/locations", "Contrats de location"], ["/stock/bons/location-sorties", "Bons de location"], ["/stock/bons/location-retours", "Retours de location"],
     ["/locations/a-facturer", "Locations à facturer"], ["/locations/chez-clients", "Matériel chez les clients"]] }] },
   { id: "tresorerie", titre: "Encaissement & décaissement", icone: "encaissements", sections: [
@@ -184,6 +187,7 @@ function Layout({ children }: { children: React.ReactNode }) {
     || (to.startsWith("/rh") && listes && !listes.parametres.rhActive)
     || (to.startsWith("/paie") && listes && !(listes.parametres.paieActive && listes.parametres.rhActive))
     || (to.startsWith("/contrats") && listes && !listes.parametres.contratsActive)
+    || (to.startsWith("/communication") && listes && !listes.parametres.communicationActive)
     || ((to.startsWith("/locations") || to.startsWith("/stock/bons/location-")) && listes && !listes.parametres.locationActive);
   const visible = (to: string) => {
     const module = moduleDeRoute(to);
@@ -390,6 +394,9 @@ export default function App() {
                 <Route path="/analytique/journal" element={<AnalytiqueJournal />} />
                 <Route path="/analytique/budgets" element={<AnalytiqueBudgets />} />
                 <Route path="/analytique/rapports" element={<AnalytiqueRapports />} />
+                <Route path="/communication" element={<CommunicationJournal />} />
+                <Route path="/communication/relances" element={<CommunicationRelances />} />
+                <Route path="/communication/modeles" element={<CommunicationModeles />} />
                 <Route path="/contrats" element={<ContratsCommerciauxList />} />
                 <Route path="/contrats/nouveau" element={<ContratCommercialForm />} />
                 <Route path="/contrats/parametres" element={<ContratsParametres />} />
