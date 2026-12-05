@@ -1,3 +1,4 @@
+import { BoutonMessage } from "../components/EnvoiMessage";
 import { useModulePage } from "../App";
 import { langue } from "../i18n";
 import { montantEnLettres } from "../lettres";
@@ -302,6 +303,11 @@ export function DocumentView() {
       <PageHeader titre={<>{TYPES_DOC[d.type] ?? d.type} {d.numero ?? `(brouillon #${d.id})`} <Badge statut={d.statut} libelle={STATUTS_DOC[d.statut]} /></>}>
         <Link className="btn" to={`/documents/${TYPE_SLUG[d.type]}`}>← Liste</Link>
         <a className="btn" href={`/impression/document/${d.id}`} target="_blank">Imprimer</a>
+        {d.statut !== "Annule" && <BoutonMessage objet={({ Devis: "Devis", Commande: "CommandeClient", Facture: "Facture", Avoir: "Avoir" } as Record<string, string>)[d.type]}
+          tierId={d.tierId} sourceType="Document" sourceId={d.id} />}
+        {d.type === "Facture" && ["Valide", "PayePartiel"].includes(d.statut) && d.dateEcheance && d.dateEcheance < today() && (
+          <BoutonMessage libelle="Rappel de paiement…" objet="RappelPaiement" tierId={d.tierId} sourceType="Document" sourceId={d.id} />
+        )}
         {d.statut === "Brouillon" && <>
           <Link className="btn d-modifier" to={`/documents/modifier/${d.id}`}>Modifier</Link>
           <button className="btn danger d-supprimer" onClick={async () => { if (await action(() => api.del(`/documents/${d.id}`).then(() => true), setErr, "Supprimer ce brouillon ?")) nav(`/documents/${TYPE_SLUG[d.type]}`); }}>Supprimer</button>

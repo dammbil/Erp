@@ -1,3 +1,4 @@
+import { BoutonMessage } from "../components/EnvoiMessage";
 import { useModulePage } from "../App";
 import { locale } from "../i18n";
 import { useEffect, useState } from "react";
@@ -268,6 +269,7 @@ export function BonStockView() {
       <PageHeader titre={<>{TYPES_BON[x.type]} {x.numero ?? `(brouillon #${x.id})`} <Badge statut={x.statut} libelle={STATUTS_BON[x.statut]} /></>}>
         <Link className="btn" to={`/stock/bons/${slug}`}>← Liste</Link>
         <a className="btn" href={`/impression/bon-stock/${x.id}`} target="_blank">Imprimer</a>
+        {x.type === "Livraison" && x.tierId && x.statut !== "Annule" && <BoutonMessage objet="BonLivraison" tierId={x.tierId} sourceType="BonStock" sourceId={x.id} />}
         {x.statut === "Brouillon" && <>
           <Link className="btn d-modifier" to={`/stock/bons/modifier/${x.id}`}>Modifier</Link>
           <button className="btn danger d-supprimer" onClick={async () => { if (await action(() => api.del(`/bons-stock/${x.id}`).then(() => true), setErr, "Supprimer ce brouillon ?")) nav(`/stock/bons/${slug}`); }}>Supprimer</button>

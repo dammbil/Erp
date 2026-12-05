@@ -486,5 +486,16 @@
  "⚠ {0} à découvert": "⚠ {0} مكشوف",
  "✅ Rien à signaler aujourd'hui : pas d'échéance dépassée, de rupture ni d'impayé.": "✅ لا شيء للإبلاغ اليوم: لا استحقاق متجاوز ولا نفاد ولا غير مدفوع.",
  "📈 L'activité progresse.": "📈 النشاط في تحسن.",
- "📉 L'activité recule : voyez les meilleurs clients et articles pour comprendre l'écart.": "📉 النشاط في تراجع: راجع أفضل العملاء والأصناف لفهم الفارق."
+ "📉 L'activité recule : voyez les meilleurs clients et articles pour comprendre l'écart.": "📉 النشاط في تراجع: راجع أفضل العملاء والأصناف لفهم الفارق.",
+ "Aucun canal d'envoi n'est configuré : réglez l'email ou le SMS dans Administration › Modules › Communication.": "لا توجد قناة إرسال مهيأة: اضبط البريد أو الرسائل النصية في الإدارة › الوحدات › التواصل.",
+ "Email": "بريد",
+ "SMS": "رسالة نصية",
+ "L'envoi d'emails n'est pas configuré. Voulez-vous plutôt un SMS ?": "إرسال البريد غير مهيأ. هل تريد رسالة نصية بدلًا منه؟",
+ "L'envoi de SMS n'est pas configuré. Voulez-vous plutôt un email ?": "إرسال الرسائل النصية غير مهيأ. هل تريد بريدًا بدلًا منه؟",
+ "À qui dois-je écrire ? Citez le nom du client, du fournisseur ou du prospect (ou le numéro de la pièce).": "لمن أكتب؟ اذكر اسم العميل أو المورد أو الآفاق (أو رقم الوثيقة).",
+ "Plusieurs tiers correspondent ({0}) : précisez le nom complet.": "عدة أطراف مطابقة ({0}): حدد الاسم الكامل.",
+ "{0} n'a aucune facture échue impayée : pas de rappel à envoyer.": "لا توجد لدى {0} فواتير مستحقة غير مسددة: لا تذكير للإرسال.",
+ "{0} préparé pour {1}": "{0} معدّ لـ {1}",
+ " : aucune coordonnée n'est enregistrée, complétez le destinataire.": ": لا توجد معطيات اتصال مسجلة، أكمل المرسل إليه.",
+ ". Relisez-le puis envoyez-le :": ". راجعه ثم أرسله:"
 }
