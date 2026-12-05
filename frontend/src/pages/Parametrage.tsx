@@ -1,3 +1,4 @@
+import { ReglagesCommunication } from "./Communication";
 import { useEffect, useState } from "react";
 import { AssistantReglages } from "./Assistant";
 import { Link, useParams } from "react-router-dom";
@@ -680,6 +681,9 @@ const MODULES_ACTIVABLES: ModuleActivable[] = [
   { cle: "contratsActive", titre: "Gestion des contrats", icone: "contrat",
     resume: "Contrats clients, fournisseurs et partenaires : rédaction à partir de modèles et de clauses types, revue et approbation, signature, avenants, échéances et obligations, préavis, tacite reconduction, résiliation, facturation périodique et pièces jointes.",
     reglages: (b) => <ReglagesContrats b={b} /> },
+  { cle: "communicationActive", titre: "Communication — emails et SMS", icone: "message",
+    resume: "Emails (SMTP) et SMS (SMS Gate ou API HTTP d'un opérateur) aux clients, fournisseurs et prospects : envoi des devis, commandes, factures, livraisons et bons de commande, rappels de paiement manuels ou automatiques, modèles en français, anglais et arabe, journal des messages, brouillons préparés par l'assistant IA.",
+    reglages: (b, o) => <ReglagesCommunication b={b} o={o} /> },
   { cle: "locationActive", titre: "Location de matériel", icone: "location",
     resume: "Contrats de location, bons de sortie et de retour, matériel chez les clients, facturation par période.",
     reglages: (b) => <ReglagesLocation b={b} /> },

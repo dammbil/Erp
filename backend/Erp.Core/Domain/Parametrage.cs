@@ -229,6 +229,64 @@ public class Parametres : Entity
     public string? ContratsQualiteSignataire { get; set; }
     public string? ContratsLieuSignature { get; set; }
     public int ContratsExemplaires { get; set; } = 2;
+
+    /// <summary>Module Communication : emails et SMS aux clients, fournisseurs et prospects (documents, relances, assistant IA).</summary>
+    public bool CommunicationActive { get; set; }
+    /// <summary>Langue par défaut des messages (fr, en, ar).</summary>
+    public string CommunicationLangue { get; set; } = "fr";
+    /// <summary>Communication : l'assistant peut faire rédiger le texte par l'IA (le contexte du message est alors envoyé au fournisseur d'IA).</summary>
+    public bool CommunicationIaRedaction { get; set; }
+    // Email (SMTP)
+    public bool EmailActif { get; set; }
+    public string? SmtpHote { get; set; }
+    public int SmtpPort { get; set; } = 587;
+    /// <summary>StartTls (587), Ssl (465, TLS implicite) ou Aucune (25, réseau interne).</summary>
+    public string SmtpSecurite { get; set; } = "StartTls";
+    public string? SmtpUtilisateur { get; set; }
+    /// <summary>Mot de passe SMTP, chiffré (Data Protection).</summary>
+    public string? SmtpMotDePasse { get; set; }
+    public string? EmailExpediteur { get; set; }
+    public string? EmailNomExpediteur { get; set; }
+    public string? EmailRepondreA { get; set; }
+    /// <summary>Copie cachée de chaque email (archivage).</summary>
+    public string? EmailCopieCachee { get; set; }
+    public string? EmailSignature { get; set; }
+    // SMS : SMS Gate (application Android, mode cloud ou local) ou API HTTP POST d'un opérateur
+    public bool SmsActif { get; set; }
+    /// <summary>SmsGate ou PostApi.</summary>
+    public string SmsFournisseur { get; set; } = "SmsGate";
+    public string? SmsGateUrl { get; set; } = "https://api.sms-gate.app/3rdparty/v1";
+    public string? SmsGateUtilisateur { get; set; }
+    /// <summary>Mot de passe SMS Gate, chiffré.</summary>
+    public string? SmsGateMotDePasse { get; set; }
+    /// <summary>Carte SIM utilisée (1, 2…) ; 0 = celle du téléphone.</summary>
+    public int SmsGateSim { get; set; }
+    public string? SmsApiUrl { get; set; }
+    /// <summary>POST ou GET.</summary>
+    public string SmsApiMethode { get; set; } = "POST";
+    /// <summary>json ou form (application/x-www-form-urlencoded).</summary>
+    public string SmsApiFormat { get; set; } = "json";
+    /// <summary>Corps de la requête avec {{telephone}}, {{message}}, {{expediteur}}, {{cle}}.</summary>
+    public string? SmsApiCorps { get; set; } = "{\"to\": \"{{telephone}}\", \"message\": \"{{message}}\", \"sender\": \"{{expediteur}}\"}";
+    /// <summary>En-têtes, un par ligne « Nom: valeur » ({{cle}} accepté).</summary>
+    public string? SmsApiEntetes { get; set; } = "Authorization: Bearer {{cle}}";
+    /// <summary>Clé ou jeton de l'API, chiffré.</summary>
+    public string? SmsApiCle { get; set; }
+    /// <summary>Texte attendu dans la réponse pour considérer l'envoi réussi (vide = code HTTP 2xx suffit).</summary>
+    public string? SmsApiSucces { get; set; }
+    public string? SmsExpediteur { get; set; }
+    /// <summary>Indicatif ajouté aux numéros locaux (216 Tunisie, 962 Jordanie).</summary>
+    public string SmsIndicatif { get; set; } = "216";
+    /// <summary>Longueur maximale d'un SMS (caractères) avant refus.</summary>
+    public int SmsLongueurMax { get; set; } = 480;
+    // Relances de paiement automatiques
+    public bool RelancesAuto { get; set; }
+    /// <summary>Jours de retard déclenchant chaque relance, ex. « 3,15,30 ».</summary>
+    public string RelancesEtapes { get; set; } = "3,15,30";
+    /// <summary>Email, Sms ou Les2.</summary>
+    public string RelancesCanal { get; set; } = "Email";
+    /// <summary>Montant minimal restant dû pour relancer.</summary>
+    public decimal RelancesMontantMin { get; set; }
     /// <summary>Modules déjà pris en compte dans les profils types (les nouveaux modules d'une mise à jour y sont ajoutés une seule fois).</summary>
     public string? ModulesProfilsConnus { get; set; }
     /// <summary>Dépôt dont sort le stock vendu au POS (vide = dépôt par défaut).</summary>

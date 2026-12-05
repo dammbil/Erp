@@ -486,5 +486,16 @@
  "⚠ {0} à découvert": "⚠ {0} overdrawn",
  "✅ Rien à signaler aujourd'hui : pas d'échéance dépassée, de rupture ni d'impayé.": "✅ Nothing to report today: no overdue item, stock-out or unpaid item.",
  "📈 L'activité progresse.": "📈 Activity is growing.",
- "📉 L'activité recule : voyez les meilleurs clients et articles pour comprendre l'écart.": "📉 Activity is declining: check the top customers and items to understand the gap."
+ "📉 L'activité recule : voyez les meilleurs clients et articles pour comprendre l'écart.": "📉 Activity is declining: check the top customers and items to understand the gap.",
+ "Aucun canal d'envoi n'est configuré : réglez l'email ou le SMS dans Administration › Modules › Communication.": "No sending channel is configured: set up email or SMS in Administration › Modules › Communication.",
+ "Email": "Email",
+ "SMS": "SMS",
+ "L'envoi d'emails n'est pas configuré. Voulez-vous plutôt un SMS ?": "Email sending is not configured. Would you like an SMS instead?",
+ "L'envoi de SMS n'est pas configuré. Voulez-vous plutôt un email ?": "SMS sending is not configured. Would you like an email instead?",
+ "À qui dois-je écrire ? Citez le nom du client, du fournisseur ou du prospect (ou le numéro de la pièce).": "Who should I write to? Give the customer, supplier or prospect name (or the document number).",
+ "Plusieurs tiers correspondent ({0}) : précisez le nom complet.": "Several parties match ({0}): give the full name.",
+ "{0} n'a aucune facture échue impayée : pas de rappel à envoyer.": "{0} has no overdue unpaid invoice: no reminder to send.",
+ "{0} préparé pour {1}": "{0} prepared for {1}",
+ " : aucune coordonnée n'est enregistrée, complétez le destinataire.": ": no contact details are recorded, complete the recipient.",
+ ". Relisez-le puis envoyez-le :": ". Review it, then send it:"
 }

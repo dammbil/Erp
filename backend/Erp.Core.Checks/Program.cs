@@ -607,5 +607,50 @@ Eq(75m, StockCalculs.NouveauCmup(1, 100, 2, 62.5m), "CMUP exact : 1 × 100 + 2 �
     Eq(new DateOnly(2026, 11, 1), RedactionContrat.LimitePreavis(new DateOnly(2026, 12, 31), 60), "Contrats : date limite de préavis");
     Eq("une durée de vingt-quatre (24) mois".Replace("vingt-quatre (24) mois", "deux (2) ans"), RedactionContrat.TexteDuree(24), "Contrats : durée en années");
 }
+// ---- Communication : modèles, téléphones, SMS, emails, MIME, demandes à l'assistant
+{
+    var types = MessagesTypes.Tous();
+    var inconnues = types.SelectMany(m => Messagerie.Inconnues(m.Corps + " " + m.Sujet)).Distinct().ToList();
+    Eq(0, inconnues.Count, "Communication : variables des modèles connues" + (inconnues.Count > 0 ? " (" + inconnues[0] + ")" : ""));
+    Eq(types.Count, types.Select(m => m.Code).Distinct().Count(), "Communication : codes de modèles uniques");
+    foreach (var l in new[] { "fr", "en", "ar" })
+        Eq(types.Count(m => m.Langue == "fr"), types.Count(m => m.Langue == l), $"Communication : mêmes modèles en {l}");
+    Eq(0, types.Count(m => m.Canal == CanalMessage.Email && string.IsNullOrWhiteSpace(m.Sujet)), "Communication : objet de chaque modèle d'email");
+    Eq("+21698123456", Messagerie.Telephone("98 123 456", "216"), "Communication : mobile tunisien local");
+    Eq("+21698123456", Messagerie.Telephone("0021698123456", "216"), "Communication : préfixe 00");
+    Eq("+21698123456", Messagerie.Telephone("216 98-123-456", "216"), "Communication : indicatif sans +");
+    Eq("+962791234567", Messagerie.Telephone("079 123 4567", "962"), "Communication : mobile jordanien, 0 national retiré");
+    Eq("+33612345678", Messagerie.Telephone("+33 6 12 34 56 78", "216"), "Communication : numéro international conservé");
+    Eq<string?>(null, Messagerie.Telephone("12-34", "216"), "Communication : numéro trop court refusé");
+    var (ok, ko) = Messagerie.Telephones("98123456; abc, 0021698123456", "216");
+    Eq(1, ok.Count, "Communication : numéros en double fusionnés"); Eq(1, ko.Count, "Communication : numéro invalide isolé");
+    Eq((false, 160, 1), Messagerie.Sms(new string('a', 160)), "Communication : SMS GSM de 160 caractères");
+    Eq((false, 161, 2), Messagerie.Sms(new string('a', 161)), "Communication : SMS GSM concaténé");
+    Eq((false, 2, 1), Messagerie.Sms("€"), "Communication : caractère GSM étendu compté double");
+    Eq((true, 71, 2), Messagerie.Sms(new string('ب', 71)), "Communication : SMS arabe en Unicode (70/67)");
+    Eq(true, Messagerie.EmailValide("compta@client.com.tn"), "Communication : email valide");
+    Eq(false, Messagerie.EmailValide("compta@client"), "Communication : email sans domaine refusé");
+    var fusion = Messagerie.Fusionner("Bonjour {{tiers.contact}}, facture {{document.numero}} .", new Dictionary<string, string?> { ["document.numero"] = "FA26-0001" });
+    Eq("Bonjour, facture FA26-0001.", fusion, "Communication : variable vide sans espace orphelin");
+    Eq("{\"to\": \"+216\", \"message\": \"Il a dit \\\"ok\\\"\\nmerci\"}",
+        Messagerie.CorpsApi("{\"to\": \"{{telephone}}\", \"message\": \"{{message}}\"}", "+216", "Il a dit \"ok\"\nmerci", null, null, "json"), "Communication : corps JSON échappé");
+    Eq("to=%2B21698123456&text=a%20b", Messagerie.CorpsApi("to={{telephone}}&text={{message}}", "+21698123456", "a b", null, null, "form"), "Communication : corps de formulaire encodé");
+    Eq(1, Messagerie.Entetes("Authorization: Bearer {{cle}}\nmauvaise ligne", "K1").Count, "Communication : en-têtes de l'API SMS");
+    var mime = Messagerie.Mime("a@b.tn", "Société é", ["c@d.tn"], null, null, "Facture n° 1", "Texte", "<p>Texte</p>",
+        [new PieceMime("f.pdf", "application/pdf", [1, 2, 3])], "id@b.tn", new DateTimeOffset(2026, 12, 5, 10, 0, 0, TimeSpan.FromHours(1)));
+    Eq(true, mime.Contains("Subject: =?UTF-8?B?") && mime.Contains("multipart/mixed") && mime.Contains("Date: Sat, 05 Dec 2026 10:00:00 +0100"), "Communication : email MIME");
+    Eq(false, mime.Contains("\n") && mime.Replace("\r\n", "").Contains('\n'), "Communication : lignes MIME en CRLF");
+    Eq("..ligne\r\nok", Messagerie.PointsSmtp(".ligne\r\nok"), "Communication : point en début de ligne doublé (SMTP)");
+    var d1 = Messagerie.Demande("Envoie un rappel de paiement par SMS à Clinique El Amen");
+    Eq((CanalMessage?)CanalMessage.Sms, d1?.Canal, "Communication : demande SMS reconnue");
+    Eq(ObjetMessage.RappelPaiement, d1?.Objet, "Communication : objet rappel de paiement");
+    Eq(ObjetMessage.Devis, Messagerie.Demande("Send the quotation by email to ACME")?.Objet, "Communication : demande en anglais");
+    Eq(ObjetMessage.Facture, Messagerie.Demande("أرسل الفاتورة عبر البريد إلى شركة الأمل")?.Objet, "Communication : demande en arabe");
+    Eq("FA2026-00012", Messagerie.Demande("prépare un mail pour la facture FA2026-00012")?.Numero, "Communication : numéro de pièce cité");
+    Eq(true, Messagerie.Demande("Combien de relances ce mois ?") == null, "Communication : question sur les données non prise pour une demande");
+    Eq(true, Messagerie.Demande("Quel est le CA du mois ?") == null, "Communication : question ordinaire ignorée");
+    Eq(true, Messagerie.Correspondance("envoie un sms a clinique el amen", "Clinique El Amen SARL") > 0, "Communication : tiers reconnu dans la demande");
+    Eq(0, Messagerie.Correspondance("envoie un sms a clinique el amen", "Polyclinique Les Oliviers"), "Communication : autre tiers non retenu");
+}
 Console.WriteLine(echecs == 0 ? "\nTous les contrôles passent." : $"\n{echecs} échec(s).");
 return echecs == 0 ? 0 : 1;

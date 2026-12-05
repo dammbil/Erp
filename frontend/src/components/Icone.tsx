@@ -3,6 +3,7 @@
 export const ICONES: Record<string, string> = {
   recherche: "M10.5 18a7.5 7.5 0 1 0 0-15 7.5 7.5 0 0 0 0 15zM16 16l5 5",
   menu: "M4 6h16M4 12h16M4 18h16",
+  message: "M4 5h16v11H8l-4 4zM8 9h8M8 12h5",
   fermer: "M6 6l12 12M18 6L6 18",
   chevron: "M9 5l7 7-7 7",
   grille: "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z",
