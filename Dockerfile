@@ -21,6 +21,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends libgssapi-krb5-
 WORKDIR /app
 COPY --from=api /out ./
 COPY --from=web /web/dist ./wwwroot
+# Reprise depuis un ancien SQL Server (TLS 1.0) : activé seulement par OPENSSL_CONF (voir docker-compose.yml)
+COPY docker/openssl-sql-ancien.cnf ./openssl-sql-ancien.cnf
 RUN mkdir -p /app/teif /app/keys
 ENV ASPNETCORE_URLS=http://+:8080
 EXPOSE 8080
