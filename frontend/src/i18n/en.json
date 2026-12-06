@@ -5282,5 +5282,21 @@
   "{0} client(s) avec des factures échues, {1} restant dû.": "{0} customer(s) with overdue invoices, {1} outstanding.",
   "{0} rappel(s) envoyé(s)": "{0} reminder(s) sent",
   "Relancer la sélection ({0})": "Remind selection ({0})",
-  "{0} relance(s)": "{0} reminder(s)"
+  "{0} relance(s)": "{0} reminder(s)",
+  "Base SQL Server d'ASM (gestion commerciale et caisse de supérette)": "ASM SQL Server database (supermarket sales and till management)",
+  "Familles et sous-familles d'articles": "Item families and sub-families",
+  "(famille, marque, code-barres, prix, seuils, fournisseur principal)": "(family, brand, barcode, prices, thresholds, main supplier)",
+  "Stocks par dépôt (stock calculé par station)": "Stock per warehouse (calculated stock per station)",
+  "Factures et avoirs fournisseurs (factures, bons d'entrée sur facture)": "Supplier invoices and credit notes (invoices, goods receipts on invoice)",
+  "Tickets de caisse (lignes et règlements par mode)": "Till receipts (lines and payments by method)",
+  "Tickets à partir du": "Receipts from",
+  "Vide = tous (peut être long : plusieurs centaines de milliers de tickets)": "Empty = all (can be long: several hundred thousand receipts)",
+  "Base ASM *": "ASM database *",
+  "Nom de la base SQL d'ASM, ex. superette2026": "ASM SQL database name, e.g. superette2026",
+  "· familles :": "· families:",
+  "· tickets :": "· receipts:",
+  "· bons d'entrée :": "· goods receipts:",
+  "Types de facture ASM :": "ASM invoice types:",
+  "Reprise ASM (supérette, base SQL Server)": "ASM migration (supermarket, SQL Server database)",
+  "Stations (dépôts)": "Stations (warehouses)"
 }

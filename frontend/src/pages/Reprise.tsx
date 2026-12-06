@@ -2,14 +2,15 @@ import { useEffect, useState } from "react";
 import { api } from "../api";
 import { Erreur, Field, Info, Options, PageHeader, action, bind, useListes } from "../ui";
 
-type Source = "dolibarr" | "odoo" | "sage";
+type Source = "dolibarr" | "odoo" | "sage" | "asm";
 const SOURCES: { code: Source; nom: string; resume: string }[] = [
   { code: "dolibarr", nom: "Dolibarr", resume: "API REST (clé API d'un utilisateur)" },
   { code: "odoo", nom: "Odoo", resume: "API JSON-RPC (v13 à v18, en ligne ou sur site)" },
   { code: "sage", nom: "Sage 100", resume: "Base SQL Server de la société (Gestion commerciale i7, 100c, 100cloud)" },
+  { code: "asm", nom: "ASM", resume: "Base SQL Server d'ASM (gestion commerciale et caisse de supérette)" },
 ];
 
-/** Paramétrage › Migration : reprise des données de Dolibarr, Odoo ou Sage 100, en lecture seule, relançable sans doublon. */
+/** Paramétrage › Migration : reprise des données de Dolibarr, Odoo, Sage 100 ou ASM, en lecture seule, relançable sans doublon. */
 export default function Reprise() {
   const [source, setSource] = useState<Source>(() => (new URLSearchParams(window.location.search).get("source") as Source) || "dolibarr");
   return (
@@ -32,16 +33,22 @@ function ChoixDonnees({ p, setP, l, source }: { p: any; setP: (x: any) => void; 
     <>
       <div className="field large checks" style={{ flexDirection: "column", alignItems: "flex-start", gap: 6 }}>
         <span>Données à reprendre</span>
-        <label><input {...b.check("tiers")} /> Tiers (clients, fournisseurs{source !== "sage" ? ", prospects" : ""}) avec contacts et RIB</label>
-        <label><input {...b.check("articles")} /> Articles et prestations</label>
-        <label><input {...b.check("depots")} /> {source === "sage" ? "Dépôts" : "Entrepôts (dépôts)"}</label>
-        <label><input {...b.check("stocks")} /> Stocks par dépôt, lots et n° de série</label>
+        <label><input {...b.check("tiers")} /> Tiers (clients, fournisseurs{source === "odoo" || source === "dolibarr" ? ", prospects" : ""}) avec contacts et RIB</label>
+        {source === "asm" && <label><input {...b.check("familles")} /> Familles et sous-familles d'articles</label>}
+        <label><input {...b.check("articles")} /> Articles et prestations{source === "asm" ? " (famille, marque, code-barres, prix, seuils, fournisseur principal)" : ""}</label>
+        <label><input {...b.check("depots")} /> {source === "sage" ? "Dépôts" : source === "asm" ? "Stations (dépôts)" : "Entrepôts (dépôts)"}</label>
+        <label><input {...b.check("stocks")} /> {source === "asm" ? "Stocks par dépôt (stock calculé par station)" : "Stocks par dépôt, lots et n° de série"}</label>
         <label><input {...b.check("factures")} /> Factures et avoirs clients</label>
         <label><input {...b.check("paiements")} disabled={!p.factures} /> Paiements des factures</label>
+        {source === "asm" && <>
+          <label><input {...b.check("facturesAchat")} /> Factures et avoirs fournisseurs (factures, bons d'entrée sur facture)</label>
+          <label><input {...b.check("tickets")} /> Tickets de caisse (lignes et règlements par mode)</label>
+        </>}
         <label><input {...b.check("mettreAJour")} /> Mettre à jour les tiers et articles déjà présents</label>
       </div>
       {p.stocks && <Field label="Dépôt de repli" aide="Pour un stock dont le dépôt n'est pas repris"><select {...b.select("depotId")}><Options items={l?.depots} vide="(dépôt par défaut)" /></select></Field>}
-      {p.factures && <Field label="Factures à partir du" aide="Vide = toutes"><input type="date" value={p.facturesDepuis ?? ""} onChange={(e) => setP({ ...p, facturesDepuis: e.target.value || null })} /></Field>}
+      {(p.factures || p.facturesAchat) && <Field label="Factures à partir du" aide="Vide = toutes"><input type="date" value={p.facturesDepuis ?? ""} onChange={(e) => setP({ ...p, facturesDepuis: e.target.value || null })} /></Field>}
+      {p.tickets && <Field label="Tickets à partir du" aide="Vide = tous (peut être long : plusieurs centaines de milliers de tickets)"><input type="date" value={p.ticketsDepuis ?? ""} onChange={(e) => setP({ ...p, ticketsDepuis: e.target.value || null })} /></Field>}
     </>
   );
 }
@@ -73,10 +80,11 @@ function Avancement({ etat }: { etat: any }) {
   );
 }
 
-const OPTIONS_DEFAUT = { tiers: true, articles: true, depots: true, stocks: false, factures: true, paiements: true, depotId: null, facturesDepuis: null, mettreAJour: false };
+const OPTIONS_DEFAUT = { tiers: true, articles: true, depots: true, stocks: false, factures: true, paiements: true, depotId: null, facturesDepuis: null, mettreAJour: false,
+  familles: true, tickets: false, facturesAchat: true, ticketsDepuis: null };
 
 /** Reprise Odoo (JSON-RPC) ou Sage 100 (SQL Server). */
-function RepriseExterne({ source }: { source: "odoo" | "sage" }) {
+function RepriseExterne({ source }: { source: "odoo" | "sage" | "asm" }) {
   const l = useListes();
   const [c, setC] = useState<any>(source === "odoo" ? { url: "", base: "", utilisateur: "", motDePasse: "" } : { serveur: "", base: "", utilisateur: "", motDePasse: "", chiffrer: false });
   const [p, setP] = useState<any>(OPTIONS_DEFAUT);
@@ -85,13 +93,17 @@ function RepriseExterne({ source }: { source: "odoo" | "sage" }) {
   const etat = useEtatReprise();
   const bc = bind(c, setC);
   const complet = source === "odoo" ? c.url && c.base && c.utilisateur && c.motDePasse : c.serveur && c.base && c.utilisateur;
-  const nom = source === "odoo" ? "Odoo" : "Sage 100";
+  const nom = source === "odoo" ? "Odoo" : source === "asm" ? "ASM" : "Sage 100";
   return (
     <>
       <Info>
         {source === "odoo" ? <>La reprise lit Odoo par son API externe (JSON-RPC), en lecture seule : aucune écriture dans Odoo. Utilisez un utilisateur ayant le droit de lire les contacts,
           articles, inventaire et factures ; le mot de passe peut être remplacé par une <b>clé API</b> (Préférences › Sécurité du compte › Nouvelle clé API). Odoo Online (odoo.com) : la base est le
           sous-domaine (ex. <code>societe</code> pour societe.odoo.com).</>
+          : source === "asm" ? <>La reprise lit la base <b>SQL Server</b> d'ASM (ex. <code>superette2026</code>) par des requêtes de lecture seule : rien n'est écrit dans ASM.
+          Le serveur doit être joignable depuis l'ERP (port 1433 ou instance nommée, ex. <code>CAISSE-PC\SQLEXPRESS</code>) ; créez de préférence un utilisateur SQL en lecture seule
+          (rôle <code>db_datareader</code>). Reprenez d'abord le référentiel (tiers, familles, articles, dépôts, stocks), vérifiez-le, puis les pièces (factures, achats, tickets) :
+          la reprise est relançable sans doublon.</>
           : <>La reprise lit la base <b>SQL Server</b> de la société Sage 100 Gestion commerciale (versions SQL : i7, 100c, 100cloud) par des requêtes de lecture seule : rien n'est écrit dans Sage.
           Le serveur doit être joignable depuis l'ERP (port 1433 ou instance nommée, ex. <code>SRV-SAGE\SAGE100</code>) ; créez de préférence un utilisateur SQL en lecture seule
           (rôle <code>db_datareader</code>) sur la base de la société (ex. <code>BIJOU</code>). Les versions Sage en base propriétaire (non SQL) ne sont pas lisibles directement.</>}
@@ -105,14 +117,19 @@ function RepriseExterne({ source }: { source: "odoo" | "sage" }) {
           <Field label="Mot de passe ou clé API *" aide="Non enregistré : utilisé seulement pendant la reprise"><input type="password" autoComplete="new-password" {...bc.text("motDePasse")} /></Field>
         </> : <>
           <Field label="Serveur SQL *" aide="nom ou IP, port ou instance : 192.168.1.10,1433 · SRV\SAGE100"><input {...bc.text("serveur")} /></Field>
-          <Field label="Base de la société *" aide="Nom de la base SQL de la société Sage"><input {...bc.text("base")} /></Field>
+          <Field label={source === "asm" ? "Base ASM *" : "Base de la société *"} aide={source === "asm" ? "Nom de la base SQL d'ASM, ex. superette2026" : "Nom de la base SQL de la société Sage"}><input {...bc.text("base")} /></Field>
           <Field label="Utilisateur SQL *"><input {...bc.text("utilisateur")} autoComplete="off" /></Field>
           <Field label="Mot de passe SQL" aide="Non enregistré"><input type="password" autoComplete="new-password" {...bc.text("motDePasse")} /></Field>
           <div className="field checks"><span>Connexion</span><label><input {...bc.check("chiffrer")} /> Chiffrement obligatoire (TLS)</label></div>
         </>}
         <div className="field large">
           <button className="btn" disabled={!complet} onClick={async () => { setTest(null); const r = await action(() => api.post(`/reprise/${source}/tester`, c), setErr); if (r) setTest(r); }}>Tester la connexion</button>
-          {test && <span className="aide"> {nom} {test.version ?? ""} · tiers : {test.tiers} · articles : {test.produits} · factures : {test.factures} · dépôts : {test.entrepots}</span>}
+          {test && <span className="aide"> {nom} {test.version ?? ""} · tiers : {test.tiers} · articles : {test.produits} · factures : {test.factures} · dépôts : {test.entrepots}
+            {source === "asm" && <> · familles : {test.familles} · tickets : {test.tickets}{test.periodeTickets ? ` (${test.periodeTickets})` : ""} · bons d'entrée : {test.bonsEntree}</>}</span>}
+          {test && source === "asm" && (test.typesFacture || test.typesPieceEntree) && (
+            <div className="aide">Types de facture ASM : {test.typesFacture ?? "—"} (un type contenant « fournisseur », « frs » ou « achat » est repris comme facture fournisseur) ·
+              types de pièce des bons d'entrée : {test.typesPieceEntree ?? "—"} (« facture » : repris comme facture fournisseur).</div>
+          )}
         </div>
         <ChoixDonnees p={p} setP={setP} l={l} source={source} />
       </div>
@@ -133,6 +150,28 @@ function RepriseExterne({ source }: { source: "odoo" | "sage" }) {
             <li>Factures et avoirs clients (account.move) : numéros, dates, échéances, lignes (taxes, remises), totaux ; brouillons, annulées ; avoirs reliés à la facture d'origine.</li>
             <li>Paiements : un règlement par paiement rapproché (numéro ODOO-…), mode déduit du journal (espèces, banque, chèque…) ; une facture payée sans paiement lisible est soldée.</li>
             <li>Non repris : factures fournisseurs, commandes, devis, écritures comptables, catégories.</li>
+          </ul>
+        ) : source === "asm" ? (
+          <ul className="aide">
+            <li>Clients (<code>client</code>) : code, nom, matricule fiscal (sinon CIN → particulier), adresse, téléphones, email, personne à contacter, observations ; état bloqué → inactif.
+              Les factures sans client enregistré vont au tiers « ASM-DIVERS ».</li>
+            <li>Fournisseurs (<code>fournisseur</code>) : code (préfixé « F » s'il est déjà celui d'un client), nom, code TVA ou identifiant → matricule fiscal, adresse, pays, téléphone, GSM, email.
+              Un client et un fournisseur de même matricule fiscal deviennent un seul tiers client et fournisseur.</li>
+            <li>Dépôts : stations (<code>station</code>) ; stocks : stock calculé par article et station (<code>StockCalculee</code>), à défaut la quantité en stock de l'article ;
+              un bon de correction validé par dépôt ramène l'ERP aux quantités ASM.</li>
+            <li>Familles (<code>famille</code>) avec famille parente ; articles (<code>article</code>) : code, désignation, famille ou sous-famille, marque, code-barres (sinon code-barres secondaire),
+              taux de TVA, prix de vente = prix TTC de l'unité de base (<code>Unite_article</code>) ramené en HT, prix d'achat HT, coût moyen pondéré, seuils mini / maxi, fournisseur principal,
+              bloqué → inactif, service → prestation.</li>
+            <li>Factures clients (<code>facture</code> / <code>ligne_facture</code>, hors types fournisseur) et avoirs (<code>avoir_facture</code> / <code>LigneAvoir</code>, préfixe AV-) :
+              numéro conservé (complété de l'exercice s'il ne le contient pas), lignes, remises, TVA, timbre ; FODEC et droit de consommation comptés avec la TVA ; réglée → payée ; annulée.</li>
+            <li>Règlements clients (<code>Reglement</code> / <code>ReglementPiece</code>) : numéro ASM-…, mode d'après le libellé, imputés sur leurs factures.</li>
+            <li>Factures fournisseurs : <code>facture</code> de type fournisseur, puis bons d'entrée reçus sur facture (<code>bon_entree</code>, type de pièce « facture ») non regroupés ;
+              avoirs fournisseurs (<code>Avoir_Fournisseur</code>) ; montant réglé repris (bon réglé ou règlements fournisseurs) ; sans mouvement de stock.</li>
+            <li>Tickets de caisse (<code>Ticket</code> / <code>LigneTicket</code> / <code>ReglementCaisse</code>) : numéro carnet-exercice-n° (préfixe ASM-), date et heure, station → dépôt,
+              client, lignes non annulées, remises, paiements par mode (espèces, carte, chèque, traite, bon d'achat, carte prépayée, points, Flouci, D17…) ;
+              historique seulement : ni le stock ni la caisse ne bougent. Lecture mois par mois.</li>
+            <li>Non repris : devis, commandes, bons de livraison et de transfert, inventaires, chèques et traites en portefeuille, fidélité, comptabilité, utilisateurs.
+              Les lignes dont l'article n'existe plus vont sur l'article « ASM-DIVERS ».</li>
           </ul>
         ) : (
           <ul className="aide">

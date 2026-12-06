@@ -31,6 +31,7 @@ public class RepriseController(RepriseDolibarr reprise, EtatReprise etat) : Cont
 
 public record RepriseOdoo(ConnexionOdoo Connexion, OptionsReprise Options);
 public record RepriseSage(ConnexionSage Connexion, OptionsReprise Options);
+public record RepriseAsm(ConnexionAsm Connexion, OptionsReprise Options);
 
 /// <summary>Reprise d'Odoo (API JSON-RPC) et de Sage 100 (base SQL Server), en lecture seule, même logique que Dolibarr.</summary>
 [ApiController]
@@ -63,6 +64,16 @@ public class RepriseExterneController(MoteurReprise moteur, EtatReprise etat, IS
     public object LancerSage(RepriseSage r)
     {
         moteur.Lancer(_ => new SourceSage(r.Connexion), r.Options, User.Identity?.Name);
+        return new { lance = true };
+    }
+
+    [Droit(ActionDroit.Lire), HttpPost("asm/tester")]
+    public Task<object> TesterAsm(ConnexionAsm c) => new SourceAsm(c).Tester();
+
+    [HttpPost("asm/lancer")]
+    public object LancerAsm(RepriseAsm r)
+    {
+        moteur.Lancer(_ => new SourceAsm(r.Connexion), r.Options, User.Identity?.Name);
         return new { lance = true };
     }
 }
