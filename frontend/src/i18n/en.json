@@ -5199,5 +5199,13 @@
   "Largeur personnalisée (mm)": "Custom width (mm)",
   "De 40 à 120 mm": "From 40 to 120 mm",
   "Marges gauche et droite (mm)": "Left and right margins (mm)",
-  "Zone non imprimable : 2 à 4 mm en général ; augmentez si le texte est coupé": "Non-printable area: usually 2 to 4 mm; increase if text is cut off"
+  "Zone non imprimable : 2 à 4 mm en général ; augmentez si le texte est coupé": "Non-printable area: usually 2 to 4 mm; increase if text is cut off",
+  "Tiers existant :": "Existing party:",
+  "Créé : {0} — {1}": "Created: {0} — {1}",
+  "Ouvrir la fiche": "Open the record",
+  "Création…": "Creating…",
+  "Créer le fournisseur": "Create supplier",
+  "Créer le prospect": "Create prospect",
+  "Créer le client": "Create customer",
+  "Compléter la fiche…": "Complete the record…"
 }
