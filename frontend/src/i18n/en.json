@@ -5193,5 +5193,11 @@
   "· bons d'entrée :": "· goods receipts:",
   "Types de facture ASM :": "ASM invoice types:",
   "Reprise ASM (supérette, base SQL Server)": "ASM migration (supermarket, SQL Server database)",
-  "Stations (dépôts)": "Stations (warehouses)"
+  "Stations (dépôts)": "Stations (warehouses)",
+  "Rouleaux courants : 57/58 mm et 80 mm ; « autre » pour toute largeur de 40 à 120 mm": "Common rolls: 57/58 mm and 80 mm; \"other\" for any width from 40 to 120 mm",
+  "Autre largeur…": "Other width…",
+  "Largeur personnalisée (mm)": "Custom width (mm)",
+  "De 40 à 120 mm": "From 40 to 120 mm",
+  "Marges gauche et droite (mm)": "Left and right margins (mm)",
+  "Zone non imprimable : 2 à 4 mm en général ; augmentez si le texte est coupé": "Non-printable area: usually 2 to 4 mm; increase if text is cut off"
 }
