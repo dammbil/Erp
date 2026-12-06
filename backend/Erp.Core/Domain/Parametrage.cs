@@ -328,7 +328,10 @@ public class Parametres : Entity
     public bool PosRemise { get; set; } = true;
     /// <summary>Vue par familles en tuiles (sinon liste).</summary>
     public bool PosTuiles { get; set; } = true;
+    /// <summary>Largeur du papier du reçu (mm) : 58, 80 ou toute autre largeur de 40 à 120 mm.</summary>
     public int TicketLargeurMm { get; set; } = 80;
+    /// <summary>Marge à gauche et à droite du reçu (mm) : zone non imprimable de l'imprimante.</summary>
+    public int TicketMargeMm { get; set; } = 2;
     public bool TicketLogo { get; set; } = true;
     public string? TicketEntete { get; set; }
     public string? TicketPied { get; set; } = "Merci de votre visite !";

@@ -119,6 +119,11 @@ public class ParametrageController(ErpDbContext db, Erp.Api.Services.AccesDepots
         p.AssistantBudgetJetonsMois = Math.Max(0, p.AssistantBudgetJetonsMois);
         p.ContratsAlerteJours = Math.Clamp(p.ContratsAlerteJours, 0, 365);
         p.ContratsExemplaires = Math.Clamp(p.ContratsExemplaires, 1, 10);
+        p.TicketLargeurMm = Math.Clamp(p.TicketLargeurMm <= 0 ? 80 : p.TicketLargeurMm, 40, 120);
+        p.TicketMargeMm = Math.Clamp(p.TicketMargeMm, 0, 15);
+        if (p.TicketMargeMm * 2 > p.TicketLargeurMm - 30) p.TicketMargeMm = (p.TicketLargeurMm - 30) / 2;
+        p.TicketTaillePolice = Math.Clamp(p.TicketTaillePolice <= 0 ? 12 : p.TicketTaillePolice, 7, 24);
+        p.TicketCopies = Math.Clamp(p.TicketCopies, 1, 5);
         p.SmtpMotDePasse = string.IsNullOrEmpty(p.SmtpMotDePasse) || p.SmtpMotDePasse == Masque ? ex.SmtpMotDePasse : secrets.Chiffrer(p.SmtpMotDePasse);
         p.SmsGateMotDePasse = string.IsNullOrEmpty(p.SmsGateMotDePasse) || p.SmsGateMotDePasse == Masque ? ex.SmsGateMotDePasse : secrets.Chiffrer(p.SmsGateMotDePasse.Trim());
         p.SmsApiCle = string.IsNullOrEmpty(p.SmsApiCle) || p.SmsApiCle == Masque ? ex.SmsApiCle : secrets.Chiffrer(p.SmsApiCle.Trim());

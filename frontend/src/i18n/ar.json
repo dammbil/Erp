@@ -5298,5 +5298,11 @@
   "· bons d'entrée :": "· وصولات الدخول:",
   "Types de facture ASM :": "أنواع فواتير ASM:",
   "Reprise ASM (supérette, base SQL Server)": "ترحيل ASM (متجر، قاعدة SQL Server)",
-  "Stations (dépôts)": "المحطات (المستودعات)"
+  "Stations (dépôts)": "المحطات (المستودعات)",
+  "Rouleaux courants : 57/58 mm et 80 mm ; « autre » pour toute largeur de 40 à 120 mm": "اللفائف الشائعة: 57/58 مم و80 مم؛ «أخرى» لأي عرض من 40 إلى 120 مم",
+  "Autre largeur…": "عرض آخر…",
+  "Largeur personnalisée (mm)": "عرض مخصص (مم)",
+  "De 40 à 120 mm": "من 40 إلى 120 مم",
+  "Marges gauche et droite (mm)": "الهوامش اليسرى واليمنى (مم)",
+  "Zone non imprimable : 2 à 4 mm en général ; augmentez si le texte est coupé": "المنطقة غير القابلة للطباعة: من 2 إلى 4 مم عادة؛ زدها إذا قُطع النص"
 }

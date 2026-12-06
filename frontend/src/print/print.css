@@ -107,7 +107,7 @@
 @media screen { .etiquettes { padding: 50px 0 20px; background: #e9ecef; } .etq-page { background: #fff; margin: 0 auto 10px; box-shadow: 0 1px 6px rgba(0,0,0,.15); } }
 
 /* ---------- Reçu de caisse (imprimante thermique) ---------- */
-.recu { background: #fff; color: #000; font-family: "Courier New", ui-monospace, monospace; margin: 0 auto; padding: 3mm 2mm 6mm; line-height: 1.3; }
+.recu { box-sizing: border-box; overflow-wrap: anywhere; background: #fff; color: #000; font-family: "Courier New", ui-monospace, monospace; margin: 0 auto; padding: 3mm 2mm 6mm; line-height: 1.3; }
 .recu .c { text-align: center; }
 .recu .logo-recu { max-width: 70%; max-height: 22mm; display: block; margin: 0 auto 2mm; object-fit: contain; filter: grayscale(1); }
 .recu .soc { font-weight: 700; font-size: 1.2em; }
