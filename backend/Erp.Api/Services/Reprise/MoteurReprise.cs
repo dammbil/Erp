@@ -15,13 +15,43 @@ public record DepotSource(string Cle, string Code, string Libelle, string? Adres
 public record LotSource(string Numero, decimal Quantite, DateOnly? Expiration);
 public record StockSource(string DepotCle, decimal Quantite, List<LotSource> Lots);
 public record ArticleSource(string Cle, string Code, string Designation, bool Prestation, string? CodeBarre, decimal PrixVenteHt, decimal PrixAchatHt,
-    decimal CoutMoyen, decimal? TauxTva, TypeSuivi Suivi, bool Actif, string? Description, List<StockSource> Stocks);
+    decimal CoutMoyen, decimal? TauxTva, TypeSuivi Suivi, bool Actif, string? Description, List<StockSource> Stocks)
+{
+    /// <summary>Famille (clé de <see cref="FamilleSource"/>), marque, seuils, fournisseur principal (clé de tiers) et unité, si la source les fournit.</summary>
+    public string? FamilleCle { get; init; }
+    public string? Marque { get; init; }
+    public decimal StockMin { get; init; }
+    public decimal StockMax { get; init; }
+    public string? FournisseurCle { get; init; }
+    public string? UniteCode { get; init; }
+    public string? ReferenceFournisseur { get; init; }
+}
 public record LigneFactureSource(string? ArticleCle, string? Code, string Designation, decimal Quantite, decimal PrixUnitaireHt, decimal RemisePct,
     decimal TauxTva, decimal MontantHt, decimal MontantTva, decimal MontantTtc);
 public record PaiementSource(string Cle, DateOnly Date, decimal Montant, string? ModeCode, string? Reference);
 public record FactureSource(string Cle, string? Numero, bool Avoir, StatutDocument Statut, DateOnly Date, DateOnly? Echeance, string TiersCle,
     string? ReferenceClient, string? Notes, List<LigneFactureSource> Lignes, decimal TotalHt, decimal TotalTva, decimal Timbre, decimal TotalTtc,
     List<PaiementSource> Paiements, string? OrigineCle);
+
+public record FamilleSource(string Cle, string Code, string Libelle, string? ParentCle);
+public record LigneTicketSource(string? ArticleCle, string Code, string Designation, decimal Quantite, decimal PrixUnitaireTtc, decimal RemisePct, decimal TauxTva,
+    decimal MontantHt, decimal MontantTva, decimal MontantTtc, decimal CoutUnitaire);
+public record PaiementTicketSource(string ModeCode, string ModeLibelle, decimal Montant, string? Reference);
+public record TicketSource(string Cle, string Numero, DateTime DateHeure, string? DepotCle, string? TiersCle, string? ClientNom, bool Annule,
+    List<LigneTicketSource> Lignes, List<PaiementTicketSource> Paiements, decimal TotalHt, decimal TotalTva, decimal TotalRemise, decimal TotalTtc,
+    decimal MontantRecu, decimal MontantRendu, string? Utilisateur);
+public record LigneAchatSource(string? ArticleCle, string Designation, decimal Quantite, decimal PrixUnitaireHt, decimal RemisePct, decimal TauxTva,
+    decimal MontantHt, decimal MontantTva);
+public record FactureAchatSource(string Cle, string Numero, string NumeroFournisseur, bool Avoir, DateOnly Date, DateOnly? Echeance, string FournisseurCle,
+    List<LigneAchatSource> Lignes, decimal TotalHt, decimal TotalTva, decimal Timbre, decimal TotalTtc, decimal MontantRegle, bool Annulee, string? Notes);
+
+/// <summary>Données supplémentaires qu'une source peut fournir : familles d'articles, tickets de caisse, factures fournisseurs.</summary>
+public interface ISourceRepriseEtendue
+{
+    IAsyncEnumerable<FamilleSource> Familles();
+    IAsyncEnumerable<TicketSource> Tickets(DateOnly? depuis);
+    IAsyncEnumerable<FactureAchatSource> FacturesAchat(DateOnly? depuis);
+}
 
 /// <summary>Lecture d'un ERP d'origine (Odoo, Sage…) : en lecture seule, sans rien écrire chez lui.</summary>
 public interface ISourceReprise
@@ -37,7 +67,8 @@ public interface ISourceReprise
 }
 
 /// <summary>Données à reprendre (mêmes choix que la reprise Dolibarr).</summary>
-public record OptionsReprise(bool Tiers, bool Articles, bool Depots, bool Stocks, bool Factures, bool Paiements, int? DepotId, DateOnly? FacturesDepuis, bool MettreAJour);
+public record OptionsReprise(bool Tiers, bool Articles, bool Depots, bool Stocks, bool Factures, bool Paiements, int? DepotId, DateOnly? FacturesDepuis, bool MettreAJour,
+    bool Familles = false, bool Tickets = false, bool FacturesAchat = false, DateOnly? TicketsDepuis = null);
 
 /// <summary>
 /// Moteur commun des reprises Odoo et Sage, même logique que la reprise Dolibarr : rien n'est recréé s'il existe déjà
@@ -154,7 +185,7 @@ public class MoteurReprise(IServiceScopeFactory scopes, EtatReprise etat, ILogge
 
         // ------------------------------------------------ Dépôts
         var entrepots = new Dictionary<string, int>();
-        if (p.Depots || p.Stocks)
+        if (p.Depots || p.Stocks || p.Tickets)
         {
             etat.Etape = p.Depots ? "Import des dépôts" : "Lecture des dépôts";
             var depots = await db.Depots.ToListAsync();
@@ -179,6 +210,48 @@ public class MoteurReprise(IServiceScopeFactory scopes, EtatReprise etat, ILogge
             await db.SaveChangesAsync();
             db.ChangeTracker.Clear();
         }
+
+        // ------------------------------------------------ Familles (arborescence), si la source les fournit
+        var familles = new Dictionary<string, int>();
+        if (src is ISourceRepriseEtendue ext && (p.Familles || p.Articles))
+        {
+            etat.Etape = p.Familles ? "Import des familles" : "Lecture des familles";
+            var erp = await db.Familles.ToListAsync();
+            var lues = new List<FamilleSource>();
+            await foreach (var f in ext.Familles()) lues.Add(f);
+            foreach (var f in lues)
+            {
+                var code = f.Code.Trim();
+                if (code.Length > 50) code = code[..50];
+                var x = erp.FirstOrDefault(y => string.Equals(y.Code, code, StringComparison.OrdinalIgnoreCase));
+                if (x == null)
+                {
+                    if (!p.Familles) continue;
+                    x = new Famille { Code = code, Libelle = string.IsNullOrWhiteSpace(f.Libelle) ? code : f.Libelle.Trim() };
+                    db.Familles.Add(x); erp.Add(x);
+                    etat.Compter("Familles créées");
+                }
+                else if (p.Familles && p.MettreAJour) { x.Libelle = string.IsNullOrWhiteSpace(f.Libelle) ? x.Libelle : f.Libelle.Trim(); etat.Compter("Familles mises à jour"); }
+                else if (p.Familles) etat.Compter("Familles déjà présentes");
+            }
+            await db.SaveChangesAsync();
+            foreach (var f in lues)
+                if (erp.FirstOrDefault(y => string.Equals(y.Code, f.Code.Trim().Length > 50 ? f.Code.Trim()[..50] : f.Code.Trim(), StringComparison.OrdinalIgnoreCase)) is { } x)
+                    familles[f.Cle] = x.Id;
+            // Rattachement aux familles parentes (sans boucle)
+            if (p.Familles)
+                foreach (var f in lues.Where(f => f.ParentCle != null && f.ParentCle != f.Cle))
+                    if (familles.TryGetValue(f.Cle, out var id) && familles.TryGetValue(f.ParentCle!, out var parent) && erp.First(y => y.Id == id) is { ParentId: null } x)
+                    {
+                        var ancetre = (int?)parent; var boucle = false;
+                        for (var n = 0; ancetre != null && n < 20; n++) { if (ancetre == id) { boucle = true; break; } ancetre = erp.FirstOrDefault(y => y.Id == ancetre)?.ParentId; }
+                        if (!boucle) x.ParentId = parent;
+                    }
+            await db.SaveChangesAsync();
+            etat.Log($"{lues.Count} familles lues dans {src.Nom}.");
+            db.ChangeTracker.Clear();
+        }
+        var unites = await db.Unites.AsNoTracking().ToListAsync();
 
         // ------------------------------------------------ Articles
         etat.Etape = p.Articles ? "Import des articles" : "Lecture des articles";
@@ -208,6 +281,8 @@ public class MoteurReprise(IServiceScopeFactory scopes, EtatReprise etat, ILogge
                 if (p.Articles && p.MettreAJour && await db.Articles.FindAsync(exist) is { } x)
                 {
                     x.Designation = s.Designation; x.PrixVenteHt = s.PrixVenteHt; x.CodeBarre ??= s.CodeBarre;
+                    if (s.FamilleCle != null && familles.TryGetValue(s.FamilleCle, out var famMaj)) x.FamilleId = famMaj;
+                    x.Marque = s.Marque ?? x.Marque;
                     await db.SaveChangesAsync();
                     etat.Compter("Articles mis à jour");
                 }
@@ -223,6 +298,10 @@ public class MoteurReprise(IServiceScopeFactory scopes, EtatReprise etat, ILogge
                 PrixVenteHt = s.PrixVenteHt, PrixAchatHt = s.PrixAchatHt, DernierPrixAchat = s.PrixAchatHt, CoutMoyen = s.CoutMoyen > 0 ? s.CoutMoyen : s.PrixAchatHt,
                 Suivi = s.Prestation ? TypeSuivi.Aucun : s.Suivi, Actif = s.Actif, TauxTvaId = s.TauxTva != null ? Tva(s.TauxTva.Value) : tvaDefaut,
             };
+            a.FamilleId = s.FamilleCle != null && familles.TryGetValue(s.FamilleCle, out var fam) ? fam : null;
+            a.Marque = s.Marque; a.StockMin = s.StockMin; a.StockMax = s.StockMax; a.ReferenceFournisseur = s.ReferenceFournisseur;
+            a.FournisseurPrincipalId = s.FournisseurCle != null && tiersIds.TryGetValue(s.FournisseurCle, out var frs) ? frs : null;
+            a.UniteId = s.UniteCode != null ? unites.FirstOrDefault(u => string.Equals(u.Code, s.UniteCode, StringComparison.OrdinalIgnoreCase))?.Id : null;
             if (a.CodeBarre != null && await db.Articles.AnyAsync(x => x.CodeBarre == a.CodeBarre)) a.CodeBarre = null;
             db.Articles.Add(a);
             await db.SaveChangesAsync();
@@ -235,6 +314,12 @@ public class MoteurReprise(IServiceScopeFactory scopes, EtatReprise etat, ILogge
         db.ChangeTracker.Clear();
 
         if (p.Stocks) await ReprendreStocks(db, sp, src, p, stocks, entrepots);
+
+        if (src is ISourceRepriseEtendue sx)
+        {
+            if (p.Tickets) await ReprendreTickets(db, src, sx, p, tiersIds, produitsIds, entrepots, utilisateur);
+            if (p.FacturesAchat) await ReprendreAchats(db, src, sx, p, tiersIds, produitsIds, utilisateur);
+        }
 
         // ------------------------------------------------ Factures, avoirs et paiements
         if (!p.Factures) return;
@@ -431,5 +516,140 @@ public class MoteurReprise(IServiceScopeFactory scopes, EtatReprise etat, ILogge
                 db.ChangeTracker.Clear();
             }
         if (lignes.Count == 0) etat.Log($"Stocks : déjà identiques à {src.Nom}.");
+    }
+    /// <summary>Mode de paiement par code ; créé s'il manque (bon d'achat, ticket restaurant, carte prépayée…).</summary>
+    async Task<int> Mode(ErpDbContext db, List<ModePaiement> modes, string code, string libelle)
+    {
+        var m = modes.FirstOrDefault(x => string.Equals(x.Code, code, StringComparison.OrdinalIgnoreCase));
+        if (m != null) return m.Id;
+        m = new ModePaiement { Code = code, Libelle = libelle };
+        db.ModesPaiement.Add(m);
+        await db.SaveChangesAsync();
+        modes.Add(m);
+        etat.Log($"Mode de paiement « {libelle} » ({code}) créé.");
+        return m.Id;
+    }
+
+    /// <summary>Article de repli pour les lignes dont l'article d'origine n'est pas repris (ou supprimé).</summary>
+    async Task<(int Id, string Code)> ArticleDivers(ErpDbContext db, ISourceReprise src, Dictionary<string, (int Id, string Code)> produits)
+    {
+        var code = $"{src.Prefixe}-DIVERS";
+        if (produits.TryGetValue("#divers", out var d)) return d;
+        var id = await db.Articles.Where(a => a.Code == code).Select(a => (int?)a.Id).FirstOrDefaultAsync();
+        if (id == null)
+        {
+            var tva = await db.TauxTva.OrderByDescending(t => t.ParDefaut).Select(t => t.Id).FirstAsync();
+            var a = new Article { Code = code, Designation = $"Article divers (reprise {src.Nom})", Type = TypeArticle.Prestation, GereStock = false, TauxTvaId = tva, Actif = false };
+            db.Articles.Add(a);
+            await db.SaveChangesAsync();
+            id = a.Id;
+            etat.Log($"Article {code} créé pour les lignes dont l'article n'existe plus dans {src.Nom}.");
+        }
+        return produits["#divers"] = (id.Value, code);
+    }
+
+    /// <summary>
+    /// Tickets de caisse : historiques, sans mouvement de stock ni de caisse (le stock est repris à part) ; numéro conservé
+    /// (préfixé), lignes, remises et paiements par mode. Relançable : un ticket de même numéro n'est pas recréé.
+    /// </summary>
+    async Task ReprendreTickets(ErpDbContext db, ISourceReprise src, ISourceRepriseEtendue sx, OptionsReprise p, Dictionary<string, int> tiersIds,
+        Dictionary<string, (int Id, string Code)> produits, Dictionary<string, int> entrepots, string? utilisateur)
+    {
+        etat.Etape = "Import des tickets de caisse";
+        var repli = p.DepotId ?? await db.Depots.Where(d => d.Actif && !d.Virtuel).OrderByDescending(d => d.ParDefaut).Select(d => (int?)d.Id).FirstOrDefaultAsync()
+            ?? throw new ErreurMetier("Aucun dépôt : créez-en un ou cochez « Dépôts » pour reprendre les tickets.");
+        var modes = await db.ModesPaiement.ToListAsync();
+        var prefixe = src.Prefixe + "-";
+        var existants = (await db.TicketsPos.AsNoTracking().Where(t => t.Numero.StartsWith(prefixe)).Select(t => t.Numero).ToListAsync()).ToHashSet();
+        var n = 0;
+        await foreach (var t in sx.Tickets(p.TicketsDepuis))
+        {
+            var numero = (prefixe + t.Numero).Length > 50 ? (prefixe + t.Numero)[..50] : prefixe + t.Numero;
+            if (!existants.Add(numero)) { etat.Compter("Tickets déjà présents"); continue; }
+            var ticket = new TicketPos
+            {
+                Numero = numero, Date = DateOnly.FromDateTime(t.DateHeure), DateHeure = DateTime.SpecifyKind(t.DateHeure, DateTimeKind.Local).ToUniversalTime(),
+                DepotId = t.DepotCle != null && entrepots.TryGetValue(t.DepotCle, out var d) ? d : repli,
+                TierId = t.TiersCle != null && tiersIds.TryGetValue(t.TiersCle, out var ti) ? ti : null,
+                ClientNom = string.IsNullOrWhiteSpace(t.ClientNom) ? "Client comptoir" : t.ClientNom.Trim(),
+                Statut = t.Annule ? StatutTicket.Annule : StatutTicket.Valide, AnnuleLe = t.Annule ? t.DateHeure.ToUniversalTime() : null,
+                MotifAnnulation = t.Annule ? $"Annulé dans {src.Nom}" : null,
+                TotalHt = t.TotalHt, TotalTva = t.TotalTva, TotalRemise = t.TotalRemise, TotalTtc = t.TotalTtc, MontantRecu = t.MontantRecu, MontantRendu = t.MontantRendu,
+                Utilisateur = t.Utilisateur ?? utilisateur, Notes = $"Repris de {src.Nom}",
+            };
+            var ordre = 0;
+            foreach (var l in t.Lignes)
+            {
+                var art = l.ArticleCle != null && produits.TryGetValue(l.ArticleCle, out var pa) ? pa : await ArticleDivers(db, src, produits);
+                ticket.Lignes.Add(new LigneTicket
+                {
+                    Ordre = ++ordre, ArticleId = art.Id, Code = art.Code, Designation = string.IsNullOrWhiteSpace(l.Designation) ? l.Code : l.Designation.Trim(),
+                    Quantite = l.Quantite, PrixUnitaireTtc = l.PrixUnitaireTtc, RemisePct = l.RemisePct, TauxTva = l.TauxTva,
+                    MontantRemise = Math.Max(0, Montant.A3(l.Quantite * l.PrixUnitaireTtc) - l.MontantTtc),
+                    MontantHt = l.MontantHt, MontantTva = l.MontantTva, MontantTtc = l.MontantTtc, CoutUnitaire = l.CoutUnitaire,
+                });
+            }
+            foreach (var py in t.Paiements.Where(x => x.Montant != 0))
+                ticket.Paiements.Add(new PaiementTicket { ModePaiementId = await Mode(db, modes, py.ModeCode, py.ModeLibelle), Montant = py.Montant, Reference = py.Reference });
+            db.TicketsPos.Add(ticket);
+            etat.Compter(t.Annule ? "Tickets annulés repris" : "Tickets créés");
+            if (++n % 500 == 0)
+            {
+                await db.SaveChangesAsync();
+                db.ChangeTracker.Clear();
+                modes = await db.ModesPaiement.ToListAsync();
+                etat.Log($"{n} tickets repris…");
+            }
+        }
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+        etat.Log($"{n} tickets de caisse repris de {src.Nom} (historique : sans mouvement de stock ni de caisse).");
+    }
+
+    /// <summary>
+    /// Factures et avoirs fournisseurs : enregistrés validés (ou annulés), lignes et totaux d'origine, sans mouvement de stock ;
+    /// le montant déjà réglé dans la source est repris comme réglé. Relançable : même numéro interne = déjà présente.
+    /// </summary>
+    async Task ReprendreAchats(ErpDbContext db, ISourceReprise src, ISourceRepriseEtendue sx, OptionsReprise p, Dictionary<string, int> tiersIds,
+        Dictionary<string, (int Id, string Code)> produits, string? utilisateur)
+    {
+        etat.Etape = "Import des factures fournisseurs";
+        var existants = (await db.FacturesAchat.AsNoTracking().Where(f => f.Numero != null).Select(f => f.Numero!).ToListAsync()).ToHashSet();
+        var n = 0;
+        await foreach (var f in sx.FacturesAchat(p.FacturesDepuis))
+        {
+            if (!tiersIds.TryGetValue(f.FournisseurCle, out var frs))
+            {
+                etat.Log($"Facture fournisseur {f.Numero} ignorée : fournisseur {f.FournisseurCle} non repris (cochez « Tiers »).");
+                etat.Compter("Factures fournisseurs ignorées (fournisseur absent)");
+                continue;
+            }
+            var numero = f.Numero.Length > 50 ? f.Numero[..50] : f.Numero;
+            if (!existants.Add(numero)) { etat.Compter("Factures fournisseurs déjà présentes"); continue; }
+            var fa = new FactureAchat
+            {
+                EstAvoir = f.Avoir, Numero = numero, NumeroFournisseur = string.IsNullOrWhiteSpace(f.NumeroFournisseur) ? numero : f.NumeroFournisseur.Trim(),
+                FournisseurId = frs, Date = f.Date, DateReception = f.Date, DateEcheance = f.Echeance, MontantTimbre = f.Timbre,
+                TotalHt = f.TotalHt, TotalTva = f.TotalTva, TotalTtc = f.TotalTtc, AjusterCouts = false, CreePar = utilisateur,
+                Notes = string.Join(" — ", new[] { $"Reprise {src.Nom}", f.Notes }.Where(x => !string.IsNullOrWhiteSpace(x))),
+                MontantRegle = f.Annulee ? 0 : Math.Min(f.TotalTtc, Math.Max(0, f.MontantRegle)),
+            };
+            fa.Statut = f.Annulee ? StatutFactureAchat.Annulee : fa.MontantRegle >= fa.TotalTtc - 0.001m && fa.TotalTtc > 0 ? StatutFactureAchat.Payee
+                : fa.MontantRegle > 0 ? StatutFactureAchat.PayeePartiel : StatutFactureAchat.Validee;
+            var ordre = 0;
+            foreach (var l in f.Lignes)
+                fa.Lignes.Add(new LigneFactureAchat
+                {
+                    Ordre = ++ordre, ArticleId = l.ArticleCle != null && produits.TryGetValue(l.ArticleCle, out var pa) ? pa.Id : null,
+                    Designation = string.IsNullOrWhiteSpace(l.Designation) ? "—" : l.Designation.Trim(), Quantite = l.Quantite, PrixUnitaireHt = l.PrixUnitaireHt,
+                    RemisePct = l.RemisePct, TauxTvaValeur = l.TauxTva, CoutReception = l.PrixUnitaireHt, MontantHt = l.MontantHt, MontantTva = l.MontantTva,
+                });
+            db.FacturesAchat.Add(fa);
+            etat.Compter(f.Avoir ? "Avoirs fournisseurs créés" : "Factures fournisseurs créées");
+            if (++n % 200 == 0) { await db.SaveChangesAsync(); db.ChangeTracker.Clear(); etat.Log($"{n} factures fournisseurs reprises…"); }
+        }
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+        etat.Log($"{n} factures et avoirs fournisseurs repris de {src.Nom} (sans mouvement de stock : les quantités viennent de la reprise des stocks).");
     }
 }

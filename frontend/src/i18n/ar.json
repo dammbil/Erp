@@ -5177,5 +5177,21 @@
   "{0} client(s) avec des factures échues, {1} restant dû.": "{0} عميل لديهم فواتير مستحقة، {1} متبقٍ للدفع.",
   "{0} rappel(s) envoyé(s)": "{0} تذكير مرسل",
   "Relancer la sélection ({0})": "تذكير المحدد ({0})",
-  "{0} relance(s)": "{0} تذكير"
+  "{0} relance(s)": "{0} تذكير",
+  "Base SQL Server d'ASM (gestion commerciale et caisse de supérette)": "قاعدة SQL Server لـ ASM (التصرف التجاري وصندوق المتجر)",
+  "Familles et sous-familles d'articles": "عائلات الأصناف والعائلات الفرعية",
+  "(famille, marque, code-barres, prix, seuils, fournisseur principal)": "(العائلة، العلامة، الرمز الشريطي، الأسعار، العتبات، المورد الرئيسي)",
+  "Stocks par dépôt (stock calculé par station)": "المخزون حسب المستودع (المخزون المحسوب لكل محطة)",
+  "Factures et avoirs fournisseurs (factures, bons d'entrée sur facture)": "فواتير الموردين وإشعاراتهم الدائنة (الفواتير، وصولات الدخول بفاتورة)",
+  "Tickets de caisse (lignes et règlements par mode)": "تذاكر الصندوق (الأسطر والدفعات حسب الطريقة)",
+  "Tickets à partir du": "التذاكر ابتداءً من",
+  "Vide = tous (peut être long : plusieurs centaines de milliers de tickets)": "فارغ = الكل (قد يطول: مئات الآلاف من التذاكر)",
+  "Base ASM *": "قاعدة ASM *",
+  "Nom de la base SQL d'ASM, ex. superette2026": "اسم قاعدة SQL لـ ASM، مثال: superette2026",
+  "· familles :": "· العائلات:",
+  "· tickets :": "· التذاكر:",
+  "· bons d'entrée :": "· وصولات الدخول:",
+  "Types de facture ASM :": "أنواع فواتير ASM:",
+  "Reprise ASM (supérette, base SQL Server)": "ترحيل ASM (متجر، قاعدة SQL Server)",
+  "Stations (dépôts)": "المحطات (المستودعات)"
 }
