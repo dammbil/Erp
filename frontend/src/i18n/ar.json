@@ -5199,5 +5199,13 @@
   "Largeur personnalisée (mm)": "عرض مخصص (مم)",
   "De 40 à 120 mm": "من 40 إلى 120 مم",
   "Marges gauche et droite (mm)": "الهوامش اليسرى واليمنى (مم)",
-  "Zone non imprimable : 2 à 4 mm en général ; augmentez si le texte est coupé": "المنطقة غير القابلة للطباعة: من 2 إلى 4 مم عادة؛ زدها إذا قُطع النص"
+  "Zone non imprimable : 2 à 4 mm en général ; augmentez si le texte est coupé": "المنطقة غير القابلة للطباعة: من 2 إلى 4 مم عادة؛ زدها إذا قُطع النص",
+  "Tiers existant :": "طرف موجود:",
+  "Créé : {0} — {1}": "تم الإنشاء: {0} — {1}",
+  "Ouvrir la fiche": "فتح البطاقة",
+  "Création…": "جارٍ الإنشاء…",
+  "Créer le fournisseur": "إنشاء المورد",
+  "Créer le prospect": "إنشاء الآفاق",
+  "Créer le client": "إنشاء العميل",
+  "Compléter la fiche…": "إكمال البطاقة…"
 }

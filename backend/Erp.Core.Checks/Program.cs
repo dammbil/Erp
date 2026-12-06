@@ -652,5 +652,29 @@ Eq(75m, StockCalculs.NouveauCmup(1, 100, 2, 62.5m), "CMUP exact : 1 × 100 + 2 �
     Eq(true, Messagerie.Correspondance("envoie un sms a clinique el amen", "Clinique El Amen SARL") > 0, "Communication : tiers reconnu dans la demande");
     Eq(0, Messagerie.Correspondance("envoie un sms a clinique el amen", "Polyclinique Les Oliviers"), "Communication : autre tiers non retenu");
 }
+// ---- Assistant : création de tiers en langage naturel
+{
+    var d = CreationTiers.Analyser("creer un nouveau client oxypro tunisie mf 1234183D/B/M/000 contact wadii Abid mobile 94460077 email wadii@oxypro.tn ste SARL retenue a la rourece de 1.5% active");
+    Eq(true, d?.Client, "Création tiers : client reconnu (faute « creer »)");
+    Eq("Oxypro Tunisie", d?.Nom, "Création tiers : nom");
+    Eq("1234183D/B/M/000", d?.MatriculeFiscal, "Création tiers : matricule fiscal");
+    Eq("Wadii Abid", d?.Contact, "Création tiers : contact");
+    Eq("94460077", d?.Mobile, "Création tiers : mobile");
+    Eq("wadii@oxypro.tn", d?.Email, "Création tiers : email");
+    Eq("SARL", d?.FormeJuridique, "Création tiers : forme juridique");
+    Eq((decimal?)1.5m, d?.RetenuePct, "Création tiers : retenue à la source");
+    Eq(true, d?.Actif, "Création tiers : actif");
+    var f = CreationTiers.Analyser("crrer fournisseur MedSupply SARL, mf 1234567A/A/M/000, tel 71 000 000, adresse rue de Marseille, ville Tunis");
+    Eq(true, f?.Fournisseur, "Création tiers : fournisseur (faute « crrer »)");
+    Eq("MedSupply", f?.Nom, "Création tiers : nom sans la forme juridique");
+    Eq("71000000", f?.Telephone, "Création tiers : téléphone");
+    Eq("Tunis", f?.Ville, "Création tiers : ville");
+    Eq("rue de Marseille", f?.Adresse, "Création tiers : adresse");
+    Eq(true, CreationTiers.Analyser("add a new customer ACME Ltd email info@acme.com")?.Client, "Création tiers : anglais");
+    Eq(true, CreationTiers.Analyser("Quels clients ont été créés ce mois ?") == null, "Création tiers : question non prise pour une demande");
+    Eq(true, CreationTiers.Analyser("Fiche tiers Oxypro") == null, "Création tiers : consultation ignorée");
+    Eq(true, CreationTiers.EstConfirmation("crrer"), "Création tiers : confirmation « crrer »");
+    Eq(false, CreationTiers.EstConfirmation("Quelles factures sont impayées ?"), "Création tiers : question ordinaire non prise pour une confirmation");
+}
 Console.WriteLine(echecs == 0 ? "\nTous les contrôles passent." : $"\n{echecs} échec(s).");
 return echecs == 0 ? 0 : 1;

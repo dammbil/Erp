@@ -3,7 +3,7 @@ import Icone from "../components/Icone";
 import ArticlePicker from "../components/ArticlePicker";
 import CompteSelect from "../components/CompteSelect";
 import { useEffect, useState } from "react";
-import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { api, qs } from "../api";
 import { STATUTS_DOC, TYPES_ID, date, money } from "../format";
 import CodeAuto from "../components/CodeAuto";
@@ -63,7 +63,7 @@ export function TiersList() {
   );
 }
 
-const vide = (type: string | null) => ({
+export const vide = (type: string | null) => ({
   id: 0, code: "", estClient: type !== "fournisseur" && type !== "prospect", estFournisseur: type === "fournisseur",
   estProspect: type === "prospect", raisonSociale: "", typeIdentifiant: "MatriculeFiscal", pays: "TN", soumisTimbre: true, timbreAchat: true,
   soumisRetenue: false, remisePct: 0, plafondEncours: 0, bloque: false, actif: true, contacts: [], comptes: [],
@@ -74,7 +74,9 @@ export function TierForm() {
   const [sp] = useSearchParams();
   const nav = useNavigate();
   const l = useListes();
-  const [t, setT] = useState<any>(vide(sp.get("type")));
+  const loc = useLocation();
+  // Fiche préparée par l'assistant IA (création d'un tiers décrit en une phrase), à compléter avant l'enregistrement
+  const [t, setT] = useState<any>(() => ({ ...vide(sp.get("type")), ...((loc.state as any)?.prefill ?? {}), id: 0 }));
   const [encours, setEncours] = useState<any>(null);
   const [onglet, setOnglet] = useState("general");
   const [err, setErr] = useState<string | null>(null);
