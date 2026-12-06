@@ -25,6 +25,8 @@ public record ReponseAssistant(string Reponse, string? Titre, string[] Colonnes,
     public bool Redige { get; init; }
     /// <summary>Brouillon d'email ou de SMS préparé (module Communication) : relu et envoyé par l'utilisateur, jamais envoyé par l'assistant.</summary>
     public object? Message { get; init; }
+    /// <summary>Fiche préparée à créer (tiers) : données, résumé, doublons possibles et avertissements ; créée par l'utilisateur.</summary>
+    public object? Creation { get; init; }
 }
 
 /// <summary>
@@ -343,6 +345,40 @@ public class AssistantService(ErpDbContext db, Droits droits, AccesDepots acces,
         var conversation = AssistantRouteur.Catalogue.Where(i => i.Module == "").ToList();
         var analyse = AssistantRouteur.Analyser(question, auj, autorisees.Concat(conversation));
         var login = acces.Login ?? "";
+
+        // 0. Création d'un client, fournisseur ou prospect décrit dans la question : fiche préparée, créée sur confirmation
+        var demandeTiers = CreationTiers.Analyser(question);
+        var confirmation = demandeTiers == null && CreationTiers.EstConfirmation(question) && historique?.LastOrDefault() is { Outil: "creation_tiers" } prec
+            ? CreationTiers.Analyser(prec.Question) : null;
+        if ((demandeTiers ?? confirmation) is { } dt)
+        {
+            if (!await droits.Peut(Modules.Tiers, ActionDroit.Creer))
+                return new ReponseAssistant(T("Vous n'avez pas le droit de créer des tiers (module Tiers, création)."), null, [], [], null, "creation_tiers", "local", 0, null, null);
+            var crea = services.GetRequiredService<AssistantCreation>();
+            var (tier, avert, doublons) = await crea.Preparer(dt);
+            var quoi = tier.EstFournisseur && !tier.EstClient ? T("fournisseur") : tier.EstProspect ? T("prospect") : T("client");
+            if (confirmation != null && avert.Count == 0 && doublons.Count == 0 && tier.RaisonSociale.Length > 0)
+            {
+                try
+                {
+                    var cree = await crea.Creer(tier);
+                    await Journaliser(question, "creation_tiers", "local", 0, 0, sw);
+                    return new ReponseAssistant(F($"Le {quoi} {cree.RaisonSociale} est créé (code {cree.Code})."), null, [], [], $"/tiers/{cree.Id}", "creation_tiers", "local", 0, null, null);
+                }
+                catch (ErreurMetier e) { avert.Add(e.Message); }
+            }
+            await Journaliser(question, "creation_tiers", "local", 0, 0, sw);
+            var texteCrea = tier.RaisonSociale.Length == 0 ? avert[0]
+                : doublons.Count > 0 ? F($"Attention : un tiers existe déjà avec ce matricule fiscal ou ce nom. Vérifiez avant de créer le {quoi} {tier.RaisonSociale}.")
+                : F($"Voici la fiche du {quoi} {tier.RaisonSociale}. Vérifiez-la puis cliquez sur « Créer » (ou répondez « créer »).");
+            return new ReponseAssistant(texteCrea, null, [], [], null, "creation_tiers", "local", 0, null, null)
+            {
+                Creation = tier.RaisonSociale.Length == 0 ? null : new
+                {
+                    Type = "tiers", Donnees = tier, Resume = await crea.Resume(tier), Doublons = doublons, Avertissements = avert,
+                },
+            };
+        }
 
         // 0. Demande d'écriture d'un email ou d'un SMS (module Communication) : brouillon à relire, jamais envoyé sans l'utilisateur
         if (p.CommunicationActive && Messagerie.Demande(question) is { } demande && await droits.Peut(Modules.Communication, ActionDroit.Creer))
