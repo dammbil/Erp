@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, useLocation } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { api } from "../api";
 import { useAuth, usePeut } from "../App";
 import { date, money } from "../format";
@@ -7,7 +7,43 @@ import { langue } from "../i18n";
 import { Erreur, Field, Info, PageHeader, useListes, useLoad } from "../ui";
 import { EnvoiMessage } from "../components/EnvoiMessage";
 import { OBJETS_MESSAGE } from "../format";
+import { vide as tierVide } from "./Tiers";
 import "./assistant.css";
+
+/** Fiche tiers préparée par l'assistant : résumé, doublons, puis création d'un clic ou fiche complète à compléter. */
+function FicheACreer({ c }: { c: any }) {
+  const nav = useNavigate();
+  const peut = usePeut();
+  const [cree, setCree] = useState<any>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [occupe, setOccupe] = useState(false);
+  const d = c.donnees;
+  const type = d.estFournisseur && !d.estClient ? "fournisseur" : d.estProspect ? "prospect" : "client";
+  const fiche = () => ({ ...tierVide(type), ...d, id: 0, code: "", contacts: (d.contacts ?? []).map((x: any) => ({ ...x, id: 0, tierId: 0 })) });
+  async function creer() {
+    setErr(null); setOccupe(true);
+    try { setCree(await api.post("/tiers", fiche())); } catch (e: any) { setErr(e.message); } finally { setOccupe(false); }
+  }
+  return (
+    <div className="assistant-brouillon">
+      <table className="table compacte"><tbody>
+        {c.resume.map(([k, v]: string[]) => <tr key={k}><td><small>{k}</small></td><td data-no-i18n><b>{v}</b></td></tr>)}
+      </tbody></table>
+      {c.avertissements?.map((a: string, i: number) => <div key={i} className="alerte avertissement">{a}</div>)}
+      {c.doublons?.length > 0 && (
+        <div className="alerte avertissement">Tiers existant : {c.doublons.map((x: any, i: number) => <span key={x.id}>{i > 0 ? ", " : ""}<Link to={`/tiers/${x.id}`}>{x.code} — {x.nom}</Link></span>)}</div>
+      )}
+      <Erreur msg={err} />
+      {cree ? <div className="alerte info">{`Créé : ${cree.code} — ${cree.raisonSociale}`} · <Link to={`/tiers/${cree.id}`}>Ouvrir la fiche</Link></div>
+        : peut("tiers", "creer") && (
+          <div className="actions">
+            <button className="btn primaire petit" disabled={occupe} onClick={creer}>{occupe ? "Création…" : type === "fournisseur" ? "Créer le fournisseur" : type === "prospect" ? "Créer le prospect" : "Créer le client"}</button>
+            <button className="btn petit" onClick={() => nav(`/tiers/nouveau?type=${type}`, { state: { prefill: fiche() } })}>Compléter la fiche…</button>
+          </div>
+        )}
+    </div>
+  );
+}
 
 /** Brouillon préparé par l'assistant : aperçu, puis relecture et envoi dans la fenêtre d'envoi (jamais d'envoi direct). */
 function BrouillonMessage({ b }: { b: any }) {
@@ -34,6 +70,8 @@ type Reponse = {
   langue?: "fr" | "en" | "ar";
   /** Brouillon d'email ou de SMS (module Communication), envoyé seulement après relecture par l'utilisateur. */
   message?: any;
+  /** Fiche à créer préparée par l'assistant (tiers). */
+  creation?: any;
 };
 type Message = { cle: string; id?: number; date?: string; question: string; reponse?: Reponse; erreur?: string };
 
@@ -136,6 +174,7 @@ export function ConversationAssistant({ compact = false, onLien }: { compact?: b
                       <Cellule v={v} montant={/\(/.test(m.reponse!.colonnes[j] ?? "")} /></td>)}</tr>)}</tbody></table></div>
                 )}
                 {m.reponse.message && <BrouillonMessage b={m.reponse.message} />}
+                {m.reponse.creation?.type === "tiers" && <FicheACreer c={m.reponse.creation} />}
                 {m.reponse.suggestions && <div className="assistant-puces">{m.reponse.suggestions.map((s) => <button key={s} className="assistant-puce" onClick={() => poser(s)}>{s}</button>)}</div>}
                 </div>
                 <div className="assistant-pied">

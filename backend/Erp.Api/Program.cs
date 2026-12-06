@@ -24,6 +24,7 @@ builder.Services.AddScoped<BonStockService>();
 builder.Services.AddScoped<LocationService>();
 builder.Services.AddScoped<ContratService>();
 builder.Services.AddScoped<CommunicationService>();
+builder.Services.AddScoped<AssistantCreation>();
 builder.Services.AddHttpClient<PasserelleSms>(c => c.Timeout = TimeSpan.FromSeconds(45));
 builder.Services.AddHttpClient<DolibarrClient>();
 builder.Services.AddSingleton<EtatReprise>();
