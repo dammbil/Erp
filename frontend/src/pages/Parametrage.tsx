@@ -99,6 +99,7 @@ export function ParamIndex() {
           <Link to="/parametrage/migration?source=dolibarr">Reprise Dolibarr (API REST)</Link>
           <Link to="/parametrage/migration?source=odoo">Reprise Odoo (API JSON-RPC, v13 à v18)</Link>
           <Link to="/parametrage/migration?source=sage">Reprise Sage 100 (base SQL Server)</Link>
+          <Link to="/parametrage/migration?source=asm">Reprise ASM (supérette, base SQL Server)</Link>
           <span className="aide">Tiers, contacts et RIB, articles, dépôts, stocks (lots, séries), factures, avoirs et paiements — relançable sans doublon</span>
         </div>
         {groupes.map((g) => (
