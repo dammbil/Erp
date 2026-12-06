@@ -44,6 +44,7 @@ export default function PrintTicket() {
   }, [id]);
   const pret = !!(t && soc && p);
   const largeur = p?.ticketLargeurMm || 80;
+  const marge = p?.ticketMargeMm ?? 2;
   const police = p?.ticketTaillePolice || 12;
   const { ref, style } = useFormatRouleau(largeur, pret);
   useEffect(() => {
@@ -52,7 +53,7 @@ export default function PrintTicket() {
   if (!pret) return <div className="print-chargement">Chargement…</div>;
   const copies = Math.max(1, Math.min(5, p.ticketCopies || 1));
   const recu = (k: number) => (
-    <div key={k} className="recu" style={{ width: `${largeur}mm`, fontSize: `${police}px`, pageBreakAfter: k < copies - 1 ? "always" : undefined }}>
+    <div key={k} className="recu" style={{ width: `${largeur}mm`, paddingLeft: `${marge}mm`, paddingRight: `${marge}mm`, fontSize: `${police}px`, pageBreakAfter: k < copies - 1 ? "always" : undefined }}>
       <Entete soc={soc} p={p} />
       <hr />
       <div>Ticket : <b>{t.numero}</b></div>
@@ -95,7 +96,7 @@ export default function PrintTicket() {
       </>}
       <hr />
       {p.ticketPied && <div className="c pre">{p.ticketPied}</div>}
-      {p.ticketCodeBarre && <div className="c" style={{ marginTop: "2mm" }}><CodeBarre valeur={t.numero} largeurMm={largeur - 14} hauteurMm={10} taillePolice={7} /></div>}
+      {p.ticketCodeBarre && <div className="c" style={{ marginTop: "2mm" }}><CodeBarre valeur={t.numero} largeurMm={Math.max(25, largeur - 2 * marge - 10)} hauteurMm={10} taillePolice={7} /></div>}
     </div>
   );
   return (
@@ -119,13 +120,14 @@ export function PrintRapportPos() {
   }, [sp]);
   const pret = !!(r && soc && p);
   const largeur = p?.ticketLargeurMm || 80;
+  const marge = p?.ticketMargeMm ?? 2;
   const { ref, style } = useFormatRouleau(largeur, pret);
   if (!pret) return <div className="print-chargement">Chargement…</div>;
   return (
     <div className="recu-fond">
       <style>{style}</style>
       <div className="no-print barre-print"><button onClick={() => window.print()}>Imprimer</button></div>
-      <div ref={ref} className="recu" style={{ width: `${largeur}mm`, fontSize: `${p.ticketTaillePolice || 12}px` }}>
+      <div ref={ref} className="recu" style={{ width: `${largeur}mm`, paddingLeft: `${marge}mm`, paddingRight: `${marge}mm`, fontSize: `${p.ticketTaillePolice || 12}px` }}>
         <Entete soc={soc} p={{ ...p, ticketEntete: null }} />
         <hr />
         {r.session ? <>

@@ -16,6 +16,9 @@ import { ChampTraite, GABARIT_LCN, TRAITE_EXEMPLE, gabarit, serialiser } from ".
 import { TraiteLcn } from "../print/PrintTraites";
 import { Apparence, COULEUR_MENU_DEFAUT, apercuApparence, rafraichirApparence, titreOnglet } from "../apparence";
 
+/** Largeurs de rouleau thermique proposées pour le reçu de caisse (mm). */
+const LARGEURS_TICKET = [48, 57, 58, 72, 76, 80, 104, 112];
+
 type Champ = { k: string; l: string; t?: "text" | "num" | "bool" | "date" | "select" | "compte"; opts?: [string, string][]; ref?: string; refLabel?: string; natures?: NatureCompte[]; defaut?: string };
 type Table = { titre: string; url: string; champs: Champ[]; aide?: string; groupe: string; seq?: string };
 
@@ -445,7 +448,7 @@ function ReglagesEtiquettes() {
 /** Aperçu du reçu de caisse avec les réglages en cours. */
 function ApercuRecu({ o }: { o: any }) {
   return (
-    <div className="apercu-recu" style={{ width: `${o.ticketLargeurMm}mm`, fontSize: `${o.ticketTaillePolice}px` }}>
+    <div className="apercu-recu" style={{ width: `${o.ticketLargeurMm}mm`, paddingLeft: `${o.ticketMargeMm ?? 2}mm`, paddingRight: `${o.ticketMargeMm ?? 2}mm`, boxSizing: "border-box", fontSize: `${o.ticketTaillePolice}px` }}>
       <div className="c">{o.ticketLogo && <div className="faux-logo">LOGO</div>}<b>MA SOCIÉTÉ</b><div>Adresse · Tél.</div><div>MF : 1234567A/A/M/000</div>
         {o.ticketEntete && <div className="pre">{o.ticketEntete}</div>}</div>
       <hr />
@@ -489,8 +492,17 @@ function ReglagesPos({ b, o }: { b: ReturnType<typeof bind>; o: any }) {
       </div>
       <div className="grille-apercu">
         <div className="form-grille">
-          <Field label="Largeur du papier"><select value={o.ticketLargeurMm} onChange={(e) => b.num("ticketLargeurMm").onChange(e)}>
-            <option value={58}>58 mm</option><option value={80}>80 mm</option></select></Field>
+          <Field label="Largeur du papier" aide="Rouleaux courants : 57/58 mm et 80 mm ; « autre » pour toute largeur de 40 à 120 mm">
+            <select value={LARGEURS_TICKET.includes(o.ticketLargeurMm) ? o.ticketLargeurMm : "autre"}
+              onChange={(e) => b.num("ticketLargeurMm").onChange({ target: { value: String(e.target.value === "autre" ? (LARGEURS_TICKET.includes(o.ticketLargeurMm) ? 70 : o.ticketLargeurMm) : e.target.value) } } as any)}>
+              {LARGEURS_TICKET.map((l) => <option key={l} value={l}>{l} mm</option>)}
+              <option value="autre">Autre largeur…</option>
+            </select>
+          </Field>
+          {!LARGEURS_TICKET.includes(o.ticketLargeurMm) && (
+            <Field label="Largeur personnalisée (mm)" aide="De 40 à 120 mm"><input min={40} max={120} {...b.num("ticketLargeurMm")} /></Field>
+          )}
+          <Field label="Marges gauche et droite (mm)" aide="Zone non imprimable : 2 à 4 mm en général ; augmentez si le texte est coupé"><input min={0} max={15} {...b.num("ticketMargeMm")} /></Field>
           <Field label="Taille du texte (px)"><input {...b.num("ticketTaillePolice")} /></Field>
           <Field label="Nombre d'exemplaires"><input {...b.num("ticketCopies")} min={1} max={5} /></Field>
           <Field label="En-tête (sous la société)" large><textarea rows={2} {...b.text("ticketEntete")} /></Field>
