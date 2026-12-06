@@ -36,7 +36,7 @@ public class SourceSage(ConnexionSage c) : ISourceReprise
     {
         var cn = new SqlConnection(Chaine());
         try { await cn.OpenAsync(); }
-        catch (Exception ex) { await cn.DisposeAsync(); throw new ErreurMetier($"SQL Server injoignable ou accès refusé : {ex.Message}"); }
+        catch (Exception ex) { await cn.DisposeAsync(); throw new ErreurMetier(ConnexionSql.Expliquer(ex)); }
         return cn;
     }
 
