@@ -5211,5 +5211,22 @@
   "Bandeau": "Top bar",
   "Modules en barre horizontale en haut, sous-menus à gauche, fond blanc": "Modules in a horizontal bar at the top, sub-menus on the left, white background",
   "Choisissez un module dans la barre du haut pour commencer.": "Choose a module in the top bar to start.",
-  "Menu du module": "Module menu"
+  "Menu du module": "Module menu",
+  "Modifier cette correction ? Elle sera annulée (le stock revient à son état d'avant) et une copie en brouillon s'ouvrira, à modifier puis revalider.": "Edit this adjustment? It will be cancelled (stock returns to its previous state) and a draft copy will open for you to edit and validate again.",
+  "Supprimer cette correction ? Le stock revient à son état d'avant la correction, puis la correction et ses mouvements sont supprimés.": "Delete this adjustment? Stock returns to its state before the adjustment, then the adjustment and its movements are deleted.",
+  "Supprimer cette correction annulée et ses mouvements ?": "Delete this cancelled adjustment and its movements?",
+  "Seule une correction de stock se rouvre ainsi.": "Only a stock adjustment can be reopened this way.",
+  "Seule une correction de stock se supprime ainsi (sinon : annuler le bon).": "Only a stock adjustment can be deleted this way (otherwise: cancel the note).",
+  "Afficher le menu latéral": "Show side menu",
+  "Masquer le menu latéral": "Hide side menu",
+  "Code-barres des étiquettes lot / série": "Barcode on lot / serial labels",
+  "Code-barres de l'article": "Item barcode",
+  "N° de série ou de lot": "Serial or lot number",
+  "Le n° de lot, la date d'expiration et le n° de série sont imprimés en clair dans tous les cas": "Lot number, expiry date and serial number are always printed as text",
+  "Suivi par lot — {0} lot(s) en stock": "Tracked by lot — {0} lot(s) in stock",
+  "Suivi par n° de série — {0} en stock": "Tracked by serial number — {0} in stock",
+  "Étiquettes sans lot ni n° de série": "Labels without lot or serial number",
+  "Une étiquette par unité en stock": "One label per unit in stock",
+  "Numéros de série": "Serial numbers",
+  "Exp.": "Exp."
 }

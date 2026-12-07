@@ -279,6 +279,18 @@ export function BonStockView() {
           <button className="btn primaire dm-factures-creer" onClick={() => go("/bons-stock/facturer", "Créer une facture (brouillon) à partir de ce bon ?", { ids: [x.id] }, (r) => `/documents/modifier/${r.id}`)}>Facturer</button>}
         {x.type === "Livraison" && ["Valide", "Facture"].includes(x.statut) &&
           <button className="btn d-creer" onClick={() => go(`/bons-stock/${x.id}/retour`, "Créer un bon de retour (brouillon) reprenant ce bon ?", undefined, (r) => `/stock/bons/modifier/${r.id}`)}>Retour client</button>}
+        {x.type === "Correction" && x.statut === "Valide" && (
+          <button className="btn d-modifier" onClick={() => go(`/bons-stock/${x.id}/rouvrir`,
+            "Modifier cette correction ? Elle sera annulée (le stock revient à son état d'avant) et une copie en brouillon s'ouvrira, à modifier puis revalider.",
+            undefined, (r) => `/stock/bons/modifier/${r.id}`)}>Modifier</button>
+        )}
+        {x.type === "Correction" && ["Valide", "Annule"].includes(x.statut) && (
+          <button className="btn danger d-supprimer" onClick={async () => {
+            if (await action(() => api.del(`/bons-stock/${x.id}/correction`).then(() => true), setErr,
+              x.statut === "Valide" ? "Supprimer cette correction ? Le stock revient à son état d'avant la correction, puis la correction et ses mouvements sont supprimés."
+                : "Supprimer cette correction annulée et ses mouvements ?")) nav(`/stock/bons/${slug}`);
+          }}>Supprimer</button>
+        )}
         {x.statut === "Valide" && !x.factureId && <button className="btn danger d-modifier" onClick={annuler}>Annuler le bon</button>}
       </PageHeader>
       <Erreur msg={err} />
