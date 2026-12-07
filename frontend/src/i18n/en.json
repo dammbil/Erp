@@ -5207,5 +5207,9 @@
   "Créer le fournisseur": "Create supplier",
   "Créer le prospect": "Create prospect",
   "Créer le client": "Create customer",
-  "Compléter la fiche…": "Complete the record…"
+  "Compléter la fiche…": "Complete the record…",
+  "Bandeau": "Top bar",
+  "Modules en barre horizontale en haut, sous-menus à gauche, fond blanc": "Modules in a horizontal bar at the top, sub-menus on the left, white background",
+  "Choisissez un module dans la barre du haut pour commencer.": "Choose a module in the top bar to start.",
+  "Menu du module": "Module menu"
 }
