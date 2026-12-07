@@ -5211,5 +5211,22 @@
   "Bandeau": "الشريط العلوي",
   "Modules en barre horizontale en haut, sous-menus à gauche, fond blanc": "الوحدات في شريط أفقي بالأعلى، والقوائم الفرعية على اليسار، بخلفية بيضاء",
   "Choisissez un module dans la barre du haut pour commencer.": "اختر وحدة من الشريط العلوي للبدء.",
-  "Menu du module": "قائمة الوحدة"
+  "Menu du module": "قائمة الوحدة",
+  "Modifier cette correction ? Elle sera annulée (le stock revient à son état d'avant) et une copie en brouillon s'ouvrira, à modifier puis revalider.": "تعديل هذا التصحيح؟ سيتم إلغاؤه (يعود المخزون إلى حالته السابقة) وستُفتح نسخة مسودة لتعديلها ثم إعادة اعتمادها.",
+  "Supprimer cette correction ? Le stock revient à son état d'avant la correction, puis la correction et ses mouvements sont supprimés.": "حذف هذا التصحيح؟ يعود المخزون إلى حالته قبل التصحيح، ثم يُحذف التصحيح وحركاته.",
+  "Supprimer cette correction annulée et ses mouvements ?": "حذف هذا التصحيح الملغى وحركاته؟",
+  "Seule une correction de stock se rouvre ainsi.": "لا يمكن إعادة فتح سوى تصحيح المخزون بهذه الطريقة.",
+  "Seule une correction de stock se supprime ainsi (sinon : annuler le bon).": "لا يمكن حذف سوى تصحيح المخزون بهذه الطريقة (وإلا: ألغِ السند).",
+  "Afficher le menu latéral": "إظهار القائمة الجانبية",
+  "Masquer le menu latéral": "إخفاء القائمة الجانبية",
+  "Code-barres des étiquettes lot / série": "الباركود على ملصقات الدفعة / الرقم التسلسلي",
+  "Code-barres de l'article": "باركود الصنف",
+  "N° de série ou de lot": "الرقم التسلسلي أو رقم الدفعة",
+  "Le n° de lot, la date d'expiration et le n° de série sont imprimés en clair dans tous les cas": "يُطبع رقم الدفعة وتاريخ الانتهاء والرقم التسلسلي نصاً في جميع الحالات",
+  "Suivi par lot — {0} lot(s) en stock": "تتبع بالدفعة — {0} دفعة في المخزون",
+  "Suivi par n° de série — {0} en stock": "تتبع بالرقم التسلسلي — {0} في المخزون",
+  "Étiquettes sans lot ni n° de série": "ملصقات بدون دفعة أو رقم تسلسلي",
+  "Une étiquette par unité en stock": "ملصق لكل وحدة في المخزون",
+  "Numéros de série": "الأرقام التسلسلية",
+  "Exp.": "انتهاء"
 }

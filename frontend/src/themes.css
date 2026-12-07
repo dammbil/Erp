@@ -256,3 +256,17 @@
 .theme-mini.mini-haut .m-menu { border-inline-end: 1px solid #e5e7eb; }
 .bandeau-shell .workspace-backdrop { z-index: 42; top: 60px; }
 @media print { .bandeau-top, .bandeau-side, .bandeau-shell .workspace-backdrop { display: none !important; } .bandeau-contenu { padding: 0; } }
+/* Bandeau : menu latéral masquable (bouton ☰ de la barre du haut ou « Masquer le menu ») */
+.bandeau-replier { display: flex; align-self: center; background: none; border: none; color: inherit; cursor: pointer; padding: 6px; border-radius: 4px; }
+.bandeau-replier:hover { background: rgba(255, 255, 255, .1); }
+.bandeau-replier svg { width: 20px; height: 20px; }
+.bandeau-masquer { display: flex; align-items: center; gap: 6px; margin-inline-start: auto; background: none; border: none; color: var(--pale); cursor: pointer;
+  font: inherit; font-size: 12.5px; padding: 2px 0 10px; }
+.bandeau-masquer:hover { color: var(--titre, var(--primaire)); }
+.bandeau-masquer svg { width: 15px; height: 15px; }
+.bandeau-side { transition: width .18s, padding .18s; }
+.side-replie .bandeau-side { width: 0; padding: 0; border: none; overflow: hidden; }
+@media (max-width: 1040px) {
+  .bandeau-replier, .bandeau-masquer { display: none; }
+  .side-replie .bandeau-side { width: 270px; padding: 14px 16px 30px; }
+}
