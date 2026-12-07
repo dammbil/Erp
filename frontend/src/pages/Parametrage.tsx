@@ -13,7 +13,7 @@ import TierPicker from "../components/TierPicker";
 import { PageConnexion } from "./Login";
 import { ChampTraite, GABARIT_LCN, TRAITE_EXEMPLE, gabarit, serialiser } from "../print/traiteGabarit";
 import { TraiteLcn } from "../print/PrintTraites";
-import { Apparence, COULEUR_MENU_DEFAUT, apercuApparence, rafraichirApparence, titreOnglet } from "../apparence";
+import { Apparence, COULEUR_MENU_DEFAUT, apercuApparence, apercuEnCours, rafraichirApparence, titreOnglet } from "../apparence";
 
 /** Largeurs de rouleau thermique proposées pour le reçu de caisse (mm). */
 const LARGEURS_TICKET = [48, 57, 58, 72, 76, 80, 104, 112];
@@ -900,9 +900,11 @@ export function ParamApparence() {
   const [err, setErr] = useState<string | null>(null);
   const [ok, setOk] = useState(false);
   useEffect(() => {
-    api.get("/param/apparence").then(setO).catch((e) => setErr(e.message));
+    // Un aperçu en cours (thème choisi mais pas encore enregistré) est repris : changer de disposition remonte la page
+    api.get("/param/apparence").then((r) => setO({ ...r, ...(apercuEnCours() ?? {}) })).catch((e) => setErr(e.message));
     api.get("/param/societe").then(setSoc).catch(() => setSoc({}));
-    return () => { rafraichirApparence(); };   // annule l'aperçu d'un thème non enregistré
+    // En quittant la page, l'aperçu non enregistré est annulé (pas quand la page est seulement remontée par le changement de disposition)
+    return () => { setTimeout(() => { if (!window.location.pathname.startsWith("/parametrage/apparence")) rafraichirApparence(); }, 0); };
   }, []);
   if (!o) return <Erreur msg={err} />;
   const b = bind(o, (n: any) => { setO(n); setOk(false); });
