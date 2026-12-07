@@ -263,10 +263,12 @@ function Layout({ children }: { children: React.ReactNode }) {
       : <div className="alerte erreur" role="alert">Vous n'avez pas accès à ce module. Demandez à votre administrateur de l'ajouter à votre profil.</div>
       : children;
     return (
-      <div className={`app bandeau-shell${mobileOuvert ? " nav-open" : ""}`}>
+      <div className={`app bandeau-shell${mobileOuvert ? " nav-open" : ""}${replie ? " side-replie" : ""}`}>
         <a className="skip-link" href="#contenu-principal">Aller au contenu</a>
         <header className="bandeau-top" style={couleur ? { background: couleur } : undefined}>
           <button ref={menuRef} type="button" className="bandeau-burger" onClick={() => setMobileOuvert(!mobileOuvert)} aria-label="Ouvrir le menu" aria-expanded={mobileOuvert}><Icone nom="menu" /></button>
+          <button type="button" className="bandeau-replier" onClick={basculer} aria-label={replie ? "Afficher le menu latéral" : "Masquer le menu latéral"}
+            title={replie ? "Afficher le menu latéral" : "Masquer le menu latéral"} aria-expanded={!replie} aria-controls="navigation-principale"><Icone nom="menu" /></button>
           <Link to="/" className="bandeau-logo" title={apparence.nomApplication} data-no-i18n>
             {apparence.iconeBase64 ? <img src={apparence.iconeBase64} alt="" /> : <Icone nom="grille" />}
           </Link>
@@ -288,6 +290,7 @@ function Layout({ children }: { children: React.ReactNode }) {
         {mobileOuvert && <button type="button" className="workspace-backdrop" tabIndex={-1} aria-label="Fermer le menu" onClick={() => setMobileOuvert(false)} />}
         <div className="bandeau-corps">
           <aside id="navigation-principale" ref={navRef} className="bandeau-side" aria-label="Menu du module">
+            <button type="button" className="bandeau-masquer" onClick={basculer} title="Masquer le menu latéral"><Icone nom="replier" /><span>Masquer le menu</span></button>
             <button type="button" className="bandeau-recherche" onClick={() => setRecherche(true)}><Icone nom="recherche" /><span>Rechercher</span><kbd>Ctrl K</kbd></button>
             {mobileOuvert && <div className="bandeau-side-modules">{modules.map((m) => <button key={m.id} type="button" className={m.id === actif?.id ? "actif" : ""} onClick={() => setChoisi(m.id)}><Icone nom={m.icone} />{m.id === "tresorerie" ? "Trésorerie" : m.titre}</button>)}</div>}
             {actif && actif.sections.map((section, i) => (

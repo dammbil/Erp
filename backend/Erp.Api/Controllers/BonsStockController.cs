@@ -118,6 +118,14 @@ public class BonsStockController(ErpDbContext db, BonStockService service, Acces
     [HttpPost("{id:int}/annuler")]
     public async Task<object> Annuler(int id, AnnulationBon a) { await Exiger(id, ActionDroit.Modifier); var b = await service.Annuler(id, a.Motif); return new { b.Id, b.Statut }; }
 
+    /// <summary>Correction validée : annulation puis copie en brouillon pour la modifier.</summary>
+    [HttpPost("{id:int}/rouvrir")]
+    public async Task<object> Rouvrir(int id) { await Exiger(id, ActionDroit.Modifier); return new { (await service.RouvrirCorrection(id)).Id }; }
+
+    /// <summary>Correction validée ou annulée : annulation (si besoin) puis suppression avec ses mouvements.</summary>
+    [HttpDelete("{id:int}/correction")]
+    public async Task<IActionResult> SupprimerCorrection(int id) { await Exiger(id, ActionDroit.Supprimer); await service.SupprimerCorrection(id); return NoContent(); }
+
     [HttpPost("{id:int}/retour")]
     public async Task<object> Retour(int id) { await droits.Exiger(Modules.Livraisons, ActionDroit.Creer); return new { (await service.RetourDepuisLivraison(id)).Id }; }
 

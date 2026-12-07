@@ -1,13 +1,13 @@
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { api, qs } from "../api";
-import { money } from "../format";
+import { date, money } from "../format";
 import CodeBarre from "../components/CodeBarre";
 
 /**
  * Impression des étiquettes articles selon un modèle : planche A4 (grille, marges, espacements)
  * ou rouleau d'imprimante d'étiquettes (une étiquette par page au format de l'étiquette).
- * ?articles=id:qté,… ou ?reception=id ; &modele=id ; &depart=n (cases déjà utilisées sur la première planche).
+ * ?articles=id:qté,… ; ?lots=lotId:qté,… ; ?series=id,… ; ou ?reception=id (avec lots et n° de série reçus) ; &codeBarre=tracabilite ; &modele=id ; &depart=n (cases déjà utilisées sur la première planche).
  */
 export default function PrintEtiquettes() {
   const [sp] = useSearchParams();
@@ -15,7 +15,7 @@ export default function PrintEtiquettes() {
   const [err, setErr] = useState<string | null>(null);
   const [depart, setDepart] = useState(Number(sp.get("depart")) || 0);
   useEffect(() => {
-    api.get(`/etiquettes${qs({ articles: sp.get("articles"), receptionId: sp.get("reception"), modeleId: sp.get("modele") })}`)
+    api.get(`/etiquettes${qs({ articles: sp.get("articles"), lots: sp.get("lots"), series: sp.get("series"), codeBarre: sp.get("codeBarre"), receptionId: sp.get("reception"), modeleId: sp.get("modele") })}`)
       .then((x) => { setD(x); document.title = "Étiquettes"; }).catch((e) => setErr(e.message));
   }, [sp]);
   if (err) return <div className="print-chargement">{err}</div>;
@@ -56,6 +56,13 @@ export default function PrintEtiquettes() {
                   {m.afficherCode && <span>{e.code}</span>}
                   {m.afficherFamille && e.famille && <span>{e.famille}</span>}
                 </div>
+                {(e.lot || e.serie || e.dateExpiration) && (
+                  <div className="etq-trace">
+                    {e.serie && <span>S/N <b data-no-i18n>{e.serie}</b></span>}
+                    {e.lot && <span>Lot <b data-no-i18n>{e.lot}</b></span>}
+                    {e.dateExpiration && <span>Exp. <b>{date(e.dateExpiration)}</b></span>}
+                  </div>
+                )}
                 {(m.afficherPrixTtc || m.afficherPrixHt) && (
                   <div className="etq-prix">
                     {m.afficherPrixTtc && <b style={{ fontSize: `${m.taillePrix}pt` }}>{money(e.prixTtc)}<small> TTC{m.afficherUnite && e.unite ? ` / ${e.unite}` : ""}</small></b>}
