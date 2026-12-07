@@ -5312,5 +5312,9 @@
   "Créer le fournisseur": "إنشاء المورد",
   "Créer le prospect": "إنشاء الآفاق",
   "Créer le client": "إنشاء العميل",
-  "Compléter la fiche…": "إكمال البطاقة…"
+  "Compléter la fiche…": "إكمال البطاقة…",
+  "Bandeau": "الشريط العلوي",
+  "Modules en barre horizontale en haut, sous-menus à gauche, fond blanc": "الوحدات في شريط أفقي بالأعلى، والقوائم الفرعية على اليسار، بخلفية بيضاء",
+  "Choisissez un module dans la barre du haut pour commencer.": "اختر وحدة من الشريط العلوي للبدء.",
+  "Menu du module": "قائمة الوحدة"
 }

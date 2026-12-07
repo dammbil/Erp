@@ -930,6 +930,8 @@ const THEMES: { code: string; nom: string; desc: string; c: Record<string, strin
     c: { rail: "#142334", menu: "#142334", trait: "#aebbcf", on: "#63d6ce", fond: "#f5f7fa", carte: "#ffffff", bord: "#e4e9f0", btn: "#087f8c" } },
   { code: "premium", nom: "Premium", desc: "Clair et sobre, menu ardoise, accent bleu ciel",
     c: { rail: "#020617", menu: "#0f172a", trait: "#94a3b8", on: "#38bdf8", fond: "#f8fafc", carte: "#ffffff", bord: "#e2e8f0", btn: "#0f172a" } },
+  { code: "bandeau", nom: "Bandeau", desc: "Modules en barre horizontale en haut, sous-menus à gauche, fond blanc",
+    c: { rail: "#263c5c", menu: "#ffffff", trait: "#c7ccd4", on: "#23899a", fond: "#ffffff", carte: "#ffffff", bord: "#dfe2e7", btn: "#8b6aa8", haut: "#263c5c" } },
   { code: "minuit", nom: "Minuit", desc: "Sombre bleu nuit, accents bleu et violet",
     c: { rail: "#0b1120", menu: "#111827", trait: "#94a3b8", on: "#60a5fa", fond: "#0b1120", carte: "#111827", bord: "#1f2937", btn: "linear-gradient(135deg, #3b82f6, #6366f1)" } },
 ];
@@ -983,7 +985,8 @@ export function ParamApparence() {
           {THEMES.map((t) => (
             <button key={t.code} type="button" className={`theme-tuile${(o.theme || "classique") === t.code ? " choisi" : ""}`}
               onClick={() => { set({ theme: t.code }); apercuApparence({ theme: t.code }); }}>
-              <div className="theme-mini" style={{ background: t.c.fond, border: `1px solid ${t.c.bord}` }}>
+              <div className={`theme-mini${t.c.haut ? " mini-haut" : ""}`} style={{ background: t.c.fond, border: `1px solid ${t.c.bord}` }}>
+                {t.c.haut && <div className="m-haut" style={{ background: t.c.haut }}>{[0, 1, 2, 3, 4].map((i) => <i key={i} />)}</div>}
                 <div className="m-menu" style={{ background: t.c.menu }}>
                   {[0, 1, 2, 3].map((i) => <i key={i} className={i === 1 ? "on" : ""} style={{ background: i === 1 ? t.c.on : t.c.trait }} />)}
                 </div>

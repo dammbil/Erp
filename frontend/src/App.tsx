@@ -255,6 +255,61 @@ function Layout({ children }: { children: React.ReactNode }) {
     return () => { cancelAnimationFrame(frame); document.body.style.overflow = before; document.removeEventListener("keydown", handle); menuRef.current?.focus(); };
   }, [mobileOuvert]);
 
+  // Thème « Bandeau » : modules en barre horizontale en haut, sous-menus du module actif à gauche (façon ERP classique)
+  if (apparence.theme === "bandeau") {
+    const actif = modules.find((m) => m.id === (choisi ?? deRoute)) ?? modules.find((m) => m.id === deRoute) ?? modules[0];
+    const contenu = moduleCourant && !peut(moduleCourant, "lire")
+      ? moduleCourant === "tableau-de-bord" ? <section className="carte workspace-welcome"><h1><span>Bienvenue</span> <span data-no-i18n>{user?.nom}</span></h1><p>Choisissez un module dans la barre du haut pour commencer.</p></section>
+      : <div className="alerte erreur" role="alert">Vous n'avez pas accès à ce module. Demandez à votre administrateur de l'ajouter à votre profil.</div>
+      : children;
+    return (
+      <div className={`app bandeau-shell${mobileOuvert ? " nav-open" : ""}`}>
+        <a className="skip-link" href="#contenu-principal">Aller au contenu</a>
+        <header className="bandeau-top" style={couleur ? { background: couleur } : undefined}>
+          <button ref={menuRef} type="button" className="bandeau-burger" onClick={() => setMobileOuvert(!mobileOuvert)} aria-label="Ouvrir le menu" aria-expanded={mobileOuvert}><Icone nom="menu" /></button>
+          <Link to="/" className="bandeau-logo" title={apparence.nomApplication} data-no-i18n>
+            {apparence.iconeBase64 ? <img src={apparence.iconeBase64} alt="" /> : <Icone nom="grille" />}
+          </Link>
+          <nav className="bandeau-modules" aria-label="Modules">
+            {modules.map((m) => {
+              const premier = m.sections[0].liens[0][0];
+              const titre = m.id === "tresorerie" ? "Trésorerie" : m.titre;
+              return <Link key={m.id} to={premier} title={titre} className={m.id === actif?.id ? "actif" : ""} aria-current={m.id === deRoute ? "page" : undefined}
+                onClick={() => setChoisi(m.id)}><Icone nom={m.icone} /><span>{titre}</span></Link>;
+            })}
+          </nav>
+          <div className="bandeau-actions">
+            <button type="button" className="bandeau-icone" aria-label="Rechercher une page" title="Rechercher une page (Ctrl K)" onClick={() => setRecherche(true)}><Icone nom="recherche" /></button>
+            <ChoixLangue />
+            <span className="workspace-avatar" title={user?.nom || user?.login} data-no-i18n>{initiales}</span>
+            <button type="button" className="bandeau-icone" aria-label="Déconnexion" title="Déconnexion" disabled={deconnexion} onClick={quitter}><Icone nom="sortie" /></button>
+          </div>
+        </header>
+        {mobileOuvert && <button type="button" className="workspace-backdrop" tabIndex={-1} aria-label="Fermer le menu" onClick={() => setMobileOuvert(false)} />}
+        <div className="bandeau-corps">
+          <aside id="navigation-principale" ref={navRef} className="bandeau-side" aria-label="Menu du module">
+            <button type="button" className="bandeau-recherche" onClick={() => setRecherche(true)}><Icone nom="recherche" /><span>Rechercher</span><kbd>Ctrl K</kbd></button>
+            {mobileOuvert && <div className="bandeau-side-modules">{modules.map((m) => <button key={m.id} type="button" className={m.id === actif?.id ? "actif" : ""} onClick={() => setChoisi(m.id)}><Icone nom={m.icone} />{m.id === "tresorerie" ? "Trésorerie" : m.titre}</button>)}</div>}
+            {actif && actif.sections.map((section, i) => (
+              <div key={section.titre ?? i} className="bandeau-section">
+                <div className="bandeau-section-titre"><Icone nom={actif.icone} /><span>{section.titre ?? (actif.id === "tresorerie" ? "Trésorerie" : actif.titre)}</span></div>
+                {section.liens.map(([to, label]) => <Link key={to} to={to} onClick={() => setMobileOuvert(false)} className={pageActive?.to === to ? "active" : ""} aria-current={pageActive?.to === to ? "page" : undefined}>{label}</Link>)}
+              </div>
+            ))}
+          </aside>
+          <main id="contenu-principal" className="contenu bandeau-contenu" tabIndex={-1} inert={mobileOuvert}>
+            <style>{styleDroits(user?.role === "Admin" ? undefined : user?.droits, moduleCourant)}</style>
+            {erreur && <div className="alerte erreur" role="alert">{erreur}</div>}
+            <ModulePageCtx.Provider value={setModulePage}>{contenu}</ModulePageCtx.Provider>
+          </main>
+        </div>
+        {recherche && <NavigationSearch items={entrees} onClose={() => setRecherche(false)} />}
+        <BulleAssistant />
+        <SelectRecherche />
+      </div>
+    );
+  }
+
   return (
     <div className={`app workspace-shell${replie ? " is-collapsed" : ""}${mobileOuvert ? " nav-open" : ""}`}>
       <a className="skip-link" href="#contenu-principal">Aller au contenu</a>
