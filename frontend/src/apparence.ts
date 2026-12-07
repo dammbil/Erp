@@ -16,6 +16,9 @@ const DEFAUT: Apparence = {
 };
 
 let courante: Apparence = DEFAUT;
+/** Aperçu non enregistré (page Apparence) : conservé si la page est remontée, par exemple au passage au thème « Bandeau ». */
+let apercu: Partial<Apparence> | null = null;
+export const apercuEnCours = () => apercu;
 const abonnes = new Set<(a: Apparence) => void>();
 
 export const titreOnglet = (a: Apparence) => a.titreOnglet?.trim() || [a.nomApplication, a.sousTitre].filter(Boolean).join(" — ");
@@ -36,6 +39,7 @@ function appliquer(a: Apparence) {
 export async function rafraichirApparence() {
   try {
     courante = { ...DEFAUT, ...(await api.get<Apparence>("/auth/apparence")) };
+    apercu = null;
   } catch { /* hors ligne : apparence par défaut */ }
   appliquer(courante);
   abonnes.forEach((f) => f(courante));
@@ -44,6 +48,7 @@ export async function rafraichirApparence() {
 
 /** Aperçu immédiat (page de paramétrage) sans enregistrer. */
 export function apercuApparence(a: Partial<Apparence>) {
+  apercu = { ...(apercu ?? {}), ...a };
   courante = { ...courante, ...a };
   appliquer(courante);
   abonnes.forEach((f) => f(courante));
