@@ -306,6 +306,27 @@ public class PaieController(ErpDbContext db, PaieService paie, RhService rh) : C
         return NoContent();
     }
 
+    /// <summary>
+    /// Supprime le calcul du mois (bulletins en brouillon de la sélection, ou de tout le mois) pour repartir de zéro après correction
+    /// des salaires, contrats ou éléments. Les bulletins validés doivent d'abord repasser en brouillon (« Annuler la validation »).
+    /// </summary>
+    [HttpPost("supprimer"), Droit(ActionDroit.Supprimer)]
+    public async Task<object> SupprimerCalcul(ValidationPaie v)
+    {
+        if (await db.PeriodesPaie.AnyAsync(p => p.Annee == v.Annee && p.Mois == v.Mois && p.Statut == StatutPeriodePaie.Cloturee))
+            throw new ErreurMetier("La paie de ce mois est clôturée : rouvrez le mois d'abord.");
+        var q = db.BulletinsPaie.Where(b => b.Annee == v.Annee && b.Mois == v.Mois);
+        if (v.Ids is { Count: > 0 }) q = q.Where(b => v.Ids.Contains(b.Id));
+        var liste = await q.Include(b => b.Lignes).ToListAsync();
+        var valides = liste.Count(b => b.Statut != StatutBulletin.Brouillon);
+        var brouillons = liste.Where(b => b.Statut == StatutBulletin.Brouillon).ToList();
+        if (brouillons.Count == 0)
+            throw new ErreurMetier(valides > 0 ? "Ces bulletins sont validés : cliquez d'abord sur « Annuler la validation », puis supprimez le calcul." : "Aucun bulletin à supprimer.");
+        db.BulletinsPaie.RemoveRange(brouillons);
+        await db.SaveChangesAsync();
+        return new { n = brouillons.Count, valides };
+    }
+
     [HttpDelete("bulletins/{id:int}"), Droit(ActionDroit.Supprimer)]
     public async Task<IActionResult> SupprimerBulletin(int id)
     {
