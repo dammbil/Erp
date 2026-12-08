@@ -191,7 +191,7 @@ public class PaieController(ErpDbContext db, PaieService paie, RhService rh) : C
     public async Task<object> Prets(int? employeId, bool tous = false) => await db.PretsSalaries.AsNoTracking().Include(x => x.Employe)
         .Where(x => (employeId == null || x.EmployeId == employeId) && (tous || !x.Solde)).OrderByDescending(x => x.Date)
         .Select(x => new { x.Id, x.EmployeId, Employe = x.Employe!.Prenom + " " + x.Employe.Nom, x.Employe.Matricule, x.Type, x.Date, x.Montant, x.Mensualite,
-            x.DebutRetenue, x.Rembourse, Reste = x.Montant - x.Rembourse, x.Motif, x.Solde, x.Utilisateur }).ToListAsync();
+            x.DebutRetenue, x.Rembourse, Reste = x.Montant - x.Rembourse, x.Motif, x.Solde, x.MoisReportes, x.Utilisateur }).ToListAsync();
 
     [HttpPost("prets"), Droit(ActionDroit.Creer)]
     public async Task<PretSalarie> AjouterPret(PretSalarie s)
@@ -212,7 +212,10 @@ public class PaieController(ErpDbContext db, PaieService paie, RhService rh) : C
         var p = await db.PretsSalaries.FindAsync(id) ?? throw new ErreurMetier("Prêt introuvable.");
         if (s.Mensualite <= 0 || s.Montant < p.Rembourse) throw new ErreurMetier("Montant inférieur au déjà remboursé ou mensualité nulle.");
         p.Montant = s.Montant; p.Mensualite = s.Mensualite; p.DebutRetenue = s.DebutRetenue; p.Motif = s.Motif; p.Solde = s.Solde || p.Rembourse >= s.Montant;
+        p.MoisReportes = string.Join(",", (s.MoisReportes ?? "").Split(',', ';', ' ').Select(x => x.Trim()).Where(x => int.TryParse(x, out var c) && c % 100 is >= 1 and <= 12).Distinct().OrderBy(x => x));
+        if (p.MoisReportes == "") p.MoisReportes = null;
         await db.SaveChangesAsync();
+        await paie.RecalculerBrouillons(p.EmployeId, new DateOnly(p.DebutRetenue / 100, Math.Clamp(p.DebutRetenue % 100, 1, 12), 1), DateOnly.FromDateTime(DateTime.Today).AddMonths(2), Login);
         return p;
     }
 

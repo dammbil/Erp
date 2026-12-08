@@ -88,6 +88,22 @@ public class ParametresPaie : Entity
         TauxDeductionParent = 5m; PlafondDeductionParent = 150m; SmigMensuel48 = 554.736m; SmigMensuel40 = 470.251m; SmigHoraire48 = 2.667m;
         SmigHoraire40 = 2.713m; JoursMois = 26m; MajorationHeuresSup = 75m; MajorationHeuresComplementaires = 25m; MajorationFerieTravaille = 100m;
     }
+
+    /// <summary>
+    /// Les heures sup. de la présence ne sont payées qu'après approbation : elles sont reprises en saisies « à approuver »
+    /// (Heures supplémentaires › Reprendre la présence) et seules les heures approuvées vont en paie.
+    /// </summary>
+    public bool ValiderHeuresSup { get; set; }
+    /// <summary>Majoration des heures faites le jour de repos hebdomadaire (en %).</summary>
+    public decimal MajorationReposHebdo { get; set; } = 100m;
+    /// <summary>Alerte au-delà de ce nombre d'heures sup. dans l'année (0 = pas d'alerte).</summary>
+    public decimal PlafondHeuresSupAnnuel { get; set; }
+
+    // Cessions et saisies
+    /// <summary>Plafond des cessions, saisies et oppositions en % du net (les pensions alimentaires ne sont pas plafonnées).</summary>
+    public decimal QuotiteCessible { get; set; } = 50m;
+    /// <summary>Net minimum laissé au salarié après toutes les retenues de cessions (0 = aucun).</summary>
+    public decimal NetMinimumProtege { get; set; }
 }
 
 public enum TypeRubrique { Gain, Retenue, Cotisation }
@@ -174,8 +190,12 @@ public class PretSalarie : Entity
     public decimal Rembourse { get; set; }
     public string? Motif { get; set; }
     public bool Solde { get; set; }
+    /// <summary>Mois sans retenue (report d'échéance), « aaaamm » séparés par des virgules.</summary>
+    public string? MoisReportes { get; set; }
     public string? Utilisateur { get; set; }
     public DateTime CreeLe { get; set; } = DateTime.UtcNow;
+
+    public bool EstReporte(int cle) => (MoisReportes ?? "").Split(',', ';', ' ').Any(x => x.Trim() == cle.ToString());
 }
 
 public enum StatutPeriodePaie { Ouverte, Cloturee }
@@ -276,4 +296,6 @@ public class LigneBulletin : Entity
     public bool SoumisCnss { get; set; }
     public bool SoumisIrpp { get; set; }
     public int? PretSalarieId { get; set; }
+    public int? CessionSalaireId { get; set; }
+    public int? SanctionDisciplinaireId { get; set; }
 }

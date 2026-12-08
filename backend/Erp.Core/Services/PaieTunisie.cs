@@ -4,7 +4,7 @@ namespace Erp.Core.Services;
 
 /// <summary>Élément soumis au calcul : gain (positif, ou négatif pour une retenue d'absence) ou retenue sur le net.</summary>
 public record ElementCalcul(string Code, string Libelle, TypeRubrique Type, decimal Montant, bool SoumisCnss, bool SoumisIrpp, bool Exceptionnelle = false,
-    decimal? Base = null, decimal? Taux = null, decimal? Quantite = null, int? PretId = null, int Ordre = 100);
+    decimal? Base = null, decimal? Taux = null, decimal? Quantite = null, int? PretId = null, int Ordre = 100, int? CessionId = null, int? SanctionId = null);
 
 /// <summary>Enfant à charge pour les déductions : étudiant non boursier, handicapé.</summary>
 public record EnfantCalcul(bool EtudiantNonBoursier = false, bool Handicape = false);
