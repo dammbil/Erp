@@ -53,6 +53,8 @@ import PrintCertificat from "./print/PrintCertificat";
 import PrintRh from "./print/PrintRh";
 import PrintPaie from "./print/PrintPaie";
 import { EtatsPaie, PaieMois, ParametresPaiePage, PretsSalaries, SimulateurPaie } from "./pages/RhPaie";
+import { CessionsSalaire, HeuresSup, Sanctions } from "./pages/RhRetenues";
+import PrintSanction from "./print/PrintSanction";
 import { Contrats, Employes, FicheEmploye, ParametresRh, TableauBordRh } from "./pages/Rh";
 import { HorairesRh, PlanningRh, Pointages, Pointeuses, PresenceJour, PresenceMois } from "./pages/RhPresence";
 import { Conges, SoldesConges } from "./pages/RhConges";
@@ -88,13 +90,13 @@ const MENU: ModuleMenu[] = [
     { titre: "Fabrication", liens: [["/fabrication/ordres", "Ordres de fabrication"], ["/fabrication/ordres/nouveau", "Nouvel ordre"], ["/fabrication/charge", "Charge des postes"]] },
     { titre: "Données techniques", liens: [["/fabrication/nomenclatures", "Nomenclatures"], ["/fabrication/postes", "Postes de travail"]] }] },
   { id: "rh", titre: "Ressources humaines", icone: "rh", sections: [
-    { titre: "Personnel", liens: [["/rh", "Tableau de bord RH"], ["/rh/employes", "Employés"], ["/rh/contrats", "Contrats de travail"]] },
+    { titre: "Personnel", liens: [["/rh", "Tableau de bord RH"], ["/rh/employes", "Employés"], ["/rh/contrats", "Contrats de travail"], ["/rh/sanctions", "Sanctions et mises à pied"]] },
     { titre: "Temps et présence", liens: [["/rh/presence/jour", "Présence journalière"], ["/rh/presence/mois", "Présence mensuelle et clôture"], ["/rh/presence/planning", "Planning"],
-      ["/rh/presence/pointages", "Pointages"], ["/rh/presence/pointeuses", "Pointeuses"], ["/rh/presence/horaires", "Horaires, plannings types, fériés"]] },
+      ["/rh/presence/pointages", "Pointages"], ["/rh/heures-sup", "Heures supplémentaires"], ["/rh/presence/pointeuses", "Pointeuses"], ["/rh/presence/horaires", "Horaires, plannings types, fériés"]] },
     { titre: "Congés", liens: [["/rh/conges", "Congés et absences"], ["/rh/conges/soldes", "Soldes de congés"]] },
     { titre: "Paramètres", liens: [["/rh/parametres", "Fiche employeur et référentiels RH"]] }] },
   { id: "paie", titre: "Paie", icone: "paie", sections: [
-    { titre: "Paie du mois", liens: [["/paie", "Bulletins du mois"], ["/paie/prets", "Avances et prêts"]] },
+    { titre: "Paie du mois", liens: [["/paie", "Bulletins du mois"], ["/paie/prets", "Avances et prêts"], ["/paie/cessions", "Cessions et saisies sur salaire"]] },
     { titre: "Déclarations", liens: [["/paie/etats", "États et déclarations"]] },
     { titre: "Outils et réglages", liens: [["/paie/simulateur", "Simulateur net ↔ brut"], ["/paie/parametres", "Taux, barème et rubriques"]] }] },
   { id: "achats", titre: "Achats", icone: "achats", sections: [
@@ -398,6 +400,7 @@ export default function App() {
         <Route path="/impression/certificat/:id" element={<PrintCertificat />} />
         <Route path="/impression/rh/bulletin/:id" element={<PrintPaie />} />
         <Route path="/impression/rh/retenue/:id" element={<PrintPaie />} />
+        <Route path="/impression/rh/sanction/:id" element={<PrintSanction />} />
         <Route path="/impression/rh/:type/:id" element={<PrintRh />} />
         <Route path="/impression/etiquettes" element={<PrintEtiquettes />} />
         <Route path="/impression/bordereau/:id" element={<PrintBordereau />} />
@@ -542,6 +545,8 @@ export default function App() {
                 <Route path="/rh/employes/nouveau" element={<FicheEmploye key="nouveau" />} />
                 <Route path="/rh/employes/:id" element={<FicheEmploye />} />
                 <Route path="/rh/contrats" element={<Contrats />} />
+                <Route path="/rh/sanctions" element={<Sanctions />} />
+                <Route path="/rh/heures-sup" element={<HeuresSup />} />
                 <Route path="/rh/parametres" element={<ParametresRh />} />
                 <Route path="/rh/presence/jour" element={<PresenceJour />} />
                 <Route path="/rh/presence/mois" element={<PresenceMois />} />
@@ -554,6 +559,7 @@ export default function App() {
                 <Route path="/paie" element={<PaieMois />} />
                 <Route path="/paie/etats" element={<EtatsPaie />} />
                 <Route path="/paie/prets" element={<PretsSalaries />} />
+                <Route path="/paie/cessions" element={<CessionsSalaire />} />
                 <Route path="/paie/simulateur" element={<SimulateurPaie />} />
                 <Route path="/paie/parametres" element={<ParametresPaiePage />} />
                 <Route path="/rh/paie/*" element={<Navigate to="/paie" replace />} />

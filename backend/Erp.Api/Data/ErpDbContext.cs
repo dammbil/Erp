@@ -125,6 +125,10 @@ public class ErpDbContext(DbContextOptions<ErpDbContext> options) : DbContext(op
     public DbSet<ElementFixePaie> ElementsFixesPaie => Set<ElementFixePaie>();
     public DbSet<ElementVariablePaie> ElementsVariablesPaie => Set<ElementVariablePaie>();
     public DbSet<PretSalarie> PretsSalaries => Set<PretSalarie>();
+    public DbSet<RemboursementPret> RemboursementsPret => Set<RemboursementPret>();
+    public DbSet<CessionSalaire> CessionsSalaire => Set<CessionSalaire>();
+    public DbSet<HeuresSupSaisie> HeuresSupSaisies => Set<HeuresSupSaisie>();
+    public DbSet<SanctionDisciplinaire> SanctionsDisciplinaires => Set<SanctionDisciplinaire>();
     public DbSet<HistoriqueSalaire> HistoriquesSalaire => Set<HistoriqueSalaire>();
     public DbSet<PeriodePaie> PeriodesPaie => Set<PeriodePaie>();
     public DbSet<BulletinPaie> BulletinsPaie => Set<BulletinPaie>();
@@ -515,6 +519,12 @@ public class ErpDbContext(DbContextOptions<ErpDbContext> options) : DbContext(op
             e.HasMany(x => x.Lignes).WithOne().HasForeignKey(x => x.BulletinPaieId).OnDelete(DeleteBehavior.Cascade);
         });
         m.Entity<LigneBulletin>().HasIndex(x => x.PretSalarieId);
+        m.Entity<LigneBulletin>().HasIndex(x => x.CessionSalaireId);
+        m.Entity<LigneBulletin>().HasIndex(x => x.SanctionDisciplinaireId);
+        m.Entity<RemboursementPret>().HasIndex(x => x.PretSalarieId);
+        m.Entity<CessionSalaire>(e => { e.HasIndex(x => x.EmployeId); e.HasOne(x => x.Employe).WithMany().HasForeignKey(x => x.EmployeId).OnDelete(DeleteBehavior.Restrict); });
+        m.Entity<HeuresSupSaisie>(e => { e.HasIndex(x => new { x.EmployeId, x.Date }); e.HasOne(x => x.Employe).WithMany().HasForeignKey(x => x.EmployeId).OnDelete(DeleteBehavior.Restrict); });
+        m.Entity<SanctionDisciplinaire>(e => { e.HasIndex(x => x.EmployeId); e.HasOne(x => x.Employe).WithMany().HasForeignKey(x => x.EmployeId).OnDelete(DeleteBehavior.Restrict); });
         m.Entity<MouvementBanque>(e =>
         {
             e.HasIndex(x => new { x.CompteBanqueId, x.Date });
