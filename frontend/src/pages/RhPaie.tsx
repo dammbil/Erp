@@ -5,6 +5,7 @@ import { api, qs } from "../api";
 import { date, money, today } from "../format";
 import { Badge, Erreur, Field, Info, Modal, Options, PageHeader, action, bind, useLoad } from "../ui";
 import { ChoixEmploye, ChoixMois, ChoixService, TYPES_CONTRAT, telecharger } from "./Rh";
+import { CessionsSalaire, EcheancierPret } from "./RhRetenues";
 
 export const MOIS = ["", "janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
 const STATUTS_BULLETIN: Record<string, string> = { Brouillon: "Brouillon", Valide: "Validé" };
@@ -214,6 +215,7 @@ export function PretsSalaries({ employeId }: { employeId?: number }) {
   const [tous, setTous] = useState(false);
   const { data, reload } = useLoad<any[]>(`/rh/paie/prets${qs({ employeId, tous })}`, [employeId, tous]);
   const [p, setP] = useState<any>(null);
+  const [ech, setEch] = useState<number | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const d = new Date();
   const contenu = (
@@ -231,8 +233,9 @@ export function PretsSalaries({ employeId }: { employeId?: number }) {
               {!employeId && <td><Link to={`/rh/employes/${x.employeId}`} onClick={(e) => e.stopPropagation()}>{x.employe}</Link></td>}
               <td>{x.type === "Avance" ? "Avance sur salaire" : "Prêt"}</td><td>{date(x.date)}</td><td className="num">{m3(x.montant)}</td><td className="num">{m3(x.mensualite)}</td>
               <td>{MOIS[x.debutRetenue % 100]} {Math.floor(x.debutRetenue / 100)}</td><td className="num">{m3(x.rembourse)}</td><td className="num"><b>{m3(x.reste)}</b>{x.solde && <span className="vert"> soldé</span>}</td>
-              <td>{x.motif}</td>
-              <td><button className="btn petit lien d-supprimer" onClick={(e) => { e.stopPropagation(); action(() => api.del(`/rh/paie/prets/${x.id}`), setErr, "Supprimer ?").then(reload); }}>✕</button></td>
+              <td>{x.motif}{x.moisReportes && <small className="aide" style={{ display: "block" }}>Reporté : {x.moisReportes.split(",").map((c: string) => `${MOIS[Number(c) % 100]} ${Math.floor(Number(c) / 100)}`).join(", ")}</small>}</td>
+              <td className="nowrap"><button className="btn petit lien" onClick={(e) => { e.stopPropagation(); setEch(x.id); }}>Échéancier</button>
+                <button className="btn petit lien d-supprimer" onClick={(e) => { e.stopPropagation(); action(() => api.del(`/rh/paie/prets/${x.id}`), setErr, "Supprimer ?").then(reload); }}>✕</button></td>
             </tr>
           ))}
           {data?.length === 0 && <tr><td colSpan={10} className="vide">Aucune avance ni prêt en cours.</td></tr>}
@@ -257,10 +260,11 @@ export function PretsSalaries({ employeId }: { employeId?: number }) {
           }}>Enregistrer</button></div>
         </Modal>
       )}
+      {ech && <EcheancierPret id={ech} onClose={() => setEch(null)} onChange={reload} />}
     </>
   );
   if (employeId) return contenu;
-  return <><PageHeader titre="Avances et prêts au personnel" /><Info>Les mensualités sont retenues automatiquement sur les bulletins à partir du mois choisi, jusqu'au remboursement complet (comptées sur les bulletins validés).</Info>{contenu}</>;
+  return <><PageHeader titre="Avances et prêts au personnel" /><Info>Les mensualités sont retenues automatiquement sur les bulletins à partir du mois choisi, jusqu'au remboursement complet (comptées sur les bulletins validés). L'échéancier permet de reporter une échéance et d'enregistrer un remboursement anticipé hors paie.</Info>{contenu}</>;
 }
 
 /** Onglet « Paie » de la fiche employé : éléments fixes, avances et prêts, bulletins. */
@@ -288,6 +292,8 @@ export function PaieEmploye({ employeId }: { employeId: number }) {
       </table>
       <h3>Avances et prêts</h3>
       <PretsSalaries employeId={employeId} />
+      <h3>Cessions, saisies et pensions</h3>
+      <CessionsSalaire employeId={employeId} />
       <h3>Bulletins</h3>
       <table className="table">
         <thead><tr><th>Mois</th><th className="num">Brut</th><th className="num">CNSS</th><th className="num">IRPP + CSS</th><th className="num">Net</th><th>Statut</th><th></th></tr></thead>
@@ -386,7 +392,16 @@ function TauxPaie() {
         {N("arrondiNet", "Arrondi du net", "0 = au millime ; 0,1 ; 1")}
         <Field label="Retenir les absences de la présence"><input {...b.check("retenirAbsences")} /></Field>
         <Field label="Payer les heures sup. de la présence"><input {...b.check("payerHeuresSup")} /></Field>
+        {N("majorationReposHebdo", "Jour de repos travaillé (%)")}
+        <Field label="Heures sup. de la présence à approuver" aide="Reprises dans Heures supplémentaires, payées une fois approuvées"><input {...b.check("validerHeuresSup")} /></Field>
+        {N("plafondHeuresSupAnnuel", "Alerte heures sup. / an", "0 = aucune alerte")}
       </div>
+      <h3>Cessions, saisies et oppositions</h3>
+      <div className="form-grille">
+        {N("quotiteCessible", "Quotité cessible (% du net)", "Plafond des cessions, saisies et oppositions ; pensions alimentaires hors plafond")}
+        {N("netMinimumProtege", "Net minimum laissé au salarié", "Après toutes les retenues de cessions ; 0 = aucun")}
+      </div>
+      <div className="aide">Réglez la quotité selon les textes et décisions qui s'appliquent à votre entreprise (avec votre conseil juridique).</div>
       <div className="filtres" style={{ marginTop: 14 }}><button className="btn primaire d-modifier" onClick={() => action(() => api.put("/rh/paie/parametres", p), setErr).then((r) => { if (r) { setOk(true); reload(); } })}>Enregistrer</button></div>
     </>
   );

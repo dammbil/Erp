@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { api, qs } from "../api";
 import PiecesJointes from "../components/PiecesJointes";
 import { PaieEmploye } from "./RhPaie";
+import { Sanctions } from "./RhRetenues";
 import { addDays, date, duree, money, today } from "../format";
 import { Badge, Erreur, Field, Info, Modal, Options, PageHeader, action, bind, useListes, useLoad } from "../ui";
 
@@ -251,7 +252,7 @@ export function FicheEmploye() {
   const onglets: [string, string][] = [["identite", "Identité"], ["famille", "Famille"], ["contact", "Coordonnées"], ["emploi", "Emploi"], ["paie", "Paie & social"],
     ["profil", "Formation & santé"], ["pointage", "Planning & pointage"]];
   if (!nouveau) onglets.push(["contrats", `Contrats (${data?.contrats?.length ?? 0})`], ["conges", "Congés"], ["presence", "Présence"],
-    ...(listes?.parametres.paieActive ? [["bulletins", "Paie"] as [string, string]] : []), ["documents", "Documents"]);
+    ...(listes?.parametres.paieActive ? [["bulletins", "Paie"] as [string, string]] : []), ["discipline", "Discipline"], ["documents", "Documents"]);
   const champs: Record<string, Champ[]> = {
     identite: [
       { k: "matricule", l: "Matricule", aide: "Proposé automatiquement (préfixe dans les paramètres RH)" },
@@ -357,6 +358,7 @@ export function FicheEmploye() {
           {onglet === "conges" && <CongesEmploye employeId={Number(id)} solde={data?.solde} />}
           {onglet === "presence" && <PresenceEmploye employeId={Number(id)} />}
           {onglet === "bulletins" && <PaieEmploye employeId={Number(id)} />}
+          {onglet === "discipline" && <Sanctions employeId={Number(id)} />}
           {onglet === "documents" && (
             <>
               <div className="filtres">
