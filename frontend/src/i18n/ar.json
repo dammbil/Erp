@@ -5353,5 +5353,12 @@
   "Remise en main propre contre décharge / lettre recommandée avec accusé de réception": "تُسلَّم يداً بيد مقابل وصل / رسالة مضمونة الوصول مع الإعلام بالبلوغ",
   "Reçu le ……………… par le salarié": "تسلّمها الأجير في ………………",
   "Monsieur": "السيد",
-  "Madame": "السيدة"
+  "Madame": "السيدة",
+  "Supprimer le calcul": "حذف الاحتساب",
+  "{0} bulletin(s) supprimé(s) : corrigez les salaires puis relancez « Calculer la paie ».": "تم حذف {0} بطاقة أجر: صحّح الأجور ثم أعد «احتساب الأجر».",
+  "Supprimer le calcul des bulletins sélectionnés (brouillons) ?": "حذف احتساب بطاقات الأجر المحددة (المسودات)؟",
+  "Supprimer tout le calcul de paie du mois (bulletins en brouillon) ?": "حذف كامل احتساب أجر الشهر (بطاقات الأجر المسودة)؟",
+  "Ces bulletins sont validés : cliquez d'abord sur « Annuler la validation », puis supprimez le calcul.": "بطاقات الأجر هذه مصادق عليها: انقر أولاً على «إلغاء المصادقة» ثم احذف الاحتساب.",
+  "La paie de ce mois est clôturée : rouvrez le mois d'abord.": "أجر هذا الشهر مغلق: أعد فتح الشهر أولاً.",
+  "Aucun bulletin à supprimer.": "لا توجد بطاقة أجر للحذف."
 }
