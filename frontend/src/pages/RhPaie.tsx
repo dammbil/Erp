@@ -75,6 +75,8 @@ export function PaieMois() {
           <button className="btn d-modifier" onClick={() => faire("/rh/paie/valider", { ...m, ids }, "Bulletins validés.")}>Valider {ids ? "la sélection" : "tout"}</button>
           <button className="btn d-modifier" onClick={() => faire("/rh/paie/devalider", { ...m, ids }, "Validation annulée.", "Repasser ces bulletins en brouillon ?")}>Annuler la validation</button>
           <button className="btn d-modifier" onClick={() => faire("/rh/paie/payer", { ids: ids ?? lignes.filter((l) => l.statut === "Valide").map((l) => l.id), date: today(), paye: true }, "{n} bulletin(s) marqué(s) payé(s).")}>Marquer payé{ids ? "s" : "s (validés)"}</button>
+          <button className="btn d-supprimer" onClick={() => faire("/rh/paie/supprimer", { ...m, ids }, "{n} bulletin(s) supprimé(s) : corrigez les salaires puis relancez « Calculer la paie ».",
+            ids ? "Supprimer le calcul des bulletins sélectionnés (brouillons) ?" : "Supprimer tout le calcul de paie du mois (bulletins en brouillon) ?")}>Supprimer le calcul</button>
           <button className="btn d-modifier" onClick={() => faire("/rh/paie/cloturer", m, "Paie du mois clôturée.", "Clôturer la paie du mois ? Les bulletins ne seront plus modifiables.")}>Clôturer le mois</button>
           <span className="aide">Sans sélection, les actions portent sur tous les bulletins du mois.</span>
         </div>}
