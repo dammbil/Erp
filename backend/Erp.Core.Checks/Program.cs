@@ -427,6 +427,28 @@ Eq(true, netOk, "TEJ net servi = TTC − RS");
     Eq(true, Math.Abs(inv.Base - 1500m) <= 0.002m && inv.Resultat.NetAPayer == 1189.706m, "Paie : net → brut retrouve 1 500 (au millime)");
     var inv2 = PaieTunisie.BrutPourNet(pp, fam, 2000m, [new("NS", "Transport non soumis", TypeRubrique.Gain, 50, false, false)]);
     Eq(true, inv2.Resultat.NetAPayer >= 2000m && inv2.Resultat.NetAPayer < 2000.002m, "Paie : net → brut au millime avec famille et indemnité non soumise");
+
+    // ---------------------------------------------------------------- Retenues sur salaire
+    var rep = RetenuesSalaire.Repartir(1000m, 50m, 0m, [
+        new(1, TypeCession.CessionVolontaire, new DateOnly(2026, 1, 1), 300m, null),
+        new(2, TypeCession.SaisieArret, new DateOnly(2026, 2, 1), 400m, 1000m),
+        new(3, TypeCession.PensionAlimentaire, new DateOnly(2026, 3, 1), 200m, null)]);
+    Eq(200m, rep.First(x => x.Id == 3).Montant, "Cessions : pension alimentaire retenue en premier, hors plafond");
+    Eq(400m, rep.First(x => x.Id == 2).Montant, "Cessions : saisie-arrêt avant la cession volontaire");
+    Eq(100m, rep.First(x => x.Id == 1).Montant, "Cessions : cession volontaire limitée au reste de la quotité (50 % de 1 000)");
+    Eq(200m, rep.First(x => x.Id == 1).NonRetenu, "Cessions : part non retenue faute de quotité");
+    var rep2 = RetenuesSalaire.Repartir(500m, 50m, 400m, [new(1, TypeCession.PensionAlimentaire, new DateOnly(2026, 1, 1), 300m, null)]);
+    Eq(100m, rep2[0].Montant, "Cessions : net minimum protégé laissé au salarié");
+    Eq(50m, RetenuesSalaire.Repartir(1000m, 50m, 0m, [new(1, TypeCession.CessionVolontaire, new DateOnly(2026, 1, 1), 300m, 50m)])[0].Montant, "Cessions : limitée au reste dû");
+    Eq(6, RetenuesSalaire.JoursOuvrables(new DateOnly(2026, 12, 7), new DateOnly(2026, 12, 13)), "Mise à pied : 6 jours ouvrables du lundi au dimanche");
+    Eq(5, RetenuesSalaire.JoursOuvrables(new DateOnly(2026, 12, 7), new DateOnly(2026, 12, 13), new HashSet<DateOnly> { new(2026, 12, 8) }), "Mise à pied : jour férié exclu");
+    Eq(25m, RetenuesSalaire.Majoration(pp, CategorieHeuresSup.Complementaires, 40), "Heures sup. : complémentaires à 25 %");
+    Eq(100m, RetenuesSalaire.Majoration(pp, CategorieHeuresSup.ReposHebdomadaire, 48), "Heures sup. : jour de repos à 100 %");
+    Eq(60m, RetenuesSalaire.Majoration(pp, CategorieHeuresSup.Supplementaires, 48, 60m), "Heures sup. : majoration propre");
+    var echPret = RetenuesSalaire.Echeancier(1000m, 300m, 202611, c => c == 202612);
+    Eq(4, echPret.Count, "Prêt : 4 échéances pour 1 000 à 300 / mois");
+    Eq(202701, echPret[1].Mois, "Prêt : mois reporté sauté");
+    Eq(100m, echPret[3].Montant, "Prêt : dernière échéance ajustée au reste");
 }
 
 
