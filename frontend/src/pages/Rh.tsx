@@ -5,6 +5,7 @@ import { api, qs } from "../api";
 import PiecesJointes from "../components/PiecesJointes";
 import { PaieEmploye } from "./RhPaie";
 import { Sanctions } from "./RhRetenues";
+import { AccesEspaceEmploye, ParamEspaceBadge } from "./RhEspace";
 import { addDays, date, duree, money, today } from "../format";
 import { Badge, Erreur, Field, Info, Modal, Options, PageHeader, action, bind, useListes, useLoad } from "../ui";
 
@@ -162,6 +163,13 @@ export function Employes() {
   const { data, error } = useLoad<any[]>(`/rh/employes${qs(f)}`, [f.q, f.serviceId, f.statut, f.tous]);
   const nav = useNavigate();
   const b = bind(f, setF);
+  const [choix, setChoix] = useState<Set<number>>(new Set());
+  const [badges, setBadges] = useState(false);
+  const imprimerBadges = (support: string) => {
+    const ids = (choix.size ? [...choix] : (data ?? []).filter((e) => e.statut !== "Sorti").map((e) => e.id)).join(",");
+    window.open(`/impression/badges?ids=${ids}&support=${support}`, "_blank");
+    setBadges(false);
+  };
   function exporter() {
     const l = data ?? [];
     const csv = ["Matricule;Nom;Prénom;N° national;Service;Fonction;Embauche;Statut;Contrat;Fin contrat;Code pointeuse;Téléphone;Email",
@@ -172,6 +180,7 @@ export function Employes() {
   return (
     <>
       <PageHeader titre="Employés">
+        <button className="btn" onClick={() => setBadges(true)}>Badges{choix.size ? ` (${choix.size})` : ""}</button>
         <button className="btn" onClick={exporter}>Exporter (CSV)</button>
         <Link className="btn primaire d-creer" to="/rh/employes/nouveau">+ Employé</Link>
       </PageHeader>
@@ -183,10 +192,14 @@ export function Employes() {
       </div>
       <Erreur msg={error} />
       <table className="table">
-        <thead><tr><th>Matricule</th><th>Nom et prénom</th><th>Service</th><th>Fonction</th><th>Embauche</th><th>Contrat</th><th>Pointeuse</th><th>Téléphone</th><th>Statut</th></tr></thead>
+        <thead><tr><th style={{ width: 30 }}><input type="checkbox" checked={!!data?.length && data.every((e) => choix.has(e.id))}
+          onChange={(x) => setChoix(new Set(x.target.checked ? (data ?? []).map((e) => e.id) : []))} /></th>
+          <th>Matricule</th><th>Nom et prénom</th><th>Service</th><th>Fonction</th><th>Embauche</th><th>Contrat</th><th>Pointeuse</th><th>Téléphone</th><th>Statut</th></tr></thead>
         <tbody>
           {data?.map((e) => (
             <tr key={e.id} className="clic" onClick={() => nav(`/rh/employes/${e.id}`)}>
+              <td onClick={(x) => x.stopPropagation()}><input type="checkbox" checked={choix.has(e.id)}
+                onChange={(x) => { const s = new Set(choix); if (x.target.checked) s.add(e.id); else s.delete(e.id); setChoix(s); }} /></td>
               <td><Link to={`/rh/employes/${e.id}`}>{e.matricule}</Link></td>
               <td>{e.civilite} {e.nom} {e.prenom}</td>
               <td>{e.service}</td><td>{e.fonction}</td>
@@ -197,10 +210,19 @@ export function Employes() {
               <td><Badge statut={e.statut} libelle={STATUTS_EMPLOYE[e.statut]} /></td>
             </tr>
           ))}
-          {data?.length === 0 && <tr><td colSpan={9} className="vide">Aucun employé.</td></tr>}
+          {data?.length === 0 && <tr><td colSpan={10} className="vide">Aucun employé.</td></tr>}
         </tbody>
       </table>
       <div className="pagination">{data?.length ?? 0} employé(s)</div>
+      {badges && (
+        <Modal titre={`Imprimer les badges — ${choix.size || (data ?? []).filter((e) => e.statut !== "Sorti").length} employé(s)`} onClose={() => setBadges(false)}>
+          <p className="aide">{choix.size ? "Employés cochés." : "Aucun employé coché : tous les employés affichés (hors sortis)."} Modèle : RH › Paramètres › Badge.</p>
+          <div className="filtres">
+            <button className="btn primaire" onClick={() => imprimerBadges("planche")}>Planche A4 (à découper)</button>
+            <button className="btn" onClick={() => imprimerBadges("carte")}>Imprimante à cartes (CR80)</button>
+          </div>
+        </Modal>
+      )}
     </>
   );
 }
@@ -253,7 +275,7 @@ export function FicheEmploye() {
   const onglets: [string, string][] = [["identite", "Identité"], ["famille", "Famille"], ["contact", "Coordonnées"], ["emploi", "Emploi"], ["paie", "Paie & social"],
     ["profil", "Formation & santé"], ["pointage", "Planning & pointage"]];
   if (!nouveau) onglets.push(["contrats", `Contrats (${data?.contrats?.length ?? 0})`], ["conges", "Congés"], ["presence", "Présence"],
-    ...(listes?.parametres.paieActive ? [["bulletins", "Paie"] as [string, string]] : []), ["discipline", "Discipline"], ["documents", "Documents"]);
+    ...(listes?.parametres.paieActive ? [["bulletins", "Paie"] as [string, string]] : []), ["discipline", "Discipline"], ["documents", "Documents"], ["espace", "Espace employé"]);
   const champs: Record<string, Champ[]> = {
     identite: [
       { k: "matricule", l: "Matricule", aide: "Proposé automatiquement (préfixe dans les paramètres RH)" },
@@ -311,6 +333,7 @@ export function FicheEmploye() {
     <>
       <PageHeader titre={nouveau ? "Nouvel employé" : <>{e.civilite} {e.prenom} {e.nom} <span className="aide">{e.matricule}</span> <Badge statut={e.statut} libelle={STATUTS_EMPLOYE[e.statut]} /></>}>
         <Link className="btn" to="/rh/employes">← Employés</Link>
+        {!nouveau && <a className="btn" href={`/impression/badges?ids=${id}&support=carte`} target="_blank" rel="noreferrer">Badge</a>}
         {!nouveau && e.statut !== "Sorti" && <button className="btn d-modifier" onClick={() => setSortie({ date: today(), motif: "" })}>Sortie</button>}
         {!nouveau && e.statut === "Actif" && <button className="btn d-modifier" onClick={() => action(() => api.post(`/rh/employes/${id}/statut?statut=Suspendu`), setErr, "Suspendre l'employé ?").then((r) => r && reload())}>Suspendre</button>}
         {!nouveau && e.statut !== "Actif" && <button className="btn d-modifier" onClick={() => action(() => api.post(`/rh/employes/${id}/statut?statut=Actif`), setErr, "Réintégrer l'employé (statut actif) ?").then((r) => r && reload())}>Réintégrer</button>}
@@ -361,6 +384,7 @@ export function FicheEmploye() {
           {onglet === "presence" && <PresenceEmploye employeId={Number(id)} />}
           {onglet === "bulletins" && <PaieEmploye employeId={Number(id)} />}
           {onglet === "discipline" && <Sanctions employeId={Number(id)} />}
+          {onglet === "espace" && <AccesEspaceEmploye employeId={Number(id)} />}
           {onglet === "documents" && (
             <>
               <div className="filtres">
@@ -701,12 +725,13 @@ function ContratModal({ contrat, onClose, onOk, choisirEmploye }: { contrat: any
 // ====================================================================== Paramètres RH (fiche employeur et référentiels)
 export function ParametresRh() {
   const [onglet, setOnglet] = useState("employeur");
-  const onglets: [string, string][] = [["employeur", "Fiche employeur"], ["regles", "Règles de présence et congés"], ["services", "Services"], ["fonctions", "Fonctions"], ["absences", "Types d'absence"]];
+  const onglets: [string, string][] = [["employeur", "Fiche employeur"], ["regles", "Règles de présence et congés"], ["services", "Services"], ["fonctions", "Fonctions"], ["absences", "Types d'absence"], ["espace", "Espace employé"], ["badge", "Badge"]];
   return (
     <>
       <PageHeader titre="Paramètres RH" />
       <div className="onglets">{onglets.map(([k, l]) => <button key={k} className={onglet === k ? "actif" : ""} onClick={() => setOnglet(k)}>{l}</button>)}</div>
       {(onglet === "employeur" || onglet === "regles") && <FicheEmployeur regles={onglet === "regles"} />}
+      {(onglet === "espace" || onglet === "badge") && <ParamEspaceBadge key={onglet} onglet={onglet} />}
       {onglet === "services" && <Referentiel url="/rh/services" titre="Services / départements" champs={[{ k: "code", l: "Code" }, { k: "libelle", l: "Libellé" }, { k: "lieu", l: "Lieu / site" }, { k: "actif", l: "Actif", t: "check" }]}
         avecResponsable />}
       {onglet === "fonctions" && <Referentiel url="/rh/fonctions" titre="Fonctions / postes" champs={[{ k: "code", l: "Code" }, { k: "libelle", l: "Libellé" }, { k: "categorie", l: "Catégorie" }, { k: "description", l: "Description (fiche de poste)", t: "area" }, { k: "actif", l: "Actif", t: "check" }]} />}

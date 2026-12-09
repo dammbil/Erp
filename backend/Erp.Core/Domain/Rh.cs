@@ -41,6 +41,40 @@ public class ParametresRh : Entity
     /// <summary>Jours avant échéance d'un contrat ou d'une période d'essai pour alerter.</summary>
     public int AlerteContratJours { get; set; } = 30;
     public string PrefixeMatricule { get; set; } = "E";
+
+    // ------------------------------------------------------------------ Espace employé
+    /// <summary>Les employés reliés à un compte utilisateur accèdent à « Mon espace » (profil, congés, demandes, bulletins).</summary>
+    public bool EspaceEmployeActif { get; set; } = true;
+    public bool EspaceBulletins { get; set; } = true;
+    public bool EspaceDemandesAbsence { get; set; } = true;
+    /// <summary>Message affiché en tête de l'espace employé (consignes, contact RH).</summary>
+    public string? EspaceMessage { get; set; }
+
+    // ------------------------------------------------------------------ Modèle de badge
+    /// <summary>Format CR80 (85,6 × 54 mm) : « Portrait » ou « Paysage ».</summary>
+    public string BadgeOrientation { get; set; } = "Portrait";
+    public string BadgeCouleur { get; set; } = "#0f766e";
+    public string BadgeCouleurTexte { get; set; } = "#ffffff";
+    /// <summary>Titre du bandeau (vide : raison sociale de la société).</summary>
+    public string? BadgeTitre { get; set; }
+    public string? BadgeSousTitre { get; set; }
+    public bool BadgeLogo { get; set; } = true;
+    public bool BadgePhoto { get; set; } = true;
+    public bool BadgeMatricule { get; set; } = true;
+    public bool BadgeFonction { get; set; } = true;
+    public bool BadgeService { get; set; } = true;
+    public bool BadgeNomArabe { get; set; }
+    public bool BadgeGroupeSanguin { get; set; }
+    public bool BadgeDateEmbauche { get; set; }
+    /// <summary>Code imprimé : « QR », « CodeBarres » ou « Aucun ».</summary>
+    public string BadgeCode { get; set; } = "QR";
+    /// <summary>Contenu du code : « Matricule », « CodePointeuse » ou « CarteRfid ».</summary>
+    public string BadgeContenuCode { get; set; } = "Matricule";
+    /// <summary>Validité en mois depuis l'impression (0 = pas de date de validité).</summary>
+    public int BadgeValiditeMois { get; set; }
+    public bool BadgeVerso { get; set; } = true;
+    public string? BadgeTexteVerso { get; set; } = "Ce badge est personnel et doit être porté de façon visible. En cas de perte, prévenez immédiatement le service RH. Si vous le trouvez, merci de le retourner à l'adresse ci-dessous.";
+    public bool BadgeUrgence { get; set; }
 }
 
 /// <summary>Service, département ou site (arborescence) : unité de gestion de la présence et des plannings.</summary>
@@ -434,4 +468,30 @@ public class ClotureMoisPresence : Entity
     public string? Utilisateur { get; set; }
     public DateTime Date { get; set; } = DateTime.UtcNow;
     public string? Commentaire { get; set; }
+}
+
+// ====================================================================== Espace employé : demandes
+public enum TypeDemandeEmploye { AttestationTravail, AttestationSalaire, CopieBulletin, Avance, Pret, ModificationDonnees, Document, Formation, Materiel, Autre }
+public enum StatutDemandeEmploye { Envoyee, EnCours, Traitee, Refusee, Annulee }
+
+/// <summary>Demande faite par l'employé depuis son espace (attestation, avance, modification de ses données…), traitée par les RH.</summary>
+public class DemandeEmploye : Entity
+{
+    public string Numero { get; set; } = "";
+    public int EmployeId { get; set; }
+    public Employe? Employe { get; set; }
+    public TypeDemandeEmploye Type { get; set; }
+    public string Objet { get; set; } = "";
+    public string? Details { get; set; }
+    public decimal? Montant { get; set; }
+    /// <summary>Nombre de mensualités souhaité (avance, prêt).</summary>
+    public int? Mensualites { get; set; }
+    public StatutDemandeEmploye Statut { get; set; }
+    public string? Reponse { get; set; }
+    public string? TraitePar { get; set; }
+    public DateTime? TraiteLe { get; set; }
+    /// <summary>Prêt ou avance créé à partir de la demande.</summary>
+    public int? PretSalarieId { get; set; }
+    public string? CreePar { get; set; }
+    public DateTime CreeLe { get; set; } = DateTime.UtcNow;
 }
