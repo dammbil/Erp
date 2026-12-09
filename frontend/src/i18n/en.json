@@ -5360,5 +5360,10 @@
   "Supprimer tout le calcul de paie du mois (bulletins en brouillon) ?": "Delete the whole payroll calculation for the month (draft payslips)?",
   "Ces bulletins sont validés : cliquez d'abord sur « Annuler la validation », puis supprimez le calcul.": "These payslips are validated: first click “Cancel validation”, then delete the calculation.",
   "La paie de ce mois est clôturée : rouvrez le mois d'abord.": "This month's payroll is closed: reopen the month first.",
-  "Aucun bulletin à supprimer.": "No payslip to delete."
+  "Aucun bulletin à supprimer.": "No payslip to delete.",
+  "Compte bancaire débité *": "Debited bank account *",
+  "Aucun compte déclaré : Paramétrage › Comptes bancaires de la société": "No account declared: Settings › Company bank accounts",
+  "compte du mode de paiement ou banque des paramètres comptables": "payment method account or bank from accounting settings",
+  "Choisissez le compte bancaire de la société débité par ce paiement ({0}).": "Choose the company bank account debited by this payment ({0}).",
+  "Compte bancaire introuvable ou inactif.": "Bank account not found or inactive."
 }

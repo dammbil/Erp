@@ -199,6 +199,6 @@ public class ParametrageController(ErpDbContext db, Erp.Api.Services.AccesDepots
         caisses = await (await caisses.Filtrer(db.Caisses.AsNoTracking())).Where(c => c.Actif).OrderBy(c => c.Code)
             .Select(c => new { c.Id, c.Code, c.Libelle }).ToListAsync(),
         caisseDefaut = await caisses.ParDefaut(),
-        comptesBanque = await db.ComptesBanque.AsNoTracking().Where(c => c.Actif).OrderBy(c => c.Code).Select(c => new { c.Id, c.Code, c.Libelle }).ToListAsync(),
+        comptesBanque = await db.ComptesBanque.AsNoTracking().Where(c => c.Actif).OrderBy(c => c.Code).Select(c => new { c.Id, c.Code, c.Libelle, c.Rib, Banque = c.Banque != null ? c.Banque.Nom : null }).ToListAsync(),
     };
 }

@@ -359,7 +359,7 @@ export function PaiementsList() {
         <tbody>
           {data?.map((p) => (
             <tr key={p.id} className={cible(p.id)}>
-              <td>{p.numero}</td><td>{date(p.date)}</td><td><Link to={`/tiers/${p.fournisseurId}`}>{p.fournisseur}</Link></td><td>{p.mode}</td><td>{p.reference}</td>
+              <td>{p.numero}</td><td>{date(p.date)}</td><td><Link to={`/tiers/${p.fournisseurId}`}>{p.fournisseur}</Link></td><td>{p.mode}{p.compte && <small className="aide" style={{ display: "block" }}>{p.compte}</small>}</td><td>{p.reference}</td>
               <td>{p.factures.map((n: string, i: number) => <span key={i}>{i > 0 && ", "}{p.factureIds?.[i] ? <Link to={`/achats/factures/${p.factureIds[i]}`}>{n}</Link> : n}</span>)}</td><td className="num">{money(p.montantBrut)}</td><td className="num">{p.montantRetenue ? money(p.montantRetenue) : ""}</td><td className="num"><b>{money(p.montantNet)}</b></td>
               <td>{p.certificatId && <a href={`/impression/certificat/${p.certificatId}`} target="_blank">{p.certificat}</a>}</td>
               <td><button className="btn lien" title="Supprimer" onClick={async () => {
@@ -378,11 +378,19 @@ export function PaiementForm() {
   const nav = useNavigate();
   const l = useListes();
   const [fr, setFr] = useState<any>(null);
-  const [p, setP] = useState<any>({ fournisseurId: null, date: today(), modePaiementId: null, tauxRetenueId: null, sansRetenue: false, reference: "", banqueId: null, dateEcheance: null, notes: "" });
+  const [p, setP] = useState<any>({ fournisseurId: null, date: today(), modePaiementId: null, tauxRetenueId: null, sansRetenue: false, reference: "", compteBanqueId: null, dateEcheance: null, notes: "" });
   const [factures, setFactures] = useState<any[]>([]);
   const [imp, setImp] = useState<Record<number, { brut: number; retenue: number }>>({});
   const [err, setErr] = useState<string | null>(null);
   const b = bind(p, setP);
+  const mode = l?.modesPaiement?.find((m: any) => m.id === p.modePaiementId);
+  const comptes: any[] = l?.comptesBanque ?? [];
+  // Chèque, virement, traite : compte bancaire de la société proposé (le seul, s'il n'y en a qu'un)
+  useEffect(() => {
+    if (mode && !mode.especes && p.compteBanqueId == null && comptes.length === 1) setP((x: any) => ({ ...x, compteBanqueId: comptes[0].id }));
+    if (mode?.especes && p.compteBanqueId != null) setP((x: any) => ({ ...x, compteBanqueId: null }));
+    /* eslint-disable-next-line */
+  }, [p.modePaiementId, comptes.length]);
 
   async function retenue(fid: number, brut: number, tauxId: number | null, sans: boolean, totalPaiement: number) {
     if (sans || brut <= 0) return 0;
@@ -445,8 +453,15 @@ export function PaiementForm() {
         <Field label="Mode de paiement *"><select {...b.select("modePaiementId")}><Options items={l?.modesPaiement} vide="Choisir…" /></select></Field>
         <Field label="Référence (n° chèque, virement…)"><input {...b.text("reference")} /></Field>
         <ChoixCaisse modeId={p.modePaiementId} value={p.caisseId ?? null} onChange={(id) => setP((x: any) => ({ ...x, caisseId: id }))} />
-        <Field label="Banque"><select {...b.select("banqueId")}><Options items={l?.banques} label="nom" /></select></Field>
-        <Field label="Échéance (chèque / effet)"><input {...b.date("dateEcheance")} /></Field>
+        {mode && !mode.especes && <>
+          <Field label="Compte bancaire débité *" aide={comptes.length === 0 ? "Aucun compte déclaré : Paramétrage › Comptes bancaires de la société" : undefined}>
+            <select value={p.compteBanqueId ?? ""} onChange={(e) => setP({ ...p, compteBanqueId: e.target.value ? Number(e.target.value) : null })}>
+              <option value="">Choisir…</option>
+              {comptes.map((c) => <option key={c.id} value={c.id}>{c.libelle}{c.banque ? ` — ${c.banque}` : ""}{c.rib ? ` · ${c.rib}` : ""}</option>)}
+            </select>
+          </Field>
+          <Field label="Échéance (chèque / effet)"><input {...b.date("dateEcheance")} /></Field>
+        </>}
         <Field label="Retenue à la source">
           <select value={p.tauxRetenueId ?? ""} disabled={p.sansRetenue} onChange={(e) => recalculer({ tauxRetenueId: e.target.value ? Number(e.target.value) : null })}>
             <Options items={l?.retenues} vide="Aucune" /></select>

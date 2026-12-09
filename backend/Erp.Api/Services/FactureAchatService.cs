@@ -16,10 +16,10 @@ public record FactureAchatSaisie(bool EstAvoir, int FournisseurId, string Numero
 
 public record ImputationAchatSaisie(int FactureId, decimal MontantBrut);
 public record PaiementSaisie(int FournisseurId, DateOnly Date, int ModePaiementId, decimal? MontantBrut, int? TauxRetenueId, bool SansRetenue,
-    string? Reference, int? BanqueId, DateOnly? DateEcheance, string? Notes, List<ImputationAchatSaisie>? Imputations, int? CaisseId = null);
+    string? Reference, int? BanqueId, DateOnly? DateEcheance, string? Notes, List<ImputationAchatSaisie>? Imputations, int? CaisseId = null, int? CompteBanqueId = null);
 
 /// <summary>Factures et avoirs fournisseurs, paiements, retenues à la source opérées et certificats.</summary>
-public class FactureAchatService(ErpDbContext db, SequenceService sequences, AccesDepots acces, CaisseService caisses)
+public class FactureAchatService(ErpDbContext db, SequenceService sequences, AccesDepots acces, CaisseService caisses, BanqueService banque)
 {
     static readonly StatutFactureAchat[] Ouvertes = { StatutFactureAchat.Validee, StatutFactureAchat.PayeePartiel };
 
@@ -234,6 +234,16 @@ public class FactureAchatService(ErpDbContext db, SequenceService sequences, Acc
         if (mode.NecessiteReference && string.IsNullOrWhiteSpace(s.Reference)) throw new ErreurMetier($"Référence obligatoire pour « {mode.Libelle} ».");
         var taux = s.SansRetenue ? null : await db.TauxRetenue.FindAsync(s.TauxRetenueId ?? fr.TauxRetenueAchatId ?? 0);
         var caisse = await caisses.PourPaiement(mode, s.CaisseId);
+        // Chèque, virement, traite : compte bancaire de la société débité (obligatoire dès qu'un compte est déclaré)
+        CompteBanque? compte = null;
+        if (!mode.Especes)
+        {
+            if (s.CompteBanqueId != null)
+                compte = await db.ComptesBanque.AsNoTracking().FirstOrDefaultAsync(c => c.Id == s.CompteBanqueId && c.Actif)
+                         ?? throw new ErreurMetier("Compte bancaire introuvable ou inactif.");
+            else if (await db.ComptesBanque.AnyAsync(c => c.Actif))
+                throw new ErreurMetier($"Choisissez le compte bancaire de la société débité par ce paiement ({mode.Libelle}).");
+        }
         var factures = await db.FacturesAchat.Where(f => f.FournisseurId == fr.Id && !f.EstAvoir && Ouvertes.Contains(f.Statut))
             .OrderBy(f => f.DateEcheance).ThenBy(f => f.Date).ToListAsync();
 
@@ -255,7 +265,7 @@ public class FactureAchatService(ErpDbContext db, SequenceService sequences, Acc
         var p = new PaiementFournisseur
         {
             Numero = await sequences.Suivant("PFR", s.Date), FournisseurId = fr.Id, Date = s.Date, ModePaiementId = mode.Id,
-            Reference = s.Reference, BanqueId = s.BanqueId, DateEcheance = s.DateEcheance, Notes = s.Notes, CreePar = acces.Login
+            Reference = s.Reference, BanqueId = compte?.BanqueId ?? s.BanqueId, CompteBanqueId = compte?.Id, DateEcheance = s.DateEcheance, Notes = s.Notes, CreePar = acces.Login
         };
         foreach (var i in imput)
         {
@@ -278,6 +288,12 @@ public class FactureAchatService(ErpDbContext db, SequenceService sequences, Acc
         db.PaiementsFournisseur.Add(p);
         await db.SaveChangesAsync();
         if (caisse != null && p.MontantNet > 0) await caisses.DecaisserPaiement(caisse, p, fr.RaisonSociale);
+        if (compte != null && p.MontantNet > 0)
+        {
+            banque.Ecrire(compte.Id, s.DateEcheance ?? s.Date, TypeMouvementBanque.PaiementFournisseur, -p.MontantNet, p.Numero,
+                $"{mode.Libelle} {p.Numero} — {fr.RaisonSociale}", s.Reference, paiementFournisseurId: p.Id);
+            await db.SaveChangesAsync();
+        }
 
         if (p.MontantRetenue > 0)
         {
@@ -326,6 +342,7 @@ public class FactureAchatService(ErpDbContext db, SequenceService sequences, Acc
         // Le certificat n'est jamais supprimé (numérotation continue) : il est annulé.
         if (p.CertificatId != null && await db.CertificatsRetenue.FindAsync(p.CertificatId) is { } c) c.Annule = true;
         await caisses.AnnulerPaiement(null, p.Id, p.Numero);
+        await banque.Annuler(db.MouvementsBanque.Where(m => m.PaiementFournisseurId == p.Id), $"paiement {p.Numero} supprimé");
         db.PaiementsFournisseur.Remove(p);
         await db.SaveChangesAsync();
     }
