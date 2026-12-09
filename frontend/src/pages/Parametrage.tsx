@@ -50,7 +50,8 @@ const TABLES: Record<string, Table> = {
     { k: "code", l: "Code" }, { k: "libelle", l: "Libellé" }, { k: "banqueId", l: "Banque", t: "select", ref: "banques", refLabel: "nom" },
     { k: "agence", l: "Agence" }, { k: "rib", l: "N° de compte" }, { k: "iban", l: "IBAN (JO, 30 caractères)" },
     { k: "soldeOuverture", l: "Solde initial", t: "num" }, { k: "dateOuverture", l: "Date du solde initial", t: "date" },
-    { k: "decouvert", l: "Découvert autorisé", t: "num" }, { k: "actif", l: "Actif", t: "bool" }] },
+    { k: "decouvert", l: "Découvert autorisé", t: "num" },
+    { k: "compteComptable", l: "Compte comptable", t: "compte", natures: ["Actif", "Passif"], defaut: "compte du mode de paiement ou banque des paramètres comptables" }, { k: "actif", l: "Actif", t: "bool" }] },
   "conditions-paiement": { groupe: "Paiement", seq: "CPA", titre: "Conditions de paiement", url: "/param/conditions-paiement", champs: [
     { k: "code", l: "Code" }, { k: "libelle", l: "Libellé" }, { k: "jours", l: "Jours", t: "num" }, { k: "finDeMois", l: "Fin de mois", t: "bool" }, { k: "actif", l: "Actif", t: "bool" }] },
   banques: { groupe: "Paiement", titre: "Banques", url: "/param/banques", aide: "Jordanie : le code correspond aux 4 lettres de la banque dans l'IBAN (JOkk ARAB …) ; la fiche tiers retrouve la banque depuis l'IBAN.", champs: [

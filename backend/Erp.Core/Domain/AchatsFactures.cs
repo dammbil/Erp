@@ -159,6 +159,9 @@ public class PaiementFournisseur : Entity
     public string? Reference { get; set; }
     public int? BanqueId { get; set; }
     public Banque? Banque { get; set; }
+    /// <summary>Compte bancaire de la société débité (chèque, virement, traite).</summary>
+    public int? CompteBanqueId { get; set; }
+    public CompteBanque? CompteBanque { get; set; }
     public DateOnly? DateEcheance { get; set; }
     public string? Notes { get; set; }
     public string? CreePar { get; set; }
