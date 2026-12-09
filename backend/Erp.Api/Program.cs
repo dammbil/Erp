@@ -7,8 +7,19 @@ using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Hosting.WindowsServices;
 
-var builder = WebApplication.CreateBuilder(args);
+// Installation Windows : lancé comme service Windows, le dossier de l'application (wwwroot, appsettings) est celui de l'exécutable.
+var builder = WebApplication.CreateBuilder(new WebApplicationOptions
+{
+    Args = args,
+    ContentRootPath = WindowsServiceHelpers.IsWindowsService() ? AppContext.BaseDirectory : null,
+});
+builder.Host.UseWindowsService(o => o.ServiceName = "ERP");
+// Fichier de configuration hors du dossier de l'application (installation Windows : chaîne de connexion, compte admin initial),
+// conservé lors des mises à jour.
+if (builder.Configuration["ERP_CONFIG_FILE"] is { Length: > 0 } fichierConfig)
+    builder.Configuration.AddJsonFile(fichierConfig, optional: true, reloadOnChange: false);
 var cfg = builder.Configuration;
 
 var cs = cfg.GetConnectionString("Erp")
@@ -92,7 +103,9 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
 builder.Services.AddAuthorization(o =>
     o.FallbackPolicy = new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build());
 
-builder.Services.AddDataProtection().SetApplicationName("erp");
+// Clés de chiffrement des secrets : dossier fixe si ERP_KEYS_DIR est défini (installation Windows), sinon emplacement par défaut.
+var dp = builder.Services.AddDataProtection().SetApplicationName("erp");
+if (cfg["ERP_KEYS_DIR"] is { Length: > 0 } dossierCles) dp.PersistKeysToFileSystem(new DirectoryInfo(dossierCles));
 
 var app = builder.Build();
 

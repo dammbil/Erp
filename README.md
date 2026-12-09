@@ -112,6 +112,19 @@ Application : http://localhost:8090 — connexion avec `ERP_ADMIN_LOGIN` / `ERP_
 La base est créée et alimentée au premier démarrage (TVA 19/13/7/0 %, timbre 1 DT, modes de paiement, retenues, banques, formes juridiques…).
 **Les taux de retenue et seuils fournis sont des exemples : vérifiez-les selon la loi de finances en vigueur.**
 
+## Installation sur Windows (sans Docker)
+
+Un paquet autonome installe l'ERP comme **service Windows** (démarrage automatique, redémarrage en cas d'arrêt) avec
+PostgreSQL 16 (installé s'il est absent), une sauvegarde quotidienne et l'ouverture du port dans le pare-feu.
+
+1. Récupérez `ERP-windows-x64-<version>.zip` (onglet *Releases* du dépôt, ou *Actions › Paquet Windows › Run workflow*),
+   ou construisez-le : `installation/windows/construire-paquet.sh <version>` (SDK .NET 10 + Node 22).
+2. Décompressez-le sur le serveur Windows et double-cliquez sur **`Installer.cmd`**.
+3. Ouvrez http://localhost:8090 (les postes du réseau : `http://<serveur>:8090`).
+
+Mise à jour : `Mettre-a-jour.cmd` de la nouvelle version (sauvegarde automatique avant). Sauvegarde immédiate :
+`Sauvegarder.cmd`. Détails, options et dépannage : [docs/INSTALLATION_WINDOWS.md](docs/INSTALLATION_WINDOWS.md).
+
 ## Développement
 
 ```bash

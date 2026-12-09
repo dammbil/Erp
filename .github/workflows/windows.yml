@@ -1,0 +1,89 @@
+name: Paquet Windows
+
+# Construit le paquet d'installation Windows, le teste sur une machine Windows (installation, mise à jour, sauvegarde)
+# et le publie dans les « Releases » pour chaque étiquette v*.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  paquet:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - id: v
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then v="${GITHUB_REF_NAME#v}"; else v="$(date +%Y.%-m.%-d).${GITHUB_RUN_NUMBER}"; fi
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+      - name: Construire le paquet
+        run: installation/windows/construire-paquet.sh "${{ steps.v.outputs.version }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ERP-windows-x64-${{ steps.v.outputs.version }}
+          path: artefacts/ERP-windows-x64-${{ steps.v.outputs.version }}.zip
+
+  test-installation:
+    needs: paquet
+    runs-on: windows-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: ERP-windows-x64-${{ needs.paquet.outputs.version }}
+      - name: Démarrer PostgreSQL (préinstallé sur la machine de test)
+        shell: powershell
+        run: |
+          $svc = Get-Service -Name "postgresql*" | Select-Object -First 1
+          Set-Service -InputObject $svc -StartupType Automatic
+          Start-Service $svc.Name
+      - name: Installer (Windows PowerShell 5.1)
+        shell: powershell
+        run: |
+          Expand-Archive "ERP-windows-x64-${{ needs.paquet.outputs.version }}.zip" -DestinationPath C:\paquet
+          $p = "C:\paquet\ERP-windows-x64-${{ needs.paquet.outputs.version }}"
+          & "$p\scripts\Installer-ERP.ps1" -PgBin $env:PGBIN -PgSuperMotDePasse $env:PGPASSWORD -AdminMotDePasse "Essai!2026" -SansPareFeu
+          $r = Invoke-WebRequest "http://localhost:8090/api/sante" -UseBasicParsing
+          if ($r.StatusCode -ne 200) { throw "L'ERP ne répond pas." }
+          $s = New-Object Microsoft.PowerShell.Commands.WebRequestSession
+          $c = Invoke-WebRequest "http://localhost:8090/api/auth/login" -Method Post -ContentType "application/json" -Body '{"login":"admin","motDePasse":"Essai!2026"}' -WebSession $s -UseBasicParsing
+          Write-Host "Connexion admin : $($c.StatusCode)"
+      - name: Sauvegarder, mettre à jour, désinstaller
+        shell: powershell
+        run: |
+          $p = "C:\paquet\ERP-windows-x64-${{ needs.paquet.outputs.version }}"
+          & "$p\scripts\Sauvegarder-ERP.ps1"
+          if (-not (Get-ChildItem "$env:ProgramData\ERP\sauvegardes\*.dump")) { throw "Pas de sauvegarde." }
+          & "$p\scripts\Mettre-a-jour-ERP.ps1" -SansSauvegarde
+          (Invoke-WebRequest "http://localhost:8090/api/sante" -UseBasicParsing).StatusCode
+          & "$p\scripts\Desinstaller-ERP.ps1"
+          if (Get-Service ERP -ErrorAction SilentlyContinue) { throw "Service non supprimé." }
+      - name: Journal du service en cas d'échec
+        if: failure()
+        shell: powershell
+        run: Get-WinEvent -LogName Application -MaxEvents 40 | Where-Object { $_.ProviderName -like "*ERP*" -or $_.ProviderName -like ".NET*" } | Format-List TimeCreated, ProviderName, Message
+
+  publier:
+    needs: [paquet, test-installation]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: ERP-windows-x64-${{ needs.paquet.outputs.version }}
+      - name: Publier dans la release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --notes "Paquet d'installation Windows : décompresser puis lancer Installer.cmd."
+          gh release upload "$GITHUB_REF_NAME" ERP-windows-x64-*.zip -R "$GITHUB_REPOSITORY" --clobber
