@@ -62,7 +62,7 @@ public class AuthController(ErpDbContext db) : ControllerBase
         }, CookieAuthenticationDefaults.AuthenticationScheme);
         await HttpContext.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, new ClaimsPrincipal(id),
             new AuthenticationProperties { IsPersistent = true, ExpiresUtc = DateTimeOffset.UtcNow.AddHours(12) });
-        return Ok(Infos(u));
+        return Ok(await Infos(u));
     }
 
     [HttpPost("logout")]
@@ -72,11 +72,21 @@ public class AuthController(ErpDbContext db) : ControllerBase
         return NoContent();
     }
 
-    static object Infos(Utilisateur u) => new
+    async Task<object> Infos(Utilisateur u)
     {
-        login = u.Login, nom = u.NomComplet, role = u.Role.ToString(), profil = string.Join(" + ", u.TousProfils().Select(p => p.Nom)),
-        droits = Droits.Calculer(u.Role == RoleUtilisateur.Admin, ProfilDroit.Cumuler(u.TousProfils()))
-    };
+        // Espace employé : fiche reliée au compte, si le module RH et l'espace sont actifs
+        int? employeId = null;
+        if (await db.Parametres.AsNoTracking().AnyAsync(p => p.RhActive)
+            && (await db.ParametresRh.AsNoTracking().Select(p => (bool?)p.EspaceEmployeActif).FirstOrDefaultAsync() ?? true))
+            employeId = await db.Employes.AsNoTracking().Where(e => e.UtilisateurId == u.Id && e.Statut != StatutEmploye.Sorti)
+                .Select(e => (int?)e.Id).FirstOrDefaultAsync();
+        return new
+        {
+            login = u.Login, nom = u.NomComplet, role = u.Role.ToString(), profil = string.Join(" + ", u.TousProfils().Select(p => p.Nom)),
+            droits = Droits.Calculer(u.Role == RoleUtilisateur.Admin, ProfilDroit.Cumuler(u.TousProfils())),
+            employeId,
+        };
+    }
 
     /// <summary>Utilisateur connecté, rôle et droits relus en base (un changement s'applique sans reconnexion).</summary>
     [HttpGet("moi")]
@@ -86,7 +96,7 @@ public class AuthController(ErpDbContext db) : ControllerBase
             .Include(x => x.ProfilsSupplementaires).ThenInclude(x => x.Profil).ThenInclude(p => p!.Droits)
             .FirstOrDefaultAsync(x => x.Login == User.Identity!.Name && x.Actif);
         if (u == null) { await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme); return Unauthorized(); }
-        return Ok(Infos(u));
+        return Ok(await Infos(u));
     }
 
     [HttpPost("mot-de-passe")]
