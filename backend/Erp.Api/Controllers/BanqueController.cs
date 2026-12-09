@@ -52,7 +52,7 @@ public class BanqueController(ErpDbContext db, BanqueService service) : Controll
         {
             solde += m.Montant;
             if ((type == null || m.Type == type) && (pointe == null || m.Pointe == pointe))
-                res.Add(new { m.Id, m.Numero, m.Date, m.Type, m.Montant, m.Libelle, m.Reference, m.TransfertId, m.BordereauId, m.Pointe, m.Utilisateur, Solde = solde });
+                res.Add(new { m.Id, m.Numero, m.Date, m.Type, m.Montant, m.Libelle, m.Reference, m.TransfertId, m.BordereauId, m.PaiementFournisseurId, m.Pointe, m.Utilisateur, Solde = solde });
         }
         return new
         {

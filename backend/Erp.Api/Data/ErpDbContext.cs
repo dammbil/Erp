@@ -530,6 +530,7 @@ public class ErpDbContext(DbContextOptions<ErpDbContext> options) : DbContext(op
             e.HasIndex(x => new { x.CompteBanqueId, x.Date });
             e.HasIndex(x => x.TransfertId);
             e.HasIndex(x => x.BordereauId);
+            e.HasIndex(x => x.PaiementFournisseurId);
         });
         m.Entity<Caisse>(e =>
         {

@@ -552,8 +552,10 @@ public class ComptabiliteService(ErpDbContext db, Droits droits, AccesDepots acc
         var lignes = new List<LigneEcriture>();
         var lib = $"Paiement {p.Numero}{Tiers(p.Fournisseur)}" + (p.Reference != null ? $" ({p.ModePaiement?.Libelle} {p.Reference})" : "");
         ComptaCalculs.Ajouter(lignes, Collectif(p.Fournisseur, false, k), p.MontantBrut, lib, p.FournisseurId);
+        var compteBanque = p.CompteBanqueId == null ? null
+            : Renseigne(await db.ComptesBanque.AsNoTracking().Where(c => c.Id == p.CompteBanqueId).Select(c => c.CompteComptable).FirstOrDefaultAsync());
         var tresor = p.ModePaiement?.Especes == true && await CompteCaisse(x => x.PaiementFournisseurId == p.Id) is { } cc ? cc
-            : Renseigne(p.ModePaiement?.CompteComptable) ?? (p.ModePaiement?.Especes == true ? k.Caisse : k.Banque);
+            : compteBanque ?? Renseigne(p.ModePaiement?.CompteComptable) ?? (p.ModePaiement?.Especes == true ? k.Caisse : k.Banque);
         ComptaCalculs.Ajouter(lignes, tresor, -p.MontantNet, lib);
         // Retenue opérée : compte du taux de retenue de chaque facture réglée
         if (p.MontantRetenue != 0)

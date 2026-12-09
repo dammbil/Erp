@@ -7,7 +7,7 @@ import { Badge, Erreur, Field, Modal, Options, PageHeader, action, bind, useLoad
 
 export const TYPES_MVT_BANQUE: Record<string, string> = {
   Versement: "Versement d'espèces", Retrait: "Retrait (alimentation de caisse)", RemiseCheques: "Remise de chèques",
-  RemiseTraites: "Remise de traites", Credit: "Crédit divers", Debit: "Débit divers",
+  RemiseTraites: "Remise de traites", Credit: "Crédit divers", Debit: "Débit divers", PaiementFournisseur: "Paiement fournisseur",
 };
 
 /** Comptes bancaires de la société et leurs soldes. */

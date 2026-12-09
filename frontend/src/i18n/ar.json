@@ -5465,5 +5465,10 @@
   "Supprimer tout le calcul de paie du mois (bulletins en brouillon) ?": "حذف كامل احتساب أجر الشهر (بطاقات الأجر المسودة)؟",
   "Ces bulletins sont validés : cliquez d'abord sur « Annuler la validation », puis supprimez le calcul.": "بطاقات الأجر هذه مصادق عليها: انقر أولاً على «إلغاء المصادقة» ثم احذف الاحتساب.",
   "La paie de ce mois est clôturée : rouvrez le mois d'abord.": "أجر هذا الشهر مغلق: أعد فتح الشهر أولاً.",
-  "Aucun bulletin à supprimer.": "لا توجد بطاقة أجر للحذف."
+  "Aucun bulletin à supprimer.": "لا توجد بطاقة أجر للحذف.",
+  "Compte bancaire débité *": "الحساب البنكي المدين *",
+  "Aucun compte déclaré : Paramétrage › Comptes bancaires de la société": "لا يوجد حساب مصرح به: الإعدادات › الحسابات البنكية للشركة",
+  "compte du mode de paiement ou banque des paramètres comptables": "حساب طريقة الدفع أو البنك في الإعدادات المحاسبية",
+  "Choisissez le compte bancaire de la société débité par ce paiement ({0}).": "اختر الحساب البنكي للشركة المدين بهذا الدفع ({0}).",
+  "Compte bancaire introuvable ou inactif.": "الحساب البنكي غير موجود أو غير نشط."
 }
