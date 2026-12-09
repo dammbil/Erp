@@ -11,3 +11,4 @@ backend/Erp.Api/wwwroot/
 *.tsbuildinfo
 teif/*.p12
 teif/*.pfx
+artefacts/
