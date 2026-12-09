@@ -24,6 +24,7 @@ public class BanqueService(ErpDbContext db, SequenceService sequences, IHttpCont
         TypeMouvementBanque.RemiseCheques => "Remise de chèques",
         TypeMouvementBanque.RemiseTraites => "Remise de traites",
         TypeMouvementBanque.Credit => "Crédit divers",
+        TypeMouvementBanque.PaiementFournisseur => "Paiement fournisseur",
         _ => "Débit divers",
     };
 
@@ -36,12 +37,12 @@ public class BanqueService(ErpDbContext db, SequenceService sequences, IHttpCont
 
     /// <summary>Écriture automatique (sans SaveChanges : enregistrée avec l'opération d'origine).</summary>
     public MouvementBanque Ecrire(int compteId, DateOnly date, TypeMouvementBanque type, decimal montant, string numero, string libelle,
-        string? reference = null, int? transfertId = null, int? bordereauId = null)
+        string? reference = null, int? transfertId = null, int? bordereauId = null, int? paiementFournisseurId = null)
     {
         var m = new MouvementBanque
         {
             CompteBanqueId = compteId, Date = date, Type = type, Montant = Montant.A3(montant), Numero = numero, Libelle = libelle,
-            Reference = reference, TransfertId = transfertId, BordereauId = bordereauId, Utilisateur = Login
+            Reference = reference, TransfertId = transfertId, BordereauId = bordereauId, PaiementFournisseurId = paiementFournisseurId, Utilisateur = Login
         };
         db.MouvementsBanque.Add(m);
         return m;
@@ -54,7 +55,7 @@ public class BanqueService(ErpDbContext db, SequenceService sequences, IHttpCont
         {
             if (!m.Pointe) { db.MouvementsBanque.Remove(m); continue; }
             Ecrire(m.CompteBanqueId, DateOnly.FromDateTime(DateTime.Today), m.Type, -m.Montant, m.Numero, $"Annulation — {motif}", m.Reference,
-                m.TransfertId, m.BordereauId);
+                m.TransfertId, m.BordereauId, m.PaiementFournisseurId);
         }
     }
 
@@ -77,7 +78,7 @@ public class BanqueService(ErpDbContext db, SequenceService sequences, IHttpCont
     {
         var m = await db.MouvementsBanque.FirstOrDefaultAsync(x => x.Id == id) ?? throw new ErreurMetier("Écriture introuvable.");
         if (m.Type is not (TypeMouvementBanque.Credit or TypeMouvementBanque.Debit))
-            throw new ErreurMetier("Écriture automatique : annulez son origine (transfert de caisse ou bordereau).");
+            throw new ErreurMetier("Écriture automatique : annulez son origine (transfert de caisse, bordereau ou paiement fournisseur).");
         if (m.Pointe) throw new ErreurMetier("Écriture pointée sur le relevé : dépointez-la d'abord.");
         db.MouvementsBanque.Remove(m);
         await db.SaveChangesAsync();
