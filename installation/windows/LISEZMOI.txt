@@ -1,0 +1,55 @@
+ERP — installation sur Windows
+==============================
+
+Configuration conseillée : Windows 10/11 64 bits ou Windows Server 2016+, 4 Go de RAM, 5 Go libres.
+Aucun autre logiciel à installer : le programme est autonome (.NET inclus) et PostgreSQL 16 est
+installé automatiquement s'il est absent.
+
+INSTALLER
+  1. Décompressez ce dossier (par exemple sur le Bureau).
+  2. Double-cliquez sur « Installer.cmd » et acceptez la demande d'administrateur.
+  3. À la fin, l'ERP s'ouvre dans le navigateur : http://localhost:8090
+     L'identifiant et le mot de passe administrateur s'affichent dans la fenêtre : notez-les,
+     puis changez le mot de passe à la première connexion.
+
+  Les autres postes du réseau se connectent à http://<adresse-du-serveur>:8090
+  (l'adresse est affichée à la fin de l'installation).
+
+  Options (dans PowerShell administrateur, depuis ce dossier) :
+    .\scripts\Installer-ERP.ps1 -Port 8080
+    .\scripts\Installer-ERP.ps1 -PgBin "C:\Program Files\PostgreSQL\16\bin"     PostgreSQL déjà installé ailleurs
+    .\scripts\Installer-ERP.ps1 -PgHote 192.168.1.20                            base sur un autre serveur
+    .\scripts\Installer-ERP.ps1 -HeureSauvegarde 13:00                          heure de la sauvegarde quotidienne
+
+  Si PostgreSQL est déjà installé, le mot de passe de l'utilisateur « postgres » est demandé.
+
+METTRE À JOUR
+  Décompressez la nouvelle version puis double-cliquez sur « Mettre-a-jour.cmd ».
+  La base est sauvegardée, le programme remplacé et la base mise à niveau au redémarrage.
+  Réglages, clés et données sont conservés.
+
+SAUVEGARDER / RESTAURER
+  Sauvegarde automatique tous les jours à 21:00 dans C:\ProgramData\ERP\sauvegardes (30 jours).
+  Sauvegarde immédiate : « Sauvegarder.cmd ».
+  Copiez régulièrement ce dossier sur un autre support (disque externe, NAS, cloud).
+  Restauration (PowerShell administrateur) :
+    .\scripts\Restaurer-ERP.ps1 -Fichier "C:\ProgramData\ERP\sauvegardes\erp-AAAAMMJJ-HHMM.dump"
+
+OÙ SONT LES FICHIERS
+  C:\Program Files\ERP\app          programme (remplacé à chaque mise à jour)
+  C:\ProgramData\ERP\config         configuration (connexion à la base) — accès administrateurs
+  C:\ProgramData\ERP\cles           clés de chiffrement des secrets (certificat, TTN…) — À SAUVEGARDER
+  C:\ProgramData\ERP\teif           schémas TEIF.xsd / TEJ.xsd (facture électronique, TEJ)
+  C:\ProgramData\ERP\sauvegardes    sauvegardes de la base
+
+DÉPANNAGE
+  Service : services.msc > « ERP — gestion commerciale » (démarrer / arrêter / redémarrer).
+  Messages d'erreur : Observateur d'événements > Journaux Windows > Application, source « ERP ».
+  Port déjà utilisé : relancez l'installation avec -Port 8091.
+  Reprise depuis un ancien SQL Server 2008-2014 : la connexion utilise les réglages TLS de Windows ;
+  si TLS 1.0 y est désactivé, elle peut échouer (activez TLS 1.0 côté client le temps de la reprise).
+
+DÉSINSTALLER
+  « Desinstaller.cmd » : supprime le service et le programme, conserve la base et C:\ProgramData\ERP.
+  Suppression complète : .\scripts\Desinstaller-ERP.ps1 -SupprimerDonnees
+  (une dernière sauvegarde est copiée sur le Bureau ; PostgreSQL reste installé).

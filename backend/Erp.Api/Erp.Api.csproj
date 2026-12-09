@@ -17,6 +17,8 @@
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.*" />
     <!-- Reprise Sage 100 : lecture de la base SQL Server de la société -->
     <PackageReference Include="Microsoft.Data.SqlClient" Version="6.*" />
+    <!-- Installation Windows : exécution comme service Windows (sans effet sous Linux / Docker) -->
+    <PackageReference Include="Microsoft.Extensions.Hosting.WindowsServices" Version="10.0.*" />
   </ItemGroup>
 
   <ItemGroup>
