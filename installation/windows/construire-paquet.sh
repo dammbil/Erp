@@ -14,7 +14,7 @@ echo "==> Interface (React)"
 echo "==> Programme (.NET autonome win-x64)"
 dotnet run --project "$racine/backend/Erp.Core.Checks" -c Release
 dotnet publish "$racine/backend/Erp.Api/Erp.Api.csproj" -c Release -r win-x64 --self-contained true \
-  -p:PublishSingleFile=false -p:Version="$version" -o "$paquet/app"
+  -p:PublishSingleFile=false -p:Version="$version" -p:IncludeSourceRevisionInInformationalVersion=false -o "$paquet/app"
 rm -rf "$paquet/app/wwwroot" && cp -r "$racine/frontend/dist" "$paquet/app/wwwroot"
 
 echo "==> Scripts et documents"
