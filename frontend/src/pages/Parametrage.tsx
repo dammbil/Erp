@@ -128,7 +128,7 @@ export function ParamTable() {
   const affiche = (c: Champ, v: any) => {
     if (c.t === "bool") return v ? "✔" : "";
     if (c.opts) return c.opts.find((o) => o[0] === v)?.[1] ?? v;
-    if (c.ref) return l?.[c.ref]?.find((x: any) => x.id === v)?.libelle ?? "";
+    if (c.ref) return l?.[c.ref]?.find((x: any) => x.id === v)?.[c.refLabel ?? "libelle"] ?? "";
     return v;
   };
   async function save() {
@@ -186,7 +186,7 @@ function ChampsForm({ champs, obj, set, listes, seq }: { champs: Champ[]; obj: a
           return <Field key={c.k} label={c.l}><CompteSelect value={obj[c.k]} natures={c.natures} defaut={c.defaut} onChange={(v) => set({ ...obj, [c.k]: v })} /></Field>;
         }
         if (c.opts) return <Field key={c.k} label={c.l}><select {...b.select(c.k, false)}>{c.opts.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></Field>;
-        if (c.ref) return <Field key={c.k} label={c.l}><select {...b.select(c.k)}><Options items={listes?.[c.ref]} /></select></Field>;
+        if (c.ref) return <Field key={c.k} label={c.l}><select {...b.select(c.k)}><Options items={listes?.[c.ref]} label={c.refLabel ?? "libelle"} /></select></Field>;
         if (c.k === "code" && seq) return <Field key={c.k} label={c.l}><CodeAuto sequence={seq} value={obj.code} existant={obj.id > 0} onChange={(v) => set({ ...obj, code: v })} /></Field>;
         return <Field key={c.k} label={c.l}><input {...b.text(c.k)} /></Field>;
       })}
