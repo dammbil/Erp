@@ -55,12 +55,17 @@ import PrintPaie from "./print/PrintPaie";
 import { EtatsPaie, PaieMois, ParametresPaiePage, PretsSalaries, SimulateurPaie } from "./pages/RhPaie";
 import { CessionsSalaire, HeuresSup, Sanctions } from "./pages/RhRetenues";
 import PrintSanction from "./print/PrintSanction";
+import PrintBadges from "./print/PrintBadges";
+import EspaceEmploye from "./pages/EspaceEmploye";
+import { DemandesEmployes } from "./pages/RhEspace";
 import { Contrats, Employes, FicheEmploye, ParametresRh, TableauBordRh } from "./pages/Rh";
 import { HorairesRh, PlanningRh, Pointages, Pointeuses, PresenceJour, PresenceMois } from "./pages/RhPresence";
 import { Conges, SoldesConges } from "./pages/RhConges";
 import { Certificats, DeclarationRetenues, DettesFournisseurs, FactureAchatForm, FactureAchatView, FacturesAchatList, PaiementForm, PaiementsList, ReceptionsAFacturer } from "./pages/FacturesAchat";
 
-type Utilisateur = { login: string; nom: string; role: string; profil?: string | null; droits?: Droits };
+type Utilisateur = { login: string; nom: string; role: string; profil?: string | null; droits?: Droits; employeId?: number | null };
+/** Compte d'employé sans droit sur les modules : seul « Mon espace » est proposé. */
+export const espaceSeul = (u: Utilisateur | null) => !!u?.employeId && u.role !== "Admin" && !Object.values(u.droits ?? {}).some((d: any) => d?.lire);
 const AuthCtx = createContext<{ user: Utilisateur | null; setUser: (u: Utilisateur | null) => void }>({ user: null, setUser: () => {} });
 export const useAuth = () => useContext(AuthCtx);
 /** Droit de l'utilisateur connecté sur un module. */
@@ -80,6 +85,7 @@ type ModuleMenu = { id: string; titre: string; icone: string; sections: { titre?
 
 const MENU: ModuleMenu[] = [
   { id: "accueil", titre: "Tableau de bord", icone: "accueil", sections: [{ liens: [["/", "Tableau de bord"]] }] },
+  { id: "espace", titre: "Mon espace", icone: "rh", sections: [{ liens: [["/espace", "Mon espace"]] }] },
   { id: "referentiel", titre: "Référentiel", icone: "referentiel", sections: [{ liens: [["/tiers", "Tous les tiers"], ["/tiers?type=client", "Clients"], ["/tiers?type=fournisseur", "Fournisseurs"], ["/tiers?type=prospect", "Prospects"]] }] },
   { id: "stock", titre: "Articles & stock", icone: "stock", sections: [
     { titre: "Articles", liens: [["/articles", "Articles & prestations"], ["/stock/etat", "État du stock"]] },
@@ -90,7 +96,7 @@ const MENU: ModuleMenu[] = [
     { titre: "Fabrication", liens: [["/fabrication/ordres", "Ordres de fabrication"], ["/fabrication/ordres/nouveau", "Nouvel ordre"], ["/fabrication/charge", "Charge des postes"]] },
     { titre: "Données techniques", liens: [["/fabrication/nomenclatures", "Nomenclatures"], ["/fabrication/postes", "Postes de travail"]] }] },
   { id: "rh", titre: "Ressources humaines", icone: "rh", sections: [
-    { titre: "Personnel", liens: [["/rh", "Tableau de bord RH"], ["/rh/employes", "Employés"], ["/rh/contrats", "Contrats de travail"], ["/rh/sanctions", "Sanctions et mises à pied"]] },
+    { titre: "Personnel", liens: [["/rh", "Tableau de bord RH"], ["/rh/employes", "Employés"], ["/rh/contrats", "Contrats de travail"], ["/rh/demandes", "Demandes des employés"], ["/rh/sanctions", "Sanctions et mises à pied"]] },
     { titre: "Temps et présence", liens: [["/rh/presence/jour", "Présence journalière"], ["/rh/presence/mois", "Présence mensuelle et clôture"], ["/rh/presence/planning", "Planning"],
       ["/rh/presence/pointages", "Pointages"], ["/rh/heures-sup", "Heures supplémentaires"], ["/rh/presence/pointeuses", "Pointeuses"], ["/rh/presence/horaires", "Horaires, plannings types, fériés"]] },
     { titre: "Congés", liens: [["/rh/conges", "Congés et absences"], ["/rh/conges/soldes", "Soldes de congés"]] },
@@ -171,7 +177,8 @@ function Layout({ children }: { children: React.ReactNode }) {
   const [erreur, setErreur] = useState<string | null>(null);
   const navRef = useRef<HTMLElement>(null);
   const menuRef = useRef<HTMLButtonElement>(null);
-  const masque = (to: string) => (to === "/efactures" && listes && !listes.parametres.efactureActive)
+  const masque = (to: string) => (to === "/espace" && !user?.employeId) || (to === "/" && espaceSeul(user))
+    || (to === "/efactures" && listes && !listes.parametres.efactureActive)
     || (to === "/achats/tej" && listes && !listes.parametres.tejActif)
     || (to.startsWith("/caisse") && listes && !listes.parametres.caisseActive)
     || (to === "/caisse/sessions-pos" && listes && !listes.parametres.posActive)
@@ -259,7 +266,7 @@ function Layout({ children }: { children: React.ReactNode }) {
   if (apparence.theme === "bandeau") {
     const actif = modules.find((m) => m.id === (choisi ?? deRoute)) ?? modules.find((m) => m.id === deRoute) ?? modules[0];
     const contenu = moduleCourant && !peut(moduleCourant, "lire")
-      ? moduleCourant === "tableau-de-bord" ? <section className="carte workspace-welcome"><h1><span>Bienvenue</span> <span data-no-i18n>{user?.nom}</span></h1><p>Choisissez un module dans la barre du haut pour commencer.</p></section>
+      ? moduleCourant === "tableau-de-bord" ? espaceSeul(user) ? <Navigate to="/espace" replace /> : <section className="carte workspace-welcome"><h1><span>Bienvenue</span> <span data-no-i18n>{user?.nom}</span></h1><p>Choisissez un module dans la barre du haut pour commencer.</p></section>
       : <div className="alerte erreur" role="alert">Vous n'avez pas accès à ce module. Demandez à votre administrateur de l'ajouter à votre profil.</div>
       : children;
     return (
@@ -360,7 +367,7 @@ function Layout({ children }: { children: React.ReactNode }) {
           {erreur && <div className="alerte erreur" role="alert">{erreur}</div>}
           <ModulePageCtx.Provider value={setModulePage}>
             {moduleCourant && !peut(moduleCourant, "lire")
-              ? moduleCourant === "tableau-de-bord" ? <section className="carte workspace-welcome"><span className="workspace-welcome-icon"><Icone nom="grille" /></span><h1><span>Bienvenue</span> <span data-no-i18n>{user?.nom}</span></h1><p>Choisissez un module dans le menu pour commencer.</p><button className="btn primaire" onClick={() => setRecherche(true)}><Icone nom="recherche" />Rechercher une page</button></section>
+              ? moduleCourant === "tableau-de-bord" ? espaceSeul(user) ? <Navigate to="/espace" replace /> : <section className="carte workspace-welcome"><span className="workspace-welcome-icon"><Icone nom="grille" /></span><h1><span>Bienvenue</span> <span data-no-i18n>{user?.nom}</span></h1><p>Choisissez un module dans le menu pour commencer.</p><button className="btn primaire" onClick={() => setRecherche(true)}><Icone nom="recherche" />Rechercher une page</button></section>
               : <div className="alerte erreur" role="alert">Vous n'avez pas accès à ce module. Demandez à votre administrateur de l'ajouter à votre profil.</div>
               : children}
           </ModulePageCtx.Provider>
@@ -399,6 +406,8 @@ export default function App() {
         <Route path="/impression/contrat/:id" element={<PrintContratCommercial />} />
         <Route path="/impression/certificat/:id" element={<PrintCertificat />} />
         <Route path="/impression/rh/bulletin/:id" element={<PrintPaie />} />
+        <Route path="/impression/espace/bulletin/:id" element={<PrintPaie />} />
+        <Route path="/impression/badges" element={<PrintBadges />} />
         <Route path="/impression/rh/retenue/:id" element={<PrintPaie />} />
         <Route path="/impression/rh/sanction/:id" element={<PrintSanction />} />
         <Route path="/impression/rh/:type/:id" element={<PrintRh />} />
@@ -412,7 +421,9 @@ export default function App() {
           element={
             <Layout>
               <Routes>
-                <Route path="/" element={<Dashboard />} />
+                <Route path="/" element={espaceSeul(user) ? <Navigate to="/espace" replace /> : <Dashboard />} />
+                <Route path="/espace" element={<EspaceEmploye />} />
+                <Route path="/rh/demandes" element={<DemandesEmployes />} />
                 <Route path="/tiers" element={<TiersList />} />
                 <Route path="/tiers/nouveau" element={<TierForm />} />
                 <Route path="/tiers/:id" element={<TierForm />} />

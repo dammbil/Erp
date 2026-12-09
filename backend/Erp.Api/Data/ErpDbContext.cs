@@ -129,6 +129,7 @@ public class ErpDbContext(DbContextOptions<ErpDbContext> options) : DbContext(op
     public DbSet<CessionSalaire> CessionsSalaire => Set<CessionSalaire>();
     public DbSet<HeuresSupSaisie> HeuresSupSaisies => Set<HeuresSupSaisie>();
     public DbSet<SanctionDisciplinaire> SanctionsDisciplinaires => Set<SanctionDisciplinaire>();
+    public DbSet<DemandeEmploye> DemandesEmploye => Set<DemandeEmploye>();
     public DbSet<HistoriqueSalaire> HistoriquesSalaire => Set<HistoriqueSalaire>();
     public DbSet<PeriodePaie> PeriodesPaie => Set<PeriodePaie>();
     public DbSet<BulletinPaie> BulletinsPaie => Set<BulletinPaie>();
@@ -524,6 +525,7 @@ public class ErpDbContext(DbContextOptions<ErpDbContext> options) : DbContext(op
         m.Entity<RemboursementPret>().HasIndex(x => x.PretSalarieId);
         m.Entity<CessionSalaire>(e => { e.HasIndex(x => x.EmployeId); e.HasOne(x => x.Employe).WithMany().HasForeignKey(x => x.EmployeId).OnDelete(DeleteBehavior.Restrict); });
         m.Entity<HeuresSupSaisie>(e => { e.HasIndex(x => new { x.EmployeId, x.Date }); e.HasOne(x => x.Employe).WithMany().HasForeignKey(x => x.EmployeId).OnDelete(DeleteBehavior.Restrict); });
+        m.Entity<DemandeEmploye>(e => { e.HasIndex(x => new { x.EmployeId, x.Statut }); e.HasOne(x => x.Employe).WithMany().HasForeignKey(x => x.EmployeId).OnDelete(DeleteBehavior.Restrict); });
         m.Entity<SanctionDisciplinaire>(e => { e.HasIndex(x => x.EmployeId); e.HasOne(x => x.Employe).WithMany().HasForeignKey(x => x.EmployeId).OnDelete(DeleteBehavior.Restrict); });
         m.Entity<MouvementBanque>(e =>
         {
