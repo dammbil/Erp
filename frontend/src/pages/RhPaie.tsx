@@ -180,6 +180,24 @@ function Variables({ annee, mois, cloturee, onChange }: { annee: number; mois: n
   const [v, setV] = useState<any>(null);
   const [g, setG] = useState<any>(null);
   const [apercu, setApercu] = useState<any>(null);
+  const [choix, setChoix] = useState<Set<number>>(new Set());
+  const [filtre, setFiltre] = useState<number | null>(null);
+  const [lot, setLot] = useState<any>(null);
+  const [msg, setMsg] = useState<string | null>(null);
+  const visibles = (data ?? []).filter((x) => filtre == null || x.rubriqueId === filtre);
+  const cibles = choix.size ? visibles.filter((x) => choix.has(x.id)) : visibles;
+  const rubriquesSaisies = [...new Map((data ?? []).map((x) => [x.rubriqueId, x.rubrique])).entries()];
+  const apres = (r: any, verbe: string) => {
+    if (!r) return;
+    setChoix(new Set()); setLot(null); reload(); onChange();
+    setMsg(`${r.supprimes ?? r.modifies} élément(s) ${verbe}${r.figes ? ` · ${r.figes} laissé(s) tel(s) quel(s) (bulletin validé)` : ""}.`);
+  };
+  const supprimerLot = () => action(() => api.post("/rh/paie/variables/supprimer", { ids: cibles.map((x) => x.id) }), setErr,
+    `Supprimer ${cibles.length} élément(s) variable(s)${choix.size ? " sélectionné(s)" : filtre != null ? " de cette rubrique" : " du mois"} ?`).then((r) => apres(r, "supprimé(s)"));
+  const modifierLot = () => action(() => api.post("/rh/paie/variables/modifier", {
+    ids: cibles.map((x) => x.id), montant: lot.mode === "montant" ? lot.valeur : null, coefficient: lot.mode === "coefficient" ? lot.valeur : null,
+    note: lot.changerNote ? lot.note : null,
+  }), setErr).then((r) => apres(r, "modifié(s)"));
   const [err, setErr] = useState<string | null>(null);
   const rub = rubriques.find((r) => r.id === v?.rubriqueId);
   const corpsGroupe = (simulation: boolean) => ({ ...g, annee, mois, prime: g.prime === "autre" ? null : g.prime, simulation, note: g.note || null });
@@ -193,16 +211,32 @@ function Variables({ annee, mois, cloturee, onChange }: { annee: number; mois: n
       <div className="filtres">
         {!cloturee && <button className="btn primaire d-creer" onClick={() => setV({ annee, mois, employeId: null, rubriqueId: null, montant: 0, quantite: null, note: "" })}>+ Élément variable</button>}
         {!cloturee && <button className="btn d-creer" onClick={() => setG({ prime: "13", rubriqueId: null, calcul: "MoisSalaire", valeur: 1, prorata: true, reference: "annee", serviceId: null, remplacer: false, note: "" })}>Prime pour tous (13e, 14e mois…)</button>}
-        <span className="aide">Primes ponctuelles, commissions, heures saisies, rappels, retenues… Recalculez ensuite la paie.</span>
+        <span className="aide">Primes ponctuelles, commissions, heures saisies, rappels, retenues…</span>
       </div>
+      {(data?.length ?? 0) > 0 && <div className="filtres">
+        <select value={filtre ?? ""} onChange={(e) => { setFiltre(e.target.value ? Number(e.target.value) : null); setChoix(new Set()); }}>
+          <option value="">Toutes les rubriques</option>{rubriquesSaisies.map(([id, l]) => <option key={id} value={id}>{l}</option>)}</select>
+        <span style={{ flex: 1 }} />
+        {!cloturee && <>
+          <span className="aide">{choix.size ? `${choix.size} sélectionné(s)` : `${visibles.length} élément(s) affiché(s)`}</span>
+          <button className="btn d-modifier" disabled={!cibles.length} onClick={() => { setErr(null); setLot({ mode: "montant", valeur: cibles[0]?.montant ?? 0, changerNote: false, note: "" }); }}>
+            Modifier {choix.size ? "la sélection" : "tout"}</button>
+          <button className="btn d-supprimer" disabled={!cibles.length} onClick={supprimerLot}>Supprimer {choix.size ? "la sélection" : "tout"}</button>
+        </>}
+      </div>}
       <Erreur msg={err} />
+      {msg && <div className="alerte succes">{msg}</div>}
       <table className="table">
-        <thead><tr><th>Employé</th><th>Rubrique</th><th>Type</th><th className="num">Montant / taux</th><th className="num">Quantité</th><th>Note</th><th>Saisi par</th><th></th></tr></thead>
+        <thead><tr><th style={{ width: 30 }}>{!cloturee && <input type="checkbox" checked={visibles.length > 0 && visibles.every((x) => choix.has(x.id))}
+          onChange={(e) => setChoix(new Set(e.target.checked ? visibles.map((x) => x.id) : []))} />}</th><th>Employé</th><th>Rubrique</th><th>Type</th><th className="num">Montant / taux</th><th className="num">Quantité</th><th>Note</th><th>Saisi par</th><th></th></tr></thead>
         <tbody>
-          {data?.map((x) => <tr key={x.id}><td>{x.employe}</td><td>{x.rubrique}</td><td>{TYPES_RUB[x.type]}</td><td className="num">{m3(x.montant)}</td><td className="num">{x.quantite ?? ""}</td><td>{x.note}</td>
-            <td className="aide">{x.utilisateur}</td><td>{!cloturee && <button className="btn petit lien d-supprimer" onClick={() => action(() => api.del(`/rh/paie/variables/${x.id}`), setErr, "Supprimer ?").then(() => { reload(); onChange(); })}>✕</button>}</td></tr>)}
-          {data?.length === 0 && <tr><td colSpan={8} className="vide">Aucun élément variable ce mois.</td></tr>}
+          {visibles.map((x) => <tr key={x.id} className={cloturee ? "" : "clic"} onClick={() => !cloturee && (setErr(null), setV({ ...x }))}>
+            <td onClick={(e) => e.stopPropagation()}>{!cloturee && <input type="checkbox" checked={choix.has(x.id)}
+              onChange={(e) => { const n = new Set(choix); if (e.target.checked) n.add(x.id); else n.delete(x.id); setChoix(n); }} />}</td><td>{x.employe}</td><td>{x.rubrique}</td><td>{TYPES_RUB[x.type]}</td><td className="num">{m3(x.montant)}</td><td className="num">{x.quantite ?? ""}</td><td>{x.note}</td>
+            <td className="aide">{x.utilisateur}</td><td onClick={(e) => e.stopPropagation()}>{!cloturee && <button className="btn petit lien d-supprimer" onClick={() => action(() => api.del(`/rh/paie/variables/${x.id}`), setErr, "Supprimer ?").then(() => { reload(); onChange(); })}>✕</button>}</td></tr>)}
+          {visibles.length === 0 && <tr><td colSpan={9} className="vide">Aucun élément variable ce mois.</td></tr>}
         </tbody>
+        {visibles.length > 1 && <tfoot><tr><th colSpan={4}>Total {filtre != null ? "de la rubrique" : ""}</th><th className="num">{m3(visibles.reduce((t, x) => t + x.montant, 0))}</th><th colSpan={4}></th></tr></tfoot>}
       </table>
       {g && (
         <Modal titre={`Prime pour tous — paie de ${MOIS[mois]} ${annee}`} onClose={() => { setG(null); setApercu(null); }} large>
@@ -243,16 +277,32 @@ function Variables({ annee, mois, cloturee, onChange }: { annee: number; mois: n
         </Modal>
       )}
       {v && (
-        <Modal titre={`Élément variable — ${MOIS[mois]} ${annee}`} onClose={() => setV(null)}>
+        <Modal titre={`${v.id ? `${v.employe} — ` : "Élément variable — "}${MOIS[mois]} ${annee}`} onClose={() => setV(null)}>
           <Erreur msg={err} />
           <div className="form-grille">
-            <Field label="Employé" large><ChoixEmploye value={v.employeId} onChange={(x) => setV({ ...v, employeId: x })} /></Field>
+            {!v.id && <Field label="Employé" large><ChoixEmploye value={v.employeId} onChange={(x) => setV({ ...v, employeId: x })} /></Field>}
             <Field label="Rubrique" large><select {...bind(v, setV).select("rubriqueId")}><Options items={rubriques} label={(r) => `${r.code} — ${r.libelle}`} vide="—" /></select></Field>
             <Field label={rub?.mode === "PourcentageBase" ? "Taux (% du salaire de base)" : rub?.mode === "QuantiteTaux" ? "Taux unitaire (vide = taux de la rubrique)" : "Montant"}><input {...bind(v, setV).num("montant")} /></Field>
             {rub?.mode === "QuantiteTaux" && <Field label="Quantité (heures, pièces…)"><input type="number" value={v.quantite ?? ""} onChange={(e) => setV({ ...v, quantite: e.target.value === "" ? null : Number(e.target.value) })} /></Field>}
             <Field label="Note" large><input {...bind(v, setV).text("note")} /></Field>
           </div>
-          <div className="modal-actions"><button className="btn primaire" onClick={() => action(() => api.post("/rh/paie/variables", v), setErr).then((r) => { if (r) { setV(null); reload(); onChange(); } })}>Enregistrer</button></div>
+          <div className="modal-actions"><button className="btn primaire" onClick={() => action(() => (v.id ? api.put(`/rh/paie/variables/${v.id}`, v) : api.post("/rh/paie/variables", v)), setErr)
+            .then((r) => { if (r) { setV(null); reload(); onChange(); } })}>Enregistrer</button></div>
+        </Modal>
+      )}
+      {lot && (
+        <Modal titre={`Modifier ${cibles.length} élément(s) variable(s)`} onClose={() => setLot(null)}>
+          <Erreur msg={err} />
+          <div className="form-grille">
+            <Field label="Changement"><select value={lot.mode} onChange={(e) => setLot({ ...lot, mode: e.target.value, valeur: e.target.value === "coefficient" ? 1 : cibles[0]?.montant ?? 0 })}>
+              <option value="montant">Nouveau montant pour tous</option><option value="coefficient">Multiplier le montant par</option><option value="aucun">Ne pas changer le montant</option></select></Field>
+            {lot.mode !== "aucun" && <Field label={lot.mode === "montant" ? "Montant" : "Coefficient"} aide={lot.mode === "coefficient" ? "Ex. 0,5 pour la moitié, 1,1 pour +10 %" : undefined}>
+              <input type="number" step={lot.mode === "coefficient" ? 0.05 : 1} value={lot.valeur} onChange={(e) => setLot({ ...lot, valeur: Number(e.target.value) })} /></Field>}
+            <Field label="Note"><label><input type="checkbox" checked={lot.changerNote} onChange={(e) => setLot({ ...lot, changerNote: e.target.checked })} /> remplacer la note</label></Field>
+            {lot.changerNote && <Field label="Nouvelle note" large><input value={lot.note} onChange={(e) => setLot({ ...lot, note: e.target.value })} /></Field>}
+          </div>
+          <p className="aide">Les éléments des bulletins validés ne sont pas modifiés ; les bulletins en brouillon sont recalculés.</p>
+          <div className="modal-actions"><button className="btn primaire" disabled={lot.mode === "aucun" && !lot.changerNote} onClick={modifierLot}>Appliquer</button></div>
         </Modal>
       )}
     </>
