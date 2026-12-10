@@ -427,6 +427,17 @@ Eq(true, netOk, "TEJ net servi = TTC − RS");
     var inv2 = PaieTunisie.BrutPourNet(pp, fam, 2000m, [new("NS", "Transport non soumis", TypeRubrique.Gain, 50, false, false)]);
     Eq(true, inv2.Resultat.NetAPayer >= 2000m && inv2.Resultat.NetAPayer < 2000.002m, "Paie : net → brut au millime avec famille et indemnité non soumise");
 
+    // ---------------------------------------------------------------- Prime en mois de salaire net
+    {
+        var sitP = new SituationPaie(true, [new EnfantCalcul(), new EnfantCalcul()], 0, "Cdi", 0.5m);
+        List<ElementCalcul> baseP = [new("SB", "Salaire de base", TypeRubrique.Gain, 2000m, true, true)];
+        var netMois = PaieTunisie.Calculer(pp, sitP, baseP).NetAPayer;
+        var primeB = PrimeNette.BrutPour(els => PaieTunisie.Calculer(pp, sitP, els), baseP, netMois);
+        var avec = PaieTunisie.Calculer(pp, sitP, [.. baseP, new("13M", "13e mois", TypeRubrique.Gain, primeB, true, true, Exceptionnelle: true)]).NetAPayer;
+        Eq(netMois * 2, avec, "Prime nette : un mois de net en plus, au millime");
+        Eq(true, primeB > netMois, "Prime nette : prime brute supérieure au net visé");
+    }
+
     // ---------------------------------------------------------------- Classeur Excel
     var octets = Xlsx.Ecrire([new FeuilleXlsx("Tiers", [new("Code"), new("Raison sociale", 30), new("Créé le", 12, "date"), new("Plafond", 12, "montant"), new("Client")],
         [["00123", "Société <A & B>", new DateOnly(2026, 12, 10), 1500.5m, true], [null, "Sans code", null, 0m, false]])]);
