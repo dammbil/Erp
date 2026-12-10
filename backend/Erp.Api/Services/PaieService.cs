@@ -155,17 +155,7 @@ public class PaieService(ErpDbContext db, PresenceService presence)
                     elements.Add(new(pr.Type == TypePret.Avance ? "AVANCE" : "PRET", $"{(pr.Type == TypePret.Avance ? "Avance sur salaire" : "Remboursement de prêt")} du {pr.Date:dd/MM/yyyy} (reste {reste - r:0.000})",
                         TypeRubrique.Retenue, r, false, false, PretId: pr.Id, Ordre: 850));
             }
-            var mesAyants = ayants.Where(a => a.EmployeId == e.Id).ToList();
-            var enfants = mesAyants.Any(a => a.Lien == "Enfant")
-                // Enfant de moins de 20 ans, étudiant de moins de 25 ans (non boursier : déduction majorée), handicapé quel que soit l'âge
-                ? mesAyants.Where(a => a.Lien == "Enfant" && (a.Handicape || a.DateNaissance == null || Age(a.DateNaissance, au) < 20 || (a.Scolarise && Age(a.DateNaissance, au) < 25)))
-                    .Select(a => new EnfantCalcul(a.Scolarise && Age(a.DateNaissance, au) >= 20, a.Handicape)).ToList()
-                : Enumerable.Range(0, Math.Max(0, e.EnfantsACharge)).Select(_ => new EnfantCalcul()).ToList();
-            var parents = mesAyants.Count(a => a.Lien == "Parent");
-            // Jordanie : le conjoint est une personne à charge quel que soit le sexe du salarié (exonération « personnes à charge » unique)
-            var chef = e.ChefDeFamille || (e.SituationFamiliale == SituationFamiliale.Marie && (MoteurPaie.Jordanie(p) ? !e.ConjointSalarie : e.Sexe == Sexe.Homme));
-            var situation = new SituationPaie(chef, enfants, parents, contrat?.Type.ToString(), rh.TauxAccidentTravail,
-                ExonerationsSupplementaires: e.ExonerationsSupplementaires);
+            var situation = Situation(p, e, contrat, ayants.Where(a => a.EmployeId == e.Id).ToList(), rh.TauxAccidentTravail, au);
             var res = MoteurPaie.Calculer(p, situation, elements);
             // Cessions, saisies et pensions : dans la quotité du net restant après les autres retenues
             var mesCessions = cessions.Where(x => x.EmployeId == e.Id).ToList();
@@ -197,7 +187,7 @@ public class PaieService(ErpDbContext db, PresenceService presence)
             else db.LignesBulletin.RemoveRange(b.Lignes);
             b.Matricule = e.Matricule; b.NomComplet = e.NomComplet; b.Cin = e.Cin; b.NumeroCnss = e.NumeroCnss; b.Service = e.Service?.Libelle; b.Fonction = e.Fonction?.Libelle;
             b.Categorie = contrat?.Categorie ?? e.Categorie; b.Echelon = contrat?.Echelon ?? e.Echelon; b.TypeContrat = contrat?.Type.ToString();
-            b.SituationFamiliale = e.SituationFamiliale.ToString(); b.EnfantsACharge = enfants.Count; b.ChefDeFamille = chef; b.DateEmbauche = e.DateAnciennete ?? e.DateEmbauche;
+            b.SituationFamiliale = e.SituationFamiliale.ToString(); b.EnfantsACharge = situation.Enfants.Count; b.ChefDeFamille = situation.ChefDeFamille; b.DateEmbauche = e.DateAnciennete ?? e.DateEmbauche;
             var enVigueur = SalaireAu(e, contrat, hist, au);
             b.TypeSalaire = enVigueur.Type; b.SalaireBase = enVigueur.Salaire; b.TauxHoraire = t.TauxHoraire; b.HeuresHebdomadaires = heuresHebdo;
             b.ModePaiement = e.ModePaiementSalaire; b.Rib = e.Rib;
@@ -229,6 +219,23 @@ public class PaieService(ErpDbContext db, PresenceService presence)
     }
 
     static int Age(DateOnly? naissance, DateOnly au) => naissance == null ? 0 : au.Year - naissance.Value.Year - (au < naissance.Value.AddYears(au.Year - naissance.Value.Year) ? 1 : 0);
+
+    /// <summary>Situation familiale et fiscale de l'employé à une date : chef de famille, enfants et parents à charge, contrat.</summary>
+    public static SituationPaie Situation(ParametresPaie p, Employe e, ContratTravail? contrat, List<AyantDroit> mesAyants, decimal tauxAt, DateOnly au)
+    {
+        var enfants = mesAyants.Any(a => a.Lien == "Enfant")
+            // Enfant de moins de 20 ans, étudiant de moins de 25 ans (non boursier : déduction majorée), handicapé quel que soit l'âge
+            ? mesAyants.Where(a => a.Lien == "Enfant" && (a.Handicape || a.DateNaissance == null || Age(a.DateNaissance, au) < 20 || (a.Scolarise && Age(a.DateNaissance, au) < 25)))
+                .Select(a => new EnfantCalcul(a.Scolarise && Age(a.DateNaissance, au) >= 20, a.Handicape)).ToList()
+            : Enumerable.Range(0, Math.Max(0, e.EnfantsACharge)).Select(_ => new EnfantCalcul()).ToList();
+        var parents = mesAyants.Count(a => a.Lien == "Parent");
+        // Jordanie : le conjoint est une personne à charge quel que soit le sexe du salarié (exonération « personnes à charge » unique)
+        var chef = e.ChefDeFamille || (e.SituationFamiliale == SituationFamiliale.Marie && (MoteurPaie.Jordanie(p) ? !e.ConjointSalarie : e.Sexe == Sexe.Homme));
+        return new SituationPaie(chef, enfants, parents, contrat?.Type.ToString(), tauxAt, ExonerationsSupplementaires: e.ExonerationsSupplementaires);
+    }
+
+    /// <summary>Calcul du bulletin selon le pays (moteur de paie).</summary>
+    public static ResultatPaie CalculerPaie(ParametresPaie p, SituationPaie s, IReadOnlyList<ElementCalcul> elements) => MoteurPaie.Calculer(p, s, elements);
 
     record Temps(decimal JoursTravailles, decimal JoursAbsence, decimal JoursConges, decimal Heures, decimal HeuresSup, decimal HeuresNuit, decimal TauxHoraire);
 

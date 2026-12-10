@@ -224,6 +224,9 @@ public class PaieController(ErpDbContext db, PaieService paie, RhService rh) : C
             .Select(v => v.EmployeId).ToListAsync()).ToHashSet();
         var p = await paie.Parametres();
         var rhp = await db.ParametresRh.AsNoTracking().FirstOrDefaultAsync();
+        var ayants = g.Calcul == "MoisSalaireNet"
+            ? (await db.AyantsDroit.AsNoTracking().Where(a => ids.Contains(a.EmployeId) && a.ACharge).ToListAsync()).GroupBy(a => a.EmployeId).ToDictionary(x => x.Key, x => x.ToList())
+            : [];
         // Période de référence du prorata : l'année civile du mois choisi (ou les 12 mois finissant ce mois-ci)
         var refDebut = g.Reference == "12mois" ? fin.AddMonths(-12).AddDays(1) : new DateOnly(g.Annee, 1, 1);
         var refFin = g.Reference == "12mois" ? fin : new DateOnly(g.Annee, 12, 31);
@@ -244,10 +247,24 @@ public class PaieController(ErpDbContext db, PaieService paie, RhService rh) : C
             var de = e.DateEmbauche > refDebut ? e.DateEmbauche : refDebut;
             var a = e.DateSortie != null && e.DateSortie < refFin ? e.DateSortie.Value : refFin;
             var fraction = !g.Prorata ? 1m : a < de ? 0m : Math.Round((decimal)(a.DayNumber - de.DayNumber + 1) / jours, 4);
-            var brut = g.Calcul switch { "MoisSalaire" => mensuel * g.Valeur, "PourcentageBase" => mensuel * g.Valeur / 100m, _ => g.Valeur };
-            var montant = Montant.A3(brut * fraction);
+            decimal? netMensuel = null, netPrime = null;
+            decimal montant;
+            if (g.Calcul == "MoisSalaireNet")
+            {
+                // Prime brute telle que le salarié touche en plus N mois de son salaire net (salaire de base seul, sa situation familiale)
+                var sit = PaieService.Situation(p, e, contrats.GetValueOrDefault(e.Id), ayants.GetValueOrDefault(e.Id) ?? [], rhp?.TauxAccidentTravail ?? 0, fin);
+                List<ElementCalcul> baseEl = [new("SB", "Salaire de base", TypeRubrique.Gain, Montant.A3(mensuel), true, true)];
+                netMensuel = PaieService.CalculerPaie(p, sit, baseEl).NetAPayer;
+                netPrime = Montant.A3(netMensuel.Value * g.Valeur * fraction);
+                montant = PrimeNette.BrutPour(els => PaieService.CalculerPaie(p, sit, els), baseEl, netPrime.Value, rub.Libelle);
+            }
+            else
+            {
+                var brut = g.Calcul switch { "MoisSalaire" => mensuel * g.Valeur, "PourcentageBase" => mensuel * g.Valeur / 100m, _ => g.Valeur };
+                montant = Montant.A3(brut * fraction);
+            }
             var statut = valides.Contains(e.Id) ? "Bulletin validé : ignoré" : deja.Contains(e.Id) ? (g.Remplacer ? "Remplacé" : "Déjà saisi : ignoré") : montant <= 0 ? "Montant nul : ignoré" : "Ajouté";
-            lignes.Add(new { e.Id, e.Matricule, Employe = e.Prenom + " " + e.Nom, Salaire = Montant.A3(mensuel), Type = sv.Type, Fraction = fraction, Montant = montant, Statut = statut });
+            lignes.Add(new { e.Id, e.Matricule, Employe = e.Prenom + " " + e.Nom, Salaire = Montant.A3(mensuel), Type = sv.Type, Fraction = fraction, NetMensuel = netMensuel, NetPrime = netPrime, Montant = montant, Statut = statut });
             if (!statut.EndsWith("ignoré")) total += montant;
             if (g.Simulation || statut.EndsWith("ignoré")) { if (statut.EndsWith("ignoré")) ignores++; continue; }
             if (statut == "Remplacé")
@@ -259,7 +276,8 @@ public class PaieController(ErpDbContext db, PaieService paie, RhService rh) : C
             db.ElementsVariablesPaie.Add(new ElementVariablePaie
             {
                 EmployeId = e.Id, Annee = g.Annee, Mois = g.Mois, RubriqueId = rub.Id, Montant = montant, Utilisateur = Login,
-                Note = g.Note ?? (g.Calcul == "MoisSalaire" ? $"{g.Valeur:0.##} mois de salaire{(g.Prorata && fraction < 1 ? $" × {fraction:0.####} (prorata)" : "")}" : null),
+                Note = g.Note ?? (g.Calcul == "MoisSalaire" ? $"{g.Valeur:0.##} mois de salaire{(g.Prorata && fraction < 1 ? $" × {fraction:0.####} (prorata)" : "")}"
+                    : g.Calcul == "MoisSalaireNet" ? $"{g.Valeur:0.##} mois de salaire net ({netPrime:0.000} net){(g.Prorata && fraction < 1 ? $", prorata {fraction:0.####}" : "")}" : null),
             });
         }
         if (!g.Simulation)
