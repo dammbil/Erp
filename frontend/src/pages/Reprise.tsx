@@ -2,26 +2,27 @@ import { useEffect, useState } from "react";
 import { api } from "../api";
 import { Erreur, Field, Info, Options, PageHeader, action, bind, useListes } from "../ui";
 
-type Source = "dolibarr" | "odoo" | "sage" | "asm";
+type Source = "excel" | "dolibarr" | "odoo" | "sage" | "asm";
 const SOURCES: { code: Source; nom: string; resume: string }[] = [
+  { code: "excel", nom: "Fichiers Excel", resume: "Import et export par classeur Excel (.xlsx)" },
   { code: "dolibarr", nom: "Dolibarr", resume: "API REST (clé API d'un utilisateur)" },
   { code: "odoo", nom: "Odoo", resume: "API JSON-RPC (v13 à v18, en ligne ou sur site)" },
   { code: "sage", nom: "Sage 100", resume: "Base SQL Server de la société (Gestion commerciale i7, 100c, 100cloud)" },
   { code: "asm", nom: "ASM", resume: "Base SQL Server d'ASM (gestion commerciale et caisse de supérette)" },
 ];
 
-/** Paramétrage › Migration : reprise des données de Dolibarr, Odoo, Sage 100 ou ASM, en lecture seule, relançable sans doublon. */
+/** Paramétrage › Migration : import / export Excel et reprise des données de Dolibarr, Odoo, Sage 100 ou ASM, relançable sans doublon. */
 export default function Reprise() {
-  const [source, setSource] = useState<Source>(() => (new URLSearchParams(window.location.search).get("source") as Source) || "dolibarr");
+  const [source, setSource] = useState<Source>(() => (new URLSearchParams(window.location.search).get("source") as Source) || "excel");
   return (
     <>
-      <PageHeader titre="Migration — reprise des données d'un autre logiciel" />
+      <PageHeader titre="Migration — import, export et reprise des données" />
       <div className="onglets">
         {SOURCES.map((x) => (
           <button key={x.code} className={source === x.code ? "actif" : ""} onClick={() => setSource(x.code)} title={x.resume}>{x.nom}</button>
         ))}
       </div>
-      {source === "dolibarr" ? <RepriseDolibarr /> : <RepriseExterne key={source} source={source} />}
+      {source === "excel" ? <RepriseExcel /> : source === "dolibarr" ? <RepriseDolibarr /> : <RepriseExterne key={source} source={source} />}
     </>
   );
 }
@@ -256,6 +257,122 @@ function RepriseDolibarr() {
           <li>Non repris : lots sans détail dans Dolibarr ou sans date limite obligatoire (signalés dans le journal), catégories, factures fournisseurs, commandes et propositions commerciales.</li>
         </ul>
       </div>
+    </>
+  );
+}
+
+/**
+ * Migration par fichiers Excel : modèle à remplir, export des données au même format (réimportable), analyse d'un classeur
+ * puis import des feuilles choisies. Plan comptable et employés sont importés aussitôt, le reste par le moteur de reprise.
+ */
+function RepriseExcel() {
+  const [feuilles, setFeuilles] = useState<any[]>([]);
+  const [exp, setExp] = useState<any>({ choix: [] as string[], du: "", au: "" });
+  const [analyse, setAnalyse] = useState<any>(null);
+  const [choix, setChoix] = useState<Set<string>>(new Set());
+  const [opt, setOpt] = useState<any>({ mettreAJour: false, facturesDepuis: "" });
+  const [resultats, setResultats] = useState<any[] | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [envoi, setEnvoi] = useState(false);
+  const etat = useEtatReprise();
+  useEffect(() => { api.get("/reprise/excel/feuilles").then(setFeuilles).catch(() => {}); }, []);
+
+  const analyser = async (f?: File | null) => {
+    if (!f) return;
+    setErr(null); setAnalyse(null); setResultats(null); setEnvoi(true);
+    const fd = new FormData(); fd.append("fichier", f);
+    try {
+      const r = await api.envoyer("/reprise/excel/analyser", fd);
+      setAnalyse(r);
+      setChoix(new Set(r.analyse.filter((a: any) => a.lignes > 0 && a.manquantes.length === 0 && !["lignesfactures", "lignesachats"].includes(a.cle)).map((a: any) => a.cle)));
+    } catch (e: any) { setErr(e.message); } finally { setEnvoi(false); }
+  };
+  const lancer = () => action(() => api.post("/reprise/excel/lancer", {
+    jeton: analyse.jeton, feuilles: [...choix], mettreAJour: opt.mettreAJour, facturesDepuis: opt.facturesDepuis || null,
+  }), setErr, "Importer les feuilles choisies ? L'import est relançable : ce qui existe déjà (même code, même numéro) n'est pas recréé.").then((r: any) => r && setResultats(r.resultats));
+  const urlExport = `/api/reprise/excel/export?${new URLSearchParams({ feuilles: exp.choix.join(","), ...(exp.du ? { du: exp.du } : {}), ...(exp.au ? { au: exp.au } : {}) })}`;
+  const basculer = (s: Set<string>, k: string) => { const n = new Set(s); if (n.has(k)) n.delete(k); else n.add(k); return n; };
+  const principales = feuilles.filter((f) => !["lignesfactures", "lignesachats", "reglements"].includes(f.cle));
+
+  return (
+    <>
+      <Info>Migration par fichiers : téléchargez le modèle (une feuille par type de données, avec une notice), remplissez-le ou collez-y vos données,
+        puis importez-le. L'export produit le même classeur à partir des données de l'ERP : il se modifie dans Excel et se réimporte tel quel.</Info>
+      <div className="carte">
+        <h2>1. Modèle et export</h2>
+        <div className="filtres">
+          <a className="btn" href="/api/reprise/excel/modele">Télécharger le modèle vide</a>
+        </div>
+        <p className="aide">Exporter les données actuelles (toutes les feuilles si rien n'est coché) :</p>
+        <div className="jours-repos" style={{ flexWrap: "wrap", gap: "6px 16px", display: "flex" }}>
+          {principales.map((f) => <label key={f.cle}><input type="checkbox" checked={exp.choix.includes(f.cle)}
+            onChange={() => setExp({ ...exp, choix: exp.choix.includes(f.cle) ? exp.choix.filter((x: string) => x !== f.cle) : [...exp.choix, f.cle,
+              ...(f.cle === "factures" ? ["lignesfactures", "reglements"] : f.cle === "facturesachat" ? ["lignesachats"] : [])] })} /> {f.nom}</label>)}
+        </div>
+        <div className="filtres" style={{ marginTop: 8 }}>
+          <Field label="Factures du"><input type="date" value={exp.du} onChange={(e) => setExp({ ...exp, du: e.target.value })} /></Field>
+          <Field label="au"><input type="date" value={exp.au} onChange={(e) => setExp({ ...exp, au: e.target.value })} /></Field>
+          <a className="btn primaire" href={urlExport}>Exporter en Excel</a>
+        </div>
+      </div>
+
+      <div className="carte">
+        <h2>2. Importer un classeur</h2>
+        <div className="filtres">
+          <input type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onChange={(e) => analyser(e.target.files?.[0])} disabled={envoi} />
+          {envoi && <span className="aide">Lecture du fichier…</span>}
+        </div>
+        <Erreur msg={err} />
+        {analyse && <>
+          <p className="aide">Fichier « {analyse.fichier} » : {analyse.analyse.length} feuille(s) reconnue(s){analyse.ignorees.length ? ` · ignorée(s) : ${analyse.ignorees.join(", ")}` : ""}.</p>
+          <table className="table">
+            <thead><tr><th></th><th>Feuille</th><th className="num">Lignes</th><th>Colonnes reconnues</th><th>Anomalies</th></tr></thead>
+            <tbody>
+              {analyse.analyse.map((a: any) => {
+                const lignesSeules = ["lignesfactures", "lignesachats", "reglements"].includes(a.cle);
+                return (
+                  <tr key={a.cle}>
+                    <td>{lignesSeules ? null : <input type="checkbox" disabled={a.manquantes.length > 0 || a.lignes === 0} checked={choix.has(a.cle)} onChange={() => setChoix(basculer(choix, a.cle))} />}</td>
+                    <td><b>{a.modele}</b>{a.feuille !== a.modele && <div className="aide">feuille « {a.feuille} »</div>}{lignesSeules && <div className="aide">importée avec {a.cle === "lignesachats" ? "les factures fournisseurs" : "les factures"}</div>}</td>
+                    <td className="num">{a.lignes}</td>
+                    <td className="aide">{a.reconnues.join(", ")}{a.inconnues.length > 0 && <div>Non utilisées : {a.inconnues.join(", ")}</div>}</td>
+                    <td>{a.manquantes.length > 0 && <div className="erreur-texte" style={{ color: "#b42318" }}>Colonnes obligatoires absentes : {a.manquantes.join(", ")}</div>}
+                      {a.erreurs.map((e: string, i: number) => <div key={i} className="aide">{e}</div>)}
+                      {a.manquantes.length === 0 && a.erreurs.length === 0 && <span className="aide">—</span>}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+          {choix.has("reglements") || analyse.analyse.some((a: any) => a.cle === "reglements") ? (
+            <label style={{ display: "block", margin: "6px 0" }}><input type="checkbox" checked={choix.has("reglements")} onChange={() => setChoix(basculer(choix, "reglements"))} /> Importer aussi les règlements clients (feuille « Règlements »)</label>
+          ) : null}
+          <div className="form-grille">
+            <Field label="Mettre à jour l'existant" aide="Sinon, ce qui existe déjà (même code, même numéro) est laissé tel quel"><input type="checkbox" checked={opt.mettreAJour} onChange={(e) => setOpt({ ...opt, mettreAJour: e.target.checked })} /></Field>
+            <Field label="Factures à partir du" aide="Vide : toutes"><input type="date" value={opt.facturesDepuis} onChange={(e) => setOpt({ ...opt, facturesDepuis: e.target.value })} /></Field>
+          </div>
+          {choix.has("stocks") && <Info>Stocks : l'ERP est ramené aux quantités du fichier par un bon de correction par dépôt.</Info>}
+          <div className="filtres"><button className="btn primaire" disabled={choix.size === 0 || etat?.enCours} onClick={lancer}>Importer ({choix.size} feuille(s))</button></div>
+        </>}
+        {resultats && resultats.length > 0 && (
+          <table className="table" style={{ marginTop: 10 }}>
+            <thead><tr><th>Feuille</th><th className="num">Créés</th><th className="num">Mis à jour</th><th className="num">Ignorés</th><th>Anomalies</th></tr></thead>
+            <tbody>{resultats.map((r: any) => <tr key={r.feuille}><td>{r.feuille}</td><td className="num">{r.crees}</td><td className="num">{r.misAJour}</td><td className="num">{r.ignores}</td>
+              <td className="aide">{r.anomalies.slice(0, 30).map((a: string, i: number) => <div key={i}>{a}</div>)}{r.anomalies.length > 30 ? `… ${r.anomalies.length - 30} autre(s)` : ""}</td></tr>)}</tbody>
+          </table>
+        )}
+      </div>
+      <Avancement etat={etat} />
+
+      <details className="carte">
+        <summary><b>Feuilles et colonnes du modèle</b></summary>
+        {feuilles.map((f) => (
+          <div key={f.cle} style={{ marginTop: 10 }}>
+            <b>{f.nom}</b> <span className="aide">— {f.description}</span>
+            <div className="aide">{f.colonnes.map((c: any) => `${c.entete}${c.obligatoire ? " *" : ""}`).join(" · ")}</div>
+          </div>
+        ))}
+      </details>
     </>
   );
 }

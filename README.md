@@ -112,6 +112,14 @@ Application : http://localhost:8090 — connexion avec `ERP_ADMIN_LOGIN` / `ERP_
 La base est créée et alimentée au premier démarrage (TVA 19/13/7/0 %, timbre 1 DT, modes de paiement, retenues, banques, formes juridiques…).
 **Les taux de retenue et seuils fournis sont des exemples : vérifiez-les selon la loi de finances en vigueur.**
 
+## Migration par fichiers Excel
+
+Administration › Migration › **Fichiers Excel** : modèle `.xlsx` (une feuille par type de données et une notice), export des données
+de l'ERP au même format, puis import après analyse (colonnes reconnues, obligatoires manquantes, valeurs invalides). Feuilles :
+Tiers, Dépôts, Familles, Articles, Stocks (par lot), Factures + Lignes factures + Règlements, Factures fournisseurs + Lignes achats,
+Plan comptable, Employés. Les en-têtes courants sont reconnus (« Réf », « PU HT », « MF », « Qté »…), dates et nombres au format
+français ou Excel. L'import est relançable sans doublon (même code, même numéro), avec mise à jour de l'existant en option.
+
 ## Installation sur Windows (sans Docker)
 
 Un paquet autonome installe l'ERP comme **service Windows** (démarrage automatique, redémarrage en cas d'arrêt) avec
