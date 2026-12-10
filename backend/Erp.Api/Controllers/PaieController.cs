@@ -273,6 +273,81 @@ public class PaieController(ErpDbContext db, PaieService paie, RhService rh) : C
         return new { Rubrique = rub.Libelle, Lignes = lignes, Total = total, Crees = crees, Remplaces = remplaces, Ignores = ignores };
     }
 
+    /// <summary>Éléments modifiables : bulletin du mois non validé et période non clôturée. Rend les éléments et les employés dont le bulletin est figé.</summary>
+    async Task<(List<ElementVariablePaie> Ok, int Figes)> Modifiables(List<int> ids)
+    {
+        var l = await db.ElementsVariablesPaie.Where(v => ids.Contains(v.Id)).ToListAsync();
+        var res = new List<ElementVariablePaie>(); var figes = 0;
+        foreach (var g in l.GroupBy(v => (v.Annee, v.Mois)))
+        {
+            if (await db.PeriodesPaie.AnyAsync(p => p.Annee == g.Key.Annee && p.Mois == g.Key.Mois && p.Statut == StatutPeriodePaie.Cloturee)) { figes += g.Count(); continue; }
+            var emp = g.Select(v => v.EmployeId).Distinct().ToList();
+            var valides = (await db.BulletinsPaie.Where(b => b.Annee == g.Key.Annee && b.Mois == g.Key.Mois && emp.Contains(b.EmployeId) && b.Statut != StatutBulletin.Brouillon)
+                .Select(b => b.EmployeId).ToListAsync()).ToHashSet();
+            foreach (var v in g) if (valides.Contains(v.EmployeId)) figes++; else res.Add(v);
+        }
+        return (res, figes);
+    }
+
+    async Task RecalculerApres(List<ElementVariablePaie> l)
+    {
+        foreach (var g in l.GroupBy(v => (v.Annee, v.Mois)))
+        {
+            var emp = g.Select(v => v.EmployeId).Distinct().ToList();
+            var brouillons = await db.BulletinsPaie.AsNoTracking().Where(b => b.Annee == g.Key.Annee && b.Mois == g.Key.Mois && emp.Contains(b.EmployeId) && b.Statut == StatutBulletin.Brouillon)
+                .Select(b => b.EmployeId).ToListAsync();
+            if (brouillons.Count > 0) await paie.Calculer(g.Key.Annee, g.Key.Mois, brouillons, Login);
+        }
+    }
+
+    /// <summary>Modifie un élément variable (montant, quantité, note).</summary>
+    [HttpPut("variables/{id:int}"), Droit(ActionDroit.Modifier)]
+    public async Task<object> ModifierVariable(int id, ElementVariablePaie s)
+    {
+        var (ok, figes) = await Modifiables([id]);
+        if (ok.Count == 0) throw new ErreurMetier(figes > 0 ? "Le bulletin de ce mois est validé (ou la période clôturée) : annulez la validation pour modifier." : "Élément introuvable.");
+        var v = ok[0];
+        if (s.RubriqueId > 0 && s.RubriqueId != v.RubriqueId) { await Verifier(v.EmployeId, s.RubriqueId); v.RubriqueId = s.RubriqueId; }
+        v.Montant = s.Montant; v.Quantite = s.Quantite; v.Note = s.Note; v.Utilisateur = Login;
+        await db.SaveChangesAsync();
+        await RecalculerApres(ok);
+        return new { v.Id };
+    }
+
+    /// <summary>
+    /// Modification par lot des éléments choisis : nouveau montant, montant multiplié par un coefficient (ex. 0,5 pour un demi-mois),
+    /// ou nouvelle note. Les éléments des bulletins validés sont laissés tels quels.
+    /// </summary>
+    [HttpPost("variables/modifier"), Droit(ActionDroit.Modifier)]
+    public async Task<object> ModifierVariables(ModificationVariables m)
+    {
+        if (m.Ids.Count == 0) throw new ErreurMetier("Aucun élément choisi.");
+        if (m.Montant is < 0 || m.Coefficient is <= 0) throw new ErreurMetier("Valeur invalide.");
+        var (ok, figes) = await Modifiables(m.Ids);
+        foreach (var v in ok)
+        {
+            if (m.Montant != null) v.Montant = Montant.A3(m.Montant.Value);
+            else if (m.Coefficient != null) v.Montant = Montant.A3(v.Montant * m.Coefficient.Value);
+            if (m.Note != null) v.Note = m.Note == "" ? null : m.Note;
+            v.Utilisateur = Login;
+        }
+        await db.SaveChangesAsync();
+        await RecalculerApres(ok);
+        return new { Modifies = ok.Count, Figes = figes };
+    }
+
+    /// <summary>Suppression par lot (sélection ou tous les éléments du mois affichés). Les bulletins concernés en brouillon sont recalculés.</summary>
+    [HttpPost("variables/supprimer"), Droit(ActionDroit.Supprimer)]
+    public async Task<object> SupprimerVariables(ModificationVariables m)
+    {
+        if (m.Ids.Count == 0) throw new ErreurMetier("Aucun élément choisi.");
+        var (ok, figes) = await Modifiables(m.Ids);
+        db.ElementsVariablesPaie.RemoveRange(ok);
+        await db.SaveChangesAsync();
+        await RecalculerApres(ok);
+        return new { Supprimes = ok.Count, Figes = figes };
+    }
+
     [HttpDelete("variables/{id:int}"), Droit(ActionDroit.Supprimer)]
     public async Task<IActionResult> SupprimerVariable(int id)
     {
@@ -281,6 +356,7 @@ public class PaieController(ErpDbContext db, PaieService paie, RhService rh) : C
             throw new ErreurMetier("Le bulletin de ce mois est validé.");
         db.ElementsVariablesPaie.Remove(v);
         await db.SaveChangesAsync();
+        await RecalculerApres([v]);
         return NoContent();
     }
 
@@ -518,3 +594,5 @@ public class PaieController(ErpDbContext db, PaieService paie, RhService rh) : C
 
 public record SaisieGroupee(int Annee, int Mois, int? RubriqueId, string? Prime, string Calcul, decimal Valeur, bool Prorata, string? Reference,
     int? ServiceId, List<int>? EmployeIds, bool Remplacer, string? Note, bool Simulation);
+
+public record ModificationVariables(List<int> Ids, decimal? Montant, decimal? Coefficient, string? Note);
