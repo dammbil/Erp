@@ -5561,5 +5561,11 @@
   "Les éléments des bulletins validés ne sont pas modifiés ; les bulletins en brouillon sont recalculés.": "Items on validated payslips are not changed; draft payslips are recalculated.",
   "Total de la rubrique": "Item total",
   "Aucun élément choisi.": "No item selected.",
-  "Le bulletin de ce mois est validé (ou la période clôturée) : annulez la validation pour modifier.": "This month's payslip is validated (or the period closed): cancel validation to edit."
+  "Le bulletin de ce mois est validé (ou la période clôturée) : annulez la validation pour modifier.": "This month's payslip is validated (or the period closed): cancel validation to edit.",
+  "Nombre de mois de salaire de base (brut)": "Number of months of base salary (gross)",
+  "Nombre de mois de salaire net": "Number of months of net salary",
+  "La prime brute est calculée pour que chaque salarié touche en plus, après CNSS et impôt, le nombre de mois indiqué de son salaire net (salaire de base seul, selon sa situation familiale). La prime brute est donc supérieure au net visé.": "The gross bonus is calculated so that each employee receives, after social security and tax, the stated number of months of their net salary (base salary only, according to their family situation). The gross bonus is therefore higher than the target net.",
+  "Net mensuel": "Monthly net",
+  "Net de la prime": "Bonus net",
+  "Prime brute": "Gross bonus"
 }

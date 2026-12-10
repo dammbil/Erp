@@ -247,12 +247,13 @@ function Variables({ annee, mois, cloturee, onChange }: { annee: number; mois: n
               <option value="autre">Autre rubrique…</option></select></Field>
             {g.prime === "autre" && <Field label="Rubrique"><select value={g.rubriqueId ?? ""} onChange={(e) => { setG({ ...g, rubriqueId: e.target.value ? Number(e.target.value) : null }); setApercu(null); }}>
               <Options items={rubriques.filter((r) => r.type === "Gain")} label={(r) => `${r.code} — ${r.libelle}`} vide="—" /></select></Field>}
-            <Field label="Calcul"><select value={g.calcul} onChange={(e) => { setG({ ...g, calcul: e.target.value, valeur: e.target.value === "MoisSalaire" ? 1 : e.target.value === "PourcentageBase" ? 100 : 0 }); setApercu(null); }}>
-              <option value="MoisSalaire">Nombre de mois de salaire de base</option>
+            <Field label="Calcul"><select value={g.calcul} onChange={(e) => { setG({ ...g, calcul: e.target.value, valeur: e.target.value.startsWith("MoisSalaire") ? 1 : e.target.value === "PourcentageBase" ? 100 : 0 }); setApercu(null); }}>
+              <option value="MoisSalaire">Nombre de mois de salaire de base (brut)</option>
+              <option value="MoisSalaireNet">Nombre de mois de salaire net</option>
               <option value="PourcentageBase">% du salaire de base</option>
               <option value="Montant">Montant identique pour tous</option></select></Field>
-            <Field label={g.calcul === "MoisSalaire" ? "Nombre de mois" : g.calcul === "PourcentageBase" ? "Pourcentage" : "Montant"}>
-              <input type="number" step={g.calcul === "MoisSalaire" ? 0.25 : 1} value={g.valeur} onChange={(e) => { setG({ ...g, valeur: Number(e.target.value) }); setApercu(null); }} /></Field>
+            <Field label={g.calcul.startsWith("MoisSalaire") ? "Nombre de mois" : g.calcul === "PourcentageBase" ? "Pourcentage" : "Montant"}>
+              <input type="number" step={g.calcul.startsWith("MoisSalaire") ? 0.25 : 1} value={g.valeur} onChange={(e) => { setG({ ...g, valeur: Number(e.target.value) }); setApercu(null); }} /></Field>
             <Field label="Au prorata du temps de présence" aide="Embauchés ou sortis en cours de période"><input type="checkbox" checked={g.prorata} onChange={(e) => { setG({ ...g, prorata: e.target.checked }); setApercu(null); }} /></Field>
             {g.prorata && <Field label="Période de référence"><select value={g.reference} onChange={(e) => { setG({ ...g, reference: e.target.value }); setApercu(null); }}>
               <option value="annee">Année {annee}</option><option value="12mois">12 mois jusqu'à {MOIS[mois]} {annee}</option></select></Field>}
@@ -260,14 +261,18 @@ function Variables({ annee, mois, cloturee, onChange }: { annee: number; mois: n
             <Field label="Déjà saisie ce mois-ci"><label><input type="checkbox" checked={g.remplacer} onChange={(e) => { setG({ ...g, remplacer: e.target.checked }); setApercu(null); }} /> remplacer</label></Field>
             <Field label="Note sur le bulletin (facultatif)" large><input value={g.note} onChange={(e) => setG({ ...g, note: e.target.value })} /></Field>
           </div>
+          {g.calcul === "MoisSalaireNet" && <Info>La prime brute est calculée pour que chaque salarié touche en plus, après CNSS et impôt, le nombre de mois indiqué
+            de son salaire net (salaire de base seul, selon sa situation familiale). La prime brute est donc supérieure au net visé.</Info>}
           <p className="aide">Salaire de base en vigueur fin {MOIS[mois]} (journalier × jours du mois, horaire × heures mensuelles). La prime est soumise à la CNSS et à l'IRPP
             comme une prime exceptionnelle (impôt calculé sans annualisation). Les bulletins déjà validés ne sont pas modifiés.</p>
           {apercu && <>
             <table className="table compact">
-              <thead><tr><th>Employé</th><th className="num">Salaire de base</th><th className="num">Prorata</th><th className="num">Prime</th><th></th></tr></thead>
+              <thead><tr><th>Employé</th><th className="num">Salaire de base</th>{apercu.lignes.some((x: any) => x.netMensuel != null) && <><th className="num">Net mensuel</th><th className="num">Net de la prime</th></>}
+                <th className="num">Prorata</th><th className="num">Prime brute</th><th></th></tr></thead>
               <tbody>{apercu.lignes.map((x: any) => <tr key={x.id} className={x.statut.endsWith("ignoré") ? "aide" : ""}><td>{x.employe} <small className="aide">{x.matricule}</small></td>
-                <td className="num">{m3(x.salaire)}</td><td className="num">{x.fraction < 1 ? `${(x.fraction * 100).toFixed(1)} %` : "—"}</td><td className="num"><b>{m3(x.montant)}</b></td><td>{x.statut}</td></tr>)}</tbody>
-              <tfoot><tr><th colSpan={3}>Total ({apercu.lignes.filter((x: any) => !x.statut.endsWith("ignoré")).length} employé(s))</th><th className="num">{m3(apercu.total)}</th><th></th></tr></tfoot>
+                <td className="num">{m3(x.salaire)}</td>{x.netMensuel != null && <><td className="num">{m3(x.netMensuel)}</td><td className="num">{m3(x.netPrime)}</td></>}
+                <td className="num">{x.fraction < 1 ? `${(x.fraction * 100).toFixed(1)} %` : "—"}</td><td className="num"><b>{m3(x.montant)}</b></td><td>{x.statut}</td></tr>)}</tbody>
+              <tfoot><tr><th colSpan={apercu.lignes.some((x: any) => x.netMensuel != null) ? 5 : 3}>Total ({apercu.lignes.filter((x: any) => !x.statut.endsWith("ignoré")).length} employé(s))</th><th className="num">{m3(apercu.total)}</th><th></th></tr></tfoot>
             </table>
           </>}
           <div className="modal-actions">

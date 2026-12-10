@@ -5561,5 +5561,11 @@
   "Les éléments des bulletins validés ne sont pas modifiés ; les bulletins en brouillon sont recalculés.": "لا تُعدَّل عناصر بطاقات الأجر المصادق عليها؛ ويُعاد احتساب المسودات.",
   "Total de la rubrique": "مجموع العنصر",
   "Aucun élément choisi.": "لم يتم اختيار أي عنصر.",
-  "Le bulletin de ce mois est validé (ou la période clôturée) : annulez la validation pour modifier.": "بطاقة أجر هذا الشهر مصادق عليها (أو الفترة مغلقة): ألغِ المصادقة للتعديل."
+  "Le bulletin de ce mois est validé (ou la période clôturée) : annulez la validation pour modifier.": "بطاقة أجر هذا الشهر مصادق عليها (أو الفترة مغلقة): ألغِ المصادقة للتعديل.",
+  "Nombre de mois de salaire de base (brut)": "عدد أشهر الأجر الأساسي (الخام)",
+  "Nombre de mois de salaire net": "عدد أشهر الأجر الصافي",
+  "La prime brute est calculée pour que chaque salarié touche en plus, après CNSS et impôt, le nombre de mois indiqué de son salaire net (salaire de base seul, selon sa situation familiale). La prime brute est donc supérieure au net visé.": "تُحتسب المنحة الخام بحيث يتقاضى كل أجير، بعد الضمان الاجتماعي والضريبة، عدد الأشهر المحدد من أجره الصافي (الأجر الأساسي فقط حسب وضعيته العائلية). لذلك تكون المنحة الخام أعلى من الصافي المستهدف.",
+  "Net mensuel": "الصافي الشهري",
+  "Net de la prime": "صافي المنحة",
+  "Prime brute": "المنحة الخام"
 }
