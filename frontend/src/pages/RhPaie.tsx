@@ -178,12 +178,21 @@ function Variables({ annee, mois, cloturee, onChange }: { annee: number; mois: n
   const { data, reload } = useLoad<any[]>(`/rh/paie/variables${qs({ annee, mois })}`, [annee, mois]);
   const rubriques = (useLoad<any[]>("/rh/paie/rubriques").data ?? []).filter((r) => r.actif);
   const [v, setV] = useState<any>(null);
+  const [g, setG] = useState<any>(null);
+  const [apercu, setApercu] = useState<any>(null);
   const [err, setErr] = useState<string | null>(null);
   const rub = rubriques.find((r) => r.id === v?.rubriqueId);
+  const corpsGroupe = (simulation: boolean) => ({ ...g, annee, mois, prime: g.prime === "autre" ? null : g.prime, simulation, note: g.note || null });
+  const simuler = () => action(() => api.post("/rh/paie/variables/groupe", corpsGroupe(true)), setErr).then((r) => r && setApercu(r));
+  const appliquer = () => action(() => api.post("/rh/paie/variables/groupe", corpsGroupe(false)), setErr,
+    `Ajouter ${apercu ? `${m3(apercu.total)} de prime ` : "la prime "}à la paie de ${MOIS[mois]} ${annee} ?`).then((r: any) => {
+      if (r) { setG(null); setApercu(null); reload(); onChange(); }
+    });
   return (
     <>
       <div className="filtres">
         {!cloturee && <button className="btn primaire d-creer" onClick={() => setV({ annee, mois, employeId: null, rubriqueId: null, montant: 0, quantite: null, note: "" })}>+ Élément variable</button>}
+        {!cloturee && <button className="btn d-creer" onClick={() => setG({ prime: "13", rubriqueId: null, calcul: "MoisSalaire", valeur: 1, prorata: true, reference: "annee", serviceId: null, remplacer: false, note: "" })}>Prime pour tous (13e, 14e mois…)</button>}
         <span className="aide">Primes ponctuelles, commissions, heures saisies, rappels, retenues… Recalculez ensuite la paie.</span>
       </div>
       <Erreur msg={err} />
@@ -195,6 +204,44 @@ function Variables({ annee, mois, cloturee, onChange }: { annee: number; mois: n
           {data?.length === 0 && <tr><td colSpan={8} className="vide">Aucun élément variable ce mois.</td></tr>}
         </tbody>
       </table>
+      {g && (
+        <Modal titre={`Prime pour tous — paie de ${MOIS[mois]} ${annee}`} onClose={() => { setG(null); setApercu(null); }} large>
+          <Erreur msg={err} />
+          <div className="form-grille">
+            <Field label="Prime"><select value={g.prime} onChange={(e) => { setG({ ...g, prime: e.target.value }); setApercu(null); }}>
+              {["13", "14", "15", "16"].map((n) => <option key={n} value={n}>{n === "13" ? "13e mois (fin d'année)" : `${n}e mois`}</option>)}
+              <option value="autre">Autre rubrique…</option></select></Field>
+            {g.prime === "autre" && <Field label="Rubrique"><select value={g.rubriqueId ?? ""} onChange={(e) => { setG({ ...g, rubriqueId: e.target.value ? Number(e.target.value) : null }); setApercu(null); }}>
+              <Options items={rubriques.filter((r) => r.type === "Gain")} label={(r) => `${r.code} — ${r.libelle}`} vide="—" /></select></Field>}
+            <Field label="Calcul"><select value={g.calcul} onChange={(e) => { setG({ ...g, calcul: e.target.value, valeur: e.target.value === "MoisSalaire" ? 1 : e.target.value === "PourcentageBase" ? 100 : 0 }); setApercu(null); }}>
+              <option value="MoisSalaire">Nombre de mois de salaire de base</option>
+              <option value="PourcentageBase">% du salaire de base</option>
+              <option value="Montant">Montant identique pour tous</option></select></Field>
+            <Field label={g.calcul === "MoisSalaire" ? "Nombre de mois" : g.calcul === "PourcentageBase" ? "Pourcentage" : "Montant"}>
+              <input type="number" step={g.calcul === "MoisSalaire" ? 0.25 : 1} value={g.valeur} onChange={(e) => { setG({ ...g, valeur: Number(e.target.value) }); setApercu(null); }} /></Field>
+            <Field label="Au prorata du temps de présence" aide="Embauchés ou sortis en cours de période"><input type="checkbox" checked={g.prorata} onChange={(e) => { setG({ ...g, prorata: e.target.checked }); setApercu(null); }} /></Field>
+            {g.prorata && <Field label="Période de référence"><select value={g.reference} onChange={(e) => { setG({ ...g, reference: e.target.value }); setApercu(null); }}>
+              <option value="annee">Année {annee}</option><option value="12mois">12 mois jusqu'à {MOIS[mois]} {annee}</option></select></Field>}
+            <Field label="Service"><ChoixService value={g.serviceId} onChange={(x) => { setG({ ...g, serviceId: x }); setApercu(null); }} vide="Tous les services" /></Field>
+            <Field label="Déjà saisie ce mois-ci"><label><input type="checkbox" checked={g.remplacer} onChange={(e) => { setG({ ...g, remplacer: e.target.checked }); setApercu(null); }} /> remplacer</label></Field>
+            <Field label="Note sur le bulletin (facultatif)" large><input value={g.note} onChange={(e) => setG({ ...g, note: e.target.value })} /></Field>
+          </div>
+          <p className="aide">Salaire de base en vigueur fin {MOIS[mois]} (journalier × jours du mois, horaire × heures mensuelles). La prime est soumise à la CNSS et à l'IRPP
+            comme une prime exceptionnelle (impôt calculé sans annualisation). Les bulletins déjà validés ne sont pas modifiés.</p>
+          {apercu && <>
+            <table className="table compact">
+              <thead><tr><th>Employé</th><th className="num">Salaire de base</th><th className="num">Prorata</th><th className="num">Prime</th><th></th></tr></thead>
+              <tbody>{apercu.lignes.map((x: any) => <tr key={x.id} className={x.statut.endsWith("ignoré") ? "aide" : ""}><td>{x.employe} <small className="aide">{x.matricule}</small></td>
+                <td className="num">{m3(x.salaire)}</td><td className="num">{x.fraction < 1 ? `${(x.fraction * 100).toFixed(1)} %` : "—"}</td><td className="num"><b>{m3(x.montant)}</b></td><td>{x.statut}</td></tr>)}</tbody>
+              <tfoot><tr><th colSpan={3}>Total ({apercu.lignes.filter((x: any) => !x.statut.endsWith("ignoré")).length} employé(s))</th><th className="num">{m3(apercu.total)}</th><th></th></tr></tfoot>
+            </table>
+          </>}
+          <div className="modal-actions">
+            <button className="btn" onClick={simuler}>Aperçu</button>
+            <button className="btn primaire" disabled={!apercu} onClick={appliquer}>Ajouter à la paie de {MOIS[mois]}</button>
+          </div>
+        </Modal>
+      )}
       {v && (
         <Modal titre={`Élément variable — ${MOIS[mois]} ${annee}`} onClose={() => setV(null)}>
           <Erreur msg={err} />
