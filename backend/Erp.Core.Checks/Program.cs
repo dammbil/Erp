@@ -428,6 +428,21 @@ Eq(true, netOk, "TEJ net servi = TTC − RS");
     var inv2 = PaieTunisie.BrutPourNet(pp, fam, 2000m, [new("NS", "Transport non soumis", TypeRubrique.Gain, 50, false, false)]);
     Eq(true, inv2.Resultat.NetAPayer >= 2000m && inv2.Resultat.NetAPayer < 2000.002m, "Paie : net → brut au millime avec famille et indemnité non soumise");
 
+    // ---------------------------------------------------------------- Classeur Excel
+    var octets = Xlsx.Ecrire([new FeuilleXlsx("Tiers", [new("Code"), new("Raison sociale", 30), new("Créé le", 12, "date"), new("Plafond", 12, "montant"), new("Client")],
+        [["00123", "Société <A & B>", new DateOnly(2026, 12, 10), 1500.5m, true], [null, "Sans code", null, 0m, false]])]);
+    var lu = Xlsx.Lire(new MemoryStream(octets));
+    var (ent, lignesXl) = lu[0].Tableau();
+    Eq("Tiers", lu[0].Nom, "Excel : nom de feuille relu");
+    Eq("raisonsociale", ent[1], "Excel : en-tête normalisé (sans accents ni espaces)");
+    Eq("00123", lignesXl[0]["code"], "Excel : code texte conservé avec ses zéros");
+    Eq("Société <A & B>", lignesXl[0]["raisonsociale"], "Excel : caractères spéciaux relus");
+    Eq("2026-12-10", lignesXl[0]["creele"], "Excel : date relue au format ISO");
+    Eq("1500.5", lignesXl[0]["plafond"], "Excel : nombre relu");
+    Eq("Oui", lignesXl[0]["client"], "Excel : booléen écrit Oui / Non");
+    Eq(2, lignesXl.Count, "Excel : deux lignes de données");
+    Eq(46366.0, Xlsx.SerieExcel(new DateTime(2026, 12, 10)), "Excel : numéro de série d'une date");
+
     // ---------------------------------------------------------------- Retenues sur salaire
     var rep = RetenuesSalaire.Repartir(1000m, 50m, 0m, [
         new(1, TypeCession.CessionVolontaire, new DateOnly(2026, 1, 1), 300m, null),
