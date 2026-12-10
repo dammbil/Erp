@@ -42,6 +42,7 @@ builder.Services.AddSingleton<EtatReprise>();
 builder.Services.AddSingleton<RepriseDolibarr>();
 builder.Services.AddHttpClient<Erp.Api.Services.Reprise.OdooClient>();
 builder.Services.AddSingleton<Erp.Api.Services.Reprise.MoteurReprise>();
+builder.Services.AddScoped<Erp.Api.Services.Reprise.ExcelDonnees>();
 builder.Services.AddScoped<ReglementService>();
 builder.Services.AddScoped<EfactureService>();
 builder.Services.AddHttpContextAccessor();
