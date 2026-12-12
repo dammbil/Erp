@@ -285,12 +285,30 @@ export function Proposition() {
 
 export function ReceptionsList() {
   const { data } = useLoad<any[]>("/achats/receptions");
+  const [attente, setAttente] = useState(false);
+  const { data: enAttente } = useLoad<any[]>(attente ? `/achats/commandes${qs({ enAttente: true })}` : null, [attente]);
   return (
     <>
       <PageHeader titre="Réceptions fournisseurs">
         <Link className="btn" to="/achats/commandes">Bons de commande</Link>
+        <button className="btn d-creer" onClick={() => setAttente(!attente)}>Réceptionner une commande</button>
         <Link className="btn primaire d-creer" to="/achats/receptions/nouveau">+ Réception sans commande</Link>
       </PageHeader>
+      {attente && (
+        <div className="carte"><h2>Commandes en attente de réception</h2>
+          <table className="table">
+            <thead><tr><th>N°</th><th>Date</th><th>Fournisseur</th><th>Dépôt</th><th>Statut</th><th className="num">Reçu</th><th></th></tr></thead>
+            <tbody>
+              {enAttente?.map((c) => (
+                <tr key={c.id}><td><Link to={`/achats/commandes/${c.id}`}>{c.numero}</Link></td><td>{date(c.date)}</td><td>{c.fournisseur}</td><td>{c.depot}</td>
+                  <td><Badge statut={c.statut} libelle={STATUTS_BC[c.statut]} /></td><td className="num">{c.avancement} %</td>
+                  <td><Link className="btn primaire d-creer" to={`/achats/receptions/nouveau?bc=${c.id}`}>Réceptionner</Link></td></tr>
+              ))}
+              {enAttente?.length === 0 && <tr><td colSpan={7} className="vide">Aucune commande en attente de réception.</td></tr>}
+            </tbody>
+          </table>
+        </div>
+      )}
       <table className="table">
         <thead><tr><th>N°</th><th>Date</th><th>Fournisseur</th><th>Dépôt</th><th>Commande</th><th>BL fournisseur</th><th className="num">Lignes</th><th className="num">Valeur HT</th><th>Facture</th></tr></thead>
         <tbody>
@@ -395,8 +413,19 @@ export function ReceptionForm() {
     lignes.splice(i + 1, 0, copie);
     setR({ ...r, lignes });
   }
+  // Quantité saisie par ligne de commande (lignes copiées « + Autre lot » comprises) et reliquat de chacune
+  const saisiParLigne: Record<number, number> = {};
+  const reliquats: Record<number, number> = {};
+  r.lignes.forEach((x: any) => {
+    if (!x.ligneBonCommandeId) return;
+    saisiParLigne[x.ligneBonCommandeId] = (saisiParLigne[x.ligneBonCommandeId] ?? 0) + (Number(x.quantite) || 0);
+    if (x.reliquat != null) reliquats[x.ligneBonCommandeId] = x.reliquat;
+  });
+  const depasse = (x: any) => x.ligneBonCommandeId && reliquats[x.ligneBonCommandeId] != null && saisiParLigne[x.ligneBonCommandeId] > reliquats[x.ligneBonCommandeId] + 1e-6;
   async function valider() {
     if (!r.fournisseurId) return setErr("Choisissez un fournisseur.");
+    const trop = r.lignes.find(depasse);
+    if (trop) return setErr(`${trop.article?.code ?? ""} ${trop.article?.designation ?? ""} : ${qte(saisiParLigne[trop.ligneBonCommandeId])} saisi(s) pour un reliquat de ${qte(reliquats[trop.ligneBonCommandeId])}. Réduisez la quantité ; le reste pourra être reçu dans une autre réception.`);
     const { numeroRemplace, ...saisie } = r;
     const res = await action(() => api.post("/achats/receptions", { ...saisie, lignes: r.lignes.map(({ article, reliquat, copie, ...x }: any) => x) }), setErr,
       r.remplaceId ? `Enregistrer la correction ? La réception ${numeroRemplace} est annulée (son stock ressort) et remplacée par cette nouvelle réception.`
@@ -416,6 +445,7 @@ export function ReceptionForm() {
         <Field label="Dépôt"><select {...b.select("depotId")} disabled={!!r.bonCommandeId}><Options items={l.depots} vide={false} /></select></Field>
         <Field label="Date"><input {...b.date("date")} /></Field>
         <Field label="N° BL fournisseur"><input {...b.text("referenceBl")} /></Field>
+        {r.bonCommandeId && !r.remplaceId && <div className="field large"><small>Recevez seulement ce qui est livré : le reste de la commande reste attendu et pourra être reçu dans une ou plusieurs autres réceptions, jusqu'à la quantité commandée.</small></div>}
         {r.bonCommandeId && <div className="field checks"><span>Reliquats</span><label><input {...b.check("solderBonCommande")} /> Solder la commande (reliquats abandonnés)</label></div>}
       </div>
       <div className="carte">
@@ -425,7 +455,9 @@ export function ReceptionForm() {
             {r.lignes.map((x: any, i: number) => (
               <tr key={i}>
                 <td>{x.article?.code} <small>{x.article?.designation}</small></td>
-                {r.bonCommandeId && <td className="num">{x.reliquat == null ? "—" : qte(x.reliquat)}</td>}
+                {r.bonCommandeId && <td className={`num ${depasse(x) ? "rouge" : ""}`}>{x.reliquat == null ? (x.copie ? "↳" : "—") : <>{qte(x.reliquat)}
+                  {saisiParLigne[x.ligneBonCommandeId] < x.reliquat - 1e-6 && <><br /><small>reste {qte(x.reliquat - saisiParLigne[x.ligneBonCommandeId])} après</small></>}
+                  {depasse(x) && <><br /><small>dépassé</small></>}</>}</td>}
                 <td><input type="number" step="any" value={x.quantite} onChange={(e) => majL(i, { quantite: Number(e.target.value) })} /></td>
                 <td><input type="number" step="any" value={x.coutUnitaire} onChange={(e) => majL(i, { coutUnitaire: Number(e.target.value) })} /></td>
                 <td><select value={x.zoneId ?? ""} onChange={(e) => majL(i, { zoneId: e.target.value ? Number(e.target.value) : null })}><Options items={zones} label="code" /></select></td>
