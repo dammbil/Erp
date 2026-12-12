@@ -41,7 +41,8 @@ export default function ArticlePicker({ label, onChange, vue = "vente", depotId,
   return (
     <div className="picker">
       <input ref={ancre} value={q} placeholder={placeholder ?? "Article : code, désignation ou code-barres…"} onChange={(e) => chercher(e.target.value)}
-        onFocus={() => chercher("")} onBlur={() => setTimeout(() => setOuvert(false), 150)} onKeyDown={clavier} />
+        onFocus={() => chercher("")}
+        onClick={() => { if (!ouvert) chercher(""); }} onBlur={() => setTimeout(() => setOuvert(false), 150)} onKeyDown={clavier} />
       {ouvert && items.length > 0 && (
         <Suggestions ancre={ancre}>
           {items.map((a, i) => (
