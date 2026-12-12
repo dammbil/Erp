@@ -434,8 +434,10 @@ export function ReceptionForm() {
             ))}
             {(!r.bonCommandeId || r.remplaceId) && <tr className="ajout"><td colSpan={7}>
               <ArticlePicker vue="achat" stockable label="" placeholder="+ Ajouter un article reçu…" onChange={async (a) => {
-                const full = (await api.get(`/articles/${a.id}`)).article;
-                const p = await prixAchat(a.id, r.fournisseurId);
+                // Article jamais stocké dans les dépôts de l'utilisateur : lu quand même pour une réception (vue « achat »)
+                let full: any, p: any;
+                try { full = (await api.get(`/articles/${a.id}?vue=achat`)).article; p = await prixAchat(a.id, r.fournisseurId); setErr(null); }
+                catch (e: any) { setErr(`${a.code} : ${e.message}`); return; }
                 setR((y: any) => ({ ...y, lignes: [...y.lignes, { article: full, articleId: a.id, ligneBonCommandeId: null, quantite: 1, coutUnitaire: r3(p.prixUnitaireHt * (1 - p.remisePct / 100)),
                   zoneId: null, numeroLot: "", dateExpiration: null, dateFabrication: null, prixVenteLot: null, numerosSerie: "" }] }));
               }} />

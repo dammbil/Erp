@@ -71,9 +71,10 @@ public class ArticlesController(ErpDbContext db, ArticleService service, AccesDe
     }
 
     [HttpGet("{id:int}")]
-    public async Task<ActionResult<object>> Lire(int id)
+    public async Task<ActionResult<object>> Lire(int id, string? vue = null)
     {
-        var a = await (await acces.FiltrerArticles(db.Articles.AsNoTracking()))
+        // Achats (réceptions) : tout le catalogue, comme la recherche ; sinon les articles des dépôts de l'utilisateur
+        var a = await (vue == "achat" ? db.Articles.AsNoTracking() : await acces.FiltrerArticles(db.Articles.AsNoTracking()))
             .Include(x => x.Attributs).ThenInclude(x => x.Attribut)
             .Include(x => x.ValeursVariante).ThenInclude(x => x.AttributValeur)
             .Include(x => x.Modele).Include(x => x.FournisseurPrincipal).Include(x => x.TauxTva).Include(x => x.Unite)
