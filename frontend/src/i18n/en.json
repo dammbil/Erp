@@ -5570,5 +5570,10 @@
   "Prime brute": "Gross bonus",
   "+ Autre lot": "+ Another lot",
   "+ Autre ligne": "+ Another line",
-  "Ajouter une ligne pour le même article (autre lot, autres n° de série)": "Add a line for the same item (another lot, other serial numbers)"
+  "Ajouter une ligne pour le même article (autre lot, autres n° de série)": "Add a line for the same item (another lot, other serial numbers)",
+  "Réceptionner une commande": "Receive an order",
+  "Commandes en attente de réception": "Orders awaiting receipt",
+  "Aucune commande en attente de réception.": "No order awaiting receipt.",
+  "dépassé": "exceeded",
+  "Recevez seulement ce qui est livré : le reste de la commande reste attendu et pourra être reçu dans une ou plusieurs autres réceptions, jusqu'à la quantité commandée.": "Receive only what was delivered: the rest of the order stays expected and can be received in one or more further receipts, up to the ordered quantity."
 }

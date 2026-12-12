@@ -5570,5 +5570,10 @@
   "Prime brute": "المنحة الخام",
   "+ Autre lot": "+ دفعة أخرى",
   "+ Autre ligne": "+ سطر آخر",
-  "Ajouter une ligne pour le même article (autre lot, autres n° de série)": "إضافة سطر لنفس الصنف (دفعة أخرى، أرقام تسلسلية أخرى)"
+  "Ajouter une ligne pour le même article (autre lot, autres n° de série)": "إضافة سطر لنفس الصنف (دفعة أخرى، أرقام تسلسلية أخرى)",
+  "Réceptionner une commande": "استلام طلبية",
+  "Commandes en attente de réception": "طلبيات في انتظار الاستلام",
+  "Aucune commande en attente de réception.": "لا توجد طلبية في انتظار الاستلام.",
+  "dépassé": "تجاوز",
+  "Recevez seulement ce qui est livré : le reste de la commande reste attendu et pourra être reçu dans une ou plusieurs autres réceptions, jusqu'à la quantité commandée.": "استلم فقط ما تم تسليمه: يبقى باقي الطلبية منتظراً ويمكن استلامه في استلام واحد أو أكثر، حتى الكمية المطلوبة."
 }
