@@ -88,7 +88,8 @@ function TransfertForm({ type, caisseId, onClose }: { type: string; caisseId?: n
 }
 
 /** Arrêté de caisse : comptage et écart. */
-const COUPURES = [50, 20, 10, 5, 2, 1, 0.5, 0.2, 0.1, 0.05, 0.02, 0.01];
+// Dinar jordanien : billets 50, 20, 10, 5, 1 ; pièces ½ et ¼ dinar, 10, 5, 2½ et 1 qirsh (1 qirsh = 10 fils)
+const COUPURES = [50, 20, 10, 5, 1, 0.5, 0.25, 0.1, 0.05, 0.025, 0.01];
 function ClotureForm({ caisseId, onClose }: { caisseId: number; onClose: (ok: boolean) => void }) {
   const [d, setD] = useState(today());
   const { data: ap } = useLoad<any>(`/caisse/clotures/apercu${qs({ caisseId, date: d })}`, [d]);
@@ -117,7 +118,7 @@ function ClotureForm({ caisseId, onClose }: { caisseId: number; onClose: (ok: bo
       <h3>Billetage (facultatif)</h3>
       <div className="form-grille" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(110px, 1fr))" }}>
         {COUPURES.map((v) => (
-          <Field key={v} label={`${v >= 1 ? v : v.toFixed(3)} DT`}>
+          <Field key={v} label={`${v >= 1 ? v : v.toFixed(3)} JOD`}>
             <input type="number" min={0} value={billets[v] ?? ""} onChange={(e) => { setCompte(null); setBillets({ ...billets, [v]: Number(e.target.value) }); }} />
           </Field>
         ))}

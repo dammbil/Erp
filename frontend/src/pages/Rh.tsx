@@ -1,4 +1,5 @@
 import { ReactNode, useEffect, useState } from "react";
+import { GOUVERNORATS } from "../pays";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { api, qs } from "../api";
 import PiecesJointes from "../components/PiecesJointes";
@@ -10,7 +11,7 @@ import { Badge, Erreur, Field, Info, Modal, Options, PageHeader, action, bind, u
 
 // ====================================================================== Libellés communs
 export const TYPES_CONTRAT: Record<string, string> = {
-  Cdi: "CDI", Cdd: "CDD", Sivp: "SIVP", Karama: "Contrat Karama", Stage: "Stage", Apprentissage: "Apprentissage", Saisonnier: "Saisonnier",
+  Cdi: "Durée indéterminée", Cdd: "Durée déterminée", Sivp: "SIVP (Tunisie)", Karama: "Karama (Tunisie)", Stage: "Stage / formation", Apprentissage: "Apprentissage", Saisonnier: "Saisonnier",
   Interim: "Intérim", Chantier: "Contrat de chantier", TempsPartiel: "Temps partiel", Consultant: "Consultant / prestataire",
 };
 export const STATUTS_CONTRAT: Record<string, string> = { Brouillon: "Brouillon", Actif: "En vigueur", Termine: "Terminé", Resilie: "Rompu" };
@@ -171,7 +172,7 @@ export function Employes() {
   };
   function exporter() {
     const l = data ?? [];
-    const csv = ["Matricule;Nom;Prénom;CIN;Service;Fonction;Embauche;Statut;Contrat;Fin contrat;Code pointeuse;Téléphone;Email",
+    const csv = ["Matricule;Nom;Prénom;N° national;Service;Fonction;Embauche;Statut;Contrat;Fin contrat;Code pointeuse;Téléphone;Email",
       ...l.map((e) => [e.matricule, e.nom, e.prenom, e.cin, e.service, e.fonction, e.dateEmbauche, STATUTS_EMPLOYE[e.statut], e.contrat ? TYPES_CONTRAT[e.contrat.type] : "",
         e.contrat?.dateFin ?? "", e.codePointeuse, e.telephone, e.email].map((x) => `"${String(x ?? "").replace(/"/g, '""')}"`).join(";"))].join("\r\n");
     telecharger("﻿" + csv, `employes-${today()}.csv`);
@@ -184,7 +185,7 @@ export function Employes() {
         <Link className="btn primaire d-creer" to="/rh/employes/nouveau">+ Employé</Link>
       </PageHeader>
       <div className="filtres">
-        <input placeholder="Nom, matricule, CIN, code pointeuse, téléphone…" {...b.text("q")} />
+        <input placeholder="Nom, matricule, n° national, code pointeuse, téléphone…" {...b.text("q")} />
         <ChoixService value={f.serviceId} onChange={(v) => setF({ ...f, serviceId: v })} />
         <select {...b.text("statut")}><option value="">Actifs et suspendus</option>{Object.entries(STATUTS_EMPLOYE).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
         <label><input {...b.check("tous")} /> inclure les sortis</label>
@@ -233,7 +234,7 @@ export function telecharger(contenu: string, nom: string, type = "text/csv;chars
 }
 
 const VIDE_EMPLOYE = {
-  matricule: "", civilite: "M.", nom: "", prenom: "", sexe: "Homme", nationalite: "Tunisienne", situationFamiliale: "Celibataire", enfantsACharge: 0,
+  matricule: "", civilite: "M.", nom: "", prenom: "", sexe: "Homme", nationalite: "Jordanienne", situationFamiliale: "Celibataire", enfantsACharge: 0,
   dateEmbauche: today(), statut: "Actif", modePaiementSalaire: "Virement", typeSalaire: "Mensuel", salaireBase: 0, tauxHoraire: 0, soldeCongesInitial: 0,
 };
 
@@ -282,16 +283,17 @@ export function FicheEmploye() {
       { k: "nom", l: "Nom" }, { k: "prenom", l: "Prénom" }, { k: "nomArabe", l: "Nom et prénom en arabe" },
       { k: "sexe", l: "Sexe", t: "select", o: [["Homme", "Homme"], ["Femme", "Femme"]] },
       { k: "dateNaissance", l: "Date de naissance", t: "date" }, { k: "lieuNaissance", l: "Lieu de naissance" }, { k: "nationalite", l: "Nationalité" },
-      { k: "cin", l: "N° CIN", aide: "8 chiffres pour une CIN tunisienne" }, { k: "cinDelivreLe", l: "CIN délivrée le", t: "date" }, { k: "cinDelivreA", l: "CIN délivrée à" },
+      { k: "cin", l: "Numéro national (NIN)", aide: "10 chiffres (carte d'identité jordanienne) ; non-Jordanien : n° personnel" }, { k: "cinDelivreLe", l: "Carte délivrée le", t: "date" }, { k: "cinDelivreA", l: "Carte délivrée à" },
       { k: "passeport", l: "N° passeport" }, { k: "carteSejour", l: "Carte de séjour (étrangers)" }, { k: "carteSejourFin", l: "Carte de séjour valable jusqu'au", t: "date" },
     ],
     famille: [
       { k: "situationFamiliale", l: "Situation familiale", t: "select", o: Object.entries(SITUATIONS) },
-      { k: "enfantsACharge", l: "Enfants à charge", t: "num" }, { k: "chefDeFamille", l: "Chef de famille (déductions fiscales)", t: "check" },
-      { k: "nomConjoint", l: "Nom du conjoint" }, { k: "conjointSalarie", l: "Conjoint salarié", t: "check" },
+      { k: "enfantsACharge", l: "Enfants à charge", t: "num" }, { k: "chefDeFamille", l: "Personnes à charge (exonération fiscale)", t: "check" },
+      { k: "nomConjoint", l: "Nom du conjoint" }, { k: "conjointSalarie", l: "Conjoint salarié (sinon à charge)", t: "check" },
+      { k: "exonerationsSupplementaires", l: "Exonérations sur justificatifs (JOD / an)", t: "num", aide: "Santé, études, loyer, intérêts du logement : 3 000 au plus" },
     ],
     contact: [
-      { k: "adresse", l: "Adresse", large: true }, { k: "ville", l: "Ville" }, { k: "codePostal", l: "Code postal" }, { k: "gouvernorat", l: "Gouvernorat" },
+      { k: "adresse", l: "Adresse", large: true }, { k: "ville", l: "Ville" }, { k: "codePostal", l: "Code postal" }, { k: "gouvernorat", l: "Gouvernorat", t: "select", o: [["", "—"], ...GOUVERNORATS.map(([c, n, a]) => [n, `${n} — ${a} (${c})`] as [string, string])] },
       { k: "telephone", l: "Téléphone personnel" }, { k: "telephonePro", l: "Téléphone professionnel" }, { k: "email", l: "Email personnel" }, { k: "emailPro", l: "Email professionnel" },
       { k: "urgenceNom", l: "Personne à prévenir" }, { k: "urgenceLien", l: "Lien (conjoint, parent…)" }, { k: "urgenceTelephone", l: "Téléphone d'urgence" },
     ],
@@ -303,12 +305,12 @@ export function FicheEmploye() {
       { k: "echelon", l: "Échelon" }, { k: "qualification", l: "Qualification" }, { k: "lieuTravail", l: "Lieu de travail / site" },
     ],
     paie: [
-      { k: "numeroCnss", l: "N° d'affiliation CNSS" }, { k: "dateAffiliationCnss", l: "Date d'affiliation CNSS", t: "date" },
+      { k: "numeroCnss", l: "N° d'assuré à la sécurité sociale (SSC)" }, { k: "dateAffiliationCnss", l: "Date d'affiliation SSC", t: "date" },
       ...(nouveau ? [
         { k: "typeSalaire", l: "Type de rémunération", t: "select", o: TYPES_SALAIRE },
         { k: "salaireBase", l: "Salaire de base", t: "num" }, { k: "tauxHoraire", l: "Taux horaire", t: "num" }] as Champ[] : []),
       { k: "modePaiementSalaire", l: "Mode de paiement du salaire", t: "select", o: [["Virement", "Virement"], ["Cheque", "Chèque"], ["Especes", "Espèces"], ["Mandat", "Mandat"]] },
-      { k: "banqueId", l: "Banque", t: "selectNum", o: (listes?.banques ?? []).map((x: any) => [x.id, x.nom]) }, { k: "rib", l: "RIB (20 chiffres)" },
+      { k: "banqueId", l: "Banque", t: "selectNum", o: (listes?.banques ?? []).map((x: any) => [x.id, x.nom]) }, { k: "rib", l: "IBAN / n° de compte" },
     ],
     profil: [
       { k: "niveauEtude", l: "Niveau d'études", t: "select", o: [["", "—"], ["Primaire", "Primaire"], ["Secondaire", "Secondaire"], ["Baccalaureat", "Baccalauréat"], ["BTS", "BTS / BTP"], ["Licence", "Licence"], ["Master", "Master / ingénieur"], ["Doctorat", "Doctorat"]] },
@@ -757,14 +759,14 @@ function FicheEmployeur({ regles }: { regles: boolean }) {
         <div className="carte">
           <h2>Société <Link className="aide" to="/parametrage/societe">(modifier dans Paramétrage › Société)</Link></h2>
           <div className="form-grille lecture">
-            <Field label="Raison sociale"><span>{s.raisonSociale}</span></Field><Field label="Matricule fiscal"><span>{s.matriculeFiscal}</span></Field>
+            <Field label="Raison sociale"><span>{s.raisonSociale}</span></Field><Field label="Numéro fiscal (TIN)"><span>{s.matriculeFiscal}</span></Field>
             <Field label="Registre de commerce"><span>{s.registreCommerce}</span></Field><Field label="Adresse"><span>{s.adresse} {s.codePostal} {s.ville}</span></Field>
           </div>
         </div>
         <Champs obj={p} set={setP} champs={[
-          { k: "numeroCnssEmployeur", l: "N° d'affiliation employeur CNSS" }, { k: "codeBureauCnss", l: "Bureau régional CNSS" },
-          { k: "regimeCnss", l: "Régime de sécurité sociale", t: "select", o: [["Régime général (non agricole)", "Régime général (non agricole)"], ["Régime agricole", "Régime agricole"], ["Régime des travailleurs indépendants", "Travailleurs indépendants"], ["Autre", "Autre"]] },
-          { k: "tauxAccidentTravail", l: "Taux accident du travail (%)", t: "num" }, { k: "conventionCollective", l: "Convention collective sectorielle" },
+          { k: "numeroCnssEmployeur", l: "N° d'établissement à la sécurité sociale (SSC)" }, { k: "codeBureauCnss", l: "Agence SSC" },
+          { k: "regimeCnss", l: "Régime de sécurité sociale", t: "select", o: [["Sécurité sociale (SSC) — loi n° 1 de 2014", "Sécurité sociale (SSC) — loi n° 1 de 2014"], ["Régime général (non agricole)", "Tunisie : régime général"], ["Autre", "Autre"]] },
+          { k: "tauxAccidentTravail", l: "Taux complémentaire d'accident du travail (%)", t: "num", aide: "Le 2 % SSC est déjà compris dans la part employeur" }, { k: "conventionCollective", l: "Convention collective sectorielle" },
           { k: "secteurActivite", l: "Secteur d'activité", t: "select", o: [["", "—"], ...["Commerce", "Industrie", "Services", "BTP", "Hôtellerie et restauration", "Santé", "Agriculture", "Transport et logistique", "Enseignement", "Centre d'appels", "Sécurité et gardiennage", "Nettoyage", "Textile", "Agroalimentaire", "Administration", "Autre"].map((x) => [x, x] as [string, string])] },
           { k: "activite", l: "Activité principale" }, { k: "responsableRh", l: "Responsable RH / signataire" }, { k: "emailRh", l: "Email RH" },
           { k: "inspectionTravail", l: "Inspection du travail compétente" }, { k: "medecineTravail", l: "Médecine du travail" },

@@ -452,14 +452,14 @@ public class AssistantOutils(ErpDbContext db, AccesDepots acces, Droits droits)
     async Task<ResultatOutil> Efacture(ArgsOutil a)
     {
         var q = db.Documents.AsNoTracking().Where(d => (d.Type == TypeDocument.Facture || d.Type == TypeDocument.Avoir) && Comptables.Contains(d.Statut) && d.Date >= a.Du && d.Date <= a.Au);
-        var etats = await q.Select(d => db.FacturesElectroniques.Where(e => e.DocumentId == d.Id).Select(e => (StatutEfacture?)e.Statut).FirstOrDefault())
+        var etats = await q.Select(d => db.FacturesElectroniques.Where(e => e.DocumentId == d.Id && e.Plateforme == JoFotaraService.Plateforme).Select(e => (StatutEfacture?)e.Statut).FirstOrDefault())
             .GroupBy(s => s).Select(g => new { g.Key, Nb = g.Count() }).ToListAsync();
-        var refus = await q.Where(d => db.FacturesElectroniques.Any(e => e.DocumentId == d.Id && (e.Statut == StatutEfacture.Rejete || e.Statut == StatutEfacture.Erreur)))
+        var refus = await q.Where(d => db.FacturesElectroniques.Any(e => e.DocumentId == d.Id && e.Plateforme == JoFotaraService.Plateforme && (e.Statut == StatutEfacture.Rejete || e.Statut == StatutEfacture.Erreur)))
             .Take(a.Limite).Select(d => new { d.Numero, C = d.Tier!.RaisonSociale, d.Date, M = db.FacturesElectroniques.Where(e => e.DocumentId == d.Id).Select(e => e.Message).FirstOrDefault() }).ToListAsync();
         int N(StatutEfacture? s) => etats.FirstOrDefault(x => x.Key == s)?.Nb ?? 0;
-        return new(T("Facture électronique"), F($"{P(a)} : {N(StatutEfacture.Accepte)} acceptée(s), {N(StatutEfacture.Envoye)} envoyée(s) en attente, ")
+        return new(T("Facture électronique JoFotara"), F($"{P(a)} : {N(StatutEfacture.Accepte)} acceptée(s), {N(StatutEfacture.Envoye)} envoyée(s) en attente, ")
             + F($"{N(StatutEfacture.Rejete) + N(StatutEfacture.Erreur)} refusée(s) ou en erreur, {N(null) + N(StatutEfacture.Genere)} non transmise(s)."),
-            [T("Pièce"), T("Client"), T("Date"), T("Motif")], refus.Select(x => new object?[] { x.Numero, x.C, x.Date, x.M }).ToList(), "/efactures");
+            [T("Pièce"), T("Client"), T("Date"), T("Motif")], refus.Select(x => new object?[] { x.Numero, x.C, x.Date, x.M }).ToList(), "/jofotara");
     }
 
     async Task<ResultatOutil> ListeTiers(ArgsOutil a, bool clients)
@@ -800,10 +800,10 @@ public class AssistantOutils(ErpDbContext db, AccesDepots acces, Droits droits)
             .SumAsync(f => (decimal?)(f.EstAvoir ? -f.TotalTva : f.TotalTva)) ?? 0;
         var timbre = await ventes.SumAsync(d => (decimal?)(d.Type == TypeDocument.Avoir ? -d.MontantTimbre : d.MontantTimbre)) ?? 0;
         var solde = collectee + pos - deductible;
-        List<object?[]> l = [[T("TVA collectée (factures)"), collectee], [T("TVA collectée (point de vente)"), pos], [T("TVA déductible (achats)"), -deductible],
-            [solde >= 0 ? T("TVA à payer") : T("Crédit de TVA"), Math.Abs(solde)], [T("Timbre fiscal sur ventes"), timbre]];
-        return new(T("TVA de la période"), F($"TVA {P(a)} : collectée {M(collectee + pos)} {dev}, déductible {M(deductible)} {dev} → ")
-            + (solde >= 0 ? F($"TVA à payer {M(solde)} {dev}") : F($"crédit de TVA {M(-solde)} {dev}")) + F($" ; timbre fiscal {M(timbre)} {dev}. Estimation à partir des factures : la déclaration officielle est dans Comptabilité › Déclaration de taxe."),
+        List<object?[]> l = [[T("Taxe collectée (factures)"), collectee], [T("Taxe collectée (point de vente)"), pos], [T("Taxe déductible (achats)"), -deductible],
+            [solde >= 0 ? T("Taxe à payer") : T("Crédit de taxe"), Math.Abs(solde)]];
+        return new(T("Taxe générale sur les ventes"), F($"Taxe sur les ventes {P(a)} : collectée {M(collectee + pos)} {dev}, déductible {M(deductible)} {dev} → ")
+            + (solde >= 0 ? F($"taxe à payer {M(solde)} {dev}") : F($"crédit de taxe {M(-solde)} {dev}")) + T(". Estimation à partir des factures : la déclaration officielle est dans Comptabilité › Déclaration de taxe."),
             [T("Poste"), F($"Montant ({dev})")], l, "/comptabilite/tva");
     }
 

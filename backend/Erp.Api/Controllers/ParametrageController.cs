@@ -14,6 +14,10 @@ public record CertificatSaisie(string FichierBase64, string? MotDePasse);
 [Module(Modules.Parametrage)]
 public class ParametrageController(ErpDbContext db, Erp.Api.Services.AccesDepots acces, Erp.Api.Services.Secrets secrets, Erp.Api.Services.CaisseService caisses) : ControllerBase
 {
+    /// <summary>Gouvernorats jordaniens (codes ISO 3166-2:JO utilisés par JoFotara).</summary>
+    [LectureLibre, HttpGet("gouvernorats")]
+    public object Gouvernorats() => Erp.Core.Services.JoFotaraBuilder.Gouvernorats.Select(g => new { g.Code, g.Nom, g.NomArabe });
+
     [LectureLibre, HttpGet("societe")]
     public Task<Societe> Societe() => db.Societes.AsNoTracking().FirstAsync();
 
@@ -22,8 +26,8 @@ public class ParametrageController(ErpDbContext db, Erp.Api.Services.AccesDepots
     {
         if (!string.IsNullOrWhiteSpace(s.MatriculeFiscal))
         {
-            if (Validateurs.ErreurMatriculeFiscal(s.MatriculeFiscal) is { } erreurMf) return BadRequest(new { message = erreurMf });
-            s.MatriculeFiscal = Validateurs.NormaliserMatriculeFiscal(s.MatriculeFiscal);
+            if (Validateurs.ErreurIdentifiantFiscal(s.MatriculeFiscal, s.Pays) is { } erreurMf) return BadRequest(new { message = erreurMf });
+            s.MatriculeFiscal = Validateurs.NormaliserIdentifiantFiscal(s.MatriculeFiscal, s.Pays);
         }
         if (!string.IsNullOrWhiteSpace(s.Iban) && !Validateurs.IbanValide(s.Iban))
             return BadRequest(new { message = "IBAN invalide." });
@@ -85,6 +89,7 @@ public class ParametrageController(ErpDbContext db, Erp.Api.Services.AccesDepots
         if (!string.IsNullOrEmpty(p.EfactureMotDePasse)) p.EfactureMotDePasse = Masque;
         if (!string.IsNullOrEmpty(p.EfactureP12MotDePasse)) p.EfactureP12MotDePasse = Masque;
         if (!string.IsNullOrEmpty(p.EfactureP12)) p.EfactureP12 = Masque;
+        if (!string.IsNullOrEmpty(p.JoFotaraSecretKey)) p.JoFotaraSecretKey = Masque;
         if (!string.IsNullOrEmpty(p.AssistantCle)) p.AssistantCle = Masque;
         if (!string.IsNullOrEmpty(p.SmtpMotDePasse)) p.SmtpMotDePasse = Masque;
         if (!string.IsNullOrEmpty(p.SmsGateMotDePasse)) p.SmsGateMotDePasse = Masque;
@@ -102,6 +107,10 @@ public class ParametrageController(ErpDbContext db, Erp.Api.Services.AccesDepots
         p.EfactureP12 = ex.EfactureP12; p.EfactureP12MotDePasse = ex.EfactureP12MotDePasse;
         p.EfactureCertSujet = ex.EfactureCertSujet; p.EfactureCertEmetteur = ex.EfactureCertEmetteur; p.EfactureCertFin = ex.EfactureCertFin;
         if (p.EfactureNiveau is < 1 or > 3) p.EfactureNiveau = 1;
+        p.JoFotaraSecretKey = string.IsNullOrEmpty(p.JoFotaraSecretKey) || p.JoFotaraSecretKey == Masque ? ex.JoFotaraSecretKey : secrets.Chiffrer(p.JoFotaraSecretKey.Trim());
+        // Le compteur ICV ne recule jamais (il peut être avancé pour reprendre la numérotation d'un autre logiciel)
+        p.JoFotaraProchainIcv = Math.Max(ex.JoFotaraProchainIcv, p.JoFotaraProchainIcv);
+        if (string.IsNullOrWhiteSpace(p.JoFotaraUrl)) p.JoFotaraUrl = new Parametres().JoFotaraUrl;
         p.AssistantCle = string.IsNullOrEmpty(p.AssistantCle) || p.AssistantCle == Masque ? ex.AssistantCle : secrets.Chiffrer(p.AssistantCle.Trim());
         if (p.AssistantFournisseur is not ("Aucun" or "Anthropic" or "OpenAI" or "Ollama")) p.AssistantFournisseur = "Aucun";
         p.AssistantMaxJetons = Math.Clamp(p.AssistantMaxJetons, 50, 2000);

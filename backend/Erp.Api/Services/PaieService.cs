@@ -156,7 +156,7 @@ public class PaieService(ErpDbContext db, PresenceService presence)
                         TypeRubrique.Retenue, r, false, false, PretId: pr.Id, Ordre: 850));
             }
             var situation = Situation(p, e, contrat, ayants.Where(a => a.EmployeId == e.Id).ToList(), rh.TauxAccidentTravail, au);
-            var res = PaieTunisie.Calculer(p, situation, elements);
+            var res = MoteurPaie.Calculer(p, situation, elements);
             // Cessions, saisies et pensions : dans la quotité du net restant après les autres retenues
             var mesCessions = cessions.Where(x => x.EmployeId == e.Id).ToList();
             string? noteCessions = null;
@@ -176,7 +176,7 @@ public class PaieService(ErpDbContext db, PresenceService presence)
                 }
                 var manque = parts.Sum(x => x.NonRetenu);
                 if (manque > 0) noteCessions = $"Cessions / saisies : {manque:0.000} non retenus faute de quotité disponible.";
-                if (parts.Any(x => x.Montant > 0)) res = PaieTunisie.Calculer(p, situation, elements);
+                if (parts.Any(x => x.Montant > 0)) res = MoteurPaie.Calculer(p, situation, elements);
             }
 
             if (b == null)
@@ -201,7 +201,8 @@ public class PaieService(ErpDbContext db, PresenceService presence)
             var smig = heuresHebdo < 48 ? p.SmigMensuel40 : p.SmigMensuel48;
             var stage = contrat?.Type is TypeContrat.Sivp or TypeContrat.Stage or TypeContrat.Apprentissage;
             var notes = new List<string>();
-            if (enVigueur.Type == "Mensuel" && !stage && enVigueur.Salaire < smig) notes.Add($"Salaire de base inférieur au SMIG ({smig:0.000} pour {heuresHebdo:0} h / semaine).");
+            if (enVigueur.Type == "Mensuel" && !stage && enVigueur.Salaire < smig)
+                notes.Add(MoteurPaie.Jordanie(p) ? $"Salaire de base inférieur au salaire minimum ({smig:0.000} JOD)." : $"Salaire de base inférieur au SMIG ({smig:0.000} pour {heuresHebdo:0} h / semaine).");
             if (noteCessions != null) notes.Add(noteCessions);
             if (p.PlafondHeuresSupAnnuel > 0)
             {
@@ -228,12 +229,13 @@ public class PaieService(ErpDbContext db, PresenceService presence)
                 .Select(a => new EnfantCalcul(a.Scolarise && Age(a.DateNaissance, au) >= 20, a.Handicape)).ToList()
             : Enumerable.Range(0, Math.Max(0, e.EnfantsACharge)).Select(_ => new EnfantCalcul()).ToList();
         var parents = mesAyants.Count(a => a.Lien == "Parent");
-        var chef = e.ChefDeFamille || (e.SituationFamiliale == SituationFamiliale.Marie && e.Sexe == Sexe.Homme);
-        return new SituationPaie(chef, enfants, parents, contrat?.Type.ToString(), tauxAt);
+        // Jordanie : le conjoint est une personne à charge quel que soit le sexe du salarié (exonération « personnes à charge » unique)
+        var chef = e.ChefDeFamille || (e.SituationFamiliale == SituationFamiliale.Marie && (MoteurPaie.Jordanie(p) ? !e.ConjointSalarie : e.Sexe == Sexe.Homme));
+        return new SituationPaie(chef, enfants, parents, contrat?.Type.ToString(), tauxAt, ExonerationsSupplementaires: e.ExonerationsSupplementaires);
     }
 
     /// <summary>Calcul du bulletin selon le pays (moteur de paie).</summary>
-    public static ResultatPaie CalculerPaie(ParametresPaie p, SituationPaie s, IReadOnlyList<ElementCalcul> elements) => PaieTunisie.Calculer(p, s, elements);
+    public static ResultatPaie CalculerPaie(ParametresPaie p, SituationPaie s, IReadOnlyList<ElementCalcul> elements) => MoteurPaie.Calculer(p, s, elements);
 
     record Temps(decimal JoursTravailles, decimal JoursAbsence, decimal JoursConges, decimal Heures, decimal HeuresSup, decimal HeuresNuit, decimal TauxHoraire);
 
@@ -383,11 +385,22 @@ public class PaieService(ErpDbContext db, PresenceService presence)
             if (ret == 0 && pat == 0) return;
             l.Add(new LigneBulletin { Ordre = ordre, Code = code, Libelle = lib, Type = TypeRubrique.Cotisation, Base = @base, Taux = taux, Retenue = ret, Patronal = pat });
         }
-        C(600, "CNSS", "Cotisation CNSS (y compris perte d'emploi)", r.BaseCnss, r.CnssSalarie > 0 ? p.TauxCnssSalarie + p.TauxPerteEmploiSalarie : null, r.CnssSalarie,
-            r.CnssPatronal);
-        C(610, "AT", "Accident du travail", r.BaseCnss, tauxAt, 0, r.AccidentTravail);
-        C(650, "IRPP", "Retenue à la source IRPP", r.NetImposable, null, r.Irpp, 0);
-        C(660, "CSS", "Contribution sociale de solidarité", r.NetImposable, p.TauxCss, r.Css, 0);
+        if (MoteurPaie.Jordanie(p))
+        {
+            C(600, "SSC", "Sécurité sociale (SSC) — vieillesse, chômage / employeur : + accident du travail, maternité", r.BaseCnss,
+                r.CnssSalarie > 0 ? p.TauxCnssSalarie + p.TauxPerteEmploiSalarie : null, r.CnssSalarie, r.CnssPatronal);
+            C(610, "AT", "Accident du travail (taux complémentaire)", r.BaseCnss, tauxAt, 0, r.AccidentTravail);
+            C(650, "IR", "Impôt sur le revenu (retenue mensuelle ISTD)", r.NetImposable, null, r.Irpp, 0);
+            C(660, "CN", "Contribution nationale (1 % au-delà de 200 000 JOD / an)", r.NetImposable, p.TauxCss, r.Css, 0);
+        }
+        else
+        {
+            C(600, "CNSS", "Cotisation CNSS (y compris perte d'emploi)", r.BaseCnss, r.CnssSalarie > 0 ? p.TauxCnssSalarie + p.TauxPerteEmploiSalarie : null, r.CnssSalarie,
+                r.CnssPatronal);
+            C(610, "AT", "Accident du travail", r.BaseCnss, tauxAt, 0, r.AccidentTravail);
+            C(650, "IRPP", "Retenue à la source IRPP", r.NetImposable, null, r.Irpp, 0);
+            C(660, "CSS", "Contribution sociale de solidarité", r.NetImposable, p.TauxCss, r.Css, 0);
+        }
         C(700, "TFP", "Taxe de formation professionnelle", r.Brut, p.TauxTfp, 0, r.Tfp);
         C(710, "FOPROLOS", "FOPROLOS", r.Brut, p.TauxFoprolos, 0, r.Foprolos);
         if (r.Arrondi != 0) l.Add(new LigneBulletin { Ordre = 900, Code = "ARR", Libelle = "Arrondi du net", Type = TypeRubrique.Retenue, Retenue = -r.Arrondi });

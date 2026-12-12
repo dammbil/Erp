@@ -232,6 +232,34 @@ Restauration : `docker compose exec -T db psql -U erp erp < sauvegarde-AAAA-MM-J
 
 Bons de livraison clients, retours fournisseurs, comptabilité générale (écritures automatiques), droits fins par rôle.
 
+## Édition Jordanie (branche `jordanie`)
+
+Cette branche adapte l'ERP à la réglementation jordanienne. La législation tunisienne reste disponible : il suffit de régler le pays « TN » sur la société et la législation « Tunisie » dans les paramètres de paie.
+
+- **Paie** (`PaieJordanie`) :
+  - Sécurité sociale (SSC) : 7,5 % pour le salarié et 14,25 % pour l'employeur, dans la limite du plafond mensuel de 3 733 JOD (2026).
+  - Impôt sur le revenu (loi 38/2018) : barème de 5 à 30 %.
+  - Exonérations annuelles : 9 000 JOD personnelle, 9 000 JOD pour les personnes à charge, et 3 000 JOD au plus sur justificatifs.
+  - Contribution nationale : 1 % de la part du revenu imposable qui dépasse 200 000 JOD.
+  - Salaire minimum : 290 JOD. Salaire journalier = salaire mensuel / 30.
+  - Majorations : heures supplémentaires +25 %, jours de repos et fériés +50 %.
+  - Rubriques de l'indemnité de vie chère et de l'indemnité de fin de service.
+- **Facture électronique JoFotara** (`JoFotaraBuilder`, `JoFotaraService`, `/jofotara`) :
+  - XML UBL 2.1 au profil `reporting:1.0` : factures (code 388) et avoirs (code 381).
+  - Régimes 011/021 (revenu), 012/022 (ventes générales) et 013/023 (ventes spéciales).
+  - Compteur ICV et UUID conservés pour tout renvoi.
+  - Envoi en `POST` avec les en-têtes `Client-Id` et `Secret-Key`.
+  - QR code imprimé sur les factures acceptées.
+  - Une réponse non concluante laisse la pièce « à vérifier » : on la renvoie à l'identique ou on constate son acceptation sur le portail.
+- **Taxe et référentiels** :
+  - Taxe générale sur les ventes : 16 %, taux réduits, taux zéro (catégorie O) et exonéré (catégorie Z).
+  - Retenues à la source : 5, 7 et 10 %.
+  - Formes juridiques de la loi 22/1997, banques jordaniennes (code IBAN et BIC) et 12 gouvernorats (codes JO-xx).
+  - Semaine de travail du dimanche au jeudi ; jours fériés fixes (les fêtes religieuses sont à ajouter chaque année).
+  - Devise JOD (fils) et montants en lettres en français, anglais et arabe.
+  - Pas de timbre fiscal.
+- **Identifiants** : numéro fiscal (TIN) contrôlé (6 à 15 chiffres), numéro de taxe sur les ventes, numéro national de l'établissement, licence professionnelle, n° de chambre de commerce, numéro national (NIN) des personnes et IBAN JO à 30 caractères.
+
 ## Assistant IA (module activable)
 
 Questions en langage naturel (français, anglais, arabe) sur les données de tous les modules, en lecture seule, limitées aux droits du profil et aux dépôts de l'utilisateur (Analyse › Assistant IA).

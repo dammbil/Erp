@@ -19,13 +19,24 @@ public class Societe : Entity
 {
     public string RaisonSociale { get; set; } = "Ma Société";
     public string? FormeJuridique { get; set; }
+    /// <summary>Jordanie : numéro fiscal (TIN, رقم ضريبي) de l'ISTD. Tunisie : matricule fiscal.</summary>
     public string? MatriculeFiscal { get; set; }
+    /// <summary>Numéro d'enregistrement au registre du commerce (ministère de l'Industrie, du Commerce et de l'Approvisionnement).</summary>
     public string? RegistreCommerce { get; set; }
+    /// <summary>Jordanie : numéro national de l'établissement (الرقم الوطني للمنشأة, CCD).</summary>
+    public string? NumeroEtablissementNational { get; set; }
+    /// <summary>Jordanie : numéro d'enregistrement à la taxe générale sur les ventes (GST) ; vide = non enregistré.</summary>
+    public string? NumeroTaxeVentes { get; set; }
+    /// <summary>Jordanie : numéro de la licence professionnelle (رخصة المهن) délivrée par la municipalité.</summary>
+    public string? LicenceProfessionnelle { get; set; }
+    /// <summary>Jordanie : n° d'adhésion à la chambre de commerce ou d'industrie.</summary>
+    public string? ChambreCommerce { get; set; }
+    public string? Gouvernorat { get; set; }
     public string? Capital { get; set; }
     public string? Adresse { get; set; }
     public string? Ville { get; set; }
     public string? CodePostal { get; set; }
-    public string Pays { get; set; } = "TN";
+    public string Pays { get; set; } = "JO";
     public string? Telephone { get; set; }
     public string? Email { get; set; }
     public string? SiteWeb { get; set; }
@@ -34,7 +45,7 @@ public class Societe : Entity
     public string? Iban { get; set; }
     public string? LogoBase64 { get; set; }
     public string? PiedDePage { get; set; }
-    public string Devise { get; set; } = "TND";
+    public string Devise { get; set; } = "JOD";
 }
 
 /// <summary>Nom de l'application, icône, menu et page de connexion (ligne unique Id = 1).</summary>
@@ -100,7 +111,8 @@ public class ModeleTraite : Entity
 public class Parametres : Entity
 {
     // Timbre fiscal
-    public bool TimbreActif { get; set; } = true;
+    /// <summary>Timbre fiscal tunisien : sans objet en Jordanie (désactivé par défaut).</summary>
+    public bool TimbreActif { get; set; }
     public decimal TimbreMontant { get; set; } = 1.000m;
     public bool TimbreSurAvoir { get; set; }
     // Remises
@@ -108,13 +120,14 @@ public class Parametres : Entity
     public decimal RemiseMaxGlobale { get; set; } = 100;
     public bool AppliquerReglesRemise { get; set; } = true;
     // Tiers
-    public bool VerifierCleRib { get; set; } = true;
+    /// <summary>Clé du RIB tunisien à 20 chiffres : sans objet en Jordanie (IBAN JO, 30 caractères).</summary>
+    public bool VerifierCleRib { get; set; }
     public bool BloquerDepassementEncours { get; set; }
     // Factures
     public int EcheanceDefautJours { get; set; } = 30;
     public string? MentionsFacture { get; set; }
     // Traites
-    public string TraiteLieuCreation { get; set; } = "Tunis";
+    public string TraiteLieuCreation { get; set; } = "Amman";
     public bool TraiteImprimerCadre { get; set; } = true;
     public decimal TraiteDecalageXmm { get; set; }
     public decimal TraiteDecalageYmm { get; set; }
@@ -153,6 +166,24 @@ public class Parametres : Entity
     // Impression
     public bool EfactureQrImpression { get; set; } = true;
     public int EfactureQrTailleMm { get; set; } = 25;
+    // Facture électronique jordanienne JoFotara (نظام الفوترة الوطني الأردني, ISTD) — guide technique API v1.4
+    public bool JoFotaraActive { get; set; }
+    /// <summary>Adresse du service de dépôt (POST, corps {"invoice": base64}).</summary>
+    public string JoFotaraUrl { get; set; } = "https://backend.jofotara.gov.jo/core/invoices/";
+    /// <summary>Client-Id de l'appareil lié dans le portail JoFotara.</summary>
+    public string? JoFotaraClientId { get; set; }
+    /// <summary>Secret-Key de l'appareil lié, chiffrée (Data Protection).</summary>
+    public string? JoFotaraSecretKey { get; set; }
+    /// <summary>Séquence de la source de revenu (تسلسل مصدر الدخل) choisie à la liaison de l'appareil.</summary>
+    public string? JoFotaraSequenceRevenu { get; set; }
+    /// <summary>Régime : « Ventes » (enregistré à la taxe générale sur les ventes, codes 012/022), « Revenu » (non enregistré, 011/021), « Special » (taxe spéciale, 013/023).</summary>
+    public string JoFotaraRegime { get; set; } = "Ventes";
+    /// <summary>Envoi automatique à la validation de la facture ou de l'avoir.</summary>
+    public bool JoFotaraAutomatique { get; set; }
+    /// <summary>Prochain compteur de facture (ICV), de 1 en 1.</summary>
+    public int JoFotaraProchainIcv { get; set; } = 1;
+    /// <summary>Seuil au-delà duquel le nom de l'acheteur est obligatoire sur une facture au comptant (JOD).</summary>
+    public decimal JoFotaraSeuilAcheteurNomme { get; set; } = 10000m;
     // Location (matériel, équipements, véhicules…)
     public bool LocationActive { get; set; }
     /// <summary>Dépôt de location proposé par défaut (dépôts marqués « dépôt de location »).</summary>
@@ -276,7 +307,7 @@ public class Parametres : Entity
     public string? SmsApiSucces { get; set; }
     public string? SmsExpediteur { get; set; }
     /// <summary>Indicatif ajouté aux numéros locaux (216 Tunisie, 962 Jordanie).</summary>
-    public string SmsIndicatif { get; set; } = "216";
+    public string SmsIndicatif { get; set; } = "962";
     /// <summary>Longueur maximale d'un SMS (caractères) avant refus.</summary>
     public int SmsLongueurMax { get; set; } = 480;
     // Relances de paiement automatiques
@@ -408,7 +439,9 @@ public class TauxTva : Entity
     public string Libelle { get; set; } = "";
     public decimal Taux { get; set; }
     public bool ParDefaut { get; set; }
-    /// <summary>Comptabilité : comptes de TVA propres au taux (ex. 436711 collectée 19 %) ; vides = comptes des paramètres comptables.</summary>
+    /// <summary>Catégorie de taxe (UN/ECE 5305) pour JoFotara : S taxable, Z exonéré, O taux zéro.</summary>
+    public string CategorieTaxe { get; set; } = "S";
+    /// <summary>Comptabilité : comptes de taxe sur les ventes propres au taux (ex. 2132 collectée 16 %) ; vides = comptes des paramètres comptables.</summary>
     public string? CompteCollectee { get; set; }
     public string? CompteDeductible { get; set; }
     public bool Actif { get; set; } = true;
@@ -488,7 +521,7 @@ public class RegimeFiscal : Entity
 
 public class Banque : Entity
 {
-    /// <summary>Code banque = 2 premiers chiffres du RIB.</summary>
+    /// <summary>Code banque : Jordanie, 4 lettres de l'IBAN (ex. ARAB) ; Tunisie, 2 premiers chiffres du RIB.</summary>
     public string Code { get; set; } = "";
     public string Nom { get; set; } = "";
     public string? Sigle { get; set; }
