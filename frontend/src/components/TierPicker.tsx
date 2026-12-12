@@ -38,7 +38,8 @@ export default function TierPicker({ value, label, onChange, type = "client" }: 
   return (
     <div className="picker">
       <input ref={ancre} value={q} placeholder={type === "client" ? "Rechercher un client…" : type === "fournisseur" ? "Rechercher un fournisseur…" : "Rechercher un tiers…"} onChange={(e) => chercher(e.target.value)}
-        onFocus={() => chercher(q && value ? "" : q)} onBlur={() => setTimeout(() => setOuvert(false), 150)} onKeyDown={clavier} />
+        onFocus={() => chercher(q && value ? "" : q)}
+        onClick={() => { if (!ouvert) chercher(q && value ? "" : q); }} onBlur={() => setTimeout(() => setOuvert(false), 150)} onKeyDown={clavier} />
       {ouvert && items.length > 0 && (
         <Suggestions ancre={ancre}>
           {items.map((t, i) => (
