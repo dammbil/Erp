@@ -291,6 +291,14 @@ export function BonStockView() {
                 : "Supprimer cette correction annulée et ses mouvements ?")) nav(`/stock/bons/${slug}`);
           }}>Supprimer</button>
         )}
+        {["Livraison", "RetourClient"].includes(x.type) && ["Valide", "Annule"].includes(x.statut) && !x.factureId && (
+          <button className="btn danger d-supprimer" onClick={async () => {
+            const quoi = x.type === "Livraison" ? "ce bon de livraison" : "ce bon de retour";
+            if (await action(() => api.del(`/bons-stock/${x.id}/correction`).then(() => true), setErr,
+              x.statut === "Valide" ? `Supprimer ${quoi} ? Le stock revient à son état d'avant (${x.type === "Livraison" ? "la marchandise rentre au dépôt, le reliquat de la commande client revient" : "la marchandise ressort du dépôt"}), puis le bon et ses mouvements sont supprimés.`
+                : `Supprimer ${quoi} annulé et ses mouvements ?`)) nav(`/stock/bons/${slug}`);
+          }}>Supprimer</button>
+        )}
         {x.statut === "Valide" && !x.factureId && <button className="btn danger d-modifier" onClick={annuler}>Annuler le bon</button>}
       </PageHeader>
       <Erreur msg={err} />

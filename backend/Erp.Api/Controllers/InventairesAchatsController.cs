@@ -98,7 +98,7 @@ public class AchatsController(ErpDbContext db, AchatService service, AccesDepots
         if (b == null) return NotFound();
         await acces.Verifier(b.DepotId);
         var receptions = await db.Receptions.AsNoTracking().Where(r => r.BonCommandeId == id)
-            .Select(r => new { r.Id, r.Numero, r.Date, r.ReferenceBl, r.TotalHt }).ToListAsync();
+            .Select(r => new { r.Id, r.Numero, r.Date, r.ReferenceBl, r.TotalHt, r.Annulee }).ToListAsync();
         var demandePrix = b.DemandePrixId == null ? null : await db.BonsCommande.AsNoTracking().Where(x => x.Id == b.DemandePrixId).Select(x => new { x.Id, x.Numero }).FirstOrDefaultAsync();
         var commandes = b.EstDemandePrix ? await db.BonsCommande.AsNoTracking().Where(x => x.DemandePrixId == id).Select(x => new { x.Id, x.Numero, x.Statut }).ToListAsync() : null;
         return new { commande = b, receptions, demandePrix, commandes };
@@ -116,6 +116,10 @@ public class AchatsController(ErpDbContext db, AchatService service, AccesDepots
     /// <summary>Demande de prix envoyée → bon de commande brouillon.</summary>
     [HttpPost("commandes/{id:int}/commander")]
     public async Task<BonCommande> Commander(int id) => await service.Commander(id);
+
+    /// <summary>Soldé ou annulé → de nouveau en attente ; validé sans réception → brouillon (droit « supprimer »).</summary>
+    [Droit(ActionDroit.Supprimer), HttpPost("commandes/{id:int}/rouvrir")]
+    public async Task<BonCommande> Rouvrir(int id) => await service.Rouvrir(id);
 
     [HttpPost("commandes/{id:int}/statut")]
     public async Task<BonCommande> Statut(int id, StatutBcSaisie s) => await service.ChangerStatut(id, s.Statut);
@@ -170,4 +174,8 @@ public class AchatsController(ErpDbContext db, AchatService service, AccesDepots
 
     [Module(Modules.Receptions), Droit(ActionDroit.Supprimer), HttpPost("receptions/{id:int}/annuler")]
     public async Task<object> AnnulerReception(int id, AnnulationReception s) { var r = await service.Annuler(id, s.Motif); return new { r.Id, r.Annulee }; }
+
+    /// <summary>Réception non facturée : annulée si besoin puis supprimée avec ses mouvements.</summary>
+    [Module(Modules.Receptions), Droit(ActionDroit.Supprimer), HttpDelete("receptions/{id:int}")]
+    public async Task<IActionResult> SupprimerReception(int id) { await service.SupprimerReception(id); return NoContent(); }
 }

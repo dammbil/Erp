@@ -104,7 +104,7 @@ public class AchatService(ErpDbContext db, AccesDepots acces, StockService stock
                 if (bc.Lignes.Count == 0) throw new ErreurMetier("Le bon de commande est vide.");
                 await using (var tx = await db.Database.BeginTransactionAsync())
                 {
-                    bc.Numero = await sequences.Suivant("BC", bc.Date);
+                    bc.Numero ??= await sequences.Suivant("BC", bc.Date);   // bon rouvert : il garde son numéro
                     bc.Statut = StatutBonCommande.Valide;
                     await db.SaveChangesAsync();
                     await tx.CommitAsync();
@@ -137,6 +137,71 @@ public class AchatService(ErpDbContext db, AccesDepots acces, StockService stock
         dp.Statut = StatutBonCommande.Transformee;
         await db.SaveChangesAsync();
         return bc;
+    }
+
+    /// <summary>
+    /// Réouverture d'un bon de commande : soldé ou annulé → de nouveau en attente de réception (selon les quantités déjà reçues) ;
+    /// validé sans réception → brouillon modifiable (il garde son numéro). Une demande de prix annulée redevient brouillon ou envoyée.
+    /// </summary>
+    public async Task<BonCommande> Rouvrir(int id)
+    {
+        var bc = await db.BonsCommande.Include(b => b.Lignes).FirstOrDefaultAsync(b => b.Id == id) ?? throw new ErreurMetier("Bon de commande introuvable.");
+        await acces.Verifier(bc.DepotId);
+        if (bc.EstDemandePrix)
+        {
+            if (bc.Statut is not (StatutBonCommande.Annule or StatutBonCommande.Envoyee))
+                throw new ErreurMetier("Seule une demande de prix envoyée ou annulée se rouvre (une demande transformée : supprimez d'abord le bon de commande).");
+            if (bc.Statut == StatutBonCommande.Envoyee && await db.BonsCommande.AnyAsync(b => b.DemandePrixId == id))
+                throw new ErreurMetier("Un bon de commande reprend cette demande de prix : supprimez-le d'abord.");
+            bc.Statut = bc.Statut == StatutBonCommande.Annule && bc.Numero != null ? StatutBonCommande.Envoyee : StatutBonCommande.Brouillon;
+            await db.SaveChangesAsync();
+            return bc;
+        }
+        var receptions = await db.Receptions.AnyAsync(r => r.BonCommandeId == id && !r.Annulee);
+        StatutBonCommande Selon() => bc.Lignes.Count > 0 && bc.Lignes.All(l => l.QuantiteRecue >= l.Quantite) ? StatutBonCommande.Recu
+            : bc.Lignes.Any(l => l.QuantiteRecue > 0) ? StatutBonCommande.PartiellementRecu : StatutBonCommande.Valide;
+        switch (bc.Statut)
+        {
+            case StatutBonCommande.Brouillon:
+                throw new ErreurMetier("Ce bon de commande est déjà en brouillon.");
+            case StatutBonCommande.Cloture:
+            case StatutBonCommande.Annule:
+                if (bc.Numero == null) { bc.Statut = StatutBonCommande.Brouillon; break; }
+                bc.Statut = Selon();
+                if (bc.Statut == StatutBonCommande.Recu) throw new ErreurMetier("Toutes les quantités sont déjà reçues : rien à rouvrir. Supprimez d'abord une réception.");
+                bc.Notes = string.Join("\n", new[] { bc.Notes, $"Rouvert le {DateTime.Today:dd/MM/yyyy}." }.Where(x => !string.IsNullOrWhiteSpace(x)));
+                break;
+            case StatutBonCommande.Valide when !receptions:
+                bc.Statut = StatutBonCommande.Brouillon;
+                break;
+            case StatutBonCommande.PartiellementRecu:
+                throw new ErreurMetier("Ce bon de commande est déjà ouvert (reçu en partie) : le reliquat peut être réceptionné. Pour le modifier, supprimez d'abord ses réceptions.");
+            default:
+                throw new ErreurMetier("Des réceptions ont été faites sur ce bon de commande : supprimez-les d'abord pour le rouvrir.");
+        }
+        await db.SaveChangesAsync();
+        return bc;
+    }
+
+    /// <summary>
+    /// Suppression d'une réception non facturée : annulée d'abord si besoin (la marchandise ressort du stock, le reliquat de la
+    /// commande revient), puis supprimée avec ses mouvements (aller et retour, sans effet sur les quantités).
+    /// </summary>
+    public async Task SupprimerReception(int id)
+    {
+        var rec = await db.Receptions.AsNoTracking().FirstOrDefaultAsync(r => r.Id == id) ?? throw new ErreurMetier("Réception introuvable.");
+        await acces.Verifier(rec.DepotId);
+        if (rec.FactureAchatId != null) throw new ErreurMetier("Réception déjà facturée : supprimez d'abord la facture fournisseur (ou faites un retour fournisseur).");
+        if (await db.LignesFactureAchat.AnyAsync(l => l.LigneReceptionId != null && db.LignesReception.Any(r => r.Id == l.LigneReceptionId && r.ReceptionId == id)))
+            throw new ErreurMetier("Des lignes de cette réception sont reprises sur une facture fournisseur : supprimez-les d'abord.");
+        await using var tx = await db.Database.BeginTransactionAsync();
+        if (!rec.Annulee) await Annuler(id, "supprimée", transaction: false);
+        await db.Mouvements.Where(m => m.ReceptionId == id).ExecuteDeleteAsync();
+        foreach (var r in await db.Receptions.Where(x => x.RemplaceeParId == id).ToListAsync()) r.RemplaceeParId = null;
+        var suppr = await db.Receptions.Include(r => r.Lignes).FirstAsync(r => r.Id == id);
+        db.Receptions.Remove(suppr);
+        await db.SaveChangesAsync();
+        await tx.CommitAsync();
     }
 
     public async Task Supprimer(int id)
