@@ -385,10 +385,20 @@ export function ReceptionForm() {
   const b = bind(r, setR);
   const zones = l.depots.find((d: any) => d.id === r.depotId)?.zones ?? [];
   const majL = (i: number, p: any) => setR({ ...r, lignes: r.lignes.map((x: any, j: number) => (j === i ? { ...x, ...p } : x)) });
+  // Même article reçu en plusieurs lots (ou n° de série saisis à part) : ligne copiée sous la ligne i, une unité prise sur celle-ci
+  function autreLot(i: number) {
+    const x = r.lignes[i];
+    const pris = x.quantite > 1 ? 1 : 0;
+    const copie = { ...x, copie: true, reliquat: null, quantite: pris || 1, numeroLot: "", dateExpiration: null, dateFabrication: null, prixVenteLot: null, numerosSerie: "" };
+    const lignes = [...r.lignes];
+    lignes[i] = { ...x, quantite: x.quantite - pris };
+    lignes.splice(i + 1, 0, copie);
+    setR({ ...r, lignes });
+  }
   async function valider() {
     if (!r.fournisseurId) return setErr("Choisissez un fournisseur.");
     const { numeroRemplace, ...saisie } = r;
-    const res = await action(() => api.post("/achats/receptions", { ...saisie, lignes: r.lignes.map(({ article, reliquat, ...x }: any) => x) }), setErr,
+    const res = await action(() => api.post("/achats/receptions", { ...saisie, lignes: r.lignes.map(({ article, reliquat, copie, ...x }: any) => x) }), setErr,
       r.remplaceId ? `Enregistrer la correction ? La réception ${numeroRemplace} est annulée (son stock ressort) et remplacée par cette nouvelle réception.`
         : "Valider la réception ? Le stock, les lots / n° de série et les coûts seront mis à jour.");
     if (res) nav(`/achats/receptions/${res.id}`);
@@ -428,8 +438,10 @@ export function ReceptionForm() {
                   </div>}
                   {x.article?.suivi === "Serie" && <textarea rows={2} placeholder={`${x.quantite} n° de série (un par ligne)`} value={x.numerosSerie} onChange={(e) => majL(i, { numerosSerie: e.target.value })} />}
                   {x.article?.suivi === "Aucun" && <small>—</small>}
+                  {(x.article?.suivi === "Lot" || x.article?.suivi === "Serie") && <button type="button" className="btn lien" onClick={() => autreLot(i)}
+                    title="Ajouter une ligne pour le même article (autre lot, autres n° de série)">{x.article?.suivi === "Lot" ? "+ Autre lot" : "+ Autre ligne"}</button>}
                 </td>
-                <td>{(!r.bonCommandeId || r.remplaceId) && <button className="btn lien" onClick={() => setR({ ...r, lignes: r.lignes.filter((_: any, j: number) => j !== i) })}>✕</button>}</td>
+                <td>{(!r.bonCommandeId || r.remplaceId || x.copie) && <button className="btn lien" onClick={() => setR({ ...r, lignes: r.lignes.filter((_: any, j: number) => j !== i) })}>✕</button>}</td>
               </tr>
             ))}
             {(!r.bonCommandeId || r.remplaceId) && <tr className="ajout"><td colSpan={7}>
