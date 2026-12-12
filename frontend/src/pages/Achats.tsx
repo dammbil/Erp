@@ -153,6 +153,7 @@ export function CommandeView() {
           <button className="btn danger d-supprimer" onClick={async () => { if (await action(() => api.del(`/achats/commandes/${c.id}`).then(() => true), setErr, "Supprimer ce brouillon ?")) nav(liste); }}>Supprimer</button>
           <button className="btn primaire d-modifier" onClick={() => statut("Envoyee", "Numéroter cette demande de prix et la marquer envoyée au fournisseur ?")}>Valider (envoyée)</button>
         </>}
+        {c.statut === "Annule" && <button className="btn d-supprimer" onClick={async () => { if (await action(() => api.post(`/achats/commandes/${c.id}/rouvrir`), setErr, "Rouvrir cette demande de prix ?")) reload(); }}>Rouvrir</button>}
         {c.statut === "Envoyee" && <>
           <button className="btn danger d-modifier" onClick={() => statut("Annule", "Annuler cette demande de prix (sans suite) ?")}>Annuler</button>
           <button className="btn primaire d-creer" onClick={async () => { const r = await action(() => api.post(`/achats/commandes/${c.id}/commander`), setErr, "Créer le bon de commande (brouillon) reprenant cette demande de prix ? Vous pourrez y ajuster les prix et quantités de la réponse du fournisseur."); if (r) nav(`/achats/commandes/${r.id}/modifier`); }}>Transformer en bon de commande</button>
@@ -190,6 +191,12 @@ export function CommandeView() {
           <button className="btn primaire d-modifier" onClick={() => statut("Valide", "Valider et numéroter ce bon de commande ?")}>Valider</button>
         </>}
         {["Valide", "Brouillon"].includes(c.statut) && c.statut !== "Brouillon" && <button className="btn danger" onClick={() => statut("Annule", "Annuler ce bon de commande ?")}>Annuler</button>}
+        {(["Cloture", "Annule"].includes(c.statut) || (c.statut === "Valide" && data.receptions.every((x: any) => x.annulee))) && (
+          <button className="btn d-supprimer" title="Soldé ou annulé : de nouveau en attente de réception ; validé sans réception : brouillon modifiable"
+            onClick={async () => { if (await action(() => api.post(`/achats/commandes/${c.id}/rouvrir`), setErr, c.statut === "Valide"
+              ? `Rouvrir le bon de commande ${c.numero} en brouillon pour le modifier ? Il garde son numéro.`
+              : `Rouvrir le bon de commande ${c.numero} ? Le reliquat non reçu sera de nouveau attendu.`)) reload(); }}>Rouvrir</button>
+        )}
         {["Valide", "PartiellementRecu"].includes(c.statut) && <>
           <button className="btn d-modifier" onClick={() => statut("Cloture", "Solder le bon de commande ? Les reliquats ne seront plus attendus.")}>Solder</button>
           <Link className="btn primaire d-creer" to={`/achats/receptions/nouveau?bc=${c.id}`}>Réceptionner</Link>
@@ -220,7 +227,7 @@ export function CommandeView() {
       </div>
       {data.receptions.length > 0 && (
         <div className="carte"><h2>Réceptions</h2>
-          <table className="table"><tbody>{data.receptions.map((r: any) => <tr key={r.id}><td><Link to={`/achats/receptions/${r.id}`}>{r.numero}</Link></td><td>{date(r.date)}</td><td>BL {r.referenceBl}</td><td className="num">{money(r.totalHt)}</td></tr>)}</tbody></table>
+          <table className="table"><tbody>{data.receptions.map((r: any) => <tr key={r.id}><td><Link to={`/achats/receptions/${r.id}`}>{r.numero}</Link></td><td>{date(r.date)}</td><td>BL {r.referenceBl}{r.annulee && <small className="rouge"> (annulée)</small>}</td><td className="num">{money(r.totalHt)}</td></tr>)}</tbody></table>
         </div>
       )}
     </>
@@ -335,6 +342,7 @@ function EtiquettesReception({ id }: { id: number }) {
 
 export function ReceptionView() {
   const { id } = useParams();
+  const nav = useNavigate();
   const { data: r, reload } = useLoad(`/achats/receptions/${id}`, [id]);
   const [err, setErr] = useState<string | null>(null);
   if (!r) return null;
@@ -349,6 +357,12 @@ export function ReceptionView() {
           if (motif === null) return;
           if (await action(() => api.post(`/achats/receptions/${r.id}/annuler`, { motif }), setErr)) reload();
         }}>Annuler la réception</button>}
+        {!r.factureAchatId && <button className="btn danger d-supprimer" onClick={async () => {
+          if (await action(() => api.del(`/achats/receptions/${r.id}`).then(() => true), setErr, r.annulee
+            ? `Supprimer la réception annulée ${r.numero} et ses mouvements ?`
+            : `Supprimer la réception ${r.numero} ? Le stock reçu ressort du dépôt, les quantités redeviennent attendues sur le bon de commande, puis la réception et ses mouvements sont supprimés.`))
+            nav(r.bonCommandeId ? `/achats/commandes/${r.bonCommandeId}` : "/achats/receptions");
+        }}>Supprimer</button>}
         {!r.annulee && <EtiquettesReception id={r.id} />}
         <button className="btn" onClick={() => window.print()}>Imprimer</button>
       </PageHeader>

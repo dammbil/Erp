@@ -167,7 +167,8 @@ public class DocumentService(ErpDbContext db, SequenceService sequences, TierSer
             }
 
         await using var tx = await db.Database.BeginTransactionAsync();
-        doc.Numero = await sequences.Suivant(CodeSequence(doc.Type), doc.Date);
+        // Commande client rouverte : elle garde son numéro
+        if (doc.Type != TypeDocument.Commande || doc.Numero == null) doc.Numero = await sequences.Suivant(CodeSequence(doc.Type), doc.Date);
 
         // Les factures et avoirs ne mouvementent pas le stock : les sorties et retours passent par les bons de livraison
         // et de retour (le coût de revient vient du bon) ; sinon coût de référence de l'article, pour le calcul de marge.
@@ -200,6 +201,7 @@ public class DocumentService(ErpDbContext db, SequenceService sequences, TierSer
     public async Task<Document> Rouvrir(int id, string? utilisateur)
     {
         var doc = await db.Documents.FirstOrDefaultAsync(d => d.Id == id) ?? throw new ErreurMetier("Document introuvable.");
+        if (doc.Type == TypeDocument.Commande) return await RouvrirCommande(doc);
         if (doc.Statut == StatutDocument.Brouillon) throw new ErreurMetier("Ce document est déjà en brouillon.");
         if (doc.TicketPosId == null && (doc.Statut is StatutDocument.PayePartiel or StatutDocument.Paye || doc.MontantRegle != 0))
             throw new ErreurMetier("Ce document a reçu des règlements ou des imputations : supprimez-les d'abord.");
@@ -378,6 +380,45 @@ public class DocumentService(ErpDbContext db, SequenceService sequences, TierSer
                 : aLivrer.Any(l => l.QuantiteLivree > 0) ? StatutDocument.PartiellementLivre : StatutDocument.Valide;
         }
         await db.SaveChangesAsync();
+    }
+
+    /// <summary>
+    /// Réouverture d'une commande client :
+    /// annulée → validée de nouveau (livraisons recomptées) ; soldée → reliquat de nouveau attendu ;
+    /// validée sans livraison → brouillon modifiable (elle garde son numéro).
+    /// </summary>
+    async Task<Document> RouvrirCommande(Document c)
+    {
+        switch (c.Statut)
+        {
+            case StatutDocument.Brouillon:
+                throw new ErreurMetier("Cette commande est déjà en brouillon.");
+            case StatutDocument.Transforme:
+                throw new ErreurMetier("Cette commande est facturée : supprimez ou rouvrez d'abord la facture.");
+            case StatutDocument.PartiellementLivre:
+                throw new ErreurMetier("Cette commande est déjà ouverte (livrée en partie) : le reliquat peut être livré. Pour la modifier, supprimez d'abord ses bons de livraison.");
+            case StatutDocument.Annule:
+            case StatutDocument.Livre:
+                var avant = c.Statut;
+                if (c.Numero == null) { c.Statut = StatutDocument.Brouillon; break; }
+                c.Statut = StatutDocument.Valide;
+                await db.SaveChangesAsync();
+                await MajLivraisonsCommande(c.Id);
+                if (avant == StatutDocument.Livre && c.Statut == StatutDocument.Livre)
+                    throw new ErreurMetier("Cette commande est entièrement livrée : rien à rouvrir. Supprimez ou annulez d'abord un bon de livraison.");
+                c.Notes = string.Join("\n", new[] { c.Notes, $"Rouverte le {DateTime.Today:dd/MM/yyyy}." }.Where(x => !string.IsNullOrWhiteSpace(x)));
+                break;
+            default:   // validée
+                if (await db.BonsStock.AnyAsync(b => b.DocumentOrigineId == c.Id && b.Statut != StatutBonStock.Annule && b.Statut != StatutBonStock.Brouillon))
+                    throw new ErreurMetier("Des bons de livraison ont été établis pour cette commande : supprimez-les ou annulez-les d'abord.");
+                if (await db.Documents.AnyAsync(d => d.DocumentOrigineId == c.Id && d.Type != TypeDocument.Devis && d.Statut != StatutDocument.Annule))
+                    throw new ErreurMetier("Une facture a été établie à partir de cette commande : supprimez-la d'abord.");
+                c.Statut = StatutDocument.Brouillon;
+                c.ValideLe = null;
+                break;
+        }
+        await db.SaveChangesAsync();
+        return c;
     }
 
     /// <summary>Commande soldée sans tout livrer (reliquat abandonné) : elle passe « livrée ».</summary>

@@ -570,3 +570,5 @@ tr.ligne-alerte td { background: #fff4f2; }
 .kpi .kpi-valeur { font-size: 20px; margin: 4px 0; }
 .espace-entete + .kpis .pastille, td .pastille:empty { min-width: 10px; width: 10px; height: 10px; padding: 0; border-radius: 50%; vertical-align: middle; }
 @media (max-width: 640px) { .espace-entete { flex-direction: column; text-align: center; } }
+.suggestions li.info { cursor: default; color: var(--doux); }
+.suggestions li.info:hover { background: none; }

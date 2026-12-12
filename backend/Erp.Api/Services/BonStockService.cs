@@ -304,8 +304,15 @@ public class BonStockService(ErpDbContext db, StockService stock, SequenceServic
     public async Task SupprimerCorrection(int id)
     {
         var b = await db.BonsStock.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id) ?? throw new ErreurMetier("Bon introuvable.");
-        if (b.Type != TypeBonStock.Correction) throw new ErreurMetier("Seule une correction de stock se supprime ainsi (sinon : annuler le bon).");
+        if (b.Type is not (TypeBonStock.Correction or TypeBonStock.Livraison or TypeBonStock.RetourClient))
+            throw new ErreurMetier("Seuls une correction de stock, un bon de livraison ou un retour client se suppriment ainsi (sinon : annuler le bon).");
         if (b.Statut == StatutBonStock.Brouillon) { await Supprimer(id); return; }
+        if (b.FactureId != null || b.Statut == StatutBonStock.Facture)
+            throw new ErreurMetier("Ce bon est repris sur une facture : supprimez ou rouvrez d'abord la facture (ou établissez un avoir et un bon de retour).");
+        if (b.Type == TypeBonStock.Livraison && await db.BonsStock.AnyAsync(x => x.BonOrigineId == id && x.Type == TypeBonStock.RetourClient && x.Statut != StatutBonStock.Annule))
+            throw new ErreurMetier("Un bon de retour client reprend cette livraison : supprimez-le ou annulez-le d'abord.");
+        if (await db.LignesDocument.AnyAsync(l => l.LigneBonStockId != null && db.LignesBonStock.Any(x => x.Id == l.LigneBonStockId && x.BonStockId == id)))
+            throw new ErreurMetier("Ce bon est repris sur un brouillon de facture : retirez-le d'abord de la facture.");
         if (b.Statut == StatutBonStock.Valide) await Annuler(id, "supprimée");
         await using var tx = await db.Database.BeginTransactionAsync();
         await db.Mouvements.Where(m => m.BonStockId == id).ExecuteDeleteAsync();

@@ -5575,5 +5575,12 @@
   "Commandes en attente de réception": "طلبيات في انتظار الاستلام",
   "Aucune commande en attente de réception.": "لا توجد طلبية في انتظار الاستلام.",
   "dépassé": "تجاوز",
-  "Recevez seulement ce qui est livré : le reste de la commande reste attendu et pourra être reçu dans une ou plusieurs autres réceptions, jusqu'à la quantité commandée.": "استلم فقط ما تم تسليمه: يبقى باقي الطلبية منتظراً ويمكن استلامه في استلام واحد أو أكثر، حتى الكمية المطلوبة."
+  "Recevez seulement ce qui est livré : le reste de la commande reste attendu et pourra être reçu dans une ou plusieurs autres réceptions, jusqu'à la quantité commandée.": "استلم فقط ما تم تسليمه: يبقى باقي الطلبية منتظراً ويمكن استلامه في استلام واحد أو أكثر، حتى الكمية المطلوبة.",
+  "Aucun article trouvé.": "لم يتم العثور على أي صنف.",
+  "Aucun tiers trouvé.": "لم يتم العثور على أي طرف.",
+  "(annulée)": "(ملغاة)",
+  "sur": "من",
+  ": tapez pour affiner la recherche": ": اكتب لتضييق البحث",
+  "Annulée ou soldée : de nouveau en attente de livraison ; validée sans livraison : brouillon modifiable": "ملغاة أو مُسوّاة: في انتظار التسليم من جديد؛ مُصادق عليها دون تسليم: مسودة قابلة للتعديل",
+  "Soldé ou annulé : de nouveau en attente de réception ; validé sans réception : brouillon modifiable": "مُسوّى أو ملغى: في انتظار الاستلام من جديد؛ مُصادق عليه دون استلام: مسودة قابلة للتعديل"
 }
