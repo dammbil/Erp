@@ -26,7 +26,7 @@ public class ArticlesController(ErpDbContext db, ArticleService service, AccesDe
     /// <param name="vue">« catalogue » (modèles + articles simples, défaut), « vente » (articles vendables : simples + variantes), « tout »</param>
     [LectureLibre, HttpGet]
     public async Task<object> Liste(string? q, TypeArticle? type, bool? actif, int? familleId, TypeSuivi? suivi, int? depotId,
-        string vue = "catalogue", int? modeleId = null, int page = 1, int taille = 200, bool? louable = null)
+        string vue = "catalogue", int? modeleId = null, int page = 1, int taille = 200, bool? louable = null, bool? stockable = null)
     {
         // Achats et demandes de transfert : tout le catalogue (un article jamais stocké dans les dépôts de l'utilisateur doit pouvoir être commandé)
         var r = vue == "achat" ? db.Articles.AsNoTracking() : await acces.FiltrerArticles(db.Articles.AsNoTracking());
@@ -40,6 +40,8 @@ public class ArticlesController(ErpDbContext db, ArticleService service, AccesDe
         if (actif != null) r = r.Where(a => a.Actif == actif);
         if (suivi != null) r = r.Where(a => a.Suivi == suivi);
         if (louable != null) r = r.Where(a => a.Louable == louable);
+        // Articles gérés en stock (réceptions, bons, transferts) : filtré ici et non après la page, sinon la liste paraît vide ou réduite
+        if (stockable == true) r = r.Where(a => a.GereStock && a.Type == TypeArticle.Article);
         if (familleId != null)
         {
             var f = await FamilleEtSousFamilles(familleId.Value);

@@ -21,7 +21,7 @@ export default function TierPicker({ value, label, onChange, type = "client" }: 
     setActif(0);
     window.clearTimeout(timer.current);
     timer.current = window.setTimeout(async () => {
-      const r = await api.get(`/tiers${qs({ q: v, actif: true, taille: 12, type: type === "client" ? "" : type })}`);
+      const r = await api.get(`/tiers${qs({ q: v, actif: true, taille: 12, type: type === "client" ? "clientOuProspect" : type })}`);
       setItems(r.items.filter((t: any) => type !== "client" || t.estClient || t.estProspect));
     }, 200);
   }
