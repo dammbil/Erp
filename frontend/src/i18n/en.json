@@ -5680,5 +5680,12 @@
   "Commandes en attente de réception": "Orders awaiting receipt",
   "Aucune commande en attente de réception.": "No order awaiting receipt.",
   "dépassé": "exceeded",
-  "Recevez seulement ce qui est livré : le reste de la commande reste attendu et pourra être reçu dans une ou plusieurs autres réceptions, jusqu'à la quantité commandée.": "Receive only what was delivered: the rest of the order stays expected and can be received in one or more further receipts, up to the ordered quantity."
+  "Recevez seulement ce qui est livré : le reste de la commande reste attendu et pourra être reçu dans une ou plusieurs autres réceptions, jusqu'à la quantité commandée.": "Receive only what was delivered: the rest of the order stays expected and can be received in one or more further receipts, up to the ordered quantity.",
+  "Aucun article trouvé.": "No item found.",
+  "Aucun tiers trouvé.": "No third party found.",
+  "(annulée)": "(cancelled)",
+  "sur": "of",
+  ": tapez pour affiner la recherche": ": type to narrow the search",
+  "Annulée ou soldée : de nouveau en attente de livraison ; validée sans livraison : brouillon modifiable": "Cancelled or closed: awaiting delivery again; confirmed without delivery: editable draft",
+  "Soldé ou annulé : de nouveau en attente de réception ; validé sans réception : brouillon modifiable": "Closed or cancelled: awaiting receipt again; confirmed without receipt: editable draft"
 }
