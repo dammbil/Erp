@@ -21,7 +21,8 @@ export default function ArticlePicker({ label, onChange, vue = "vente", depotId,
     window.clearTimeout(timer.current);
     timer.current = window.setTimeout(async () => {
       try {
-        const r = await api.get(`/articles${qs({ q: v, vue, actif: true, taille: 15, depotId, louable })}`);
+        const r = await api.get(`/articles${qs({ q: v, vue, actif: true, taille: 15, depotId, louable, stockable: stockable || undefined })}`);
+        // Filtre « stockable » appliqué par le serveur (avant la pagination) ; contrôle conservé si le serveur est plus ancien
         setItems(r.items.filter((a: any) => !stockable || (a.gereStock && a.type === "Article")));
       } catch { setItems([]); }
     }, 200);
