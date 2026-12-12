@@ -239,6 +239,19 @@ public class AchatService(ErpDbContext db, AccesDepots acces, StockService stock
         db.Receptions.Add(rec);
         await db.SaveChangesAsync();
 
+        // Réceptions successives d'une commande : chaque réception prend sur le reliquat, sans dépasser la quantité commandée
+        if (bc != null)
+            foreach (var g in s.Lignes.Where(x => x.Quantite > 0 && x.LigneBonCommandeId != null).GroupBy(x => x.LigneBonCommandeId!.Value))
+            {
+                var lc = bc.Lignes.FirstOrDefault(x => x.Id == g.Key) ?? throw new ErreurMetier("Ligne de commande introuvable.");
+                var reste = Math.Max(0, lc.Quantite - lc.QuantiteRecue);
+                var recu = g.Sum(x => x.Quantite);
+                if (recu > reste + 0.000001m)
+                    throw new ErreurMetier(reste <= 0
+                        ? $"{lc.Designation} : la quantité commandée ({lc.Quantite:0.###}) est déjà entièrement reçue."
+                        : $"{lc.Designation} : {recu:0.###} reçu(s) pour un reliquat de {reste:0.###} (commandé {lc.Quantite:0.###}, déjà reçu {lc.QuantiteRecue:0.###}). Réduisez la quantité ; le reste peut faire l'objet d'une autre réception.");
+            }
+
         foreach (var l in s.Lignes.Where(x => x.Quantite > 0))
         {
             LigneBonCommande? lbc = null;
