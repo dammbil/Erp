@@ -69,6 +69,18 @@ public static class CalculDocument
         return Montant.A3(b * t.Taux / 100);
     }
 
+    /// <summary>
+    /// Retenue d'un règlement partiel : calculée sur le montant payé (<paramref name="part"/>) et non sur toute la facture ;
+    /// base HT ou TVA au prorata de la part dans le TTC. Le seuil s'apprécie toujours sur la facture ou le total du paiement.
+    /// </summary>
+    public static decimal CalculerRetenuePart(TauxRetenue t, decimal ht, decimal tva, decimal ttc, decimal part, decimal? totalPaiement = null)
+    {
+        if (part <= 0 || ttc <= 0 || !SeuilAtteint(t, ttc, totalPaiement)) return 0;
+        var ratio = Math.Min(1, part / ttc);
+        var b = t.Base switch { BaseRetenue.HT => ht * ratio, BaseRetenue.TVA => tva * ratio, _ => part };
+        return Montant.A3(b * t.Taux / 100);
+    }
+
     /// <summary>Seuil du taux atteint par la facture ou par le total du paiement.</summary>
     public static bool SeuilAtteint(TauxRetenue t, decimal ttcFacture, decimal? totalPaiement) =>
         t.Seuil <= 0 || ttcFacture >= t.Seuil || (totalPaiement ?? 0) >= t.Seuil;
