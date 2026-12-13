@@ -154,7 +154,7 @@ public enum TypeMouvement
 {
     Reception, Vente, RetourClient, RetourFournisseur, TransfertSortie, TransfertEntree,
     AjustementEntree, AjustementSortie, Inventaire, StockInitial, LocationSortie, LocationRetour,
-    ConsommationFabrication, ProductionFabrication, ConsommationChantier, RetourChantier
+    ConsommationFabrication, ProductionFabrication, ConsommationChantier, RetourChantier, ConsommationMaintenance, RetourMaintenance
 }
 
 public class MouvementStock : Entity
@@ -184,6 +184,8 @@ public class MouvementStock : Entity
     public int? TicketPosId { get; set; }
     public int? OrdreFabricationId { get; set; }
     public int? ConsommationChantierId { get; set; }
+    /// <summary>Ordre de travail de maintenance (pièces consommées ou retournées).</summary>
+    public int? OrdreTravailId { get; set; }
     public string? Utilisateur { get; set; }
 }
 

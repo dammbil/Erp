@@ -179,6 +179,14 @@ public class Parametres : Entity
     public bool RestaurationActive { get; set; }
     /// <summary>Module BTP : chantiers, lots, budgets, planning, suivi terrain et consommations.</summary>
     public bool BtpActive { get; set; }
+    /// <summary>GMAO : équipements, maintenance préventive et corrective, demandes d'intervention, ordres de travail, indicateurs.</summary>
+    public bool GmaoActive { get; set; }
+    /// <summary>Heures d'exploitation par jour des équipements (temps requis du MTBF et de la disponibilité).</summary>
+    public decimal GmaoHeuresParJour { get; set; } = 8;
+    /// <summary>Taux horaire par défaut de la main d'œuvre de maintenance (si l'employé n'a pas de coût horaire).</summary>
+    public decimal GmaoTauxHoraire { get; set; } = 15;
+    /// <summary>Saisie obligatoire du mode et de la cause de défaillance pour clôturer un ordre correctif (ISO 14224).</summary>
+    public bool GmaoCodesObligatoires { get; set; } = true;
     /// <summary>Gestion analytique par axes, centres, périodes et budgets.</summary>
     public bool AnalytiqueActive { get; set; }
     /// <summary>Comptabilité générale : plan comptable, journaux, écritures, états financiers, déclaration de TVA.</summary>

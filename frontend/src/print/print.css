@@ -185,3 +185,19 @@
 .contrat-print .contrat-signatures .mention { margin-top: 3mm; font-size: 10px; color: #555; font-style: italic; }
 .contrat-print .contrat-pied { margin-top: auto; border-top: 1px solid #bbb; padding-top: 2mm; text-align: center; color: #666; font-size: 9px; }
 @media print { .contrat-print .contrat-pied { position: fixed; bottom: 6mm; left: 14mm; right: 14mm; background: #fff; } }
+
+/* Ordre de travail de maintenance (GMAO) */
+.ot-doc h3 { font-size: 12px; margin: 5mm 0 2mm; text-transform: uppercase; letter-spacing: .04em; border-bottom: 1px solid #999; padding-bottom: 1mm; }
+.ot-entete { display: flex; justify-content: space-between; gap: 10mm; margin-bottom: 4mm; }
+.ot-entete .logo { max-height: 16mm; max-width: 50mm; display: block; margin-bottom: 2mm; }
+.ot-titre { text-align: end; }
+.ot-titre h1 { font-size: 18px; margin: 0 0 2mm; letter-spacing: .06em; }
+.ot-grille, .ot-table { width: 100%; border-collapse: collapse; }
+.ot-grille th, .ot-grille td, .ot-table th, .ot-table td { border: 1px solid #aaa; padding: 1.5mm 2mm; text-align: start; vertical-align: top; }
+.ot-grille th { background: #f2f2f2; width: 32mm; font-weight: 600; }
+.ot-table th { background: #f2f2f2; }
+.ot-table tr.vierge td { height: 7mm; }
+.ot-zone { height: 16mm; }
+.ot-couts { margin-top: 3mm; }
+.ot-signatures { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6mm; margin-top: auto; padding-top: 8mm; }
+.ot-signatures div { border: 1px solid #aaa; min-height: 26mm; padding: 2mm; font-size: 10px; color: #444; }

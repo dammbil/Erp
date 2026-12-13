@@ -22,6 +22,8 @@ import { ComptesBancaires, ReleveBanque } from "./pages/Banque";
 import { ChargePostes, Nomenclatures, NomenclatureForm, NouvelOrdre, OrdreFabrication, OrdresFabrication, PostesTravail } from "./pages/Fabrication";
 import { RestaurationSalle, RestaurationCommandes, RestaurationCommande, RestaurationCarte, RestaurationCuisine, RestaurationTraiteur, RestaurationBesoins } from "./pages/Restauration";
 import { BtpTableauDeBord, BtpChantiers, BtpChantier, BtpPlanning, BtpTerrain } from "./pages/Btp";
+import { GmaoTableauDeBord, GmaoEquipements, GmaoEquipement, GmaoDemandes, GmaoOrdres, GmaoOrdre, GmaoPlans, GmaoPlan, GmaoPlanning, GmaoIndicateurs, GmaoReferentiels } from "./pages/Gmao";
+import PrintOrdreTravail from "./print/PrintOrdreTravail";
 import Assistant, { BulleAssistant } from "./pages/Assistant";
 import SelectRecherche from "./components/SelectRecherche";
 import { ComptaTableau, ComptaEcritures, ComptaGrandLivre, ComptaBalance, ComptaEtats, ComptaTva, ComptaPlan, ComptaAuxiliaires, ComptaAffectations } from "./pages/Comptabilite";
@@ -119,6 +121,10 @@ const MENU: ModuleMenu[] = [
   { id: "btp", titre: "BTP et gestion de chantiers", icone: "btp", sections: [
     { titre: "Pilotage des chantiers", liens: [["/btp", "Tableau de bord BTP"], ["/btp/chantiers", "Chantiers"], ["/btp/chantiers/nouveau", "Nouveau chantier"]] },
     { titre: "Organisation et terrain", liens: [["/btp/planning", "Planning des chantiers"], ["/btp/terrain", "Suivi terrain"]] }] },
+  { id: "gmao", titre: "Maintenance (GMAO)", icone: "maintenance", sections: [
+    { titre: "Pilotage", liens: [["/gmao", "Tableau de bord maintenance"], ["/gmao/indicateurs", "Indicateurs (MTBF, MTTR, disponibilité)"], ["/gmao/planning", "Planning de maintenance"]] },
+    { titre: "Interventions", liens: [["/gmao/demandes", "Demandes d'intervention"], ["/gmao/ordres", "Ordres de travail"], ["/gmao/ordres/nouveau", "Nouvel ordre de travail"]] },
+    { titre: "Patrimoine et préventif", liens: [["/gmao/equipements", "Équipements"], ["/gmao/plans", "Plans préventifs"], ["/gmao/referentiels", "Familles et codes de défaillance"]] }] },
   { id: "contrats", titre: "Contrats", icone: "contrat", sections: [
     { liens: [["/contrats", "Contrats"], ["/contrats/nouveau", "Nouveau contrat"], ["/contrats?echeance=60", "Échéances à 60 jours"], ["/contrats/parametres", "Modèles et clauses"]] }] },
   { id: "communication", titre: "Communication", icone: "message", sections: [
@@ -188,6 +194,7 @@ function Layout({ children }: { children: React.ReactNode }) {
     || (to.startsWith("/fabrication") && listes && !listes.parametres.fabricationActive)
     || (to.startsWith("/restauration") && listes && !listes.parametres.restaurationActive)
     || (to.startsWith("/btp") && listes && !listes.parametres.btpActive)
+    || (to.startsWith("/gmao") && listes && !listes.parametres.gmaoActive)
     || (to.startsWith("/analytique") && listes && !listes.parametres.analytiqueActive)
     || (to.startsWith("/comptabilite") && listes && !listes.parametres.comptabiliteActive)
     || (to.startsWith("/assistant") && listes && !listes.parametres.assistantActive)
@@ -410,6 +417,7 @@ export default function App() {
         <Route path="/impression/badges" element={<PrintBadges />} />
         <Route path="/impression/rh/retenue/:id" element={<PrintPaie />} />
         <Route path="/impression/rh/sanction/:id" element={<PrintSanction />} />
+        <Route path="/impression/gmao/ordre/:id" element={<PrintOrdreTravail />} />
         <Route path="/impression/rh/:type/:id" element={<PrintRh />} />
         <Route path="/impression/etiquettes" element={<PrintEtiquettes />} />
         <Route path="/impression/bordereau/:id" element={<PrintBordereau />} />
@@ -449,6 +457,20 @@ export default function App() {
                 <Route path="/btp/chantiers/:id" element={<BtpChantier />} />
                 <Route path="/btp/planning" element={<BtpPlanning />} />
                 <Route path="/btp/terrain" element={<BtpTerrain />} />
+                <Route path="/gmao" element={<GmaoTableauDeBord />} />
+                <Route path="/gmao/equipements" element={<GmaoEquipements />} />
+                <Route path="/gmao/equipements/nouveau" element={<GmaoEquipement />} />
+                <Route path="/gmao/equipements/:id" element={<GmaoEquipement />} />
+                <Route path="/gmao/demandes" element={<GmaoDemandes />} />
+                <Route path="/gmao/ordres" element={<GmaoOrdres />} />
+                <Route path="/gmao/ordres/nouveau" element={<GmaoOrdre />} />
+                <Route path="/gmao/ordres/:id" element={<GmaoOrdre />} />
+                <Route path="/gmao/plans" element={<GmaoPlans />} />
+                <Route path="/gmao/plans/nouveau" element={<GmaoPlan />} />
+                <Route path="/gmao/plans/:id" element={<GmaoPlan />} />
+                <Route path="/gmao/planning" element={<GmaoPlanning />} />
+                <Route path="/gmao/indicateurs" element={<GmaoIndicateurs />} />
+                <Route path="/gmao/referentiels" element={<GmaoReferentiels />} />
                 <Route path="/assistant" element={<Assistant />} />
                 <Route path="/comptabilite" element={<ComptaTableau />} />
                 <Route path="/comptabilite/ecritures" element={<ComptaEcritures />} />

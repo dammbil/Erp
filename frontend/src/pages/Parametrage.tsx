@@ -603,6 +603,30 @@ const MODULES_ACTIVABLES: ModuleActivable[] = [
         </div>
       </div>
     ) },
+  { cle: "gmaoActive", titre: "Maintenance (GMAO)", icone: "maintenance",
+    resume: "Équipements et leur cycle de vie (acquisition, garantie, réforme), maintenance préventive par calendrier ou compteur, demandes d'intervention, ordres de travail avec tâches, temps, pièces sorties du stock et diagnostic ISO 14224, indicateurs MTBF, MTTR et disponibilité (EN 15341).",
+    reglages: (b) => (
+      <div className="cartes-param">
+        <div className="carte">
+          <h2>Réglages</h2>
+          <div className="form-grille">
+            <Field label="Heures d'exploitation par jour" aide="Temps requis du MTBF et de la disponibilité (8 h, 16 h, 24 h…)"><input min={1} max={24} {...b.num("gmaoHeuresParJour")} /></Field>
+            <Field label="Taux horaire par défaut (main d'œuvre)" aide="Si l'employé n'a pas de taux horaire"><input min={0} {...b.num("gmaoTauxHoraire")} /></Field>
+            <label className="field large"><span>Diagnostic</span><span><input {...b.check("gmaoCodesObligatoires")} /> Mode et cause de défaillance obligatoires pour terminer une réparation</span></label>
+          </div>
+        </div>
+        <div className="carte">
+          <h2>Mise en route</h2>
+          <Link to="/gmao/referentiels">1. Créer les familles d'équipements (codes de défaillance ISO 14224 fournis)</Link>
+          <Link to="/gmao/equipements/nouveau">2. Enregistrer les équipements : fiche technique, acquisition, garantie, compteur</Link>
+          <Link to="/gmao/plans/nouveau">3. Définir les plans préventifs et leurs gammes</Link>
+          <Link to="/gmao/demandes">4. Recevoir les demandes d'intervention des utilisateurs</Link>
+          <Link to="/gmao/ordres">5. Réaliser, saisir temps et pièces, clôturer les ordres de travail</Link>
+          <Link to="/gmao/indicateurs">6. Suivre MTBF, MTTR, disponibilité et coûts</Link>
+          <Link to="/utilisateurs">Profils : Responsable maintenance, Technicien de maintenance, Demandeur d'intervention</Link>
+        </div>
+      </div>
+    ) },
   { cle: "restaurationActive", titre: "Restauration, café et traiteur", icone: "restauration",
     resume: "Plan de salle, carte par dépôt, commandes sur place et à emporter, suivi en cuisine, événements traiteur et besoins en ingrédients. Encaissement et tickets via le POS existant.",
     reglages: () => (

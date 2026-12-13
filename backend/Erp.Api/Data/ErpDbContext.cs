@@ -68,6 +68,20 @@ public class ErpDbContext(DbContextOptions<ErpDbContext> options) : DbContext(op
     public DbSet<ConsommationChantier> ConsommationsChantier => Set<ConsommationChantier>();
     public DbSet<LigneConsommationChantier> LignesConsommationChantier => Set<LigneConsommationChantier>();
     public DbSet<PieceChantier> PiecesChantier => Set<PieceChantier>();
+    public DbSet<FamilleEquipement> FamillesEquipement => Set<FamilleEquipement>();
+    public DbSet<Equipement> Equipements => Set<Equipement>();
+    public DbSet<PieceRechangeEquipement> PiecesRechangeEquipement => Set<PieceRechangeEquipement>();
+    public DbSet<ReleveCompteur> RelevesCompteur => Set<ReleveCompteur>();
+    public DbSet<CodeDefaillance> CodesDefaillance => Set<CodeDefaillance>();
+    public DbSet<PlanMaintenance> PlansMaintenance => Set<PlanMaintenance>();
+    public DbSet<TachePlanMaintenance> TachesPlanMaintenance => Set<TachePlanMaintenance>();
+    public DbSet<PiecePlanMaintenance> PiecesPlanMaintenance => Set<PiecePlanMaintenance>();
+    public DbSet<DemandeIntervention> DemandesIntervention => Set<DemandeIntervention>();
+    public DbSet<OrdreTravail> OrdresTravail => Set<OrdreTravail>();
+    public DbSet<TacheOrdreTravail> TachesOrdreTravail => Set<TacheOrdreTravail>();
+    public DbSet<MainOeuvreOrdreTravail> MainOeuvreOrdreTravail => Set<MainOeuvreOrdreTravail>();
+    public DbSet<PieceOrdreTravail> PiecesOrdreTravail => Set<PieceOrdreTravail>();
+    public DbSet<CoutExterneOrdreTravail> CoutsExternesOrdreTravail => Set<CoutExterneOrdreTravail>();
     public DbSet<AxeAnalytique> AxesAnalytiques => Set<AxeAnalytique>();
     public DbSet<CentreAnalytique> CentresAnalytiques => Set<CentreAnalytique>();
     public DbSet<CompteAnalytique> ComptesAnalytiques => Set<CompteAnalytique>();
@@ -290,6 +304,52 @@ public class ErpDbContext(DbContextOptions<ErpDbContext> options) : DbContext(op
             e.HasOne<CentreAnalytique>().WithMany().HasForeignKey(x => x.CentreId);
             e.Property(x => x.Version).IsConcurrencyToken();
         });
+        // GMAO
+        m.Entity<FamilleEquipement>(e => { e.HasIndex(x => x.Code).IsUnique(); e.Property(x => x.Code).HasMaxLength(30); e.Property(x => x.Libelle).HasMaxLength(200); });
+        m.Entity<Equipement>(e =>
+        {
+            e.HasIndex(x => x.Code).IsUnique(); e.HasIndex(x => new { x.DepotId, x.Statut }); e.HasIndex(x => x.ParentId); e.HasIndex(x => x.FamilleId);
+            e.Property(x => x.Code).HasMaxLength(40); e.Property(x => x.Designation).HasMaxLength(200);
+            e.HasOne(x => x.Parent).WithMany().HasForeignKey(x => x.ParentId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Depot>().WithMany().HasForeignKey(x => x.DepotId);
+            e.HasOne<FactureAchat>().WithMany().HasForeignKey(x => x.FactureAchatId);
+            e.Property(x => x.Version).IsConcurrencyToken();
+        });
+        m.Entity<PieceRechangeEquipement>(e => { e.HasIndex(x => new { x.EquipementId, x.ArticleId }).IsUnique(); e.HasOne<Equipement>().WithMany().HasForeignKey(x => x.EquipementId); });
+        m.Entity<ReleveCompteur>(e => { e.HasIndex(x => new { x.EquipementId, x.Date }); e.HasOne<Equipement>().WithMany().HasForeignKey(x => x.EquipementId); });
+        m.Entity<CodeDefaillance>(e => { e.HasIndex(x => new { x.Type, x.Code }).IsUnique(); e.Property(x => x.Code).HasMaxLength(20); e.Property(x => x.Libelle).HasMaxLength(200); });
+        m.Entity<PlanMaintenance>(e =>
+        {
+            e.HasIndex(x => x.Code).IsUnique(); e.HasIndex(x => new { x.Actif, x.ProchaineDate }); e.HasIndex(x => x.EquipementId);
+            e.HasMany(x => x.Taches).WithOne().HasForeignKey(x => x.PlanMaintenanceId);
+            e.HasMany(x => x.Pieces).WithOne().HasForeignKey(x => x.PlanMaintenanceId);
+            e.HasOne<Employe>().WithMany().HasForeignKey(x => x.TechnicienId);
+            e.Property(x => x.Version).IsConcurrencyToken();
+        });
+        m.Entity<DemandeIntervention>(e =>
+        {
+            e.HasIndex(x => x.Numero).IsUnique(); e.HasIndex(x => new { x.Statut, x.Date }); e.HasIndex(x => x.EquipementId);
+            e.HasOne<OrdreTravail>().WithMany().HasForeignKey(x => x.OrdreTravailId);
+        });
+        m.Entity<OrdreTravail>(e =>
+        {
+            e.HasIndex(x => x.Numero).IsUnique(); e.HasIndex(x => new { x.Statut, x.DatePrevue }); e.HasIndex(x => new { x.EquipementId, x.Statut });
+            e.HasIndex(x => x.PlanId); e.HasIndex(x => x.TechnicienId);
+            e.HasOne<DemandeIntervention>().WithMany().HasForeignKey(x => x.DemandeId);
+            e.HasOne<CodeDefaillance>().WithMany().HasForeignKey(x => x.ModeDefaillanceId);
+            e.HasOne<CodeDefaillance>().WithMany().HasForeignKey(x => x.CauseDefaillanceId);
+            e.HasOne<CodeDefaillance>().WithMany().HasForeignKey(x => x.MecanismeDefaillanceId);
+            e.HasOne<CodeDefaillance>().WithMany().HasForeignKey(x => x.ActionId);
+            e.HasMany(x => x.Taches).WithOne().HasForeignKey(x => x.OrdreTravailId);
+            e.HasMany(x => x.MainOeuvre).WithOne().HasForeignKey(x => x.OrdreTravailId);
+            e.HasMany(x => x.Pieces).WithOne().HasForeignKey(x => x.OrdreTravailId);
+            e.HasMany(x => x.CoutsExternes).WithOne().HasForeignKey(x => x.OrdreTravailId);
+            e.Property(x => x.Version).IsConcurrencyToken();
+        });
+        m.Entity<PieceOrdreTravail>(e => { e.HasOne<Depot>().WithMany().HasForeignKey(x => x.DepotId); });
+        m.Entity<MouvementStock>().HasIndex(x => x.OrdreTravailId);
+        m.Entity<MouvementStock>().HasOne<OrdreTravail>().WithMany().HasForeignKey(x => x.OrdreTravailId);
+
         m.Entity<Chantier>(e =>
         {
             e.HasIndex(x => x.Numero).IsUnique(); e.HasIndex(x => new { x.DepotId, x.Statut });
@@ -705,6 +765,10 @@ public class ErpDbContext(DbContextOptions<ErpDbContext> options) : DbContext(op
             var cascade = compositions.Contains(fk.DeclaringEntityType.ClrType)
                 || (fk.DeclaringEntityType.ClrType == typeof(LigneCommandeRestauration) && fk.PrincipalEntityType.ClrType == typeof(CommandeRestauration))
                 || (fk.DeclaringEntityType.ClrType == typeof(LigneConsommationChantier) && fk.PrincipalEntityType.ClrType == typeof(ConsommationChantier))
+                || (fk.PrincipalEntityType.ClrType == typeof(PlanMaintenance) && (fk.DeclaringEntityType.ClrType == typeof(TachePlanMaintenance) || fk.DeclaringEntityType.ClrType == typeof(PiecePlanMaintenance)))
+                || (fk.PrincipalEntityType.ClrType == typeof(OrdreTravail) && (fk.DeclaringEntityType.ClrType == typeof(TacheOrdreTravail)
+                    || fk.DeclaringEntityType.ClrType == typeof(MainOeuvreOrdreTravail) || fk.DeclaringEntityType.ClrType == typeof(CoutExterneOrdreTravail)))
+                || (fk.PrincipalEntityType.ClrType == typeof(Equipement) && fk.DeclaringEntityType.ClrType == typeof(PieceRechangeEquipement))
                 || (fk.DeclaringEntityType.ClrType == typeof(LigneCleAnalytique) && fk.PrincipalEntityType.ClrType == typeof(CleAnalytique))
                 || (fk.DeclaringEntityType.ClrType == typeof(LignePieceAnalytique) && fk.PrincipalEntityType.ClrType == typeof(PieceAnalytique))
                 || (fk.DeclaringEntityType.ClrType == typeof(Imputation) && fk.PrincipalEntityType.ClrType == typeof(Reglement))
