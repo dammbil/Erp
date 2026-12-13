@@ -194,6 +194,9 @@ public class DemandeIntervention : Entity
     public string? TraiteePar { get; set; }
     public DateTime? TraiteeLe { get; set; }
     public string? MotifRejet { get; set; }
+    /// <summary>Demande ouverte automatiquement par la supervision (alarme d'un équipement connecté).</summary>
+    public bool Automatique { get; set; }
+    public int? ModeDefaillanceId { get; set; }
 }
 
 /// <summary>Ordre de travail (bon d'intervention) : préventif, correctif, amélioratif ou réglementaire.</summary>
@@ -306,4 +309,114 @@ public class CoutExterneOrdreTravail : Entity
     public string? Reference { get; set; }
     public decimal MontantHt { get; set; }
     public DateOnly Date { get; set; }
+}
+
+// ───────────── Supervision des équipements connectés ─────────────
+
+/// <summary>Moyen par lequel l'ERP reçoit l'état ou les alarmes d'un équipement.</summary>
+public enum ProtocoleConnexion
+{
+    /// <summary>L'équipement (ou sa passerelle, automate, SCADA, Node-RED…) envoie ses alarmes à l'ERP en HTTP, avec un jeton.</summary>
+    Webhook,
+    /// <summary>L'ERP interroge périodiquement une adresse HTTP de l'équipement qui renvoie son état (JSON ou texte).</summary>
+    HttpInterrogation,
+    /// <summary>L'ERP lit périodiquement des registres ou des bits d'un automate ou d'un appareil Modbus TCP.</summary>
+    ModbusTcp,
+    /// <summary>L'ERP vérifie périodiquement que l'équipement répond sur le réseau (ICMP).</summary>
+    Ping,
+    /// <summary>L'équipement envoie ses journaux syslog (UDP) à l'ERP : imprimantes, onduleurs, switchs, NAS, caméras…</summary>
+    Syslog,
+    /// <summary>L'ERP s'abonne à un sujet d'un serveur MQTT (objets connectés, capteurs, passerelles IoT).</summary>
+    Mqtt,
+}
+
+/// <summary>Gravité d'une alarme : une information est seulement journalisée ; un avertissement ou une panne ouvre une demande d'intervention.</summary>
+public enum NiveauAlarme { Information, Avertissement, Panne }
+
+public enum OperateurRegle { Egal, Different, Superieur, SuperieurOuEgal, Inferieur, InferieurOuEgal, Contient, Expression, Toujours }
+
+/// <summary>Connexion d'un équipement à l'ERP (supervision) : réception ou lecture de son état, détection des alarmes.</summary>
+public class ConnexionEquipement : Entity
+{
+    public int EquipementId { get; set; }
+    public Equipement? Equipement { get; set; }
+    public string Libelle { get; set; } = "";
+    public ProtocoleConnexion Protocole { get; set; }
+    public bool Actif { get; set; } = true;
+    /// <summary>Adresse IP ou nom d'hôte (Modbus, ping, syslog, serveur MQTT).</summary>
+    public string? Hote { get; set; }
+    public int? Port { get; set; }
+    /// <summary>Adresse interrogée (HTTP).</summary>
+    public string? Url { get; set; }
+    /// <summary>Sujet MQTT (jokers + et # permis).</summary>
+    public string? Sujet { get; set; }
+    /// <summary>Numéro d'esclave Modbus (unit id).</summary>
+    public int UniteModbus { get; set; } = 1;
+    public bool Tls { get; set; }
+    public string? Utilisateur { get; set; }
+    /// <summary>Mot de passe ou jeton d'accès à l'équipement, chiffré.</summary>
+    public string? MotDePasse { get; set; }
+    /// <summary>Jeton que l'équipement présente à l'ERP (webhook).</summary>
+    public string? Jeton { get; set; }
+    public int IntervalleSecondes { get; set; } = 60;
+    /// <summary>Alarme « équipement injoignable » après ce nombre d'échecs de lecture consécutifs, ou ce silence (minutes) pour les envois.</summary>
+    public bool AlarmePerteConnexion { get; set; } = true;
+    public int EchecsAvantAlarme { get; set; } = 3;
+    public int? SilenceMinutes { get; set; }
+    public NiveauAlarme NiveauPerteConnexion { get; set; } = NiveauAlarme.Panne;
+    /// <summary>Une alarme envoyée avec son propre niveau (avertissement, panne) ouvre une demande même si aucune règle ne la prévoit.</summary>
+    public bool DemandeSurAlarmeNonPrevue { get; set; } = true;
+    // État
+    public DateTime? DernierContact { get; set; }
+    public DateTime? DerniereLecture { get; set; }
+    public int EchecsConsecutifs { get; set; }
+    public string? DerniereErreur { get; set; }
+    /// <summary>Dernières valeurs lues ou reçues (JSON), pour l'affichage.</summary>
+    public string? DernieresValeurs { get; set; }
+    public List<RegleAlarme> Regles { get; set; } = new();
+    public DateTime ModifieLe { get; set; } = DateTime.UtcNow;
+    public string? ModifiePar { get; set; }
+}
+
+/// <summary>Règle d'alarme : condition sur une variable reçue ou lue, gravité et demande d'intervention à ouvrir.</summary>
+public class RegleAlarme : Entity
+{
+    public int ConnexionEquipementId { get; set; }
+    public int Ordre { get; set; }
+    public string Libelle { get; set; } = "";
+    /// <summary>Variable testée : champ JSON (« temperature », « etat.defaut »), « code », « message », registre Modbus (« hr:100 »)…</summary>
+    public string Variable { get; set; } = "";
+    public OperateurRegle Operateur { get; set; }
+    public string? Valeur { get; set; }
+    public NiveauAlarme Niveau { get; set; } = NiveauAlarme.Panne;
+    public PrioriteMaintenance Priorite { get; set; } = PrioriteMaintenance.Haute;
+    /// <summary>L'alarme signifie que l'équipement est arrêté : il passe « en panne » et l'arrêt est chronométré.</summary>
+    public bool EquipementArrete { get; set; }
+    /// <summary>Mode de défaillance ISO 14224 proposé pour le diagnostic.</summary>
+    public int? ModeDefaillanceId { get; set; }
+    public bool Actif { get; set; } = true;
+}
+
+/// <summary>Journal des alarmes et événements reçus des équipements connectés.</summary>
+public class EvenementEquipement : Entity
+{
+    public int EquipementId { get; set; }
+    public int? ConnexionEquipementId { get; set; }
+    public int? RegleAlarmeId { get; set; }
+    /// <summary>Clé de l'alarme (règle, code envoyé par l'équipement ou perte de connexion) : une alarme active n'ouvre qu'une demande.</summary>
+    public string Cle { get; set; } = "";
+    public DateTime Date { get; set; } = DateTime.UtcNow;
+    public NiveauAlarme Niveau { get; set; }
+    public string? Code { get; set; }
+    public string Message { get; set; } = "";
+    public string? Valeur { get; set; }
+    /// <summary>Répétitions de la même alarme tant qu'elle reste active.</summary>
+    public int Occurrences { get; set; } = 1;
+    public DateTime DerniereOccurrence { get; set; } = DateTime.UtcNow;
+    /// <summary>Alarme active (la condition est toujours vraie ou n'a pas été levée).</summary>
+    public bool Active { get; set; } = true;
+    public DateTime? RetourNormalLe { get; set; }
+    public int? DemandeInterventionId { get; set; }
+    public DateTime? AcquitteLe { get; set; }
+    public string? AcquittePar { get; set; }
 }

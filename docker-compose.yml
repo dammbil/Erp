@@ -35,6 +35,8 @@ services:
       - dpkeys:/root/.aspnet/DataProtection-Keys   # clés de chiffrement des secrets (certificat, mot de passe TTN) : à sauvegarder
     ports:
       - "${ERP_PORT:-8090}:8080"
+      # GMAO : réception syslog des équipements supervisés (port à indiquer dans Administration › Modules › Maintenance)
+      - "${ERP_SYSLOG_PORT:-5514}:5514/udp"
 
 volumes:
   pgdata:

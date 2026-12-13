@@ -786,5 +786,58 @@ Eq(75m, StockCalculs.NouveauCmup(1, 100, 2, 62.5m), "CMUP exact : 1 × 100 + 2 �
     var enCours = GmaoCalculs.Indicateurs([new ArretEquipement(d0.AddDays(-2), null)], d0, d0.AddDays(1), 24);
     Eq(24m, enCours.HeuresArret, "GMAO : arrêt commencé avant et non terminé, borné à la période");
 }
+
+// Supervision des équipements connectés
+{
+    var v = SupervisionCalculs.Variables("{\"code\":\"E104\",\"niveau\":\"panne\",\"donnees\":{\"temperature\":92.5,\"ok\":false},\"capteurs\":[{\"t\":40}]}");
+    Eq("E104", v["code"], "Supervision : champ JSON");
+    Eq("92.5", v["DONNEES.temperature"], "Supervision : champ imbriqué, nom insensible à la casse");
+    Eq("false", v["donnees.ok"], "Supervision : booléen");
+    Eq("40", v["capteurs[0].t"], "Supervision : tableau");
+    Eq("Défaut pompe", SupervisionCalculs.Variables("Défaut pompe")["message"], "Supervision : texte brut dans message");
+    Eq(true, SupervisionCalculs.Evaluer(OperateurRegle.Superieur, "92.5", "90"), "Supervision : 92,5 > 90");
+    Eq(false, SupervisionCalculs.Evaluer(OperateurRegle.Superieur, "85", "90"), "Supervision : 85 > 90 faux");
+    Eq(true, SupervisionCalculs.Evaluer(OperateurRegle.SuperieurOuEgal, "90,0", "90"), "Supervision : virgule décimale");
+    Eq(true, SupervisionCalculs.Evaluer(OperateurRegle.Egal, "true", "1"), "Supervision : vrai = 1");
+    Eq(true, SupervisionCalculs.Evaluer(OperateurRegle.Egal, "FAULT", "fault"), "Supervision : égalité de texte sans casse");
+    Eq(true, SupervisionCalculs.Evaluer(OperateurRegle.Different, "RUN", "STOP"), "Supervision : différent");
+    Eq(false, SupervisionCalculs.Evaluer(OperateurRegle.Superieur, null, "90"), "Supervision : variable absente");
+    Eq(false, SupervisionCalculs.Evaluer(OperateurRegle.Inferieur, "abc", "3"), "Supervision : seuil numérique sur du texte");
+    Eq(true, SupervisionCalculs.Evaluer(OperateurRegle.Contient, "Toner low on tray 2", "toner low"), "Supervision : contient");
+    Eq(true, SupervisionCalculs.Evaluer(OperateurRegle.Expression, "UPS on battery, 12 min left", "on battery|overload"), "Supervision : expression");
+    Eq(NiveauAlarme.Panne, SupervisionCalculs.Niveau("Critical", out _), "Supervision : critical = panne");
+    Eq(NiveauAlarme.Avertissement, SupervisionCalculs.Niveau("warning", out _), "Supervision : warning = avertissement");
+    SupervisionCalculs.Niveau("cleared", out var retour);
+    Eq(true, retour, "Supervision : cleared = retour à la normale");
+    Eq(PrioriteMaintenance.Urgente, SupervisionCalculs.PrioriteParDefaut(NiveauAlarme.Panne, CriticiteEquipement.A), "Supervision : panne sur équipement critique A = urgente");
+
+    var s1 = SupervisionCalculs.AnalyserSyslog("<34>Oct 11 22:14:15 onduleur1 upsd[321]: UPS on battery");
+    Eq(2, s1.Severite, "Syslog 3164 : gravité");
+    Eq("onduleur1", s1.Hote, "Syslog 3164 : hôte");
+    Eq("upsd", s1.Programme, "Syslog 3164 : programme");
+    Eq("UPS on battery", s1.Message, "Syslog 3164 : message");
+    var s2 = SupervisionCalculs.AnalyserSyslog("<165>1 2026-12-13T10:00:00.000Z imprimante2 spooler 77 ID47 [exampleSDID@32473 iut=\"3\"] Paper jam");
+    Eq(5, s2.Severite, "Syslog 5424 : gravité");
+    Eq("imprimante2", s2.Hote, "Syslog 5424 : hôte");
+    Eq("Paper jam", s2.Message, "Syslog 5424 : message");
+    Eq(NiveauAlarme.Avertissement, SupervisionCalculs.NiveauSyslog(4), "Syslog : warning");
+    Eq(NiveauAlarme.Information, SupervisionCalculs.NiveauSyslog(6), "Syslog : info");
+
+    Eq(true, SupervisionCalculs.SujetCorrespond("usine/+/alarmes/#", "usine/presse1/alarmes/moteur/temp"), "MQTT : jokers + et #");
+    Eq(false, SupervisionCalculs.SujetCorrespond("usine/+/alarmes", "usine/presse1/etat"), "MQTT : sujet différent");
+
+    var hr = SupervisionCalculs.AnalyserAdresseModbus("hr:100")!;
+    Eq((byte)3, hr.Fonction, "Modbus : registre de maintien = fonction 3");
+    Eq("000100000006010300640001", Convert.ToHexString(SupervisionCalculs.TrameLectureModbus(1, 1, hr)), "Modbus : trame de lecture");
+    Eq("1234", SupervisionCalculs.DecoderReponseModbus(Convert.FromHexString("00010000000501030204D2"), hr), "Modbus : registre 16 bits");
+    Eq("-2", SupervisionCalculs.DecoderReponseModbus(Convert.FromHexString("00010000000501030" + "2FFFE"), SupervisionCalculs.AnalyserAdresseModbus("hr:0:s")!), "Modbus : entier signé");
+    Eq("1.5", SupervisionCalculs.DecoderReponseModbus(Convert.FromHexString("000100000007010404" + "3FC00000"), SupervisionCalculs.AnalyserAdresseModbus("ir:4:f")!), "Modbus : réel 32 bits");
+    Eq("1", SupervisionCalculs.DecoderReponseModbus(Convert.FromHexString("00010000000401010101"), SupervisionCalculs.AnalyserAdresseModbus("co:7")!), "Modbus : bobine");
+    var exc = "";
+    try { SupervisionCalculs.DecoderReponseModbus(Convert.FromHexString("000100000003018302"), hr); } catch (FormatException e) { exc = e.Message; }
+    Eq(true, exc.Contains("adresse invalide"), "Modbus : exception 2 expliquée");
+    Eq(null, SupervisionCalculs.AnalyserAdresseModbus("temperature"), "Modbus : variable non Modbus refusée");
+    Eq("C001", Convert.ToHexString(SupervisionCalculs.LongueurMqtt(192)), "MQTT : longueur variable");
+}
 Console.WriteLine(echecs == 0 ? "\nTous les contrôles passent." : $"\n{echecs} échec(s).");
 return echecs == 0 ? 0 : 1;

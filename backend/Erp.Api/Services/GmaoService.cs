@@ -204,6 +204,8 @@ public class GmaoService(ErpDbContext db, AccesDepots acces, Droits droits, Sequ
             Indicateurs = kpi,
             PartPreventif = preventifsTotal + correctifsTotal == 0 ? (decimal?)null : Math.Round(100m * preventifsTotal / (preventifsTotal + correctifsTotal), 1),
             CoutsMois = coutsMoisListe, TopPannes = top, Urgents = urgents,
+            AlarmesActives = await db.EvenementsEquipement.AsNoTracking().CountAsync(e => e.Active && e.Niveau != NiveauAlarme.Information && idsEq.Contains(e.EquipementId)),
+            Connexions = await db.ConnexionsEquipement.AsNoTracking().CountAsync(c => c.Actif && idsEq.Contains(c.EquipementId)),
         };
     }
 
@@ -282,7 +284,7 @@ public class GmaoService(ErpDbContext db, AccesDepots acces, Droits droits, Sequ
             Releves = await db.RelevesCompteur.AsNoTracking().Where(x => x.EquipementId == id).OrderByDescending(x => x.Date).Take(30)
                 .Select(x => new { x.Id, x.Date, x.Valeur, x.Utilisateur, x.Notes, x.OrdreTravailId }).ToListAsync(),
             Demandes = await db.DemandesIntervention.AsNoTracking().Where(d => d.EquipementId == id).OrderByDescending(d => d.Id).Take(30)
-                .Select(d => new { d.Id, d.Numero, d.Date, d.Description, Statut = d.Statut.ToString(), d.Demandeur }).ToListAsync(),
+                .Select(d => new { d.Id, d.Numero, d.Date, d.Description, Statut = d.Statut.ToString(), d.Demandeur, d.Automatique }).ToListAsync(),
             Indicateurs = kpi, Couts = couts,
         };
     }
@@ -636,7 +638,7 @@ public class GmaoService(ErpDbContext db, AccesDepots acces, Droits droits, Sequ
             d.Description, Priorite = d.Priorite.ToString(), d.EquipementArrete, Statut = d.Statut.ToString(), d.Demandeur,
             d.OrdreTravailId, Ordre = db.OrdresTravail.Where(o => o.Id == d.OrdreTravailId).Select(o => o.Numero).FirstOrDefault(),
             OrdreStatut = db.OrdresTravail.Where(o => o.Id == d.OrdreTravailId).Select(o => o.Statut.ToString()).FirstOrDefault(),
-            d.TraiteePar, d.TraiteeLe, d.MotifRejet,
+            d.TraiteePar, d.TraiteeLe, d.MotifRejet, d.Automatique,
         }).ToListAsync();
     }
 
@@ -686,6 +688,7 @@ public class GmaoService(ErpDbContext db, AccesDepots acces, Droits droits, Sequ
             Type = s.Type, Priorite = d.Priorite, Statut = StatutOrdreTravail.Planifie, EquipementId = d.EquipementId, DemandeId = d.Id,
             Description = d.Description, DatePrevue = s.DatePrevue ?? AujourdHui, DureeEstimeeHeures = 1, TechnicienId = s.TechnicienId,
             Defaillance = GmaoCalculs.EstCorrectif(s.Type), ArretDebut = d.EquipementArrete ? d.Date : null, CreePar = acces.Login, ModifiePar = acces.Login,
+            ModeDefaillanceId = d.ModeDefaillanceId,
         };
         db.OrdresTravail.Add(ot);
         await db.SaveChangesAsync();

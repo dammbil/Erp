@@ -23,6 +23,7 @@ import { ChargePostes, Nomenclatures, NomenclatureForm, NouvelOrdre, OrdreFabric
 import { RestaurationSalle, RestaurationCommandes, RestaurationCommande, RestaurationCarte, RestaurationCuisine, RestaurationTraiteur, RestaurationBesoins } from "./pages/Restauration";
 import { BtpTableauDeBord, BtpChantiers, BtpChantier, BtpPlanning, BtpTerrain } from "./pages/Btp";
 import { GmaoTableauDeBord, GmaoEquipements, GmaoEquipement, GmaoDemandes, GmaoOrdres, GmaoOrdre, GmaoPlans, GmaoPlan, GmaoPlanning, GmaoIndicateurs, GmaoReferentiels } from "./pages/Gmao";
+import { GmaoSupervision } from "./pages/GmaoSupervision";
 import PrintOrdreTravail from "./print/PrintOrdreTravail";
 import Assistant, { BulleAssistant } from "./pages/Assistant";
 import SelectRecherche from "./components/SelectRecherche";
@@ -122,7 +123,7 @@ const MENU: ModuleMenu[] = [
     { titre: "Pilotage des chantiers", liens: [["/btp", "Tableau de bord BTP"], ["/btp/chantiers", "Chantiers"], ["/btp/chantiers/nouveau", "Nouveau chantier"]] },
     { titre: "Organisation et terrain", liens: [["/btp/planning", "Planning des chantiers"], ["/btp/terrain", "Suivi terrain"]] }] },
   { id: "gmao", titre: "Maintenance (GMAO)", icone: "maintenance", sections: [
-    { titre: "Pilotage", liens: [["/gmao", "Tableau de bord maintenance"], ["/gmao/indicateurs", "Indicateurs (MTBF, MTTR, disponibilité)"], ["/gmao/planning", "Planning de maintenance"]] },
+    { titre: "Pilotage", liens: [["/gmao", "Tableau de bord maintenance"], ["/gmao/indicateurs", "Indicateurs (MTBF, MTTR, disponibilité)"], ["/gmao/planning", "Planning de maintenance"], ["/gmao/supervision", "Supervision des équipements connectés"]] },
     { titre: "Interventions", liens: [["/gmao/demandes", "Demandes d'intervention"], ["/gmao/ordres", "Ordres de travail"], ["/gmao/ordres/nouveau", "Nouvel ordre de travail"]] },
     { titre: "Patrimoine et préventif", liens: [["/gmao/equipements", "Équipements"], ["/gmao/plans", "Plans préventifs"], ["/gmao/referentiels", "Familles et codes de défaillance"]] }] },
   { id: "contrats", titre: "Contrats", icone: "contrat", sections: [
@@ -471,6 +472,7 @@ export default function App() {
                 <Route path="/gmao/planning" element={<GmaoPlanning />} />
                 <Route path="/gmao/indicateurs" element={<GmaoIndicateurs />} />
                 <Route path="/gmao/referentiels" element={<GmaoReferentiels />} />
+                <Route path="/gmao/supervision" element={<GmaoSupervision />} />
                 <Route path="/assistant" element={<Assistant />} />
                 <Route path="/comptabilite" element={<ComptaTableau />} />
                 <Route path="/comptabilite/ecritures" element={<ComptaEcritures />} />
