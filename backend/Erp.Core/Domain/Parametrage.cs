@@ -328,6 +328,14 @@ public class Parametres : Entity
     public bool PosRemise { get; set; } = true;
     /// <summary>Vue par familles en tuiles (sinon liste).</summary>
     public bool PosTuiles { get; set; } = true;
+    /// <summary>Pavé numérique tactile à l'écran du POS (quantités, prix, remises, paiements) ; le clavier du système ne s'ouvre plus.</summary>
+    public bool PosPaveNumerique { get; set; } = true;
+    /// <summary>Timbre ajouté à chaque ticket de caisse (clients exonérés de timbre exceptés), à partir d'un total de ticket.</summary>
+    public bool PosTimbreActif { get; set; } = true;
+    public decimal PosTimbreMontant { get; set; } = 0.100m;
+    /// <summary>Total TTC du ticket (hors timbre) à partir duquel le timbre s'applique ; 0 = sur tous les tickets.</summary>
+    public decimal PosTimbreSeuil { get; set; }
+    public string PosTimbreLibelle { get; set; } = "Timbre fiscal";
     /// <summary>Largeur du papier du reçu (mm) : 58, 80 ou toute autre largeur de 40 à 120 mm.</summary>
     public int TicketLargeurMm { get; set; } = 80;
     /// <summary>Marge à gauche et à droite du reçu (mm) : zone non imprimable de l'imprimante.</summary>

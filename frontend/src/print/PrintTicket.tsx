@@ -80,6 +80,7 @@ export default function PrintTicket() {
       <table>
         <tbody>
           {t.totalRemise > 0 && <tr><td>Remises</td><td className="n">−{money(t.totalRemise)}</td></tr>}
+          {t.timbre > 0 && <tr><td>{p.posTimbreLibelle || "Timbre fiscal"}</td><td className="n">{money(t.timbre)}</td></tr>}
           <tr className="total"><td>TOTAL TTC</td><td className="n">{money(t.totalTtc)}</td></tr>
           {t.paiements.map((x: any, i: number) => <tr key={i}><td>{x.mode}{x.cheque ? ` ${x.banque ?? ""} n° ${x.reference ?? ""}` : x.carte ? ` aut. ${x.reference ?? ""}` : x.reference ? ` (${x.reference})` : ""}</td><td className="n">{money(x.montant + (x.especes ? t.montantRendu : 0))}</td></tr>)}
           {t.montantRendu > 0 && <tr><td>Rendu</td><td className="n">{money(t.montantRendu)}</td></tr>}
@@ -145,6 +146,7 @@ export function PrintRapportPos() {
           <tr><td>Tickets</td><td className="n">{r.nombre}</td></tr>
           {r.premier && <tr><td>Du / au</td><td className="n">{r.premier} → {r.dernier}</td></tr>}
           <tr><td>Remises</td><td className="n">{money(r.totalRemise)}</td></tr>
+          {r.timbre > 0 && <tr><td>{p.posTimbreLibelle || "Timbre fiscal"}</td><td className="n">{money(r.timbre)}</td></tr>}
           <tr><td>Total HT</td><td className="n">{money(r.totalHt)}</td></tr>
           <tr><td>Total TVA</td><td className="n">{money(r.totalTva)}</td></tr>
           <tr className="total"><td>TOTAL TTC</td><td className="n">{money(r.totalTtc)}</td></tr>

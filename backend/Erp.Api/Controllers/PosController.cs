@@ -27,7 +27,9 @@ public class PosController(ErpDbContext db, PosService service, CaisseService ca
             CaisseActive = caisseActive,
             Caisses = caisseActive ? await (await caisses.Filtrer(db.Caisses.AsNoTracking())).Where(c => c.Actif).OrderBy(c => c.Code).Select(c => new { c.Id, c.Libelle }).ToListAsync() : null,
             CaisseDefaut = caisseActive ? await caisses.ParDefaut() : null,
-            p.PosModifierPrix, p.PosRemise, p.PosTuiles, p.RemiseMaxLigne, p.TicketImpressionAuto,
+            p.PosModifierPrix, p.PosRemise, p.PosTuiles, p.RemiseMaxLigne, p.TicketImpressionAuto, p.PosPaveNumerique,
+            Timbre = new { Actif = p.PosTimbreActif, Montant = p.PosTimbreMontant, Seuil = p.PosTimbreSeuil, Libelle = p.PosTimbreLibelle },
+            ClientExonereTimbre = p.PosClientId != null && await db.Tiers.AnyAsync(t => t.Id == p.PosClientId && (!t.SoumisTimbre || t.RegimeFiscal!.ExonereTimbre)),
             Session = await SessionVue(await service.SessionOuverte()),
             Modes = await db.ModesPaiement.AsNoTracking().Where(m => m.Actif && !m.GenereTraite).OrderByDescending(m => m.Especes).ThenBy(m => m.Id)
                 .Select(m => new { m.Id, m.Code, m.Libelle, m.Especes, m.Cheque, m.Carte, m.NecessiteReference }).ToListAsync(),
@@ -93,7 +95,7 @@ public class PosController(ErpDbContext db, PosService service, CaisseService ca
         var caissier = await db.Utilisateurs.AsNoTracking().Where(u => u.Login == t.Utilisateur).Select(u => u.NomComplet).FirstOrDefaultAsync();
         return new
         {
-            t.Id, t.Numero, t.Date, t.DateHeure, t.ClientNom, ClientMf = t.Tier?.MatriculeFiscal, t.Statut, t.TotalHt, t.TotalTva, t.TotalRemise, t.TotalTtc,
+            t.Id, t.Numero, t.Date, t.DateHeure, t.ClientNom, ClientMf = t.Tier?.MatriculeFiscal, t.Statut, t.TotalHt, t.TotalTva, t.TotalRemise, t.Timbre, t.TotalTtc,
             t.MontantRecu, t.MontantRendu, t.Notes, t.MotifAnnulation, Caisse = t.Caisse?.Libelle, Caissier = caissier ?? t.Utilisateur,
             t.RemiseGlobalePct, t.TierId, t.RemplaceId, t.RemplaceParId, t.SessionPosId, t.NbModifications, t.ModifieLe, t.FactureId,
             Facture = await db.Documents.Where(d => d.Id == t.FactureId).Select(d => d.Numero).FirstOrDefaultAsync(),
