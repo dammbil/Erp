@@ -34,6 +34,7 @@ public class PosController(ErpDbContext db, PosService service, CaisseService ca
             Modes = await db.ModesPaiement.AsNoTracking().Where(m => m.Actif && !m.GenereTraite).OrderByDescending(m => m.Especes).ThenBy(m => m.Id)
                 .Select(m => new { m.Id, m.Code, m.Libelle, m.Especes, m.Cheque, m.Carte, m.NecessiteReference }).ToListAsync(),
             Banques = await db.Banques.AsNoTracking().OrderBy(b => b.Nom).Select(b => new { b.Id, b.Nom }).ToListAsync(),
+            ComptesBanque = await db.ComptesBanque.AsNoTracking().Where(c => c.Actif).OrderBy(c => c.Code).Select(c => new { c.Id, c.Code, c.Libelle }).ToListAsync(),
             Familles = await db.Familles.AsNoTracking().Where(f => f.Actif && db.Articles.Any(a => a.FamilleId == f.Id && a.Actif && !a.EstModele))
                 .OrderBy(f => f.Libelle).Select(f => new { f.Id, f.Libelle }).ToListAsync(),
         };
@@ -149,12 +150,18 @@ public class PosController(ErpDbContext db, PosService service, CaisseService ca
     };
 
     /// <summary>Chèques et talons (cartes, tickets…) de la session, transmis avec elle à la caisse destinataire.</summary>
+    /// <summary>Comptes bancaires de la société, pour créditer les paiements par carte (réception de session).</summary>
+    [LectureLibre, HttpGet("comptes-banque")]
+    public async Task<object> ComptesBanque() =>
+        await db.ComptesBanque.AsNoTracking().Where(c => c.Actif).OrderBy(c => c.Code).Select(c => new { c.Id, c.Code, c.Libelle }).ToListAsync();
+
     [LectureLibre, HttpGet("sessions/{id:int}/pieces")]
     public async Task<object> Pieces(int id) => await service.PiecesSession(id).AsNoTracking().OrderBy(x => x.ModePaiementId).ThenBy(x => x.Id)
         .Select(x => new
         {
             x.Id, x.ModePaiementId, Mode = x.ModePaiement!.Libelle, x.ModePaiement.Cheque, x.ModePaiement.Carte, x.Montant, x.Reference,
             Banque = x.Banque == null ? null : x.Banque.Nom, x.Tireur, x.DateEcheance, x.Recu,
+            x.CompteBanqueId, CompteBanque = x.CompteBanque == null ? null : x.CompteBanque.Libelle,
             Ticket = db.TicketsPos.Where(t => t.Id == x.TicketId).Select(t => t.Numero).FirstOrDefault()
         }).ToListAsync();
 
