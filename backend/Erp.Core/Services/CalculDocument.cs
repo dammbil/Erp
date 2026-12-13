@@ -81,6 +81,18 @@ public static class CalculDocument
         return Montant.A3(b * t.Taux / 100);
     }
 
+    /// <summary>
+    /// Solde d'une facture déjà réglée en partie : encaissé + retenue (calculée sur l'encaissé, comme pour les règlements
+    /// partiels) = reste à payer. Renvoie la retenue ; l'encaissé est reste − retenue.
+    /// </summary>
+    public static decimal CalculerRetenueSolde(TauxRetenue t, decimal ht, decimal tva, decimal ttc, decimal reste, decimal? totalPaiement = null)
+    {
+        if (reste <= 0 || ttc <= 0 || !SeuilAtteint(t, ttc, totalPaiement)) return 0;
+        var k = t.Taux / 100 * t.Base switch { BaseRetenue.HT => ht / ttc, BaseRetenue.TVA => tva / ttc, _ => 1m };
+        var encaisse = Montant.A3(reste / (1 + k));
+        return reste - encaisse;
+    }
+
     /// <summary>Seuil du taux atteint par la facture ou par le total du paiement.</summary>
     public static bool SeuilAtteint(TauxRetenue t, decimal ttcFacture, decimal? totalPaiement) =>
         t.Seuil <= 0 || ttcFacture >= t.Seuil || (totalPaiement ?? 0) >= t.Seuil;
