@@ -10,8 +10,6 @@
  * chaque composant. Les données saisies (noms, désignations…) ne sont pas traduites, sauf si elles
  * coïncident exactement avec un libellé de l'interface. Un élément marqué data-no-i18n n'est jamais traduit.
  */
-import ar from "./i18n/ar.json";
-import en from "./i18n/en.json";
 
 export type Langue = "fr" | "en" | "ar";
 export const LANGUES: { code: Langue; libelle: string }[] = [
@@ -42,15 +40,26 @@ export function changerLangue(l: Langue) {
 }
 
 type Dico = Record<string, string>;
-const DICOS: Record<string, Dico> = { en: en as Dico, ar: ar as Dico };
-const dico: Dico | null = DICOS[langue] ?? null;
+/** Dictionnaire de la langue choisie, chargé à la demande (le français n'en télécharge aucun). */
+let dico: Dico | null = null;
 
 // Normalisation des clés : espaces multiples, espaces insécables.
 const norm = (s: string) => s.replace(/[\s  ]+/g, " ").trim();
 const exact = new Map<string, string>();
 const motifs: { re: RegExp; cible: string; ordre: number[] }[] = [];
-if (dico) {
-  for (const [k, v] of Object.entries(dico)) {
+
+/** Charge le dictionnaire de la langue de l'interface (avant le premier rendu) ; sans effet en français. */
+export async function chargerTraductions(): Promise<void> {
+  if (langue === "fr" || dico) return;
+  try {
+    const m = langue === "en" ? await import("./i18n/en.json") : await import("./i18n/ar.json");
+    dico = m.default as Dico;
+  } catch { return; }     // dictionnaire indisponible : interface en français
+  indexer(dico);
+}
+
+function indexer(d: Dico) {
+  for (const [k, v] of Object.entries(d)) {
     if (!v) continue;
     const n = norm(k);
     if (/\{\d\}/.test(n)) {

@@ -589,3 +589,5 @@ tr.ligne-alerte td { background: #fff4f2; }
 .pave-touches button.efface { color: var(--danger, #c0392b); }
 .pos-timbre { display: flex; justify-content: space-between; font-size: .9rem; color: var(--doux); }
 .pos-pave { padding: 8px 12px; border-top: 1px solid var(--bord); background: var(--surface); }
+.chargement-ecran, .chargement-page { padding: 32px; color: var(--doux); text-align: center; }
+.chargement-ecran { min-height: 60vh; display: grid; place-items: center; }
