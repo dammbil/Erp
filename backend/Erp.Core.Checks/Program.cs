@@ -611,8 +611,23 @@ Eq("JO-MN", JoFotaraBuilder.CodeGouvernorat("معان"), "gouvernorat en arabe")
         ("évolution du CA", "comparaison_ca"), ("ventes par rapport au mois dernier", "comparaison_ca"), ("factures à échéance", "echeances_clients"),
         ("points d'attention", "alertes"), ("quoi de neuf ?", "alertes"), ("résultat comptable de l'année", "resultat_comptable"),
         ("ça va ?", "ca_va"), ("qui es-tu ?", "qui_es_tu"), ("au revoir", "au_revoir"), ("quelle date sommes-nous ?", "date_heure"),
+        ("Quelles demandes d'intervention sont à traiter ?", "gmao_demandes"), ("pannes signalées", "gmao_demandes"), ("maintenance requests", "gmao_demandes"), ("طلبات التدخل", "gmao_demandes"),
+        ("Quels ordres de travail de maintenance sont en retard ?", "gmao_ordres"), ("ordres de travail en cours", "gmao_ordres"), ("open work orders", "gmao_ordres"), ("أوامر العمل المفتوحة", "gmao_ordres"),
+        ("Quels entretiens préventifs sont en retard ?", "gmao_preventif"), ("vidange du compresseur", "gmao_preventif"), ("preventive maintenance due", "gmao_preventif"), ("الصيانة الوقائية", "gmao_preventif"),
+        ("Quels équipements sont en panne ?", "gmao_equipements"), ("état du parc machines", "gmao_equipements"), ("équipement compresseur", "gmao_equipements"), ("which machines are broken down", "gmao_equipements"), ("المعدات المعطلة", "gmao_equipements"),
+        ("Quelle est la disponibilité des équipements cette année ?", "gmao_indicateurs"), ("MTBF et MTTR", "gmao_indicateurs"), ("coût de maintenance du mois", "gmao_indicateurs"), ("equipment availability", "gmao_indicateurs"), ("تكلفة الصيانة", "gmao_indicateurs"),
+        ("Quelles alarmes sont actives sur les équipements ?", "gmao_alarmes"), ("équipements hors ligne", "gmao_alarmes"), ("active alarms", "gmao_alarmes"), ("الإنذارات النشطة", "gmao_alarmes"),
+        ("ordres de fabrication en cours", "fabrication_of"), ("points d'attention aujourd'hui", "alertes"),
     })
         Eq(outil, O(q), $"Assistant : « {q} »");
+    // Économie de jetons : liste d'outils envoyée à l'IA réduite aux pistes locales, sinon descriptions courtes
+    var tous = AssistantRouteur.Catalogue.Where(i => i.Module != "").ToList();
+    var pistes = AssistantRouteur.OutilsPourIa("situation maintenance et alarmes des machines", tous);
+    Eq(true, pistes.Count is >= 2 and <= 12 && pistes.Any(i => i.Outil == "gmao_alarmes"), "Assistant IA : seulement les pistes locales envoyées");
+    var aucune = AssistantRouteur.OutilsPourIa("raconte une blague", tous);
+    Eq(tous.Count, aucune.Count, "Assistant IA : sans piste, tous les outils");
+    Eq(true, aucune.Sum(i => i.Description.Length) < tous.Sum(i => i.Description.Length) * 0.75, "Assistant IA : descriptions courtes (−25 % au moins)");
+    Eq("Ordres de travail de maintenance ouverts", AssistantRouteur.DescriptionCourte("Ordres de travail de maintenance ouverts : en retard, urgents"), "Assistant IA : description courte");
     var mDernier = AssistantRouteur.Analyser("CA du mois dernier", auj);
     Eq((new DateOnly(2026, 11, 1), new DateOnly(2026, 11, 30)), (mDernier.Du, mDernier.Au), "Assistant : mois dernier");
     var mars = AssistantRouteur.Analyser("ventes de mars 2025", auj);

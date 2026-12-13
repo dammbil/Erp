@@ -546,7 +546,7 @@ function LiensBordereaux({ cheques }: { cheques?: boolean }) {
 
 const MODULES_ACTIVABLES: ModuleActivable[] = [
   { cle: "assistantActive", titre: "Assistant IA", icone: "analyse",
-    resume: "Questions en langage naturel (français, anglais, arabe) sur tous les modules : ventes, impayés, stock, trésorerie, RH, paie, production, location, restauration, chantiers, analytique. Routage local d'abord, IA en dernier recours avec quota et budget.",
+    resume: "Questions en langage naturel (français, anglais, arabe) sur tous les modules : ventes, impayés, stock, trésorerie, RH, paie, production, location, restauration, chantiers, analytique, maintenance (GMAO) et alarmes des équipements. Routage local d'abord, IA en dernier recours avec quota et budget ; seuls les outils pertinents sont envoyés à l'IA pour économiser les jetons.",
     reglages: (b, o) => <div className="form-grille"><AssistantReglages b={b} o={o} /></div> },
   { cle: "comptabiliteActive", titre: "Comptabilité générale", icone: "analytique",
     resume: "Plan comptable selon le pays de la société (Tunisie : système comptable des entreprises NC 01 ; Jordanie : IFRS), journaux, écritures en partie double, comptabilisation automatique des ventes, achats, règlements, paie et point de vente, grand livre, lettrage, balance, bilan, état de résultat, déclaration de taxe et clôture d'exercice.",
