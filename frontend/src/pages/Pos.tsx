@@ -5,6 +5,7 @@ import { TYPES_ID, date, money, qte, r3, today } from "../format";
 import { locale } from "../i18n";
 import { Badge, Erreur, Field, Info, Modal, Options, PageHeader, action, useListes, useLoad, useLigneCiblee } from "../ui";
 import TierPicker from "../components/TierPicker";
+import PaveNumerique from "../components/PaveNumerique";
 import { useAuth, usePeut } from "../App";
 import type { CommandeRestaurant } from "./Restauration";
 import "./restauration.css";
@@ -13,6 +14,12 @@ type Ligne = { cle: number; articleId: number; code: string; designation: string
   remisePct: number; tva: number; numerosSerie?: string; suivi: string; stock: number; stockable: boolean };
 
 const totalLigne = (l: Ligne) => r3(r3(l.quantite * l.prixUnitaireTtc) * (1 - l.remisePct / 100));
+
+/** Timbre du ticket selon le paramétrage (montant, total minimal hors timbre), sauf client exonéré ; le serveur fait foi. */
+export function timbrePos(ctx: any, total: number, exonere: boolean) {
+  const t = ctx?.timbre;
+  return t?.actif && !exonere && t.montant > 0 && total > 0 && total >= (t.seuil || 0) ? r3(t.montant) : 0;
+}
 
 /** Impression du reçu dans un cadre caché (pas de fenêtre surgissante bloquée). */
 function imprimerTicket(id: number) {
@@ -84,8 +91,8 @@ function EncaissementRestaurant({ commandeId }: { commandeId: string }) {
       {commande.notes && <p className="resto-note">{commande.notes}</p>}
       {dejaPayee ? <Info>Cette commande est déjà encaissée. Son reçu reste disponible.</Info> : commande.statut !== "Prete" && commande.statut !== "Servie" ? <Erreur msg="La commande doit être prête ou servie avant son encaissement." /> : <Info>Les paiements et le reçu sont enregistrés dans votre session POS.</Info>}
       <div className="actions"><Link className="btn" to={retour}>Retour à la commande</Link>{commande.ticketPosId && <button className="btn" onClick={() => imprimerTicket(commande.ticketPosId!)}>Imprimer le reçu</button>}</div>
-    </div></section><aside className="pos-panier"><div className="pos-client"><strong>{commande.clientNom || "Client comptant"}</strong><span className="aide">Commande {commande.numero}</span></div><div className="pos-lignes">{commande.lignes.map((l) => <article key={l.id} className="pos-ligne"><div className="haut"><span className="des">{l.designation}</span><b>{money(l.montantTtc)}</b></div><div className="bas"><span>{qte(l.quantite)} × {money(l.prixUnitaireTtc)}</span><span>{l.poste}</span></div>{l.notes && <p className="resto-note">{l.notes}</p>}</article>)}</div><div className="pos-total"><div><span>Total TTC</span><b>{money(commande.totalTtc)}</b></div><span className="aide">HT {money(commande.totalHt)} · TVA {money(commande.totalTva)}</span><div className="actions"><button className="btn primaire pos-payer" disabled={!encaissable || payer || envoi} onClick={() => setPayer(true)}>{dejaPayee ? "Commande encaissée" : "Payer (F9)"}</button></div></div></aside></div>
-    {payer && <Paiement ctx={ctx} total={commande.totalTtc} titre={`Encaisser ${commande.numero}`} libelle="Encaisser la commande" onClose={() => { if (!envoi) setPayer(false); }} onValider={encaisser} />}
+    </div></section><aside className="pos-panier"><div className="pos-client"><strong>{commande.clientNom || "Client comptant"}</strong><span className="aide">Commande {commande.numero}</span></div><div className="pos-lignes">{commande.lignes.map((l) => <article key={l.id} className="pos-ligne"><div className="haut"><span className="des">{l.designation}</span><b>{money(l.montantTtc)}</b></div><div className="bas"><span>{qte(l.quantite)} × {money(l.prixUnitaireTtc)}</span><span>{l.poste}</span></div>{l.notes && <p className="resto-note">{l.notes}</p>}</article>)}</div><div className="pos-total">{timbrePos(ctx, commande.totalTtc, !!ctx?.clientExonereTimbre) > 0 && <div className="pos-timbre"><span>{ctx.timbre.libelle}</span><span>{money(timbrePos(ctx, commande.totalTtc, !!ctx?.clientExonereTimbre))}</span></div>}<div><span>Total TTC</span><b>{money(r3(commande.totalTtc + timbrePos(ctx, commande.totalTtc, !!ctx?.clientExonereTimbre)))}</b></div><span className="aide">HT {money(commande.totalHt)} · TVA {money(commande.totalTva)}</span><div className="actions"><button className="btn primaire pos-payer" disabled={!encaissable || payer || envoi} onClick={() => setPayer(true)}>{dejaPayee ? "Commande encaissée" : "Payer (F9)"}</button></div></div></aside></div>
+    {payer && <Paiement ctx={ctx} total={r3(commande.totalTtc + timbrePos(ctx, commande.totalTtc, !!ctx?.clientExonereTimbre))} titre={`Encaisser ${commande.numero}`} libelle="Encaisser la commande" onClose={() => { if (!envoi) setPayer(false); }} onValider={encaisser} />}
     {!ctx.session && !dejaPayee && (commande.statut === "Prete" || commande.statut === "Servie") && <OuvertureSession ctx={ctx} onOuverte={(session) => setCtx((c: any) => ({ ...c, session }))} />}
     {fini && <Modal titre={`Ticket ${fini.numero}`} onClose={() => setFini(null)}><div className="pos-fini"><div>Total <b>{money(fini.totalTtc)}</b></div>{fini.montantRendu > 0 && <div className="rendu">Rendu <b>{money(fini.montantRendu)}</b></div>}</div>{fini.dejaEncaissee && <Info>Le paiement était déjà enregistré. Aucun nouveau ticket n’a été créé.</Info>}<div className="actions"><button className="btn" onClick={() => imprimerTicket(fini.id)}>Imprimer le reçu</button><button className="btn primaire" onClick={() => nav(retour)}>Retour à la commande</button></div></Modal>}
   </div>;
@@ -113,6 +120,8 @@ function PointDeVenteLibre() {
   const [factureFini, setFactureFini] = useState<any>(null);
   const [fini, setFini] = useState<any>(null);
   const [reglerModif, setReglerModif] = useState(false);
+  const [saisieRemise, setSaisieRemise] = useState<null | "selection" | "globale">(null);
+  const [pave, setPave] = useState(() => { try { return localStorage.getItem("erp.pos.pave") !== "0"; } catch { return true; } });
   const recherche = useRef<HTMLInputElement>(null);
   const cle = useRef(1);
 
@@ -167,7 +176,9 @@ function PointDeVenteLibre() {
   const maj = (k: number, p: Partial<Ligne>) => setLignes((ls) => ls.map((l) => (l.cle === k ? { ...l, ...p } : l)));
   const avantRemise = r3(lignes.reduce((s, l) => s + totalLigne(l), 0));
   const montantRemiseGlobale = r3(avantRemise * remiseGlobale / 100);
-  const total = r3(avantRemise - montantRemiseGlobale);
+  const sousTotal = r3(avantRemise - montantRemiseGlobale);
+  const timbre = timbrePos(ctx, sousTotal, client ? !!client.exonereTimbre : !!ctx?.clientExonereTimbre);
+  const total = r3(sousTotal + timbre);
 
   // Modification d'un ticket (privilège « modification ») : ses lignes reviennent dans le panier
   useEffect(() => {
@@ -205,16 +216,12 @@ function PointDeVenteLibre() {
     if (ctx.ticketImpressionAuto) imprimerTicket(r.id);
   }
 
-  function remiseSelection() {
-    const v = window.prompt(`Remise (%) sur les ${selection.length} ligne(s) sélectionnée(s) — maximum ${ctx.remiseMaxLigne} % :`);
-    if (v == null) return;
+  function remiseSelection(v: string) {
     const pct = Math.max(0, Math.min(ctx.remiseMaxLigne, parseFloat(v.replace(",", ".")) || 0));
     setLignes((ls) => ls.map((l) => (selection.includes(l.cle) ? { ...l, remisePct: pct } : l)));
     setSelection([]);
   }
-  function remiseTicket() {
-    const v = window.prompt(`Remise globale : pourcentage (ex. 10%) ou montant en dinars (ex. 5) — maximum ${ctx.remiseMaxLigne} % :`, remiseGlobale ? `${remiseGlobale}%` : "");
-    if (v == null) return;
+  function remiseTicket(v: string) {
     const t = v.trim().replace(",", ".");
     let pct = t.endsWith("%") ? Number(t.slice(0, -1)) : avantRemise > 0 ? (Number(t) / avantRemise) * 100 : 0;
     pct = Math.round(Math.max(0, Math.min(ctx.remiseMaxLigne, pct || 0)) * 10000) / 10000;
@@ -244,6 +251,9 @@ function PointDeVenteLibre() {
         </span>}
         <span style={{ flex: 1 }} />
         <span className="aide">{user?.nom}</span>
+        {ctx.posPaveNumerique && <button className={`btn${pave ? " actif" : ""}`} title="Afficher ou masquer le pavé numérique" onClick={() => {
+          setPave(!pave); try { localStorage.setItem("erp.pos.pave", pave ? "0" : "1"); } catch { /* stockage indisponible */ }
+        }}>Pavé</button>}
         <Link className="btn" to="/pos/tickets">Tickets</Link>
         <Link className="btn" to="/pos/sessions">Sessions</Link>
       </header>
@@ -290,14 +300,14 @@ function PointDeVenteLibre() {
                 <div className="bas">
                   <div className="qte">
                     <button disabled={l.suivi === "Serie"} onClick={() => l.quantite > 1 ? maj(l.cle, { quantite: l.quantite - 1 }) : setLignes(lignes.filter((x) => x.cle !== l.cle))}>−</button>
-                    <input type="number" step="any" value={l.quantite} disabled={l.suivi === "Serie"} onChange={(e) => maj(l.cle, { quantite: Math.max(0, Number(e.target.value)) })} />
+                    <input type="number" step="any" data-pave={`Quantité · ${l.designation}`} value={l.quantite} disabled={l.suivi === "Serie"} onChange={(e) => maj(l.cle, { quantite: Math.max(0, Number(e.target.value)) })} />
                     <button disabled={l.suivi === "Serie"} onClick={() => maj(l.cle, { quantite: l.quantite + 1 })}>+</button>
                   </div>
                   <span>×</span>
                   {ctx.posModifierPrix
-                    ? <input type="number" step="any" className="pu" value={l.prixUnitaireTtc} onChange={(e) => maj(l.cle, { prixUnitaireTtc: Number(e.target.value) })} />
+                    ? <input type="number" step="any" className="pu" data-pave={`Prix TTC · ${l.designation}`} value={l.prixUnitaireTtc} onChange={(e) => maj(l.cle, { prixUnitaireTtc: Number(e.target.value) })} />
                     : <span className="pu">{money(l.prixUnitaireTtc)}</span>}
-                  {ctx.posRemise && <label className="rem">−<input type="number" step="any" min={0} max={ctx.remiseMaxLigne} value={l.remisePct}
+                  {ctx.posRemise && <label className="rem">−<input type="number" step="any" min={0} max={ctx.remiseMaxLigne} data-pave={`Remise % · ${l.designation}`} value={l.remisePct}
                     onChange={(e) => maj(l.cle, { remisePct: Math.max(0, Math.min(ctx.remiseMaxLigne, Number(e.target.value))) })} />%</label>}
                   <button className="btn lien" title="Retirer" onClick={() => setLignes(lignes.filter((x) => x.cle !== l.cle))}>✕</button>
                 </div>
@@ -306,13 +316,15 @@ function PointDeVenteLibre() {
             ))}
             {lignes.length === 0 && <div className="pos-vide">Scannez ou touchez un article.</div>}
           </div>
+          {ctx.posPaveNumerique && pave && !payer && !saisieRemise && <div className="pos-pave"><PaveNumerique compact /></div>}
           <div className="pos-total">
             {ctx.posRemise && lignes.length > 0 && <div className="pos-remises">
-              <button className="btn petit" disabled={!selection.length} onClick={remiseSelection}>Remise sur la sélection ({selection.length})</button>
-              <button className="btn petit" onClick={remiseTicket}>Remise globale{remiseGlobale ? ` : ${remiseGlobale} %` : ""}</button>
+              <button className="btn petit" disabled={!selection.length} onClick={() => setSaisieRemise("selection")}>Remise sur la sélection ({selection.length})</button>
+              <button className="btn petit" onClick={() => setSaisieRemise("globale")}>Remise globale{remiseGlobale ? ` : ${remiseGlobale} %` : ""}</button>
               {remiseGlobale > 0 && <button className="btn lien" onClick={() => setRemiseGlobale(0)}>✕</button>}
             </div>}
             {remiseGlobale > 0 && <div className="pos-sous"><span>Sous-total {money(avantRemise)} · remise globale {remiseGlobale} %</span><span>−{money(montantRemiseGlobale)}</span></div>}
+            {timbre > 0 && <div className="pos-timbre"><span>{ctx.timbre.libelle}</span><span>{money(timbre)}</span></div>}
             <div><span>{qte(nbArticles)} article(s)</span><b>{money(total)}</b></div>
             <div className="actions">
               <button className="btn" disabled={!lignes.length} onClick={() => { if (confirm("Vider le ticket ?")) { setLignes([]); setRemiseGlobale(0); setSelection([]); } }}>Vider</button>
@@ -325,6 +337,9 @@ function PointDeVenteLibre() {
       </div>
       {payer && modifie && <Paiement ctx={ctx} total={difference} titre={`Complément du ticket ${modifie.numero}`} libelle="Valider la modification"
         onClose={() => setPayer(false)} onValider={(paiements) => envoyerModification(paiements, null, null)} />}
+      {saisieRemise && <SaisieRemise ctx={ctx} globale={saisieRemise === "globale"} nb={selection.length} avantRemise={avantRemise}
+        initiale={saisieRemise === "globale" && remiseGlobale ? String(remiseGlobale) : ""}
+        onClose={() => setSaisieRemise(null)} onValider={(v) => { if (saisieRemise === "globale") remiseTicket(v); else remiseSelection(v); setSaisieRemise(null); }} />}
       {reglerModif && modifie && <ReglementModification ctx={ctx} ticket={modifie} difference={difference} onClose={() => setReglerModif(false)}
         onValider={(caisseId, motif) => envoyerModification(null, caisseId, motif)} />}
       {payer && !modifie && <Paiement ctx={ctx} total={total} onClose={() => setPayer(false)} onValider={async (paiements) => {
@@ -378,10 +393,11 @@ function OuvertureSession({ ctx, onOuverte }: { ctx: any; onOuverte: (s: any) =>
       <Erreur msg={err} />
       <p className="aide">La session est personnelle : vos ventes y sont rattachées jusqu'à sa clôture, où vous comptez chaque mode de paiement puis la remettez à une caisse.</p>
       <div className="form-grille">
-        <Field label="Fond de caisse (espèces)"><input type="number" step="any" min={0} value={fond} disabled={envoi} autoFocus onChange={(e) => setFond(Number(e.target.value))} /></Field>
+        <Field label="Fond de caisse (espèces)"><input type="number" step="any" min={0} data-pave="Fond de caisse" value={fond} disabled={envoi} autoFocus onChange={(e) => setFond(Number(e.target.value))} /></Field>
         {ctx.caisseActive && fond > 0 && <Field label="Prélevé sur la caisse" aide="Vide = fond apporté hors caisse">
           <select disabled={envoi} value={caisseFondId ?? ""} onChange={(e) => setCaisseFondId(e.target.value ? Number(e.target.value) : null)}><Options items={ctx.caisses} vide="(aucune)" /></select></Field>}
       </div>
+      {ctx.posPaveNumerique && <div style={{ maxWidth: 320, marginTop: 10 }}><PaveNumerique compact /></div>}
       <div className="actions" style={{ marginTop: 14 }}>
         <span style={{ flex: 1 }} />
         <button className="btn" disabled={envoi} onClick={() => nav("/")}>Retour</button>
@@ -562,7 +578,7 @@ function Paiement({ ctx, total, onClose, onValider, titre, libelle }: { ctx: any
         {ctx.modes.map((m: any) => (
           <div key={m.id} className={`pos-mode${montants[m.id] ? " actif" : ""}`}>
             <button className="btn" onClick={() => choisir(m.id)}>{m.libelle}</button>
-            <input type="number" step="any" min={0} value={montants[m.id] ?? ""} placeholder="0"
+            <input type="number" step="any" min={0} data-pave={m.libelle} value={montants[m.id] ?? ""} placeholder="0"
               onChange={(e) => setMontants({ ...montants, [m.id]: Number(e.target.value) })} autoFocus={m.especes} onFocus={(e) => e.target.select()} />
             {!!montants[m.id] && m.cheque && <div className="pos-detail">
               <select value={banques[m.id] ?? ""} onChange={(e) => setBanques({ ...banques, [m.id]: Number(e.target.value) || null })}>
@@ -584,6 +600,7 @@ function Paiement({ ctx, total, onClose, onValider, titre, libelle }: { ctx: any
           {billets.map((b) => <button key={b} className="btn petit" onClick={() => setMontants({ ...montants, [especes.id]: b })}>{money(b, 0)}</button>)}
         </div>
       )}
+      {ctx.posPaveNumerique && <PaveNumerique compact />}
       <div className="pos-rendu">{rendu > 0 ? <>Rendu <b>{money(rendu)}</b></> : erreur ? <span className="rouge">{erreur}</span> : <span className="aide">Compte juste</span>}</div>
       <div className="actions">
         <span style={{ flex: 1 }} />
@@ -902,6 +919,37 @@ function ReceptionSessionModal({ session, onClose }: { session: any; onClose: (o
             paiementsRecus: pointage ? Object.entries(pointage).filter(([, v]) => v).map(([k]) => Number(k)) : null }), setErr,
             Math.abs(ecart) > 0.0005 ? `Réceptionner avec un écart de ${money(r3(ecart))} par rapport au déclaré ?` : "Réceptionner la session ? Les espèces entrent dans votre caisse.")) onClose(true);
         }}>Réceptionner</button>
+      </div>
+    </Modal>
+  );
+}
+
+/** Remise sur la sélection (%) ou remise globale (% ou montant en dinars), saisie au pavé tactile. */
+function SaisieRemise({ ctx, globale, nb, avantRemise, initiale, onClose, onValider }: {
+  ctx: any; globale: boolean; nb: number; avantRemise: number; initiale: string; onClose: () => void; onValider: (v: string) => void;
+}) {
+  const [valeur, setValeur] = useState(initiale);
+  const [unite, setUnite] = useState<"%" | "DT">("%");
+  const valider = () => onValider(unite === "%" ? `${valeur || 0}%` : valeur || "0");
+  return (
+    <Modal titre={globale ? "Remise globale du ticket" : `Remise sur ${nb} ligne(s) sélectionnée(s)`} onClose={onClose}>
+      <p className="aide">Maximum {ctx.remiseMaxLigne} %{globale ? ` · sous-total ${money(avantRemise)}` : ""}.</p>
+      <div className="form-grille">
+        <Field label={unite === "%" ? "Remise (%)" : "Remise (DT)"}>
+          <input type="number" step="any" min={0} autoFocus data-pave={unite === "%" ? "Remise %" : "Remise en dinars"} value={valeur}
+            onChange={(e) => setValeur(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") valider(); }} />
+        </Field>
+        {globale && <div className="field checks"><span>Unité</span>
+          <label><input type="radio" checked={unite === "%"} onChange={() => setUnite("%")} /> %</label>
+          <label><input type="radio" checked={unite === "DT"} onChange={() => setUnite("DT")} /> Montant (DT)</label></div>}
+      </div>
+      {ctx.posPaveNumerique && <div style={{ maxWidth: 340, marginTop: 10 }}>
+        <PaveNumerique raccourcis={[5, 10, 15, 20].map((x) => ({ libelle: `${x} %`, action: () => { setUnite("%"); setValeur(String(x)); } }))} />
+      </div>}
+      <div className="actions" style={{ marginTop: 12 }}>
+        <span style={{ flex: 1 }} />
+        <button className="btn" onClick={onClose}>Annuler</button>
+        <button className="btn primaire" onClick={valider}>Appliquer</button>
       </div>
     </Modal>
   );

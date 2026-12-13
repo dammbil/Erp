@@ -572,3 +572,20 @@ tr.ligne-alerte td { background: #fff4f2; }
 @media (max-width: 640px) { .espace-entete { flex-direction: column; text-align: center; } }
 .suggestions li.info { cursor: default; color: var(--doux); }
 .suggestions li.info:hover { background: none; }
+
+/* Pavé numérique tactile (POS) */
+.pave { display: flex; flex-direction: column; gap: 6px; user-select: none; touch-action: manipulation; }
+.pave-ecran { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; padding: 6px 10px; border: 1px solid var(--bord); border-radius: 8px; background: var(--fond); min-height: 38px; }
+.pave-ecran b { font-size: 1.35rem; font-variant-numeric: tabular-nums; }
+.pave-ecran small { color: var(--doux); }
+.pave-raccourcis { display: flex; flex-wrap: wrap; gap: 6px; }
+.pave-raccourcis button { flex: 1; min-height: 40px; border: 1px solid var(--bord); border-radius: 8px; background: var(--carte); font-weight: 600; cursor: pointer; }
+.pave-touches { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.pave-touches button { min-height: 52px; font-size: 1.25rem; font-weight: 600; border: 1px solid var(--bord); border-radius: 8px; background: var(--carte); color: inherit; cursor: pointer; }
+.pave.compact .pave-touches button { min-height: 42px; font-size: 1.1rem; }
+.pave-touches button:active:not(:disabled) { transform: scale(.96); background: var(--fond); }
+.pave-touches button:disabled { opacity: .45; cursor: default; }
+.pave-touches button.ok { background: var(--primaire); color: #fff; border-color: var(--primaire); }
+.pave-touches button.efface { color: var(--danger, #c0392b); }
+.pos-timbre { display: flex; justify-content: space-between; font-size: .9rem; color: var(--doux); }
+.pos-pave { padding: 8px 12px; border-top: 1px solid var(--bord); background: var(--surface); }

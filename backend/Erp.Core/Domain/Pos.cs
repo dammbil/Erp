@@ -22,6 +22,8 @@ public class TicketPos : Entity
     public decimal TotalHt { get; set; }
     public decimal TotalTva { get; set; }
     public decimal TotalRemise { get; set; }
+    /// <summary>Timbre du ticket (paramétrage du POS), compris dans le total TTC.</summary>
+    public decimal Timbre { get; set; }
     public decimal TotalTtc { get; set; }
     /// <summary>Total des paiements remis par le client (espèces comprises avant rendu).</summary>
     public decimal MontantRecu { get; set; }

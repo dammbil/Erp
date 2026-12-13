@@ -477,7 +477,14 @@ function ReglagesPos({ b, o }: { b: ReturnType<typeof bind>; o: any }) {
           <label><input {...b.check("posModifierPrix")} /> Peut modifier le prix</label>
           <label><input {...b.check("posRemise")} /> Peut accorder une remise (plafond : remise ligne max. des paramètres généraux)</label>
           <label><input {...b.check("posTuiles")} /> Articles en tuiles (sinon liste)</label>
+          <label><input {...b.check("posPaveNumerique")} /> Pavé numérique tactile (quantités, prix, remises, paiements ; le clavier de l'appareil ne s'ouvre plus)</label>
         </div>
+        <h3 className="large">Timbre sur les tickets</h3>
+        <div className="field checks"><span>Timbre</span><label><input {...b.check("posTimbreActif")} /> Ajouter un timbre à chaque ticket de caisse</label></div>
+        <Field label="Montant du timbre (DT)" aide="Ex. 0,100 (100 millimes)"><input min={0} disabled={!o.posTimbreActif} {...b.num("posTimbreMontant")} /></Field>
+        <Field label="À partir d'un total de ticket (DT)" aide="Total TTC hors timbre ; 0 = sur tous les tickets"><input min={0} disabled={!o.posTimbreActif} {...b.num("posTimbreSeuil")} /></Field>
+        <Field label="Libellé sur le ticket"><input disabled={!o.posTimbreActif} {...b.text("posTimbreLibelle")} /></Field>
+        <p className="aide large">Le timbre s'ajoute au total à payer et s'imprime sur le reçu ; les clients non soumis au timbre (fiche client ou régime fiscal exonéré) n'en paient pas. Il est comptabilisé au compte de timbre des ventes.</p>
         <p className="aide large">Chaque caissier ouvre sa session au lancement du POS (fond de caisse), la clôture en comptant chaque mode de paiement, puis la remet à une caisse : son titulaire la réceptionne en confirmant les montants, et les espèces entrent dans cette caisse. Modifier un ticket demande le droit « modification » du POS, l'annuler le droit « suppression ».</p>
         <h3 className="large">Reçu de caisse</h3>
       </div>
