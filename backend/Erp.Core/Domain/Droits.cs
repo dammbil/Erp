@@ -55,7 +55,7 @@ public static class Modules
         Etiquettes = "etiquettes", DemandesTransfert = "demandes-transfert", BordereauxCheques = "bordereaux-cheques", BordereauxTraites = "bordereaux-traites", Banque = "banque", Fabrication = "fabrication",
         Rh = "rh", RhPresence = "rh-presence", RhConges = "rh-conges", RhPaie = "rh-paie",
         Restauration = "restauration", Cuisine = "restauration-cuisine",
-        Btp = "btp", BtpTerrain = "btp-terrain",
+        Btp = "btp", BtpTerrain = "btp-terrain", Gmao = "gmao", GmaoDemandes = "gmao-demandes",
         Analytique = "analytique", AnalytiqueParametrage = "analytique-parametrage", Assistant = "assistant", JoFotara = "jofotara", Comptabilite = "comptabilite";
 
     /// <summary>Dans l'ordre et selon les groupes du menu principal.</summary>
@@ -86,6 +86,8 @@ public static class Modules
         new(Cuisine, "Cuisine : bons de préparation et avancement des commandes", "Restauration", [ActionDroit.Lire, ActionDroit.Modifier], nameof(Parametres.RestaurationActive)),
         new(Btp, "BTP et gestion de chantiers : dossiers, budgets, coûts, matériaux et pièces", "BTP et chantiers", Tout, nameof(Parametres.BtpActive)),
         new(BtpTerrain, "Suivi de chantier : planning, avancement et journal de terrain", "BTP et chantiers", [ActionDroit.Lire, ActionDroit.Creer, ActionDroit.Modifier], nameof(Parametres.BtpActive)),
+        new(Gmao, "GMAO : équipements, plans préventifs, ordres de travail (modification = planifier, réaliser, consommer les pièces, terminer ; suppression = annuler, réformer), indicateurs", "Maintenance (GMAO)", Tout, nameof(Parametres.GmaoActive)),
+        new(GmaoDemandes, "GMAO : demandes d'intervention (création = signaler une panne ; modification = accepter ou rejeter)", "Maintenance (GMAO)", [ActionDroit.Lire, ActionDroit.Creer, ActionDroit.Modifier], nameof(Parametres.GmaoActive)),
         new(Efacture, "Facture électronique (El Fatoora)", "Ventes", [ActionDroit.Lire, ActionDroit.Modifier], nameof(Parametres.EfactureActive)),
         new(JoFotara, "Facture électronique JoFotara (Jordanie)", "Ventes", [ActionDroit.Lire, ActionDroit.Modifier], nameof(Parametres.JoFotaraActive)),
         new(Location, "Location : contrats, bons, facturation", "Location", Tout, nameof(Parametres.LocationActive)),
@@ -118,6 +120,8 @@ public static class Modules
         [Assistant] = ["Poser des questions sur les données des modules autorisés (lecture seule)", "", "", ""],
         [AnalytiqueParametrage] = ["Consulter axes, centres, comptes, clés et périodes", "Créer les référentiels et périodes (tous dépôts)", "Modifier ou désactiver les référentiels, clôturer les périodes (tous dépôts)", ""],
         [TableauDeBord] = ["Indicateurs et alertes du tableau de bord", "", "", ""],
+        [Gmao] = ["Équipements, plans, ordres de travail, planning et indicateurs", "Créer équipements, plans et ordres de travail", "Planifier, réaliser, saisir temps et pièces, terminer et clôturer les ordres ; relever les compteurs", "Annuler un ordre, réformer un équipement, supprimer un plan"],
+        [GmaoDemandes] = ["Consulter les demandes d'intervention", "Signaler une panne ou une anomalie", "Accepter (création de l'ordre de travail) ou rejeter une demande", ""],
         [Tiers] = ["Fiches clients, fournisseurs, prospects, relevés", "Créer un tiers", "Modifier un tiers, plafond, conditions", "Supprimer un tiers sans pièce"],
         [Articles] = ["Articles, prix, familles, variantes", "Créer un article, une famille", "Modifier prix, tarifs, attributs", "Supprimer un article sans mouvement"],
         [Etiquettes] = ["Imprimer les étiquettes articles", "", "", ""],

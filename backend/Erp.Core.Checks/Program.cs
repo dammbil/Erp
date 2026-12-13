@@ -824,5 +824,60 @@ Eq(75m, StockCalculs.NouveauCmup(1, 100, 2, 62.5m), "CMUP exact : 1 × 100 + 2 �
     Eq(true, CreationTiers.EstConfirmation("crrer"), "Création tiers : confirmation « crrer »");
     Eq(false, CreationTiers.EstConfirmation("Quelles factures sont impayées ?"), "Création tiers : question ordinaire non prise pour une confirmation");
 }
+// ───────────── GMAO (EN 13306, ISO 14224, EN 15341) ─────────────
+{
+    // Échéances calendaires et au compteur
+    Eq(new DateOnly(2027, 2, 28), GmaoCalculs.Ajouter(new DateOnly(2027, 1, 31), PeriodiciteMaintenance.Mois, 1), "GMAO : +1 mois depuis le 31 janvier → fin février");
+    Eq(new DateOnly(2027, 1, 22), GmaoCalculs.Ajouter(new DateOnly(2027, 1, 1), PeriodiciteMaintenance.Semaines, 3), "GMAO : +3 semaines");
+    Eq(new DateOnly(2028, 1, 1), GmaoCalculs.Ajouter(new DateOnly(2027, 1, 1), PeriodiciteMaintenance.Annees, 1), "GMAO : +1 an");
+    var planCal = new PlanMaintenance { Periodicite = PeriodiciteMaintenance.Mois, Intervalle = 3, Anticipation = 7 };
+    GmaoCalculs.Replanifier(planCal, new DateOnly(2027, 3, 10), null);
+    Eq((DateOnly?)new DateOnly(2027, 6, 10), planCal.ProchaineDate, "GMAO : plan trimestriel replanifié depuis la réalisation");
+    Eq(false, GmaoCalculs.AGenerer(planCal, new DateOnly(2027, 6, 2), 0), "GMAO : pas d'ordre 8 jours avant l'échéance (anticipation 7)");
+    Eq(true, GmaoCalculs.AGenerer(planCal, new DateOnly(2027, 6, 3), 0), "GMAO : ordre généré 7 jours avant l'échéance");
+    Eq(false, GmaoCalculs.EnRetard(planCal, new DateOnly(2027, 6, 10), 0), "GMAO : pas en retard le jour de l'échéance");
+    Eq(true, GmaoCalculs.EnRetard(planCal, new DateOnly(2027, 6, 11), 0), "GMAO : en retard le lendemain");
+    var planCpt = new PlanMaintenance { Periodicite = PeriodiciteMaintenance.Compteur, Intervalle = 500, Anticipation = 50 };
+    GmaoCalculs.Replanifier(planCpt, new DateOnly(2027, 1, 1), 1200);
+    Eq((decimal?)1700, planCpt.ProchainCompteur, "GMAO : vidange toutes les 500 h → 1 700 h");
+    Eq(false, GmaoCalculs.AGenerer(planCpt, new DateOnly(2027, 1, 1), 1649), "GMAO : compteur 1 649 h → pas encore");
+    Eq(true, GmaoCalculs.AGenerer(planCpt, new DateOnly(2027, 1, 1), 1650), "GMAO : compteur 1 650 h → ordre (anticipation 50 h)");
+    Eq(false, GmaoCalculs.AGenerer(new PlanMaintenance { Actif = false, Periodicite = PeriodiciteMaintenance.Jours, Intervalle = 1, ProchaineDate = new DateOnly(2020, 1, 1) },
+        new DateOnly(2027, 1, 1), 0), "GMAO : plan inactif ignoré");
+
+    // Transitions d'état d'un ordre de travail
+    Eq(true, GmaoCalculs.TransitionPermise(StatutOrdreTravail.Planifie, StatutOrdreTravail.EnCours), "GMAO : planifié → en cours");
+    Eq(false, GmaoCalculs.TransitionPermise(StatutOrdreTravail.Planifie, StatutOrdreTravail.Cloture), "GMAO : pas de clôture sans réalisation");
+    Eq(false, GmaoCalculs.TransitionPermise(StatutOrdreTravail.Cloture, StatutOrdreTravail.Annule), "GMAO : ordre clôturé non annulable");
+    Eq(true, GmaoCalculs.TransitionPermise(StatutOrdreTravail.Termine, StatutOrdreTravail.EnCours), "GMAO : réouverture d'un ordre terminé");
+
+    // Coûts : main d'œuvre + pièces consommées (pas les prévues ni les retournées) + externe
+    var ot = new OrdreTravail();
+    ot.MainOeuvre.Add(new MainOeuvreOrdreTravail { Heures = 2.5m, TauxHoraire = 18 });
+    ot.Pieces.Add(new PieceOrdreTravail { Statut = StatutPieceMaintenance.Consommee, CoutTotal = 120.450m });
+    ot.Pieces.Add(new PieceOrdreTravail { Statut = StatutPieceMaintenance.Prevue, CoutTotal = 999 });
+    ot.Pieces.Add(new PieceOrdreTravail { Statut = StatutPieceMaintenance.Retournee, CoutTotal = 50 });
+    ot.CoutsExternes.Add(new CoutExterneOrdreTravail { MontantHt = 300 });
+    GmaoCalculs.Totaliser(ot);
+    Eq(45m, ot.CoutMainOeuvre, "GMAO : main d'œuvre 2,5 h × 18");
+    Eq(465.450m, ot.CoutTotal, "GMAO : coût total 45 + 120,450 + 300");
+
+    // Indicateurs EN 15341 : 30 jours à 8 h/jour = 240 h requises ; 2 pannes de 24 h et 12 h calendaires → 8 h + 4 h d'exploitation
+    var d0 = new DateTime(2027, 4, 1);
+    var kpi = GmaoCalculs.Indicateurs([new ArretEquipement(d0.AddDays(3), d0.AddDays(4)), new ArretEquipement(d0.AddDays(10), d0.AddDays(10).AddHours(12)),
+        new ArretEquipement(d0.AddDays(20), d0.AddDays(20).AddHours(6), Defaillance: false)], d0, d0.AddDays(30), 8);
+    Eq(240m, kpi.HeuresRequises, "GMAO : temps requis 30 j × 8 h");
+    Eq(2, kpi.Defaillances, "GMAO : 2 défaillances (l'arrêt préventif ne compte pas)");
+    Eq(14m, kpi.HeuresArret, "GMAO : arrêts 36 h + 6 h calendaires → 14 h d'exploitation");
+    Eq((decimal?)113m, kpi.Mtbf, "GMAO : MTBF = (240 − 14) / 2");
+    Eq((decimal?)6m, kpi.Mttr, "GMAO : MTTR = 12 h d'arrêt sur panne / 2");
+    Eq(94.17m, kpi.Disponibilite, "GMAO : disponibilité 226 / 240");
+    var sansPanne = GmaoCalculs.Indicateurs([], d0, d0.AddDays(10), 24, 3);
+    Eq(720m, sansPanne.HeuresRequises, "GMAO : parc de 3 équipements en 24/24");
+    Eq((decimal?)null, sansPanne.Mtbf, "GMAO : MTBF non défini sans défaillance");
+    Eq(100m, sansPanne.Disponibilite, "GMAO : disponibilité 100 % sans arrêt");
+    var enCours = GmaoCalculs.Indicateurs([new ArretEquipement(d0.AddDays(-2), null)], d0, d0.AddDays(1), 24);
+    Eq(24m, enCours.HeuresArret, "GMAO : arrêt commencé avant et non terminé, borné à la période");
+}
 Console.WriteLine(echecs == 0 ? "\nTous les contrôles passent." : $"\n{echecs} échec(s).");
 return echecs == 0 ? 0 : 1;

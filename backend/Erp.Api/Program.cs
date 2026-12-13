@@ -66,6 +66,7 @@ builder.Services.AddScoped<CaisseService>();
 builder.Services.AddScoped<PosService>();
 builder.Services.AddScoped<RestaurationService>();
 builder.Services.AddScoped<BtpService>();
+builder.Services.AddScoped<GmaoService>();
 builder.Services.AddScoped<AnalytiqueService>();
 builder.Services.AddScoped<ComptabiliteService>();
 builder.Services.AddMemoryCache();
@@ -123,6 +124,7 @@ app.UseExceptionHandler(e => e.Run(async ctx =>
         ErreurDroit d => (403, d.Message),
         ConflitRestauration c => (409, c.Message),
         ConflitBtp b => (409, b.Message),
+        ConflitGmao g => (409, g.Message),
         ConflitAnalytique a => (409, a.Message),
         DbUpdateConcurrencyException => (409, "Cet élément a été modifié entre-temps. Actualisez avant de recommencer."),
         DbUpdateException { InnerException: Npgsql.PostgresException { SqlState: "23505", ConstraintName: "UX_Restauration_TableOccupee" } } =>

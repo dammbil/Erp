@@ -164,6 +164,40 @@ public static class Seed
                     db.JoursFeries.Add(new JourFerie { Date = new DateOnly(an, m, j), Libelle = lib });
             await db.SaveChangesAsync();
         }
+        if (!await db.CodesDefaillance.AnyAsync())
+        {
+            // Codes de défaillance usuels, d'après ISO 14224 (annexe B) : modifiables dans GMAO › Référentiels
+            var codes = new (TypeCodeDefaillance, string, string)[]
+            {
+                (TypeCodeDefaillance.Mode, "BRD", "Panne / rupture"), (TypeCodeDefaillance.Mode, "FTS", "Ne démarre pas"),
+                (TypeCodeDefaillance.Mode, "STP", "Ne s'arrête pas"), (TypeCodeDefaillance.Mode, "SPO", "Arrêt intempestif"),
+                (TypeCodeDefaillance.Mode, "ELK", "Fuite externe"), (TypeCodeDefaillance.Mode, "INL", "Fuite interne"),
+                (TypeCodeDefaillance.Mode, "VIB", "Vibrations anormales"), (TypeCodeDefaillance.Mode, "NOI", "Bruit anormal"),
+                (TypeCodeDefaillance.Mode, "OHE", "Surchauffe"), (TypeCodeDefaillance.Mode, "LOO", "Rendement ou débit insuffisant"),
+                (TypeCodeDefaillance.Mode, "PDE", "Dérive d'un paramètre"), (TypeCodeDefaillance.Mode, "ERO", "Fonctionnement erratique"),
+                (TypeCodeDefaillance.Mode, "STD", "Défaut structurel"), (TypeCodeDefaillance.Mode, "SER", "Défaut mineur en service"),
+                (TypeCodeDefaillance.Mode, "OTH", "Autre"),
+                (TypeCodeDefaillance.Cause, "CON", "Conception"), (TypeCodeDefaillance.Cause, "FAB", "Fabrication ou installation"),
+                (TypeCodeDefaillance.Cause, "EXP", "Erreur d'exploitation"), (TypeCodeDefaillance.Cause, "MAI", "Maintenance insuffisante ou inadaptée"),
+                (TypeCodeDefaillance.Cause, "USU", "Usure normale (fin de vie)"), (TypeCodeDefaillance.Cause, "EXT", "Cause externe (environnement, alimentation)"),
+                (TypeCodeDefaillance.Cause, "GES", "Organisation, procédure"), (TypeCodeDefaillance.Cause, "INC", "Inconnue"),
+                (TypeCodeDefaillance.Mecanisme, "MUS", "Usure"), (TypeCodeDefaillance.Mecanisme, "MFA", "Fatigue"),
+                (TypeCodeDefaillance.Mecanisme, "MDE", "Déformation"), (TypeCodeDefaillance.Mecanisme, "MRU", "Rupture"),
+                (TypeCodeDefaillance.Mecanisme, "MDS", "Desserrage, jeu"), (TypeCodeDefaillance.Mecanisme, "COR", "Corrosion"),
+                (TypeCodeDefaillance.Mecanisme, "ERS", "Érosion"), (TypeCodeDefaillance.Mecanisme, "COL", "Colmatage, encrassement"),
+                (TypeCodeDefaillance.Mecanisme, "ECC", "Court-circuit"), (TypeCodeDefaillance.Mecanisme, "ECO", "Circuit ouvert"),
+                (TypeCodeDefaillance.Mecanisme, "ESU", "Surcharge électrique"), (TypeCodeDefaillance.Mecanisme, "ETE", "Défaut d'isolement, de terre"),
+                (TypeCodeDefaillance.Mecanisme, "ICA", "Dérive d'étalonnage"), (TypeCodeDefaillance.Mecanisme, "ICT", "Défaut de commande, d'automatisme"),
+                (TypeCodeDefaillance.Mecanisme, "CTM", "Contamination"), (TypeCodeDefaillance.Mecanisme, "AUT", "Autre"),
+                (TypeCodeDefaillance.Action, "REM", "Remplacement"), (TypeCodeDefaillance.Action, "REP", "Réparation"),
+                (TypeCodeDefaillance.Action, "MOD", "Modification"), (TypeCodeDefaillance.Action, "REG", "Réglage, calibrage"),
+                (TypeCodeDefaillance.Action, "RVS", "Révision, remise en état"), (TypeCodeDefaillance.Action, "SVC", "Nettoyage, lubrification"),
+                (TypeCodeDefaillance.Action, "CTL", "Contrôle, inspection"), (TypeCodeDefaillance.Action, "TST", "Essai"),
+                (TypeCodeDefaillance.Action, "PAL", "Dépannage provisoire"), (TypeCodeDefaillance.Action, "DIV", "Autre"),
+            };
+            db.CodesDefaillance.AddRange(codes.Select(c => new CodeDefaillance { Type = c.Item1, Code = c.Item2, Libelle = c.Item3 }));
+            await db.SaveChangesAsync();
+        }
         await Si(db.ModelesTraite, new ModeleTraite { Id = 1, Modele = await db.Parametres.AnyAsync(p => !p.TraiteImprimerCadre) ? "Lcn" : "Libre" });
         // Base mise à jour par rattrapage avant la prise en compte des valeurs par défaut : réglages du reçu à zéro
         if (await db.Parametres.FirstOrDefaultAsync() is { TicketLargeurMm: 0 } prm)
@@ -222,6 +256,10 @@ public static class Seed
             new Sequence { Code = "CTR", Libelle = "Contrats de travail", Prefixe = "CT" },
             new Sequence { Code = "ABS", Libelle = "Demandes de congé / absence", Prefixe = "DA" },
             new Sequence { Code = "BUL", Libelle = "Bulletins de paie", Prefixe = "BP" },
+            new Sequence { Code = "DIN", Libelle = "Demandes d'intervention (GMAO)", Prefixe = "DI" },
+            new Sequence { Code = "OTM", Libelle = "Ordres de travail de maintenance (GMAO)", Prefixe = "OT" },
+            Code("EQP", "Équipements (GMAO)", "EQ", "{P}{N:5}"),
+            Code("PMP", "Plans de maintenance préventive (GMAO)", "PM", "{P}{N:4}"),
             Code("TIE", "Tiers (code unique client / fournisseur / prospect)", "T", "{P}{N:5}"),
             Code("CLI", "Clients", "C", "{P}{N:5}"),
             Code("PRO", "Prospects", "P", "{P}{N:5}"),
@@ -452,6 +490,16 @@ public static class Seed
             Modules.Banque or Modules.Caisse or Modules.Reglements or Modules.BordereauxCheques or Modules.BordereauxTraites or Modules.PaiementsFournisseurs => "LCMS",
             Modules.TableauDeBord or Modules.Tiers or Modules.Factures or Modules.FacturesFournisseurs => "L", _ => "",
         },
+        "Responsable maintenance" => m.Code switch
+        {
+            Modules.Gmao => "LCMS", Modules.GmaoDemandes => "LCM",
+            Modules.Articles or Modules.Stock or Modules.Depots or Modules.Tiers or Modules.Commandes or Modules.Rh => "L", _ => "",
+        },
+        "Technicien de maintenance" => m.Code switch
+        {
+            Modules.Gmao => "LM", Modules.GmaoDemandes => "LC", Modules.Articles or Modules.Stock => "L", _ => "",
+        },
+        "Demandeur d'intervention" => m.Code == Modules.GmaoDemandes ? "LC" : "",
         "Responsable BTP" => m.Code switch
         {
             Modules.Btp => "LCMS", Modules.BtpTerrain => "LCM",
@@ -498,6 +546,9 @@ public static class Seed
         ("Cuisine", "Bons de préparation et avancement en cuisine, sans prix ni encaissement"),
         ("Caissier restauration", "Consultation des commandes et encaissement dans une session POS"),
         ("Trésorier", "Banque, caisse, règlements, bordereaux, paiements fournisseurs"),
+        ("Responsable maintenance", "GMAO : équipements, plans préventifs, ordres de travail, demandes d'intervention, indicateurs ; consultation du stock et des achats"),
+        ("Technicien de maintenance", "Réalisation des ordres de travail : tâches, temps, pièces, diagnostic ; signalement des pannes"),
+        ("Demandeur d'intervention", "Signaler une panne ou une anomalie sur un équipement et suivre sa demande"),
         ("Responsable BTP", "Dossiers de chantier, budgets, coûts, consommations, suivi terrain et consultation des pièces commerciales"),
         ("Conducteur de travaux", "Organisation des chantiers, lots, planning, suivi des coûts, dépenses et matériaux"),
         ("Chef de chantier", "Planning, avancement et journal de terrain, sans budgets ni données financières"),
