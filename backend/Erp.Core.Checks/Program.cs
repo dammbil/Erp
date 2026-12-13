@@ -182,6 +182,8 @@ Eq(Montant.A3(petite.TotalTtc * 1.5m / 100), CalculAchat.Retenue(rs15, petite, p
 Eq(9.003m, CalculDocument.CalculerRetenue(rs15, 504.37m, 95.83m, 600.2m, 2014.6m), "retenue client : 1,5 % d'une facture de 600,200 réglée avec d'autres (total ≥ 1 000)");
 Eq(0m, CalculDocument.CalculerRetenue(rs15, 504.37m, 95.83m, 600.2m, 600.2m), "retenue client : facture seule sous le seuil");
 Eq(84m, CalculDocument.CalculerRetenuePart(rs15, 13193.277m, 2506.723m, 15700m, 5600m), "retenue client : encaissement partiel de 5 600 sur une facture de 15 700 → 1,5 % de 5 600");
+var rs1 = new TauxRetenue { Taux = 1m, Base = BaseRetenue.TTC, Seuil = 1000m };
+Eq(97.376m, CalculDocument.CalculerRetenueSolde(rs1, 33136.712m, 2957.235m, 36094.947m, 9834.947m), "retenue client : solde de 9 834,947 après deux encaissements → encaissé 9 737,571 + 1 % = reste");
 Eq(11.000m, CalculAchat.AjusterCmup(10, 50, 50, 1), "écart de prix sur stock intact");
 Eq(10.200m, CalculAchat.AjusterCmup(10, 50, 10, 1), "écart réparti sur le stock");
 Eq(10.000m, CalculAchat.AjusterCmup(10, 0, 10, 1), "stock consommé : pas d'ajustement");

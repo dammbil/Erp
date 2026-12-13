@@ -80,7 +80,7 @@ public class ReglementsController(ErpDbContext db, ReglementService service) : C
 
     /// <summary>Retenue à la source suggérée pour une facture (selon le taux du client).</summary>
     [HttpGet("retenue")]
-    public async Task<ActionResult<object>> Retenue(int factureId, int? tauxRetenueId, decimal? totalPaiement, decimal? part)
+    public async Task<ActionResult<object>> Retenue(int factureId, int? tauxRetenueId, decimal? totalPaiement, decimal? part, decimal? reste)
     {
         var f = await db.Documents.AsNoTracking().FirstOrDefaultAsync(d => d.Id == factureId);
         if (f == null) return NotFound();
@@ -88,9 +88,14 @@ public class ReglementsController(ErpDbContext db, ReglementService service) : C
         if (tId == null) return new { montant = 0m, taux = (TauxRetenue?)null };
         var t = await db.TauxRetenue.FindAsync(tId);
         // part : montant encaissé sur la facture (règlement partiel) ; la retenue porte sur ce montant, pas sur toute la facture
+        // Facture déjà réglée en partie et cochée pour son solde : retenue sur l'encaissé du solde, pas sur toute la facture
+        // (reste : celui de l'écran, qui en modification d'un règlement réintègre la part de ce règlement)
+        var r = reste ?? f.TotalTtc - f.MontantRegle;
         var montant = t == null ? 0 : part != null
             ? CalculDocument.CalculerRetenuePart(t, f.TotalHt, f.TotalTva, f.TotalTtc, part.Value, totalPaiement)
-            : CalculDocument.CalculerRetenue(t, f.TotalHt, f.TotalTva, f.TotalTtc, totalPaiement);
+            : r > 0 && r < f.TotalTtc - 0.0005m
+                ? CalculDocument.CalculerRetenueSolde(t, f.TotalHt, f.TotalTva, f.TotalTtc, r, totalPaiement)
+                : CalculDocument.CalculerRetenue(t, f.TotalHt, f.TotalTva, f.TotalTtc, totalPaiement);
         return new { montant, taux = t };
     }
 

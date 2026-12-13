@@ -113,7 +113,7 @@ export function ReglementForm() {
     const n: Record<number, { montant: number; retenue: number }> = {};
     for (const f of choix) {
       let ret = 0;
-      if (tauxId) ret = (await api.get(`/reglements/retenue${qs({ factureId: f.id, tauxRetenueId: tauxId, totalPaiement: total })}`)).montant;
+      if (tauxId) ret = (await api.get(`/reglements/retenue${qs({ factureId: f.id, tauxRetenueId: tauxId, totalPaiement: total, reste: f.resteAPayer })}`)).montant;
       ret = Math.min(ret, f.resteAPayer);
       n[f.id] = { montant: r3(f.resteAPayer - ret), retenue: ret };
     }
