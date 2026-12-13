@@ -53,7 +53,7 @@ public class ArticlesController(ErpDbContext db, ArticleService service, AccesDe
 
         var autorises = await acces.Depots();
         var total = await r.CountAsync();
-        var items = await r.OrderBy(a => a.Code).Skip((page - 1) * taille).Take(taille).Select(a => new
+        var items = await r.OrderBy(a => a.Code).Skip((Math.Max(1, page) - 1) * Math.Clamp(taille, 1, 2000)).Take(Math.Clamp(taille, 1, 2000)).Select(a => new
         {
             a.Id, a.Code, a.Designation, a.Type, a.CodeBarre, a.EstModele, a.ModeleId, a.Suivi, a.GereExpiration, a.GereStock,
             a.PrixVenteHt, a.PrixAchatHt, a.CoutMoyen, a.DernierPrixAchat, a.TauxMarge, a.ModePrix, a.Valorisation, a.Actif,

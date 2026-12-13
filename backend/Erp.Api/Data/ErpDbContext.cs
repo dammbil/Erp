@@ -601,7 +601,6 @@ public class ErpDbContext(DbContextOptions<ErpDbContext> options) : DbContext(op
         {
             e.HasIndex(x => x.Numero).IsUnique();
             e.HasIndex(x => x.Date);
-            e.HasIndex(x => new { x.TierId, x.Date });
             e.HasMany(x => x.Imputations).WithOne().HasForeignKey(x => x.PaiementId);
         });
         m.Entity<ImputationAchat>(e =>
@@ -687,6 +686,8 @@ public class ErpDbContext(DbContextOptions<ErpDbContext> options) : DbContext(op
         m.Entity<Reglement>(e =>
         {
             e.HasIndex(x => x.Numero).IsUnique();
+            e.HasIndex(x => x.Date);
+            e.HasIndex(x => new { x.TierId, x.Date });
             e.HasMany(x => x.Imputations).WithOne().HasForeignKey(x => x.ReglementId).OnDelete(DeleteBehavior.Cascade);
         });
         m.Entity<Imputation>(e =>
