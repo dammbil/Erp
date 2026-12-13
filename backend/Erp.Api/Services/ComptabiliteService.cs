@@ -638,6 +638,7 @@ public class ComptabiliteService(ErpDbContext db, Droits droits, AccesDepots acc
         var tva = new Dictionary<string, decimal>();
         foreach (var l in t.SelectMany(x => x.Lignes)) { var c = await CompteTvaCollectee(null, l.TauxTva, k); tva[c] = tva.GetValueOrDefault(c) + l.MontantTva; }
         AjouterTva(lignes, tva, k.TvaCollectee, -t.Sum(x => x.TotalTva), lib);
+        ComptaCalculs.Ajouter(lignes, k.TimbreVentes, -t.Sum(x => x.Timbre), lib);
         var ecart = lignes.Sum(l => l.Debit) - lignes.Sum(l => l.Credit);
         if (ecart != 0) ComptaCalculs.Ajouter(lignes, k.VentesMarchandises, -ecart, lib);
         return await Construire(t.All(x => x.Paiements.All(p => p.ModePaiement?.Especes == true)) ? "CA" : "VT", date, lib, null, lignes, "Pos", depotId, $"POS:{date:yyyyMMdd}:{depotId}");

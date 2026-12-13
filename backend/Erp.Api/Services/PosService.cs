@@ -81,7 +81,7 @@ public class PosService(ErpDbContext db, SequenceService sequences, StockService
 
         // Client : fiche choisie, client comptant du paramétrage, ou « Client comptant »
         var tierId = s.TierId ?? p.PosClientId;
-        var client = tierId == null ? null : await db.Tiers.AsNoTracking().FirstOrDefaultAsync(t => t.Id == tierId);
+        var client = tierId == null ? null : await db.Tiers.AsNoTracking().Include(t => t.RegimeFiscal).FirstOrDefaultAsync(t => t.Id == tierId);
 
         var t = new TicketPos
         {
@@ -89,7 +89,7 @@ public class PosService(ErpDbContext db, SequenceService sequences, StockService
             Utilisateur = acces.Login, DateHeure = DateTime.UtcNow, Date = DateOnly.FromDateTime(DateTime.Now),
             SessionPosId = session.Id, RemiseGlobalePct = s.RemiseGlobalePct, RemplaceId = ancien?.Id, Lignes = lignesT
         };
-        PosCalculs.Totaliser(t);
+        PosCalculs.Totaliser(t, p, client != null && !client.AppliqueTimbre);
 
         // Paiements
         var (paiements, recu, rendu) = await ConstruirePaiements(t.TotalTtc, s.Paiements);
@@ -233,8 +233,10 @@ public class PosService(ErpDbContext db, SequenceService sequences, StockService
         var (lignes, articles) = await ConstruireLignes(p, s.Lignes, s.RemiseGlobalePct);
         var ancienContenu = Contenu(t.Lignes);
         var ancienTotal = t.TotalTtc;
+        var clientModif = await db.Tiers.AsNoTracking().Include(x => x.RegimeFiscal).FirstOrDefaultAsync(x => x.Id == (s.TierId ?? t.TierId));
+        var exonere = clientModif != null && !clientModif.AppliqueTimbre;
         var essai = new TicketPos { RemiseGlobalePct = s.RemiseGlobalePct, Lignes = lignes };
-        PosCalculs.Totaliser(essai);
+        PosCalculs.Totaliser(essai, p, exonere);
         var difference = Montant.A3(essai.TotalTtc - ancienTotal);
 
         // Règlement de la différence, contrôlé avant toute écriture
@@ -312,7 +314,7 @@ public class PosService(ErpDbContext db, SequenceService sequences, StockService
             t.TierId = client.Id; t.ClientNom = client.RaisonSociale;
         }
         if (s.Notes != null) t.Notes = s.Notes;
-        PosCalculs.Totaliser(t);
+        PosCalculs.Totaliser(t, p, exonere);
         t.NbModifications++;
         t.ModifieLe = DateTime.UtcNow;
 
@@ -559,7 +561,8 @@ public class PosService(ErpDbContext db, SequenceService sequences, StockService
             Utilisateur = utilisateur, Nombre = await valides.CountAsync(),
             Premier = await valides.OrderBy(t => t.Id).Select(t => t.Numero).FirstOrDefaultAsync(),
             Dernier = await valides.OrderByDescending(t => t.Id).Select(t => t.Numero).FirstOrDefaultAsync(),
-            TotalTtc = lignes.Sum(l => l.MontantTtc), TotalHt = lignes.Sum(l => l.MontantHt), TotalTva = lignes.Sum(l => l.MontantTva),
+            Timbre = await valides.SumAsync(t => (decimal?)t.Timbre) ?? 0,
+            TotalTtc = lignes.Sum(l => l.MontantTtc) + (await valides.SumAsync(t => (decimal?)t.Timbre) ?? 0), TotalHt = lignes.Sum(l => l.MontantHt), TotalTva = lignes.Sum(l => l.MontantTva),
             TotalRemise = lignes.Sum(l => l.MontantRemise),
             Tva = PosCalculs.RecapTva(lignes).Select(x => new { x.Taux, x.Ht, x.Tva, x.Ttc }),
             Paiements = paiements, Annules = annules,
