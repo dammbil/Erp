@@ -6,6 +6,7 @@ using Erp.Api.Services;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Diagnostics;
+using Microsoft.AspNetCore.ResponseCompression;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Hosting.WindowsServices;
 
@@ -106,6 +107,17 @@ builder.Services.AddAuthorization(o =>
 var dp = builder.Services.AddDataProtection().SetApplicationName("erp");
 if (cfg["ERP_KEYS_DIR"] is { Length: > 0 } dossierCles) dp.PersistKeysToFileSystem(new DirectoryInfo(dossierCles));
 
+// Réponses compressées (Brotli, sinon gzip) : scripts, styles et listes JSON 4 à 8 fois plus légers sur le réseau
+builder.Services.AddResponseCompression(o =>
+{
+    o.EnableForHttps = true;
+    o.Providers.Add<BrotliCompressionProvider>();
+    o.Providers.Add<GzipCompressionProvider>();
+    o.MimeTypes = ResponseCompressionDefaults.MimeTypes.Concat(["image/svg+xml", "application/problem+json"]);
+});
+builder.Services.Configure<BrotliCompressionProviderOptions>(o => o.Level = System.IO.Compression.CompressionLevel.Fastest);
+builder.Services.Configure<GzipCompressionProviderOptions>(o => o.Level = System.IO.Compression.CompressionLevel.Fastest);
+
 var app = builder.Build();
 
 // Erreurs : messages métier lisibles côté React.
@@ -159,13 +171,27 @@ using (var scope = app.Services.CreateScope())
     await BanqueService.Rattraper(db);
 }
 
+app.UseResponseCompression();
 app.UseDefaultFiles();
-app.UseStaticFiles();
+// Fichiers de l'interface : ceux de /assets portent une empreinte dans leur nom → cache d'un an ;
+// index.html est toujours revalidé, pour qu'une mise à jour de l'ERP soit vue au rechargement
+app.UseStaticFiles(new StaticFileOptions
+{
+    OnPrepareResponse = c =>
+    {
+        var h = c.Context.Response.Headers;
+        if (c.Context.Request.Path.StartsWithSegments("/assets")) h.CacheControl = "public, max-age=31536000, immutable";
+        else if (c.File.Name.EndsWith(".html", StringComparison.OrdinalIgnoreCase)) h.CacheControl = "no-cache";
+    }
+});
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();
 app.MapGet("/api/sante", () => Results.Ok(new { statut = "ok" })).AllowAnonymous();
 // Application React (build copié dans wwwroot)
-app.MapFallbackToFile("index.html").AllowAnonymous();
+app.MapFallbackToFile("index.html", new StaticFileOptions
+{
+    OnPrepareResponse = c => c.Context.Response.Headers.CacheControl = "no-cache"
+}).AllowAnonymous();
 
 app.Run();
