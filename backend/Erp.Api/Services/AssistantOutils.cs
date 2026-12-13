@@ -75,6 +75,12 @@ public class AssistantOutils(ErpDbContext db, AccesDepots acces, Droits droits)
         "echeances_clients" => await EcheancesClients(a),
         "alertes" => await Alertes(a),
         "resultat_comptable" => await ResultatComptable(a),
+        "gmao_demandes" => await GmaoDemandes(a),
+        "gmao_ordres" => await GmaoOrdres(a),
+        "gmao_preventif" => await GmaoPreventif(a),
+        "gmao_equipements" => await GmaoEquipements(a),
+        "gmao_indicateurs" => await GmaoIndicateurs(a),
+        "gmao_alarmes" => await GmaoAlarmes(a),
         _ => throw new ErreurMetier(T("Outil inconnu.")),
     };
 
@@ -895,6 +901,16 @@ public class AssistantOutils(ErpDbContext db, AccesDepots acces, Droits droits)
         if (await db.Parametres.AsNoTracking().Select(p => p.CaisseActive).FirstAsync())
             await Si(Modules.Caisse, T("Caisses au-delà de leur plafond"), async () =>
                 (await db.Caisses.AsNoTracking().CountAsync(c => c.Actif && c.Plafond > 0 && c.SoldeOuverture + (db.MouvementsCaisse.Where(m => m.CaisseId == c.Id).Sum(m => (decimal?)m.Montant) ?? 0) > c.Plafond), null));
+        if (await db.Parametres.AsNoTracking().Select(p => p.GmaoActive).FirstAsync())
+        {
+            var eqs = await EquipementsVisibles();
+            await Si(Modules.GmaoDemandes, T("Demandes d'intervention à traiter"), async () =>
+                (await db.DemandesIntervention.AsNoTracking().CountAsync(d => d.Statut == StatutDemandeIntervention.Nouvelle && eqs.Contains(d.EquipementId)), null));
+            await Si(Modules.Gmao, T("Ordres de travail de maintenance en retard"), async () =>
+                (await OrdresOuverts().CountAsync(o => o.DatePrevue < auj && eqs.Contains(o.EquipementId)), null));
+            await Si(Modules.Gmao, T("Alarmes actives des équipements connectés"), async () =>
+                (await db.EvenementsEquipement.AsNoTracking().CountAsync(e => e.Active && e.Niveau != NiveauAlarme.Information && eqs.Contains(e.EquipementId)), null));
+        }
         var texte = l.Count == 0 ? T("✅ Rien à signaler aujourd'hui : pas d'échéance dépassée, de rupture ni d'impayé.")
             : F($"{l.Count} point(s) d'attention aujourd'hui. Demandez le détail, par exemple « factures échues » ou « articles en rupture ».");
         return new(T("Points d'attention"), texte, [T("Point"), T("Nombre"), F($"Montant ({dev})")], l, "/");
@@ -915,5 +931,190 @@ public class AssistantOutils(ErpDbContext db, AccesDepots acces, Droits droits)
         return new(T("Résultat comptable"), F($"Résultat {P(a)} (écritures, brouillard inclus) : {(res >= 0 ? T("bénéfice") : T("perte"))} de {M(Math.Abs(res))} {dev} — produits {M(produits)} {dev}, charges {M(charges)} {dev}")
             + (produits != 0 ? F($", marge nette {Math.Round(res / produits * 100, 1)} %.") : "."),
             [T("Rubrique"), F($"Montant ({dev})")], l.OrderByDescending(x => x.Nature).ThenBy(x => x.Rubrique).Select(x => new object?[] { x.Rubrique, x.Montant }).ToList(), "/comptabilite/etats");
+    }
+
+    // ───────────── Maintenance (GMAO) ─────────────
+
+    static readonly Dictionary<string, string> StatutsEquipement = new() { ["EnService"] = "En service", ["EnPanne"] = "En panne", ["EnMaintenance"] = "En maintenance", ["Arrete"] = "À l'arrêt", ["Reforme"] = "Réformé" };
+    static readonly Dictionary<string, string> StatutsOrdre = new() { ["Brouillon"] = "Brouillon", ["Planifie"] = "Planifié", ["EnCours"] = "En cours", ["AttentePieces"] = "Attente pièces", ["Termine"] = "Terminé", ["Cloture"] = "Clôturé", ["Annule"] = "Annulé" };
+    static readonly Dictionary<string, string> Priorites = new() { ["Urgente"] = "Urgente", ["Haute"] = "Haute", ["Normale"] = "Normale", ["Basse"] = "Basse" };
+    static readonly Dictionary<string, string> TypesMaintenance = new()
+    {
+        ["PreventiveSystematique"] = "Préventive systématique", ["PreventiveConditionnelle"] = "Préventive conditionnelle", ["CorrectivePalliative"] = "Corrective palliative",
+        ["CorrectiveCurative"] = "Corrective curative", ["Ameliorative"] = "Améliorative", ["Reglementaire"] = "Contrôle réglementaire",
+    };
+    static readonly Dictionary<string, string> Niveaux = new() { ["Information"] = "Information", ["Avertissement"] = "Avertissement", ["Panne"] = "Panne" };
+    static string L(Dictionary<string, string> d, Enum e) => T(d.GetValueOrDefault(e.ToString()) ?? e.ToString());
+    static string H(decimal? h) => h == null ? "—" : F($"{Math.Round(h.Value, 1)} h");
+
+    /// <summary>Équipements des dépôts de l'utilisateur, filtrés par le texte recherché (code, désignation, n° de série, localisation).</summary>
+    async Task<IQueryable<int>> EquipementsVisibles(string? recherche = null)
+    {
+        var depots = await acces.Depots();
+        var q = db.Equipements.AsNoTracking().Where(e => depots == null || depots.Contains(e.DepotId));
+        if (!string.IsNullOrWhiteSpace(recherche))
+        {
+            var r = Like(recherche);
+            q = q.Where(e => e.Code.ToLower().Contains(r) || e.Designation.ToLower().Contains(r) || (e.NumeroSerie ?? "").ToLower().Contains(r) || (e.Localisation ?? "").ToLower().Contains(r));
+        }
+        return q.Select(e => e.Id);
+    }
+
+    IQueryable<OrdreTravail> OrdresOuverts() => db.OrdresTravail.AsNoTracking().Where(o => o.Statut == StatutOrdreTravail.Brouillon || o.Statut == StatutOrdreTravail.Planifie
+        || o.Statut == StatutOrdreTravail.EnCours || o.Statut == StatutOrdreTravail.AttentePieces);
+
+    async Task<ResultatOutil> GmaoDemandes(ArgsOutil a)
+    {
+        var eqs = await EquipementsVisibles(a.Recherche);
+        var q = db.DemandesIntervention.AsNoTracking().Where(d => d.Statut == StatutDemandeIntervention.Nouvelle && eqs.Contains(d.EquipementId));
+        var n = await q.CountAsync();
+        var auto = await q.CountAsync(d => d.Automatique);
+        var arret = await q.CountAsync(d => d.EquipementArrete);
+        var l = await q.OrderBy(d => d.Priorite).ThenBy(d => d.Date).Take(a.Limite)
+            .Select(d => new { d.Numero, d.Date, Equipement = d.Equipement!.Code + " — " + d.Equipement.Designation, d.Priorite, d.Automatique, d.Demandeur, d.EquipementArrete, d.Description }).ToListAsync();
+        var texte = n == 0 ? T("Aucune demande d'intervention à traiter.")
+            : F($"{n} demande(s) d'intervention à traiter, dont {auto} ouverte(s) automatiquement par la supervision et {arret} avec l'équipement arrêté.");
+        return new(T("Demandes d'intervention"), texte, [T("Demande"), T("Date"), T("Équipement"), T("Priorité"), T("Demandeur"), T("Description")],
+            l.Select(x => new object?[] { x.Numero, DateOnly.FromDateTime(x.Date.ToLocalTime()), x.Equipement, L(Priorites, x.Priorite),
+                x.Automatique ? T("Supervision (automatique)") : x.Demandeur, (x.EquipementArrete ? T("[arrêt] ") : "") + (x.Description.Length > 90 ? x.Description[..89] + "…" : x.Description) }).ToList(),
+            "/gmao/demandes");
+    }
+
+    async Task<ResultatOutil> GmaoOrdres(ArgsOutil a)
+    {
+        var auj = DateOnly.FromDateTime(DateTime.Today);
+        var eqs = await EquipementsVisibles(a.Recherche);
+        var q = OrdresOuverts().Where(o => eqs.Contains(o.EquipementId));
+        var n = await q.CountAsync();
+        var retard = await q.CountAsync(o => o.DatePrevue < auj);
+        var urgents = await q.CountAsync(o => o.Priorite == PrioriteMaintenance.Urgente || o.Priorite == PrioriteMaintenance.Haute);
+        var enCours = await q.CountAsync(o => o.Statut == StatutOrdreTravail.EnCours);
+        var charge = await q.SumAsync(o => (decimal?)o.DureeEstimeeHeures) ?? 0;
+        var l = await q.OrderBy(o => o.DatePrevue < auj ? 0 : 1).ThenBy(o => o.Priorite).ThenBy(o => o.DatePrevue).Take(a.Limite)
+            .Select(o => new { o.Numero, o.Titre, Equipement = o.Equipement!.Code, o.Type, o.Priorite, o.Statut, o.DatePrevue,
+                Technicien = o.Technicien == null ? null : o.Technicien.Prenom + " " + o.Technicien.Nom }).ToListAsync();
+        var texte = n == 0 ? T("Aucun ordre de travail de maintenance ouvert.")
+            : F($"{n} ordre(s) de travail ouvert(s) : {retard} en retard, {urgents} urgent(s) ou prioritaire(s), {enCours} en cours ; charge estimée {Math.Round(charge, 1)} h.");
+        return new(T("Ordres de travail de maintenance"), texte, [T("Ordre"), T("Titre"), T("Équipement"), T("Type"), T("Priorité"), T("État"), T("Prévu le"), T("Technicien")],
+            l.Select(x => new object?[] { x.Numero, x.Titre, x.Equipement, L(TypesMaintenance, x.Type), L(Priorites, x.Priorite), L(StatutsOrdre, x.Statut), x.DatePrevue, x.Technicien }).ToList(),
+            "/gmao/ordres?ouverts=1");
+    }
+
+    async Task<ResultatOutil> GmaoPreventif(ArgsOutil a)
+    {
+        var auj = DateOnly.FromDateTime(DateTime.Today);
+        var eqs = await EquipementsVisibles(a.Recherche);
+        var plans = await db.PlansMaintenance.AsNoTracking().Include(x => x.Equipement).Where(x => x.Actif && eqs.Contains(x.EquipementId)
+            && x.Equipement!.Statut != StatutEquipement.Reforme).ToListAsync();
+        var ouverts = await OrdresOuverts().Where(o => o.PlanId != null).Select(o => new { PlanId = o.PlanId!.Value, o.Numero }).ToListAsync();
+        var lignes = plans.Select(x =>
+        {
+            var ot = ouverts.FirstOrDefault(o => o.PlanId == x.Id)?.Numero;
+            var compteur = x.Equipement!.Compteur;
+            var enRetard = GmaoCalculs.EnRetard(x, auj, compteur);
+            var aLancer = ot == null && GmaoCalculs.AGenerer(x, auj, compteur);
+            var prochain = x.ProchaineDate != null && x.ProchaineDate <= auj.AddDays(30);
+            var etat = enRetard ? T("En retard") : ot != null ? F($"Ordre {ot} ouvert") : aLancer ? T("À lancer") : T("À venir");
+            var echeance = x.Periodicite == PeriodiciteMaintenance.Compteur ? F($"{x.ProchainCompteur} {x.Equipement.UniteCompteur}") : (object?)x.ProchaineDate;
+            return (x, enRetard, aLancer, prochain, Ligne: new object?[] { x.Code, x.Libelle, x.Equipement.Code + " — " + x.Equipement.Designation, echeance, etat });
+        }).ToList();
+        var retard = lignes.Count(l => l.enRetard);
+        var lancer = lignes.Count(l => l.aLancer);
+        var prochains = lignes.Count(l => l.prochain && !l.enRetard);
+        var texte = plans.Count == 0 ? T("Aucun plan de maintenance préventive actif.")
+            : F($"{plans.Count} plan(s) préventif(s) actif(s) : {retard} en retard, {lancer} à lancer, {prochains} échéance(s) dans les 30 jours.")
+              + (lancer > 0 ? T(" Lancez « Générer les ordres préventifs » dans Maintenance › Vue d'ensemble.") : "");
+        return new(T("Maintenance préventive"), texte, [T("Plan"), T("Libellé"), T("Équipement"), T("Échéance"), T("État")],
+            lignes.Where(l => l.enRetard || l.aLancer || l.prochain).OrderByDescending(l => l.enRetard).ThenByDescending(l => l.aLancer).ThenBy(l => l.x.ProchaineDate)
+                .Take(a.Limite).Select(l => l.Ligne).ToList(), "/gmao/plans?echus=1");
+    }
+
+    async Task<ResultatOutil> GmaoEquipements(ArgsOutil a)
+    {
+        var auj = DateOnly.FromDateTime(DateTime.Today);
+        var depuis = DateTime.Today.AddMonths(-12);
+        var eqs = await EquipementsVisibles(a.Recherche);
+        var parc = db.Equipements.AsNoTracking().Where(e => eqs.Contains(e.Id) && e.Statut != StatutEquipement.Reforme);
+        if (!string.IsNullOrWhiteSpace(a.Recherche) && await parc.CountAsync() == 1)
+        {
+            var e = await parc.FirstAsync();
+            var ots = await OrdresOuverts().CountAsync(o => o.EquipementId == e.Id);
+            var pannes = await db.OrdresTravail.AsNoTracking().CountAsync(o => o.EquipementId == e.Id && o.Defaillance && o.Statut != StatutOrdreTravail.Annule && o.CreeLe >= depuis);
+            var alarmes = await db.EvenementsEquipement.AsNoTracking().CountAsync(x => x.EquipementId == e.Id && x.Active && x.Niveau != NiveauAlarme.Information);
+            var derniers = await db.OrdresTravail.AsNoTracking().Where(o => o.EquipementId == e.Id).OrderByDescending(o => o.Id).Take(a.Limite)
+                .Select(o => new { o.Numero, o.Titre, o.Type, o.Statut, o.DatePrevue, o.CoutTotal }).ToListAsync();
+            var dev = await Devise();
+            var texte = F($"{e.Code} — {e.Designation} : {L(StatutsEquipement, e.Statut)}, criticité {e.Criticite}") + (e.Localisation != null ? F($", {e.Localisation}") : "")
+                + F($" ; {ots} ordre(s) ouvert(s), {pannes} panne(s) sur 12 mois, {alarmes} alarme(s) active(s).")
+                + (e.FinGarantie != null ? (e.FinGarantie >= auj ? F($" Garantie jusqu'au {e.FinGarantie:dd/MM/yyyy}.") : F($" Garantie expirée le {e.FinGarantie:dd/MM/yyyy}.")) : "")
+                + (e.UniteCompteur != null ? F($" Compteur : {e.Compteur} {e.UniteCompteur}.") : "");
+            return new(F($"Équipement {e.Code}"), texte, [T("Ordre"), T("Titre"), T("Type"), T("État"), T("Prévu le"), F($"Coût ({dev})")],
+                derniers.Select(x => new object?[] { x.Numero, x.Titre, L(TypesMaintenance, x.Type), L(StatutsOrdre, x.Statut), x.DatePrevue, x.CoutTotal }).ToList(), $"/gmao/equipements/{e.Id}");
+        }
+        var parStatut = await parc.GroupBy(e => e.Statut).Select(g => new { g.Key, N = g.Count() }).ToListAsync();
+        int N(StatutEquipement s) => parStatut.FirstOrDefault(x => x.Key == s)?.N ?? 0;
+        var total = parStatut.Sum(x => x.N);
+        var garanties = await parc.CountAsync(e => e.FinGarantie != null && e.FinGarantie >= auj && e.FinGarantie <= auj.AddDays(60));
+        var l = await parc.Where(e => e.Statut != StatutEquipement.EnService).OrderBy(e => e.Statut).ThenBy(e => e.Criticite).ThenBy(e => e.Code).Take(a.Limite)
+            .Select(e => new { e.Code, e.Designation, e.Statut, e.Criticite, e.Localisation, Ots = db.OrdresTravail.Count(o => o.EquipementId == e.Id
+                && (o.Statut == StatutOrdreTravail.Brouillon || o.Statut == StatutOrdreTravail.Planifie || o.Statut == StatutOrdreTravail.EnCours || o.Statut == StatutOrdreTravail.AttentePieces)) }).ToListAsync();
+        var texte2 = total == 0 ? T("Aucun équipement enregistré.")
+            : F($"{total} équipement(s) : {N(StatutEquipement.EnService)} en service, {N(StatutEquipement.EnPanne)} en panne, {N(StatutEquipement.EnMaintenance)} en maintenance, {N(StatutEquipement.Arrete)} à l'arrêt ; {garanties} garantie(s) expirant dans les 60 jours.");
+        return new(T("Parc d'équipements"), texte2, [T("Équipement"), T("Désignation"), T("État"), T("Criticité"), T("Localisation"), T("Ordres ouverts")],
+            l.Select(x => new object?[] { x.Code, x.Designation, L(StatutsEquipement, x.Statut), x.Criticite.ToString(), x.Localisation, x.Ots }).ToList(), "/gmao/equipements");
+    }
+
+    async Task<ResultatOutil> GmaoIndicateurs(ArgsOutil a)
+    {
+        var dev = await Devise();
+        var hpj = await db.Parametres.AsNoTracking().Select(p => p.GmaoHeuresParJour).FirstAsync();
+        var eqs = await EquipementsVisibles(a.Recherche);
+        var debutParc = a.Du.Year <= 2000 ? DateTime.Today.AddMonths(-12) : a.Du.ToDateTime(TimeOnly.MinValue);
+        var fin = a.Au.ToDateTime(TimeOnly.MinValue).AddDays(1);
+        var nbEq = await db.Equipements.AsNoTracking().CountAsync(e => eqs.Contains(e.Id) && e.Statut != StatutEquipement.Reforme);
+        if (nbEq == 0) return new(T("Indicateurs de maintenance"), T("Aucun équipement enregistré."), [], [], "/gmao/indicateurs");
+        var ots = db.OrdresTravail.AsNoTracking().Where(o => eqs.Contains(o.EquipementId) && o.Statut != StatutOrdreTravail.Annule);
+        var arrets = await ots.Where(o => o.ArretDebut != null && o.ArretDebut < fin && (o.ArretFin == null || o.ArretFin > debutParc))
+            .Select(o => new { o.EquipementId, Arret = new ArretEquipement(o.ArretDebut!.Value, o.ArretFin, o.Defaillance) }).ToListAsync();
+        var pannesSansArret = await ots.CountAsync(o => o.Defaillance && o.ArretDebut == null && o.CreeLe >= debutParc && o.CreeLe < fin);
+        var k = GmaoCalculs.Indicateurs(arrets.Select(x => x.Arret).Concat(Enumerable.Range(0, pannesSansArret).Select(_ => new ArretEquipement(fin.AddSeconds(-1), fin))),
+            debutParc, fin, hpj, nbEq);
+        var faits = ots.Where(o => (o.Statut == StatutOrdreTravail.Termine || o.Statut == StatutOrdreTravail.Cloture) && o.Fin >= debutParc && o.Fin < fin);
+        var cout = await faits.SumAsync(o => (decimal?)o.CoutTotal) ?? 0;
+        var preventif = await faits.Where(o => o.Type == TypeMaintenance.PreventiveSystematique || o.Type == TypeMaintenance.PreventiveConditionnelle || o.Type == TypeMaintenance.Reglementaire)
+            .SumAsync(o => (decimal?)o.CoutTotal) ?? 0;
+        var top = await ots.Where(o => o.Defaillance && o.CreeLe >= debutParc && o.CreeLe < fin)
+            .GroupBy(o => new { o.EquipementId, o.Equipement!.Code, o.Equipement.Designation })
+            .Select(g => new { g.Key.EquipementId, Equipement = g.Key.Code + " — " + g.Key.Designation, Pannes = g.Count(), Cout = g.Sum(o => o.CoutTotal) })
+            .OrderByDescending(x => x.Pannes).ThenByDescending(x => x.Cout).Take(a.Limite).ToListAsync();
+        var periode = a.Du.Year <= 2000 ? T("sur 12 mois") : P(a);
+        var texte = F($"Parc de {nbEq} équipement(s) {periode} : disponibilité {Math.Round(k.Disponibilite, 2)} %, MTBF {H(k.Mtbf)}, MTTR {H(k.Mttr)}, {k.Defaillances} défaillance(s), {H(k.HeuresArret)} d'arrêt ; coût de maintenance {M(cout)} {dev}")
+            + (cout > 0 ? F($" (préventif {Math.Round(preventif / cout * 100, 1)} %).") : ".");
+        return new(T("Indicateurs de maintenance"), texte, [T("Équipement"), T("Pannes"), T("Heures d'arrêt"), F($"Coût ({dev})")],
+            top.Select(x => new object?[] { x.Equipement, x.Pannes,
+                Math.Round(arrets.Where(r => r.EquipementId == x.EquipementId && r.Arret.Defaillance).Sum(r => GmaoCalculs.Heures(r.Arret.Debut, r.Arret.Fin ?? DateTime.Now, debutParc, fin)) * hpj / 24m, 1),
+                x.Cout }).ToList(), "/gmao/indicateurs");
+    }
+
+    async Task<ResultatOutil> GmaoAlarmes(ArgsOutil a)
+    {
+        var eqs = await EquipementsVisibles(a.Recherche);
+        var connexions = await db.ConnexionsEquipement.AsNoTracking().Where(c => c.Actif && eqs.Contains(c.EquipementId))
+            .Select(c => new { c.EchecsConsecutifs }).ToListAsync();
+        if (connexions.Count == 0)
+            return new(T("Supervision des équipements"), T("Aucun équipement connecté : reliez-les depuis la fiche de l'équipement, onglet « Connexion et alarmes »."), [], [], "/gmao/supervision");
+        var q = db.EvenementsEquipement.AsNoTracking().Where(e => e.Active && e.Niveau != NiveauAlarme.Information && eqs.Contains(e.EquipementId));
+        var n = await q.CountAsync();
+        var pannes = await q.CountAsync(e => e.Niveau == NiveauAlarme.Panne);
+        var enDefaut = connexions.Count(c => c.EchecsConsecutifs > 0);
+        var l = await q.OrderByDescending(e => e.Niveau).ThenByDescending(e => e.DerniereOccurrence).Take(a.Limite)
+            .Select(e => new { e.Date, e.Niveau, e.Code, e.Message, e.Occurrences,
+                Equipement = db.Equipements.Where(x => x.Id == e.EquipementId).Select(x => x.Code).FirstOrDefault(),
+                Demande = db.DemandesIntervention.Where(d => d.Id == e.DemandeInterventionId).Select(d => d.Numero).FirstOrDefault() }).ToListAsync();
+        var texte = (n == 0 ? T("Aucune alarme active.") : F($"{n} alarme(s) active(s), dont {pannes} panne(s)."))
+            + F($" {connexions.Count} connexion(s) supervisée(s), {enDefaut} en défaut de communication.");
+        return new(T("Supervision des équipements"), texte, [T("Depuis"), T("Équipement"), T("Gravité"), T("Alarme"), T("Répétitions"), T("Demande")],
+            l.Select(x => new object?[] { DateOnly.FromDateTime(x.Date.ToLocalTime()), x.Equipement, L(Niveaux, x.Niveau),
+                (x.Code != null ? x.Code + " : " : "") + (x.Message.Length > 90 ? x.Message[..89] + "…" : x.Message), x.Occurrences, x.Demande }).ToList(), "/gmao/supervision");
     }
 }

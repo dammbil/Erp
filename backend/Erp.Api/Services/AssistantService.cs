@@ -44,9 +44,9 @@ public class AssistantLlm(HttpClient http)
         ["type"] = "object",
         ["properties"] = new JsonObject
         {
-            ["du"] = new JsonObject { ["type"] = "string", ["description"] = "début AAAA-MM-JJ" },
-            ["au"] = new JsonObject { ["type"] = "string", ["description"] = "fin AAAA-MM-JJ" },
-            ["recherche"] = new JsonObject { ["type"] = "string", ["description"] = "nom du client, article, chantier… si cité" },
+            ["du"] = new JsonObject { ["type"] = "string", ["description"] = "AAAA-MM-JJ" },
+            ["au"] = new JsonObject { ["type"] = "string", ["description"] = "AAAA-MM-JJ" },
+            ["recherche"] = new JsonObject { ["type"] = "string", ["description"] = "nom cité (client, article…)" },
         },
     };
 
@@ -431,7 +431,7 @@ public class AssistantService(ErpDbContext db, Droits droits, AccesDepots acces,
                     break;
                 case "qui_es_tu":
                     rep = Local(F($"Je suis l'assistant de votre ERP. Je lis vos données en temps réel ({autorisees.Count} types de questions selon vos droits) : ventes, ")
-                        + T("trésorerie, caisse, comptes courants, stock, achats, RH… Je réponds le plus souvent sans IA, instantanément. Essayez :"), exemples);
+                        + T("trésorerie, caisse, comptes courants, stock, achats, RH, maintenance… Je réponds le plus souvent sans IA, instantanément. Essayez :"), exemples);
                     break;
                 case "au_revoir":
                     rep = Local(F($"À bientôt{prenom} ! Votre historique est conservé : vous reprendrez la discussion où vous l'avez laissée."));
@@ -520,7 +520,7 @@ public class AssistantService(ErpDbContext db, Droits droits, AccesDepots acces,
         if (p.AssistantFournisseur != "Ollama" && cle.Length == 0) throw new ErreurMetier("Clé d'API de l'assistant manquante (Administration › Modules › Assistant IA).");
         AssistantLlm.Choix choix;
         var societe = await db.Societes.AsNoTracking().Select(x => x.RaisonSociale).FirstOrDefaultAsync(ct) ?? "la société";
-        try { choix = await llm.Router(p, cle, question, autorisees, auj, historique ?? [], societe, langue, ct); }
+        try { choix = await llm.Router(p, cle, question, AssistantRouteur.OutilsPourIa(question, autorisees), auj, historique ?? [], societe, langue, ct); }
         catch (Exception e) when (e is HttpRequestException or TaskCanceledException or JsonException or ErreurMetier)
         {
             log.LogWarning(e, "Assistant : appel IA impossible");

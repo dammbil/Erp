@@ -91,7 +91,7 @@ public static class AssistantRouteur
             ["payroll", "كتلة اجور", "كتلة الاجور", "الاجور", "masse salariale", "paie", "salaire", "bulletin", "payroll", "salary", "الرواتب", "كشف الرواتب", "الأجور"], "mois",
             "Quelle est la masse salariale du mois ?"),
         new("fabrication_of", "fabrication", "Ordres de fabrication en cours, planifiés ou terminés sur une période",
-            ["fabrication", "ordre de fabrication", "production", "of en cours", "manufacturing", "work order", "الإنتاج", "التصنيع"], "aucune",
+            ["fabrication", "ordre de fabrication", "ordres de fabrication", "production", "of en cours", "manufacturing", "manufacturing order", "production order", "الإنتاج", "التصنيع", "أوامر التصنيع"], "aucune",
             "Quels ordres de fabrication sont en cours ?"),
         new("location", "location", "Contrats de location en cours et matériel chez les clients",
             ["location", "contrat de location", "loue", "rental", "lease", "الإيجار", "تأجير"], "aucune",
@@ -108,6 +108,33 @@ public static class AssistantRouteur
         new("efacture", "efacture", "Factures électroniques à déclarer, envoyées, acceptées ou refusées",
             ["e invoices", "e invoice", "electronic invoices", "الفواتير الالكترونية", "الفوترة الالكترونية", "facture electronique", "factures electroniques", "efacture", "e-facture", "el fatoora", "ttn", "jofotara", "e-invoice", "الفوترة الإلكترونية", "جوفوترة"], "mois",
             "Quelles factures électroniques sont refusées ?"),
+        // ---- Maintenance (GMAO) et supervision des équipements connectés
+        new("gmao_demandes", "gmao-demandes", "Demandes d'intervention à traiter (pannes signalées, dont celles ouvertes automatiquement par la supervision)",
+            ["demande d intervention", "demandes d intervention", "pannes signalees", "panne signalee", "signalements", "signalement de panne", "demandes de maintenance",
+             "maintenance requests", "maintenance request", "breakdown reports", "reported breakdowns", "reported failures", "طلبات التدخل", "طلب تدخل", "الأعطال المبلغ عنها"], "aucune",
+            "Quelles demandes d'intervention sont à traiter ?", "equipement"),
+        new("gmao_ordres", "gmao", "Ordres de travail de maintenance ouverts : en retard, urgents, en cours, par technicien",
+            ["ordre de travail", "ordres de travail", "bon d intervention", "bons d intervention", "interventions en cours", "maintenance en cours", "travaux de maintenance",
+             "ot en retard", "ot en cours", "maintenance work orders", "work orders", "maintenance orders", "أوامر العمل", "أمر عمل", "تدخلات الصيانة", "أشغال الصيانة"], "aucune",
+            "Quels ordres de travail de maintenance sont en retard ?", "equipement"),
+        new("gmao_preventif", "gmao", "Maintenance préventive : plans en retard, ordres à lancer et prochaines échéances (30 jours)",
+            ["maintenance preventive", "preventif", "preventive", "entretien", "entretiens", "revision", "vidange", "plans de maintenance", "plan de maintenance",
+             "preventive maintenance", "servicing", "maintenance plan", "maintenance schedule", "الصيانة الوقائية", "الصيانة الدورية", "خطط الصيانة"], "aucune",
+            "Quels entretiens préventifs sont en retard ?", "equipement"),
+        new("gmao_equipements", "gmao", "Équipements : état du parc (en service, en panne, en maintenance), criticité, garanties ; fiche d'un équipement",
+            ["~equipement", "~equipements", "~machine", "~machines", "parc machine", "parc materiel", "etat du parc", "en panne", "materiel en panne", "~equipment", "machinery", "assets", "equipment status", "equipment list",
+             "broken down", "out of order", "~المعدات", "~معدات", "~الآلات", "معطلة", "عاطلة", "حالة المعدات"], "aucune",
+            "Quels équipements sont en panne ?", "equipement"),
+        new("gmao_indicateurs", "gmao", "Indicateurs de maintenance : disponibilité, MTBF, MTTR, défaillances, coûts et équipements les plus défaillants",
+            ["mtbf", "mttr", "disponibilite", "taux de disponibilite", "fiabilite", "cout de maintenance", "couts de maintenance", "temps d arret", "heures d arret",
+             "taux de panne", "pannes", "availability", "uptime", "reliability", "maintenance cost", "maintenance costs", "downtime", "failures", "الجاهزية", "الموثوقية",
+             "تكلفة الصيانة", "تكاليف الصيانة", "مدة التوقف", "الأعطال"], "annee",
+            "Quelle est la disponibilité des équipements cette année ?", "equipement"),
+        new("gmao_alarmes", "gmao", "Supervision : alarmes actives des équipements connectés et connexions en défaut",
+            ["alarme", "alarmes", "supervision", "equipements connectes", "equipement connecte", "hors ligne", "capteur", "capteurs", "automate", "alarms", "alarm",
+             "connected equipment", "monitoring", "offline", "sensor", "sensors", "الإنذارات", "إنذار", "المراقبة", "المعدات المتصلة", "غير متصل", "الحساسات"], "aucune",
+            "Quelles alarmes sont actives sur les équipements ?", "equipement"),
+
         // ---- Listes et comptages (« ~ » : mot générique de poids 1)
         new("liste_clients", "tiers", "Clients : nombre, nouveaux clients du mois, liste",
             ["how many customers", "عملائنا", "عدد العملاء", "liste des clients", "nombre de clients", "nouveaux clients", "nos clients", "mes clients", "~clients", "customers", "العملاء", "الزبائن"], "aucune",
@@ -194,7 +221,7 @@ public static class AssistantRouteur
     [
         "le", "la", "les", "de", "du", "des", "un", "une", "et", "ou", "a", "au", "aux", "en", "pour", "sur", "par", "avec", "est", "sont", "quel", "quelle",
         "quels", "quelles", "combien", "qui", "que", "quoi", "on", "nous", "mon", "ma", "mes", "notre", "nos", "donne", "moi", "montre", "affiche", "liste",
-        "situation", "etat", "fiche", "client", "clients", "fournisseur", "fournisseurs", "article", "articles", "produit", "produits", "stock", "chantier",
+        "situation", "etat", "fiche", "client", "clients", "equipement", "equipements", "machine", "machines", "fournisseur", "fournisseurs", "article", "articles", "produit", "produits", "stock", "chantier",
         "the", "of", "for", "what", "is", "are", "show", "me", "list", "how", "much", "many", "customer", "supplier", "item", "product", "de l", "d", "l", "s",
         "ce", "cet", "cette", "courant", "compte", "solde", "releve", "mois", "semaine", "annee", "jour", "aujourd", "hui", "hier", "dernier", "derniere", "en cours", "actuel", "?", "quelle est",
     ];
@@ -267,7 +294,7 @@ public static class AssistantRouteur
         var g = Regex.Match(question ?? "", "[\"«“']([^\"»”']{2,80})[\"»”']");
         if (g.Success) return g.Groups[1].Value.Trim();
         var n = Normaliser(question ?? "");
-        var m = Regex.Match(n, @" (?:client|fournisseur|article|produit|employe|salarie|chantier|customer|supplier|item|product|tiers|stock de|stock du|banque|caisse|العميل|المورد|زبون) (.+)$");
+        var m = Regex.Match(n, @" (?:client|fournisseur|article|produit|employe|salarie|chantier|equipement|machine|customer|supplier|item|product|equipment|tiers|stock de|stock du|banque|caisse|العميل|المورد|زبون|المعدة|الآلة) (.+)$");
         if (!m.Success) return null;
         var mots = m.Groups[1].Value.Split(' ', StringSplitOptions.RemoveEmptyEntries)
             .Where(x => !MotsVides.Contains(x) && !MoisFr.Contains(x) && !MoisEn.Contains(x) && !Regex.IsMatch(x, @"^(20\d\d|t[1-4])$")).Take(5).ToList();
@@ -307,6 +334,12 @@ public static class AssistantRouteur
         ["resume"] = ["alertes", "comparaison_ca", "previsions_tresorerie"],
         ["alertes"] = ["impayes_clients", "stock_alertes", "cheques_impayes"],
         ["paie_masse"] = ["rh_effectif", "rh_absences"],
+        ["gmao_demandes"] = ["gmao_ordres", "gmao_alarmes", "gmao_equipements"],
+        ["gmao_ordres"] = ["gmao_demandes", "gmao_preventif", "gmao_indicateurs"],
+        ["gmao_preventif"] = ["gmao_ordres", "gmao_equipements"],
+        ["gmao_equipements"] = ["gmao_indicateurs", "gmao_ordres", "gmao_alarmes"],
+        ["gmao_indicateurs"] = ["gmao_equipements", "gmao_preventif"],
+        ["gmao_alarmes"] = ["gmao_demandes", "gmao_equipements"],
     };
 
     /// <summary>
@@ -361,5 +394,30 @@ public static class AssistantRouteur
         var confiant = (best.Score >= 4 || candidats.Count == 1) && (candidats.Count == 1 || candidats[1].Score < best.Score);
         var (du, au, exp) = Periode(n, auj, best.i.PeriodeDefaut);
         return new(best.i.Outil, du, au, recherche, best.Score, confiant, n.Trim(), cle, exp);
+    }
+
+    /// <summary>Description courte d'un outil (avant « : » ou la parenthèse), pour la liste envoyée à l'IA.</summary>
+    public static string DescriptionCourte(string description)
+    {
+        var d = description;
+        var i = d.IndexOf(" : ", StringComparison.Ordinal);
+        if (i > 0) d = d[..i];
+        i = d.IndexOf(" (", StringComparison.Ordinal);
+        if (i > 0) d = d[..i];
+        return d.Length <= 90 ? d : d[..89] + "…";
+    }
+
+    /// <summary>
+    /// Outils proposés à l'IA, pour économiser les jetons : si l'analyse locale a trouvé plusieurs pistes sans pouvoir trancher,
+    /// seulement ces pistes (12 au plus, description complète) ; sinon tous les outils autorisés, avec leur description courte.
+    /// </summary>
+    public static List<IntentionAssistant> OutilsPourIa(string question, IReadOnlyList<IntentionAssistant> autorises, int max = 12)
+    {
+        var n = Normaliser(question);
+        var pistes = autorises.Where(i => i.Module != "").Select(i => (i, Score: i.MotsCles.Where(k => Trouve(n, k))
+            .Sum(k => k.StartsWith('~') ? 1 : Math.Max(k.EndsWith(' ') ? 4 : 2, k.Trim().Length)))).Where(x => x.Score > 0)
+            .OrderByDescending(x => x.Score).Take(max).Select(x => x.i).ToList();
+        if (pistes.Count >= 2) return pistes;
+        return autorises.Where(i => i.Module != "").Select(i => i with { Description = DescriptionCourte(i.Description) }).ToList();
     }
 }

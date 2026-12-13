@@ -145,7 +145,7 @@ export function ConversationAssistant({ compact = false, onLien }: { compact?: b
 
   return (
     <div className={`assistant-conversation${compact ? " compact" : ""}`}>
-      {!compact && cap && <p className="aide">Posez une question sur vos données : ventes, impayés, stock, trésorerie, RH, paie, production, chantiers… Les réponses respectent vos droits et vos dépôts.
+      {!compact && cap && <p className="aide">Posez une question sur vos données : ventes, impayés, stock, trésorerie, RH, paie, production, chantiers, maintenance… Les réponses respectent vos droits et vos dépôts.
         {cap.ia ? ` Les questions reconnues localement ne consomment aucun jeton ; l'IA n'intervient qu'en dernier recours (${appels ?? 0} / ${cap.quotaJour} aujourd'hui).`
           : " Mode local : aucune IA externe n'est appelée."} La conversation est conservée jusqu'à ce que vous l'effaciez.</p>}
       <Erreur msg={err} />
@@ -277,7 +277,7 @@ export function AssistantReglages({ b, o }: { b: any; o: any }) {
         </>}
         <Field label="Cache des réponses (minutes, 0 = sans cache)"><input {...b.num("assistantCacheMinutes")} /></Field>
       </div>
-      {st && <p className="aide">Ce mois : {st.questions} question(s), {st.sansIa} % résolues sans IA, {st.jetons} jeton(s) consommé(s), {st.raccourcis} question(s) apprise(s).</p>}
+      {st && <p className="aide">{`Ce mois : ${st.questions} question(s), ${st.sansIa} % résolues sans IA, ${st.jetons} jeton(s) consommé(s), ${st.raccourcis} question(s) apprise(s).`}</p>}
       <Link to="/assistant">Ouvrir l'assistant</Link>
     </div>
   );

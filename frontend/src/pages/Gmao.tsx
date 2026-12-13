@@ -99,7 +99,7 @@ export function GmaoTableauDeBord() {
           <Link className="kpi clic" to="/gmao/equipements"><span>Équipements en service</span><b>{d.equipements}</b>
             <small className="aide"> {d.parStatut.filter((s: any) => s.statut !== "EnService").map((s: any) => `${s.n} ${STATUTS_EQ[s.statut].toLowerCase()}`).join(" · ")}</small></Link>
           <Link className={`kpi clic${d.ordresEnRetard ? " alerte-kpi" : ""}`} to="/gmao/ordres?ouverts=1"><span>Ordres ouverts · en retard</span><b>{d.ordresOuverts} · {d.ordresEnRetard}</b>
-            <small className="aide"> charge : {heures(d.heuresBacklog)}</small></Link>
+            <small className="aide">{` charge : ${heures(d.heuresBacklog)}`}</small></Link>
           <Link className={`kpi clic${d.demandesNouvelles ? " alerte-kpi" : ""}`} to="/gmao/demandes"><span>Demandes à traiter</span><b>{d.demandesNouvelles}</b></Link>
           <Link className={`kpi clic${d.plansEnRetard ? " alerte-kpi" : ""}`} to="/gmao/plans?echus=1"><span>Préventif à lancer · en retard</span><b>{d.plansAGenerer} · {d.plansEnRetard}</b></Link>
           {d.connexions > 0 && <Link className={`kpi clic${d.alarmesActives ? " alerte-kpi" : ""}`} to="/gmao/supervision"><span>Alarmes actives (équipements connectés)</span><b>{d.alarmesActives}</b>
@@ -259,7 +259,7 @@ export function GmaoEquipement() {
             <dt>Coût d'acquisition</dt><dd>{money(e.coutAcquisition)}</dd><dt>Mise en service</dt><dd>{date(e.dateMiseEnService) || "—"}</dd>
             <dt>Fin de garantie</dt><dd>{date(e.finGarantie) || "—"}{e.finGarantie && e.finGarantie >= today() && <small className="gmao-garantie"> en cours</small>}</dd>
             <dt>Durée de vie prévue</dt><dd>{e.dureeVieAnnees ? `${e.dureeVieAnnees} ans` : "—"}</dd><dt>Valeur de remplacement</dt><dd>{money(e.valeurRemplacement)}</dd>
-            {reforme && <><dt>Réformé le</dt><dd>{date(e.dateReforme)} — {e.motifReforme}{e.valeurCession != null && ` (cession ${money(e.valeurCession)})`}</dd></>}
+            {reforme && <><dt>Réformé le</dt><dd>{date(e.dateReforme)} — <span data-no-i18n>{e.motifReforme}</span>{e.valeurCession != null && <span>{` (cession ${money(e.valeurCession)})`}</span>}</dd></>}
           </dl></div>
           <div className="carte"><h2>Coûts de maintenance cumulés</h2><dl className="gmao-dl">
             <dt>Main d'œuvre</dt><dd>{money(data.couts?.mainOeuvre ?? 0)}</dd><dt>Pièces</dt><dd>{money(data.couts?.pieces ?? 0)}</dd>
@@ -404,7 +404,7 @@ function ModalReleve({ e, onClose }: { e: any; onClose: (ok: boolean) => void })
   return (
     <Modal titre={`Relever le compteur — ${e.code}`} onClose={() => onClose(false)}>
       <Erreur msg={err} />
-      <p className="aide">Dernière valeur : {qte(e.compteur)} {e.uniteCompteur}. Les plans préventifs au compteur se déclenchent sur cette valeur.</p>
+      <p className="aide">{`Dernière valeur : ${qte(e.compteur)} ${e.uniteCompteur}. Les plans préventifs au compteur se déclenchent sur cette valeur.`}</p>
       <div className="form-grille">
         <Field label={`Valeur (${e.uniteCompteur})`}><input type="number" step="any" autoFocus value={v} onChange={(ev) => setV(Number(ev.target.value))} /></Field>
         <Field label="Note" large><input value={notes} onChange={(ev) => setNotes(ev.target.value)} /></Field>
@@ -680,8 +680,8 @@ function DetailOrdre({ o, ctx, reload, onModifier }: { o: any; ctx: any; reload:
       <div className="gmao-grille">
         <div className="carte"><h2>Intervention</h2><dl className="gmao-dl">
           <dt>Équipement</dt><dd><Link to={`/gmao/equipements/${o.equipement.id}`}>{o.equipement.code} — {o.equipement.designation}</Link> {badge(o.equipement.statut, STATUTS_EQ)}
-            <br /><small>{o.equipement.depot}{o.equipement.localisation && ` · ${o.equipement.localisation}`} · criticité {o.equipement.criticite}</small></dd>
-          <dt>Type</dt><dd>{TYPES_MAINT[o.type]}{o.defaillance && " · défaillance"}</dd><dt>Priorité</dt><dd>{badge(o.priorite, PRIORITES)}</dd>
+            <br /><small><span data-no-i18n>{o.equipement.depot}{o.equipement.localisation && ` · ${o.equipement.localisation}`}</span>{` · criticité ${o.equipement.criticite}`}</small></dd>
+          <dt>Type</dt><dd>{TYPES_MAINT[o.type]}{o.defaillance && <span>{" · défaillance"}</span>}</dd><dt>Priorité</dt><dd>{badge(o.priorite, PRIORITES)}</dd>
           <dt>Prévue le</dt><dd>{date(o.datePrevue)} · {heures(o.dureeEstimeeHeures)}{o.echeance && <small> (échéance du plan {date(o.echeance)})</small>}</dd>
           <dt>Technicien</dt><dd>{o.technicien || "—"}</dd>
           {o.plan && <><dt>Plan préventif</dt><dd><Link to={`/gmao/plans/${o.planId}`}>{o.plan}</Link></dd></>}
@@ -727,7 +727,7 @@ function Taches({ o, saisie, reload, setErr }: { o: any; saisie: boolean; reload
   const maj = async (t: any, p: any) => { if (await action(() => api.put(`/gmao/ordres/${o.id}/taches/${t.id}`, { faite: t.faite, resultat: resultats[t.id] ?? t.resultat, nonConforme: t.nonConforme, ...p }), setErr)) reload(); };
   return (
     <div className="carte">
-      <h2>Tâches et contrôles ({faites} / {o.taches.length})</h2>
+      <h2>{`Tâches et contrôles (${faites} / ${o.taches.length})`}</h2>
       <table className="table edit">
         <thead><tr><th>Fait</th><th>Tâche</th><th>Attendu</th><th>Relevé / observation</th><th>Non conforme</th><th>Par</th></tr></thead>
         <tbody>{o.taches.map((t: any) => (
@@ -792,7 +792,7 @@ function MainOeuvre({ o, ctx, saisie, reload, setErr }: { o: any; ctx: any; sais
   const total = o.mainOeuvre.reduce((s: number, x: any) => s + x.heures, 0);
   return (
     <div className="carte">
-      <h2>Main d'œuvre ({heures(total)})</h2>
+      <h2>{`Main d'œuvre (${heures(total)})`}</h2>
       <table className="table edit">
         <thead><tr><th>Date</th><th>Intervenant</th><th className="num">Heures</th><th className="num">Taux horaire</th><th className="num">Montant</th><th></th></tr></thead>
         <tbody>
@@ -989,7 +989,7 @@ export function GmaoPlan() {
           placeholder="Consignation électrique, EPI, mode opératoire, référence de la notice constructeur…" /></Field>
       </div></div>
       <div className="carte"><h2>Gamme : tâches et points de contrôle</h2>
-        {lecture ? <ol>{courant.taches.map((t: any, i: number) => <li key={i}>{t.libelle}{t.valeurAttendue && ` — attendu : ${t.valeurAttendue}`}</li>)}</ol>
+        {lecture ? <ol>{courant.taches.map((t: any, i: number) => <li key={i}><span data-no-i18n>{t.libelle}</span>{t.valeurAttendue && <span>{` — attendu : ${t.valeurAttendue}`}</span>}</li>)}</ol>
           : <EditeurTaches taches={courant.taches} onChange={(taches) => maj({ taches })} />}</div>
       <div className="carte"><h2>Pièces prévues</h2>
         <table className="table edit"><thead><tr><th>Article</th><th className="num">Quantité</th><th></th></tr></thead><tbody>
@@ -1093,8 +1093,7 @@ export function GmaoIndicateurs() {
           <div className="kpi"><span>Heures de main d'œuvre</span><b>{qte(d.totaux.heuresMainOeuvre)} h</b></div>
           <div className="kpi"><span>Coût total de maintenance</span><b>{money(d.totaux.coutTotal)}</b></div>
         </div>
-        <p className="aide">Temps requis : {qte(d.gmaoHeuresParJour)} h d'exploitation par jour (Paramétrage › Modules › GMAO). MTBF = temps de bon fonctionnement / défaillances ;
-          MTTR = durée d'arrêt sur panne / défaillances ; disponibilité = temps de bon fonctionnement / temps requis.</p>
+        <p className="aide">{`Temps requis : ${qte(d.gmaoHeuresParJour)} h d'exploitation par jour (Paramétrage › Modules › GMAO). MTBF = temps de bon fonctionnement / défaillances ; MTTR = durée d'arrêt sur panne / défaillances ; disponibilité = temps de bon fonctionnement / temps requis.`}</p>
         <table className="table">
           <thead><tr><th>Équipement</th><th>Crit.</th><th className="num">OT</th><th className="num">Prév. / corr.</th><th className="num">Pannes</th><th className="num">Arrêt</th>
             <th className="num">MTBF</th><th className="num">MTTR</th><th className="num">Dispo.</th><th className="num">Main d'œuvre</th><th className="num">Pièces</th><th className="num">Externe</th><th className="num">Total</th><th className="num">% valeur</th></tr></thead>
