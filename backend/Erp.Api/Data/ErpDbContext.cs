@@ -125,6 +125,11 @@ public class ErpDbContext(DbContextOptions<ErpDbContext> options) : DbContext(op
     public DbSet<ElementFixePaie> ElementsFixesPaie => Set<ElementFixePaie>();
     public DbSet<ElementVariablePaie> ElementsVariablesPaie => Set<ElementVariablePaie>();
     public DbSet<PretSalarie> PretsSalaries => Set<PretSalarie>();
+    public DbSet<RemboursementPret> RemboursementsPret => Set<RemboursementPret>();
+    public DbSet<CessionSalaire> CessionsSalaire => Set<CessionSalaire>();
+    public DbSet<HeuresSupSaisie> HeuresSupSaisies => Set<HeuresSupSaisie>();
+    public DbSet<SanctionDisciplinaire> SanctionsDisciplinaires => Set<SanctionDisciplinaire>();
+    public DbSet<DemandeEmploye> DemandesEmploye => Set<DemandeEmploye>();
     public DbSet<HistoriqueSalaire> HistoriquesSalaire => Set<HistoriqueSalaire>();
     public DbSet<PeriodePaie> PeriodesPaie => Set<PeriodePaie>();
     public DbSet<BulletinPaie> BulletinsPaie => Set<BulletinPaie>();
@@ -161,6 +166,16 @@ public class ErpDbContext(DbContextOptions<ErpDbContext> options) : DbContext(op
     public DbSet<BonStock> BonsStock => Set<BonStock>();
     public DbSet<LigneBonStock> LignesBonStock => Set<LigneBonStock>();
     public DbSet<ContratLocation> ContratsLocation => Set<ContratLocation>();
+    public DbSet<CategorieContrat> CategoriesContrat => Set<CategorieContrat>();
+    public DbSet<ClauseContrat> ClausesContrat => Set<ClauseContrat>();
+    public DbSet<ModeleContrat> ModelesContrat => Set<ModeleContrat>();
+    public DbSet<ContratCommercial> ContratsCommerciaux => Set<ContratCommercial>();
+    public DbSet<ArticleContrat> ArticlesContrat => Set<ArticleContrat>();
+    public DbSet<VersionContrat> VersionsContrat => Set<VersionContrat>();
+    public DbSet<EcheanceContrat> EcheancesContrat => Set<EcheanceContrat>();
+    public DbSet<ModeleMessage> ModelesMessage => Set<ModeleMessage>();
+    public DbSet<MessageCommunication> MessagesCommunication => Set<MessageCommunication>();
+    public DbSet<PieceJointeMessage> PiecesJointesMessage => Set<PieceJointeMessage>();
     public DbSet<LigneContratLocation> LignesContratLocation => Set<LigneContratLocation>();
     public DbSet<FactureLocation> FacturesLocation => Set<FactureLocation>();
 
@@ -505,11 +520,19 @@ public class ErpDbContext(DbContextOptions<ErpDbContext> options) : DbContext(op
             e.HasMany(x => x.Lignes).WithOne().HasForeignKey(x => x.BulletinPaieId).OnDelete(DeleteBehavior.Cascade);
         });
         m.Entity<LigneBulletin>().HasIndex(x => x.PretSalarieId);
+        m.Entity<LigneBulletin>().HasIndex(x => x.CessionSalaireId);
+        m.Entity<LigneBulletin>().HasIndex(x => x.SanctionDisciplinaireId);
+        m.Entity<RemboursementPret>().HasIndex(x => x.PretSalarieId);
+        m.Entity<CessionSalaire>(e => { e.HasIndex(x => x.EmployeId); e.HasOne(x => x.Employe).WithMany().HasForeignKey(x => x.EmployeId).OnDelete(DeleteBehavior.Restrict); });
+        m.Entity<HeuresSupSaisie>(e => { e.HasIndex(x => new { x.EmployeId, x.Date }); e.HasOne(x => x.Employe).WithMany().HasForeignKey(x => x.EmployeId).OnDelete(DeleteBehavior.Restrict); });
+        m.Entity<DemandeEmploye>(e => { e.HasIndex(x => new { x.EmployeId, x.Statut }); e.HasOne(x => x.Employe).WithMany().HasForeignKey(x => x.EmployeId).OnDelete(DeleteBehavior.Restrict); });
+        m.Entity<SanctionDisciplinaire>(e => { e.HasIndex(x => x.EmployeId); e.HasOne(x => x.Employe).WithMany().HasForeignKey(x => x.EmployeId).OnDelete(DeleteBehavior.Restrict); });
         m.Entity<MouvementBanque>(e =>
         {
             e.HasIndex(x => new { x.CompteBanqueId, x.Date });
             e.HasIndex(x => x.TransfertId);
             e.HasIndex(x => x.BordereauId);
+            e.HasIndex(x => x.PaiementFournisseurId);
         });
         m.Entity<Caisse>(e =>
         {
@@ -595,6 +618,27 @@ public class ErpDbContext(DbContextOptions<ErpDbContext> options) : DbContext(op
             e.HasOne(x => x.Tier).WithMany().HasForeignKey(x => x.TierId);
             e.HasOne(x => x.Depot).WithMany().HasForeignKey(x => x.DepotId);
             e.HasMany(x => x.Lignes).WithOne().HasForeignKey(x => x.ContratLocationId);
+        });
+        m.Entity<CategorieContrat>(e => { e.HasIndex(x => x.Code).IsUnique(); e.HasOne<ModeleContrat>().WithMany().HasForeignKey(x => x.ModeleId).OnDelete(DeleteBehavior.SetNull); });
+        m.Entity<ClauseContrat>(e => e.HasIndex(x => x.Code).IsUnique());
+        m.Entity<ModeleContrat>(e => e.HasIndex(x => x.Code).IsUnique());
+        m.Entity<ContratCommercial>(e =>
+        {
+            e.HasIndex(x => x.Numero).IsUnique();
+            e.HasIndex(x => new { x.Statut, x.DateFin });
+            e.HasOne(x => x.Tier).WithMany().HasForeignKey(x => x.TierId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.Categorie).WithMany().HasForeignKey(x => x.CategorieId).OnDelete(DeleteBehavior.SetNull);
+            e.HasOne<ContratCommercial>().WithMany().HasForeignKey(x => x.ContratParentId).OnDelete(DeleteBehavior.Restrict);
+            e.HasMany(x => x.Articles).WithOne().HasForeignKey(x => x.ContratId).OnDelete(DeleteBehavior.Cascade);
+        });
+        m.Entity<VersionContrat>(e => { e.HasIndex(x => x.ContratId); e.HasOne<ContratCommercial>().WithMany().HasForeignKey(x => x.ContratId).OnDelete(DeleteBehavior.Cascade); });
+        m.Entity<EcheanceContrat>(e => { e.HasIndex(x => new { x.Fait, x.Date }); e.HasOne<ContratCommercial>().WithMany().HasForeignKey(x => x.ContratId).OnDelete(DeleteBehavior.Cascade); });
+        m.Entity<ModeleMessage>(e => { e.HasIndex(x => x.Code).IsUnique(); e.HasIndex(x => new { x.Objet, x.Canal, x.Langue }); });
+        m.Entity<MessageCommunication>(e =>
+        {
+            e.HasIndex(x => x.CreeLe); e.HasIndex(x => new { x.TierId, x.Objet }); e.HasIndex(x => new { x.SourceType, x.SourceId }); e.HasIndex(x => x.Statut);
+            e.HasOne(x => x.Tier).WithMany().HasForeignKey(x => x.TierId).OnDelete(DeleteBehavior.SetNull);
+            e.HasMany(x => x.PiecesJointes).WithOne().HasForeignKey(x => x.MessageId).OnDelete(DeleteBehavior.Cascade);
         });
         m.Entity<FactureLocation>(e =>
         {

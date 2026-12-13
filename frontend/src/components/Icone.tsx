@@ -3,6 +3,7 @@
 export const ICONES: Record<string, string> = {
   recherche: "M10.5 18a7.5 7.5 0 1 0 0-15 7.5 7.5 0 0 0 0 15zM16 16l5 5",
   menu: "M4 6h16M4 12h16M4 18h16",
+  message: "M4 5h16v11H8l-4 4zM8 9h8M8 12h5",
   fermer: "M6 6l12 12M18 6L6 18",
   chevron: "M9 5l7 7-7 7",
   grille: "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z",
@@ -15,6 +16,7 @@ export const ICONES: Record<string, string> = {
   efacture: "M6 3h9l4 4v14H6zM9 14l2 2 4-4",
   stock: "M3 7l9-4 9 4-9 4zM3 7v10l9 4 9-4V7M12 11v10",
   achats: "M3 6h11v9H3zM14 9h4l3 3v3h-7M7 18a2 2 0 1 0 0-.01M17 18a2 2 0 1 0 0-.01",
+  contrat: "M7 3h8l4 4v6M7 3v18h7M9 9h6M9 13h5M9 17h2M14 21l1-3 5-5 2 2-5 5z",
   location: "M15 7a4 4 0 1 1-3.9 4.9L4 19v2h3v-2h2v-2h2l1.5-1.5",
   analyse: "M4 20V10M10 20V4M16 20v-7M22 20H2",
   referentiel: "M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21a7 7 0 0 1 14 0M17 11a3 3 0 1 0 0-6M22 21a5 5 0 0 0-5-5",

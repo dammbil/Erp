@@ -1,3 +1,4 @@
+import { BoutonMessage } from "../components/EnvoiMessage";
 import { usePeut } from "../App";
 import { Fragment, useEffect, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
@@ -146,11 +147,13 @@ export function CommandeView() {
       <PageHeader titre={<>Demande de prix {c.numero ?? `(brouillon #${c.id})`} <Badge statut={c.statut} libelle={STATUTS_BC[c.statut]} /></>}>
         <Link className="btn" to={liste}>← Liste</Link>
         <button className="btn" onClick={() => window.print()}>Imprimer</button>
+        {c.statut !== "Annule" && <BoutonMessage objet="DemandePrix" tierId={c.fournisseurId} sourceType="BonCommande" sourceId={c.id} />}
         {c.statut === "Brouillon" && <>
           <Link className="btn d-modifier" to={`/achats/commandes/${c.id}/modifier`}>Modifier</Link>
           <button className="btn danger d-supprimer" onClick={async () => { if (await action(() => api.del(`/achats/commandes/${c.id}`).then(() => true), setErr, "Supprimer ce brouillon ?")) nav(liste); }}>Supprimer</button>
           <button className="btn primaire d-modifier" onClick={() => statut("Envoyee", "Numéroter cette demande de prix et la marquer envoyée au fournisseur ?")}>Valider (envoyée)</button>
         </>}
+        {c.statut === "Annule" && <button className="btn d-supprimer" onClick={async () => { if (await action(() => api.post(`/achats/commandes/${c.id}/rouvrir`), setErr, "Rouvrir cette demande de prix ?")) reload(); }}>Rouvrir</button>}
         {c.statut === "Envoyee" && <>
           <button className="btn danger d-modifier" onClick={() => statut("Annule", "Annuler cette demande de prix (sans suite) ?")}>Annuler</button>
           <button className="btn primaire d-creer" onClick={async () => { const r = await action(() => api.post(`/achats/commandes/${c.id}/commander`), setErr, "Créer le bon de commande (brouillon) reprenant cette demande de prix ? Vous pourrez y ajuster les prix et quantités de la réponse du fournisseur."); if (r) nav(`/achats/commandes/${r.id}/modifier`); }}>Transformer en bon de commande</button>
@@ -181,12 +184,19 @@ export function CommandeView() {
       <PageHeader titre={<>Bon de commande {c.numero ?? `(brouillon #${c.id})`} <Badge statut={c.statut} libelle={STATUTS_BC[c.statut]} /></>}>
         <Link className="btn" to="/achats/commandes">← Liste</Link>
         <button className="btn" onClick={() => window.print()}>Imprimer</button>
+        {c.statut !== "Annule" && <BoutonMessage objet="BonCommandeFournisseur" tierId={c.fournisseurId} sourceType="BonCommande" sourceId={c.id} />}
         {c.statut === "Brouillon" && <>
           <Link className="btn d-modifier" to={`/achats/commandes/${c.id}/modifier`}>Modifier</Link>
           <button className="btn danger d-supprimer" onClick={async () => { if (await action(() => api.del(`/achats/commandes/${c.id}`).then(() => true), setErr, "Supprimer ce brouillon ?")) nav("/achats/commandes"); }}>Supprimer</button>
           <button className="btn primaire d-modifier" onClick={() => statut("Valide", "Valider et numéroter ce bon de commande ?")}>Valider</button>
         </>}
         {["Valide", "Brouillon"].includes(c.statut) && c.statut !== "Brouillon" && <button className="btn danger" onClick={() => statut("Annule", "Annuler ce bon de commande ?")}>Annuler</button>}
+        {(["Cloture", "Annule"].includes(c.statut) || (c.statut === "Valide" && data.receptions.every((x: any) => x.annulee))) && (
+          <button className="btn d-supprimer" title="Soldé ou annulé : de nouveau en attente de réception ; validé sans réception : brouillon modifiable"
+            onClick={async () => { if (await action(() => api.post(`/achats/commandes/${c.id}/rouvrir`), setErr, c.statut === "Valide"
+              ? `Rouvrir le bon de commande ${c.numero} en brouillon pour le modifier ? Il garde son numéro.`
+              : `Rouvrir le bon de commande ${c.numero} ? Le reliquat non reçu sera de nouveau attendu.`)) reload(); }}>Rouvrir</button>
+        )}
         {["Valide", "PartiellementRecu"].includes(c.statut) && <>
           <button className="btn d-modifier" onClick={() => statut("Cloture", "Solder le bon de commande ? Les reliquats ne seront plus attendus.")}>Solder</button>
           <Link className="btn primaire d-creer" to={`/achats/receptions/nouveau?bc=${c.id}`}>Réceptionner</Link>
@@ -217,7 +227,7 @@ export function CommandeView() {
       </div>
       {data.receptions.length > 0 && (
         <div className="carte"><h2>Réceptions</h2>
-          <table className="table"><tbody>{data.receptions.map((r: any) => <tr key={r.id}><td><Link to={`/achats/receptions/${r.id}`}>{r.numero}</Link></td><td>{date(r.date)}</td><td>BL {r.referenceBl}</td><td className="num">{money(r.totalHt)}</td></tr>)}</tbody></table>
+          <table className="table"><tbody>{data.receptions.map((r: any) => <tr key={r.id}><td><Link to={`/achats/receptions/${r.id}`}>{r.numero}</Link></td><td>{date(r.date)}</td><td>BL {r.referenceBl}{r.annulee && <small className="rouge"> (annulée)</small>}</td><td className="num">{money(r.totalHt)}</td></tr>)}</tbody></table>
         </div>
       )}
     </>
@@ -282,12 +292,30 @@ export function Proposition() {
 
 export function ReceptionsList() {
   const { data } = useLoad<any[]>("/achats/receptions");
+  const [attente, setAttente] = useState(false);
+  const { data: enAttente } = useLoad<any[]>(attente ? `/achats/commandes${qs({ enAttente: true })}` : null, [attente]);
   return (
     <>
       <PageHeader titre="Réceptions fournisseurs">
         <Link className="btn" to="/achats/commandes">Bons de commande</Link>
+        <button className="btn d-creer" onClick={() => setAttente(!attente)}>Réceptionner une commande</button>
         <Link className="btn primaire d-creer" to="/achats/receptions/nouveau">+ Réception sans commande</Link>
       </PageHeader>
+      {attente && (
+        <div className="carte"><h2>Commandes en attente de réception</h2>
+          <table className="table">
+            <thead><tr><th>N°</th><th>Date</th><th>Fournisseur</th><th>Dépôt</th><th>Statut</th><th className="num">Reçu</th><th></th></tr></thead>
+            <tbody>
+              {enAttente?.map((c) => (
+                <tr key={c.id}><td><Link to={`/achats/commandes/${c.id}`}>{c.numero}</Link></td><td>{date(c.date)}</td><td>{c.fournisseur}</td><td>{c.depot}</td>
+                  <td><Badge statut={c.statut} libelle={STATUTS_BC[c.statut]} /></td><td className="num">{c.avancement} %</td>
+                  <td><Link className="btn primaire d-creer" to={`/achats/receptions/nouveau?bc=${c.id}`}>Réceptionner</Link></td></tr>
+              ))}
+              {enAttente?.length === 0 && <tr><td colSpan={7} className="vide">Aucune commande en attente de réception.</td></tr>}
+            </tbody>
+          </table>
+        </div>
+      )}
       <table className="table">
         <thead><tr><th>N°</th><th>Date</th><th>Fournisseur</th><th>Dépôt</th><th>Commande</th><th>BL fournisseur</th><th className="num">Lignes</th><th className="num">Valeur HT</th><th>Facture</th></tr></thead>
         <tbody>
@@ -314,6 +342,7 @@ function EtiquettesReception({ id }: { id: number }) {
 
 export function ReceptionView() {
   const { id } = useParams();
+  const nav = useNavigate();
   const { data: r, reload } = useLoad(`/achats/receptions/${id}`, [id]);
   const [err, setErr] = useState<string | null>(null);
   if (!r) return null;
@@ -328,6 +357,12 @@ export function ReceptionView() {
           if (motif === null) return;
           if (await action(() => api.post(`/achats/receptions/${r.id}/annuler`, { motif }), setErr)) reload();
         }}>Annuler la réception</button>}
+        {!r.factureAchatId && <button className="btn danger d-supprimer" onClick={async () => {
+          if (await action(() => api.del(`/achats/receptions/${r.id}`).then(() => true), setErr, r.annulee
+            ? `Supprimer la réception annulée ${r.numero} et ses mouvements ?`
+            : `Supprimer la réception ${r.numero} ? Le stock reçu ressort du dépôt, les quantités redeviennent attendues sur le bon de commande, puis la réception et ses mouvements sont supprimés.`))
+            nav(r.bonCommandeId ? `/achats/commandes/${r.bonCommandeId}` : "/achats/receptions");
+        }}>Supprimer</button>}
         {!r.annulee && <EtiquettesReception id={r.id} />}
         <button className="btn" onClick={() => window.print()}>Imprimer</button>
       </PageHeader>
@@ -382,10 +417,31 @@ export function ReceptionForm() {
   const b = bind(r, setR);
   const zones = l.depots.find((d: any) => d.id === r.depotId)?.zones ?? [];
   const majL = (i: number, p: any) => setR({ ...r, lignes: r.lignes.map((x: any, j: number) => (j === i ? { ...x, ...p } : x)) });
+  // Même article reçu en plusieurs lots (ou n° de série saisis à part) : ligne copiée sous la ligne i, une unité prise sur celle-ci
+  function autreLot(i: number) {
+    const x = r.lignes[i];
+    const pris = x.quantite > 1 ? 1 : 0;
+    const copie = { ...x, copie: true, reliquat: null, quantite: pris || 1, numeroLot: "", dateExpiration: null, dateFabrication: null, prixVenteLot: null, numerosSerie: "" };
+    const lignes = [...r.lignes];
+    lignes[i] = { ...x, quantite: x.quantite - pris };
+    lignes.splice(i + 1, 0, copie);
+    setR({ ...r, lignes });
+  }
+  // Quantité saisie par ligne de commande (lignes copiées « + Autre lot » comprises) et reliquat de chacune
+  const saisiParLigne: Record<number, number> = {};
+  const reliquats: Record<number, number> = {};
+  r.lignes.forEach((x: any) => {
+    if (!x.ligneBonCommandeId) return;
+    saisiParLigne[x.ligneBonCommandeId] = (saisiParLigne[x.ligneBonCommandeId] ?? 0) + (Number(x.quantite) || 0);
+    if (x.reliquat != null) reliquats[x.ligneBonCommandeId] = x.reliquat;
+  });
+  const depasse = (x: any) => x.ligneBonCommandeId && reliquats[x.ligneBonCommandeId] != null && saisiParLigne[x.ligneBonCommandeId] > reliquats[x.ligneBonCommandeId] + 1e-6;
   async function valider() {
     if (!r.fournisseurId) return setErr("Choisissez un fournisseur.");
+    const trop = r.lignes.find(depasse);
+    if (trop) return setErr(`${trop.article?.code ?? ""} ${trop.article?.designation ?? ""} : ${qte(saisiParLigne[trop.ligneBonCommandeId])} saisi(s) pour un reliquat de ${qte(reliquats[trop.ligneBonCommandeId])}. Réduisez la quantité ; le reste pourra être reçu dans une autre réception.`);
     const { numeroRemplace, ...saisie } = r;
-    const res = await action(() => api.post("/achats/receptions", { ...saisie, lignes: r.lignes.map(({ article, reliquat, ...x }: any) => x) }), setErr,
+    const res = await action(() => api.post("/achats/receptions", { ...saisie, lignes: r.lignes.map(({ article, reliquat, copie, ...x }: any) => x) }), setErr,
       r.remplaceId ? `Enregistrer la correction ? La réception ${numeroRemplace} est annulée (son stock ressort) et remplacée par cette nouvelle réception.`
         : "Valider la réception ? Le stock, les lots / n° de série et les coûts seront mis à jour.");
     if (res) nav(`/achats/receptions/${res.id}`);
@@ -403,6 +459,7 @@ export function ReceptionForm() {
         <Field label="Dépôt"><select {...b.select("depotId")} disabled={!!r.bonCommandeId}><Options items={l.depots} vide={false} /></select></Field>
         <Field label="Date"><input {...b.date("date")} /></Field>
         <Field label="N° BL fournisseur"><input {...b.text("referenceBl")} /></Field>
+        {r.bonCommandeId && !r.remplaceId && <div className="field large"><small>Recevez seulement ce qui est livré : le reste de la commande reste attendu et pourra être reçu dans une ou plusieurs autres réceptions, jusqu'à la quantité commandée.</small></div>}
         {r.bonCommandeId && <div className="field checks"><span>Reliquats</span><label><input {...b.check("solderBonCommande")} /> Solder la commande (reliquats abandonnés)</label></div>}
       </div>
       <div className="carte">
@@ -412,7 +469,9 @@ export function ReceptionForm() {
             {r.lignes.map((x: any, i: number) => (
               <tr key={i}>
                 <td>{x.article?.code} <small>{x.article?.designation}</small></td>
-                {r.bonCommandeId && <td className="num">{x.reliquat == null ? "—" : qte(x.reliquat)}</td>}
+                {r.bonCommandeId && <td className={`num ${depasse(x) ? "rouge" : ""}`}>{x.reliquat == null ? (x.copie ? "↳" : "—") : <>{qte(x.reliquat)}
+                  {saisiParLigne[x.ligneBonCommandeId] < x.reliquat - 1e-6 && <><br /><small>reste {qte(x.reliquat - saisiParLigne[x.ligneBonCommandeId])} après</small></>}
+                  {depasse(x) && <><br /><small>dépassé</small></>}</>}</td>}
                 <td><input type="number" step="any" value={x.quantite} onChange={(e) => majL(i, { quantite: Number(e.target.value) })} /></td>
                 <td><input type="number" step="any" value={x.coutUnitaire} onChange={(e) => majL(i, { coutUnitaire: Number(e.target.value) })} /></td>
                 <td><select value={x.zoneId ?? ""} onChange={(e) => majL(i, { zoneId: e.target.value ? Number(e.target.value) : null })}><Options items={zones} label="code" /></select></td>
@@ -425,14 +484,18 @@ export function ReceptionForm() {
                   </div>}
                   {x.article?.suivi === "Serie" && <textarea rows={2} placeholder={`${x.quantite} n° de série (un par ligne)`} value={x.numerosSerie} onChange={(e) => majL(i, { numerosSerie: e.target.value })} />}
                   {x.article?.suivi === "Aucun" && <small>—</small>}
+                  {(x.article?.suivi === "Lot" || x.article?.suivi === "Serie") && <button type="button" className="btn lien" onClick={() => autreLot(i)}
+                    title="Ajouter une ligne pour le même article (autre lot, autres n° de série)">{x.article?.suivi === "Lot" ? "+ Autre lot" : "+ Autre ligne"}</button>}
                 </td>
-                <td>{(!r.bonCommandeId || r.remplaceId) && <button className="btn lien" onClick={() => setR({ ...r, lignes: r.lignes.filter((_: any, j: number) => j !== i) })}>✕</button>}</td>
+                <td>{(!r.bonCommandeId || r.remplaceId || x.copie) && <button className="btn lien" onClick={() => setR({ ...r, lignes: r.lignes.filter((_: any, j: number) => j !== i) })}>✕</button>}</td>
               </tr>
             ))}
             {(!r.bonCommandeId || r.remplaceId) && <tr className="ajout"><td colSpan={7}>
               <ArticlePicker vue="achat" stockable label="" placeholder="+ Ajouter un article reçu…" onChange={async (a) => {
-                const full = (await api.get(`/articles/${a.id}`)).article;
-                const p = await prixAchat(a.id, r.fournisseurId);
+                // Article jamais stocké dans les dépôts de l'utilisateur : lu quand même pour une réception (vue « achat »)
+                let full: any, p: any;
+                try { full = (await api.get(`/articles/${a.id}?vue=achat`)).article; p = await prixAchat(a.id, r.fournisseurId); setErr(null); }
+                catch (e: any) { setErr(`${a.code} : ${e.message}`); return; }
                 setR((y: any) => ({ ...y, lignes: [...y.lignes, { article: full, articleId: a.id, ligneBonCommandeId: null, quantite: 1, coutUnitaire: r3(p.prixUnitaireHt * (1 - p.remisePct / 100)),
                   zoneId: null, numeroLot: "", dateExpiration: null, dateFabrication: null, prixVenteLot: null, numerosSerie: "" }] }));
               }} />

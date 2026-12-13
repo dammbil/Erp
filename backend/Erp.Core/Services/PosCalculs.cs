@@ -40,10 +40,23 @@ public static class PosCalculs
                 l.MontantTva = l.MontantTtc - l.MontantHt;
             }
         }
+        t.Timbre = 0;
         t.TotalTtc = t.Lignes.Sum(l => l.MontantTtc);
         t.TotalHt = t.Lignes.Sum(l => l.MontantHt);
         t.TotalTva = t.Lignes.Sum(l => l.MontantTva);
         t.TotalRemise = t.Lignes.Sum(l => l.MontantRemise + l.MontantRemiseGlobale);
+    }
+
+    /// <summary>Timbre d'un ticket : paramétré (montant, total minimal du ticket hors timbre), sauf client exonéré.</summary>
+    public static decimal Timbre(Parametres p, decimal totalLignes, bool exonere) =>
+        p.PosTimbreActif && !exonere && p.PosTimbreMontant > 0 && totalLignes > 0 && totalLignes >= p.PosTimbreSeuil ? Montant.A3(p.PosTimbreMontant) : 0;
+
+    /// <summary>Totaux du ticket puis timbre ajouté au TTC.</summary>
+    public static void Totaliser(TicketPos t, Parametres p, bool exonere)
+    {
+        Totaliser(t);
+        t.Timbre = Timbre(p, t.TotalTtc, exonere);
+        t.TotalTtc += t.Timbre;
     }
 
     /// <summary>

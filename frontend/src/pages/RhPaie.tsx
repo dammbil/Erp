@@ -5,6 +5,7 @@ import { api, qs } from "../api";
 import { date, money, today } from "../format";
 import { Badge, Erreur, Field, Info, Modal, Options, PageHeader, action, bind, useLoad } from "../ui";
 import { ChoixEmploye, ChoixMois, ChoixService, TYPES_CONTRAT, telecharger } from "./Rh";
+import { CessionsSalaire, EcheancierPret } from "./RhRetenues";
 
 export const MOIS = ["", "janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
 const STATUTS_BULLETIN: Record<string, string> = { Brouillon: "Brouillon", Valide: "Validé" };
@@ -74,6 +75,8 @@ export function PaieMois() {
           <button className="btn d-modifier" onClick={() => faire("/rh/paie/valider", { ...m, ids }, "Bulletins validés.")}>Valider {ids ? "la sélection" : "tout"}</button>
           <button className="btn d-modifier" onClick={() => faire("/rh/paie/devalider", { ...m, ids }, "Validation annulée.", "Repasser ces bulletins en brouillon ?")}>Annuler la validation</button>
           <button className="btn d-modifier" onClick={() => faire("/rh/paie/payer", { ids: ids ?? lignes.filter((l) => l.statut === "Valide").map((l) => l.id), date: today(), paye: true }, "{n} bulletin(s) marqué(s) payé(s).")}>Marquer payé{ids ? "s" : "s (validés)"}</button>
+          <button className="btn d-supprimer" onClick={() => faire("/rh/paie/supprimer", { ...m, ids }, "{n} bulletin(s) supprimé(s) : corrigez les salaires puis relancez « Calculer la paie ».",
+            ids ? "Supprimer le calcul des bulletins sélectionnés (brouillons) ?" : "Supprimer tout le calcul de paie du mois (bulletins en brouillon) ?")}>Supprimer le calcul</button>
           <button className="btn d-modifier" onClick={() => faire("/rh/paie/cloturer", m, "Paie du mois clôturée.", "Clôturer la paie du mois ? Les bulletins ne seront plus modifiables.")}>Clôturer le mois</button>
           <span className="aide">Sans sélection, les actions portent sur tous les bulletins du mois.</span>
         </div>}
@@ -175,34 +178,136 @@ function Variables({ annee, mois, cloturee, onChange }: { annee: number; mois: n
   const { data, reload } = useLoad<any[]>(`/rh/paie/variables${qs({ annee, mois })}`, [annee, mois]);
   const rubriques = (useLoad<any[]>("/rh/paie/rubriques").data ?? []).filter((r) => r.actif);
   const [v, setV] = useState<any>(null);
+  const [g, setG] = useState<any>(null);
+  const [apercu, setApercu] = useState<any>(null);
+  const [choix, setChoix] = useState<Set<number>>(new Set());
+  const [filtre, setFiltre] = useState<number | null>(null);
+  const [lot, setLot] = useState<any>(null);
+  const [msg, setMsg] = useState<string | null>(null);
+  const visibles = (data ?? []).filter((x) => filtre == null || x.rubriqueId === filtre);
+  const cibles = choix.size ? visibles.filter((x) => choix.has(x.id)) : visibles;
+  const rubriquesSaisies = [...new Map((data ?? []).map((x) => [x.rubriqueId, x.rubrique])).entries()];
+  const apres = (r: any, verbe: string) => {
+    if (!r) return;
+    setChoix(new Set()); setLot(null); reload(); onChange();
+    setMsg(`${r.supprimes ?? r.modifies} élément(s) ${verbe}${r.figes ? ` · ${r.figes} laissé(s) tel(s) quel(s) (bulletin validé)` : ""}.`);
+  };
+  const supprimerLot = () => action(() => api.post("/rh/paie/variables/supprimer", { ids: cibles.map((x) => x.id) }), setErr,
+    `Supprimer ${cibles.length} élément(s) variable(s)${choix.size ? " sélectionné(s)" : filtre != null ? " de cette rubrique" : " du mois"} ?`).then((r) => apres(r, "supprimé(s)"));
+  const modifierLot = () => action(() => api.post("/rh/paie/variables/modifier", {
+    ids: cibles.map((x) => x.id), montant: lot.mode === "montant" ? lot.valeur : null, coefficient: lot.mode === "coefficient" ? lot.valeur : null,
+    note: lot.changerNote ? lot.note : null,
+  }), setErr).then((r) => apres(r, "modifié(s)"));
   const [err, setErr] = useState<string | null>(null);
   const rub = rubriques.find((r) => r.id === v?.rubriqueId);
+  const corpsGroupe = (simulation: boolean) => ({ ...g, annee, mois, prime: g.prime === "autre" ? null : g.prime, simulation, note: g.note || null });
+  const simuler = () => action(() => api.post("/rh/paie/variables/groupe", corpsGroupe(true)), setErr).then((r) => r && setApercu(r));
+  const appliquer = () => action(() => api.post("/rh/paie/variables/groupe", corpsGroupe(false)), setErr,
+    `Ajouter ${apercu ? `${m3(apercu.total)} de prime ` : "la prime "}à la paie de ${MOIS[mois]} ${annee} ?`).then((r: any) => {
+      if (r) { setG(null); setApercu(null); reload(); onChange(); }
+    });
   return (
     <>
       <div className="filtres">
         {!cloturee && <button className="btn primaire d-creer" onClick={() => setV({ annee, mois, employeId: null, rubriqueId: null, montant: 0, quantite: null, note: "" })}>+ Élément variable</button>}
-        <span className="aide">Primes ponctuelles, commissions, heures saisies, rappels, retenues… Recalculez ensuite la paie.</span>
+        {!cloturee && <button className="btn d-creer" onClick={() => setG({ prime: "13", rubriqueId: null, calcul: "MoisSalaire", valeur: 1, prorata: true, reference: "annee", serviceId: null, remplacer: false, note: "" })}>Prime pour tous (13e, 14e mois…)</button>}
+        <span className="aide">Primes ponctuelles, commissions, heures saisies, rappels, retenues…</span>
       </div>
+      {(data?.length ?? 0) > 0 && <div className="filtres">
+        <select value={filtre ?? ""} onChange={(e) => { setFiltre(e.target.value ? Number(e.target.value) : null); setChoix(new Set()); }}>
+          <option value="">Toutes les rubriques</option>{rubriquesSaisies.map(([id, l]) => <option key={id} value={id}>{l}</option>)}</select>
+        <span style={{ flex: 1 }} />
+        {!cloturee && <>
+          <span className="aide">{choix.size ? `${choix.size} sélectionné(s)` : `${visibles.length} élément(s) affiché(s)`}</span>
+          <button className="btn d-modifier" disabled={!cibles.length} onClick={() => { setErr(null); setLot({ mode: "montant", valeur: cibles[0]?.montant ?? 0, changerNote: false, note: "" }); }}>
+            Modifier {choix.size ? "la sélection" : "tout"}</button>
+          <button className="btn d-supprimer" disabled={!cibles.length} onClick={supprimerLot}>Supprimer {choix.size ? "la sélection" : "tout"}</button>
+        </>}
+      </div>}
       <Erreur msg={err} />
+      {msg && <div className="alerte succes">{msg}</div>}
       <table className="table">
-        <thead><tr><th>Employé</th><th>Rubrique</th><th>Type</th><th className="num">Montant / taux</th><th className="num">Quantité</th><th>Note</th><th>Saisi par</th><th></th></tr></thead>
+        <thead><tr><th style={{ width: 30 }}>{!cloturee && <input type="checkbox" checked={visibles.length > 0 && visibles.every((x) => choix.has(x.id))}
+          onChange={(e) => setChoix(new Set(e.target.checked ? visibles.map((x) => x.id) : []))} />}</th><th>Employé</th><th>Rubrique</th><th>Type</th><th className="num">Montant / taux</th><th className="num">Quantité</th><th>Note</th><th>Saisi par</th><th></th></tr></thead>
         <tbody>
-          {data?.map((x) => <tr key={x.id}><td>{x.employe}</td><td>{x.rubrique}</td><td>{TYPES_RUB[x.type]}</td><td className="num">{m3(x.montant)}</td><td className="num">{x.quantite ?? ""}</td><td>{x.note}</td>
-            <td className="aide">{x.utilisateur}</td><td>{!cloturee && <button className="btn petit lien d-supprimer" onClick={() => action(() => api.del(`/rh/paie/variables/${x.id}`), setErr, "Supprimer ?").then(() => { reload(); onChange(); })}>✕</button>}</td></tr>)}
-          {data?.length === 0 && <tr><td colSpan={8} className="vide">Aucun élément variable ce mois.</td></tr>}
+          {visibles.map((x) => <tr key={x.id} className={cloturee ? "" : "clic"} onClick={() => !cloturee && (setErr(null), setV({ ...x }))}>
+            <td onClick={(e) => e.stopPropagation()}>{!cloturee && <input type="checkbox" checked={choix.has(x.id)}
+              onChange={(e) => { const n = new Set(choix); if (e.target.checked) n.add(x.id); else n.delete(x.id); setChoix(n); }} />}</td><td>{x.employe}</td><td>{x.rubrique}</td><td>{TYPES_RUB[x.type]}</td><td className="num">{m3(x.montant)}</td><td className="num">{x.quantite ?? ""}</td><td>{x.note}</td>
+            <td className="aide">{x.utilisateur}</td><td onClick={(e) => e.stopPropagation()}>{!cloturee && <button className="btn petit lien d-supprimer" onClick={() => action(() => api.del(`/rh/paie/variables/${x.id}`), setErr, "Supprimer ?").then(() => { reload(); onChange(); })}>✕</button>}</td></tr>)}
+          {visibles.length === 0 && <tr><td colSpan={9} className="vide">Aucun élément variable ce mois.</td></tr>}
         </tbody>
+        {visibles.length > 1 && <tfoot><tr><th colSpan={4}>Total {filtre != null ? "de la rubrique" : ""}</th><th className="num">{m3(visibles.reduce((t, x) => t + x.montant, 0))}</th><th colSpan={4}></th></tr></tfoot>}
       </table>
-      {v && (
-        <Modal titre={`Élément variable — ${MOIS[mois]} ${annee}`} onClose={() => setV(null)}>
+      {g && (
+        <Modal titre={`Prime pour tous — paie de ${MOIS[mois]} ${annee}`} onClose={() => { setG(null); setApercu(null); }} large>
           <Erreur msg={err} />
           <div className="form-grille">
-            <Field label="Employé" large><ChoixEmploye value={v.employeId} onChange={(x) => setV({ ...v, employeId: x })} /></Field>
+            <Field label="Prime"><select value={g.prime} onChange={(e) => { setG({ ...g, prime: e.target.value }); setApercu(null); }}>
+              {["13", "14", "15", "16"].map((n) => <option key={n} value={n}>{n === "13" ? "13e mois (fin d'année)" : `${n}e mois`}</option>)}
+              <option value="autre">Autre rubrique…</option></select></Field>
+            {g.prime === "autre" && <Field label="Rubrique"><select value={g.rubriqueId ?? ""} onChange={(e) => { setG({ ...g, rubriqueId: e.target.value ? Number(e.target.value) : null }); setApercu(null); }}>
+              <Options items={rubriques.filter((r) => r.type === "Gain")} label={(r) => `${r.code} — ${r.libelle}`} vide="—" /></select></Field>}
+            <Field label="Calcul"><select value={g.calcul} onChange={(e) => { setG({ ...g, calcul: e.target.value, valeur: e.target.value.startsWith("MoisSalaire") ? 1 : e.target.value === "PourcentageBase" ? 100 : 0 }); setApercu(null); }}>
+              <option value="MoisSalaire">Nombre de mois de salaire de base (brut)</option>
+              <option value="MoisSalaireNet">Nombre de mois de salaire net</option>
+              <option value="PourcentageBase">% du salaire de base</option>
+              <option value="Montant">Montant identique pour tous</option></select></Field>
+            <Field label={g.calcul.startsWith("MoisSalaire") ? "Nombre de mois" : g.calcul === "PourcentageBase" ? "Pourcentage" : "Montant"}>
+              <input type="number" step={g.calcul.startsWith("MoisSalaire") ? 0.25 : 1} value={g.valeur} onChange={(e) => { setG({ ...g, valeur: Number(e.target.value) }); setApercu(null); }} /></Field>
+            <Field label="Au prorata du temps de présence" aide="Embauchés ou sortis en cours de période"><input type="checkbox" checked={g.prorata} onChange={(e) => { setG({ ...g, prorata: e.target.checked }); setApercu(null); }} /></Field>
+            {g.prorata && <Field label="Période de référence"><select value={g.reference} onChange={(e) => { setG({ ...g, reference: e.target.value }); setApercu(null); }}>
+              <option value="annee">Année {annee}</option><option value="12mois">12 mois jusqu'à {MOIS[mois]} {annee}</option></select></Field>}
+            <Field label="Service"><ChoixService value={g.serviceId} onChange={(x) => { setG({ ...g, serviceId: x }); setApercu(null); }} vide="Tous les services" /></Field>
+            <Field label="Déjà saisie ce mois-ci"><label><input type="checkbox" checked={g.remplacer} onChange={(e) => { setG({ ...g, remplacer: e.target.checked }); setApercu(null); }} /> remplacer</label></Field>
+            <Field label="Note sur le bulletin (facultatif)" large><input value={g.note} onChange={(e) => setG({ ...g, note: e.target.value })} /></Field>
+          </div>
+          {g.calcul === "MoisSalaireNet" && <Info>La prime brute est calculée pour que chaque salarié touche en plus, après CNSS et impôt, le nombre de mois indiqué
+            de son salaire net (salaire de base seul, selon sa situation familiale). La prime brute est donc supérieure au net visé.</Info>}
+          <p className="aide">Salaire de base en vigueur fin {MOIS[mois]} (journalier × jours du mois, horaire × heures mensuelles). La prime est soumise à la CNSS et à l'IRPP
+            comme une prime exceptionnelle (impôt calculé sans annualisation). Les bulletins déjà validés ne sont pas modifiés.</p>
+          {apercu && <>
+            <table className="table compact">
+              <thead><tr><th>Employé</th><th className="num">Salaire de base</th>{apercu.lignes.some((x: any) => x.netMensuel != null) && <><th className="num">Net mensuel</th><th className="num">Net de la prime</th></>}
+                <th className="num">Prorata</th><th className="num">Prime brute</th><th></th></tr></thead>
+              <tbody>{apercu.lignes.map((x: any) => <tr key={x.id} className={x.statut.endsWith("ignoré") ? "aide" : ""}><td>{x.employe} <small className="aide">{x.matricule}</small></td>
+                <td className="num">{m3(x.salaire)}</td>{x.netMensuel != null && <><td className="num">{m3(x.netMensuel)}</td><td className="num">{m3(x.netPrime)}</td></>}
+                <td className="num">{x.fraction < 1 ? `${(x.fraction * 100).toFixed(1)} %` : "—"}</td><td className="num"><b>{m3(x.montant)}</b></td><td>{x.statut}</td></tr>)}</tbody>
+              <tfoot><tr><th colSpan={apercu.lignes.some((x: any) => x.netMensuel != null) ? 5 : 3}>Total ({apercu.lignes.filter((x: any) => !x.statut.endsWith("ignoré")).length} employé(s))</th><th className="num">{m3(apercu.total)}</th><th></th></tr></tfoot>
+            </table>
+          </>}
+          <div className="modal-actions">
+            <button className="btn" onClick={simuler}>Aperçu</button>
+            <button className="btn primaire" disabled={!apercu} onClick={appliquer}>Ajouter à la paie de {MOIS[mois]}</button>
+          </div>
+        </Modal>
+      )}
+      {v && (
+        <Modal titre={`${v.id ? `${v.employe} — ` : "Élément variable — "}${MOIS[mois]} ${annee}`} onClose={() => setV(null)}>
+          <Erreur msg={err} />
+          <div className="form-grille">
+            {!v.id && <Field label="Employé" large><ChoixEmploye value={v.employeId} onChange={(x) => setV({ ...v, employeId: x })} /></Field>}
             <Field label="Rubrique" large><select {...bind(v, setV).select("rubriqueId")}><Options items={rubriques} label={(r) => `${r.code} — ${r.libelle}`} vide="—" /></select></Field>
             <Field label={rub?.mode === "PourcentageBase" ? "Taux (% du salaire de base)" : rub?.mode === "QuantiteTaux" ? "Taux unitaire (vide = taux de la rubrique)" : "Montant"}><input {...bind(v, setV).num("montant")} /></Field>
             {rub?.mode === "QuantiteTaux" && <Field label="Quantité (heures, pièces…)"><input type="number" value={v.quantite ?? ""} onChange={(e) => setV({ ...v, quantite: e.target.value === "" ? null : Number(e.target.value) })} /></Field>}
             <Field label="Note" large><input {...bind(v, setV).text("note")} /></Field>
           </div>
-          <div className="modal-actions"><button className="btn primaire" onClick={() => action(() => api.post("/rh/paie/variables", v), setErr).then((r) => { if (r) { setV(null); reload(); onChange(); } })}>Enregistrer</button></div>
+          <div className="modal-actions"><button className="btn primaire" onClick={() => action(() => (v.id ? api.put(`/rh/paie/variables/${v.id}`, v) : api.post("/rh/paie/variables", v)), setErr)
+            .then((r) => { if (r) { setV(null); reload(); onChange(); } })}>Enregistrer</button></div>
+        </Modal>
+      )}
+      {lot && (
+        <Modal titre={`Modifier ${cibles.length} élément(s) variable(s)`} onClose={() => setLot(null)}>
+          <Erreur msg={err} />
+          <div className="form-grille">
+            <Field label="Changement"><select value={lot.mode} onChange={(e) => setLot({ ...lot, mode: e.target.value, valeur: e.target.value === "coefficient" ? 1 : cibles[0]?.montant ?? 0 })}>
+              <option value="montant">Nouveau montant pour tous</option><option value="coefficient">Multiplier le montant par</option><option value="aucun">Ne pas changer le montant</option></select></Field>
+            {lot.mode !== "aucun" && <Field label={lot.mode === "montant" ? "Montant" : "Coefficient"} aide={lot.mode === "coefficient" ? "Ex. 0,5 pour la moitié, 1,1 pour +10 %" : undefined}>
+              <input type="number" step={lot.mode === "coefficient" ? 0.05 : 1} value={lot.valeur} onChange={(e) => setLot({ ...lot, valeur: Number(e.target.value) })} /></Field>}
+            <Field label="Note"><label><input type="checkbox" checked={lot.changerNote} onChange={(e) => setLot({ ...lot, changerNote: e.target.checked })} /> remplacer la note</label></Field>
+            {lot.changerNote && <Field label="Nouvelle note" large><input value={lot.note} onChange={(e) => setLot({ ...lot, note: e.target.value })} /></Field>}
+          </div>
+          <p className="aide">Les éléments des bulletins validés ne sont pas modifiés ; les bulletins en brouillon sont recalculés.</p>
+          <div className="modal-actions"><button className="btn primaire" disabled={lot.mode === "aucun" && !lot.changerNote} onClick={modifierLot}>Appliquer</button></div>
         </Modal>
       )}
     </>
@@ -214,6 +319,7 @@ export function PretsSalaries({ employeId }: { employeId?: number }) {
   const [tous, setTous] = useState(false);
   const { data, reload } = useLoad<any[]>(`/rh/paie/prets${qs({ employeId, tous })}`, [employeId, tous]);
   const [p, setP] = useState<any>(null);
+  const [ech, setEch] = useState<number | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const d = new Date();
   const contenu = (
@@ -231,8 +337,9 @@ export function PretsSalaries({ employeId }: { employeId?: number }) {
               {!employeId && <td><Link to={`/rh/employes/${x.employeId}`} onClick={(e) => e.stopPropagation()}>{x.employe}</Link></td>}
               <td>{x.type === "Avance" ? "Avance sur salaire" : "Prêt"}</td><td>{date(x.date)}</td><td className="num">{m3(x.montant)}</td><td className="num">{m3(x.mensualite)}</td>
               <td>{MOIS[x.debutRetenue % 100]} {Math.floor(x.debutRetenue / 100)}</td><td className="num">{m3(x.rembourse)}</td><td className="num"><b>{m3(x.reste)}</b>{x.solde && <span className="vert"> soldé</span>}</td>
-              <td>{x.motif}</td>
-              <td><button className="btn petit lien d-supprimer" onClick={(e) => { e.stopPropagation(); action(() => api.del(`/rh/paie/prets/${x.id}`), setErr, "Supprimer ?").then(reload); }}>✕</button></td>
+              <td>{x.motif}{x.moisReportes && <small className="aide" style={{ display: "block" }}>Reporté : {x.moisReportes.split(",").map((c: string) => `${MOIS[Number(c) % 100]} ${Math.floor(Number(c) / 100)}`).join(", ")}</small>}</td>
+              <td className="nowrap"><button className="btn petit lien" onClick={(e) => { e.stopPropagation(); setEch(x.id); }}>Échéancier</button>
+                <button className="btn petit lien d-supprimer" onClick={(e) => { e.stopPropagation(); action(() => api.del(`/rh/paie/prets/${x.id}`), setErr, "Supprimer ?").then(reload); }}>✕</button></td>
             </tr>
           ))}
           {data?.length === 0 && <tr><td colSpan={10} className="vide">Aucune avance ni prêt en cours.</td></tr>}
@@ -257,10 +364,11 @@ export function PretsSalaries({ employeId }: { employeId?: number }) {
           }}>Enregistrer</button></div>
         </Modal>
       )}
+      {ech && <EcheancierPret id={ech} onClose={() => setEch(null)} onChange={reload} />}
     </>
   );
   if (employeId) return contenu;
-  return <><PageHeader titre="Avances et prêts au personnel" /><Info>Les mensualités sont retenues automatiquement sur les bulletins à partir du mois choisi, jusqu'au remboursement complet (comptées sur les bulletins validés).</Info>{contenu}</>;
+  return <><PageHeader titre="Avances et prêts au personnel" /><Info>Les mensualités sont retenues automatiquement sur les bulletins à partir du mois choisi, jusqu'au remboursement complet (comptées sur les bulletins validés). L'échéancier permet de reporter une échéance et d'enregistrer un remboursement anticipé hors paie.</Info>{contenu}</>;
 }
 
 /** Onglet « Paie » de la fiche employé : éléments fixes, avances et prêts, bulletins. */
@@ -288,6 +396,8 @@ export function PaieEmploye({ employeId }: { employeId: number }) {
       </table>
       <h3>Avances et prêts</h3>
       <PretsSalaries employeId={employeId} />
+      <h3>Cessions, saisies et pensions</h3>
+      <CessionsSalaire employeId={employeId} />
       <h3>Bulletins</h3>
       <table className="table">
         <thead><tr><th>Mois</th><th className="num">Brut</th><th className="num">CNSS</th><th className="num">IRPP + CSS</th><th className="num">Net</th><th>Statut</th><th></th></tr></thead>
@@ -386,7 +496,16 @@ function TauxPaie() {
         {N("arrondiNet", "Arrondi du net", "0 = au millime ; 0,1 ; 1")}
         <Field label="Retenir les absences de la présence"><input {...b.check("retenirAbsences")} /></Field>
         <Field label="Payer les heures sup. de la présence"><input {...b.check("payerHeuresSup")} /></Field>
+        {N("majorationReposHebdo", "Jour de repos travaillé (%)")}
+        <Field label="Heures sup. de la présence à approuver" aide="Reprises dans Heures supplémentaires, payées une fois approuvées"><input {...b.check("validerHeuresSup")} /></Field>
+        {N("plafondHeuresSupAnnuel", "Alerte heures sup. / an", "0 = aucune alerte")}
       </div>
+      <h3>Cessions, saisies et oppositions</h3>
+      <div className="form-grille">
+        {N("quotiteCessible", "Quotité cessible (% du net)", "Plafond des cessions, saisies et oppositions ; pensions alimentaires hors plafond")}
+        {N("netMinimumProtege", "Net minimum laissé au salarié", "Après toutes les retenues de cessions ; 0 = aucun")}
+      </div>
+      <div className="aide">Réglez la quotité selon les textes et décisions qui s'appliquent à votre entreprise (avec votre conseil juridique).</div>
       <div className="filtres" style={{ marginTop: 14 }}><button className="btn primaire d-modifier" onClick={() => action(() => api.put("/rh/paie/parametres", p), setErr).then((r) => { if (r) { setOk(true); reload(); } })}>Enregistrer</button></div>
     </>
   );

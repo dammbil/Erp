@@ -7,8 +7,19 @@ using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Hosting.WindowsServices;
 
-var builder = WebApplication.CreateBuilder(args);
+// Installation Windows : lancé comme service Windows, le dossier de l'application (wwwroot, appsettings) est celui de l'exécutable.
+var builder = WebApplication.CreateBuilder(new WebApplicationOptions
+{
+    Args = args,
+    ContentRootPath = WindowsServiceHelpers.IsWindowsService() ? AppContext.BaseDirectory : null,
+});
+builder.Host.UseWindowsService(o => o.ServiceName = "ERP");
+// Fichier de configuration hors du dossier de l'application (installation Windows : chaîne de connexion, compte admin initial),
+// conservé lors des mises à jour.
+if (builder.Configuration["ERP_CONFIG_FILE"] is { Length: > 0 } fichierConfig)
+    builder.Configuration.AddJsonFile(fichierConfig, optional: true, reloadOnChange: false);
 var cfg = builder.Configuration;
 
 var cs = cfg.GetConnectionString("Erp")
@@ -22,11 +33,16 @@ builder.Services.AddScoped<TierService>();
 builder.Services.AddScoped<DocumentService>();
 builder.Services.AddScoped<BonStockService>();
 builder.Services.AddScoped<LocationService>();
+builder.Services.AddScoped<ContratService>();
+builder.Services.AddScoped<CommunicationService>();
+builder.Services.AddScoped<AssistantCreation>();
+builder.Services.AddHttpClient<PasserelleSms>(c => c.Timeout = TimeSpan.FromSeconds(45));
 builder.Services.AddHttpClient<DolibarrClient>();
 builder.Services.AddSingleton<EtatReprise>();
 builder.Services.AddSingleton<RepriseDolibarr>();
 builder.Services.AddHttpClient<Erp.Api.Services.Reprise.OdooClient>();
 builder.Services.AddSingleton<Erp.Api.Services.Reprise.MoteurReprise>();
+builder.Services.AddScoped<Erp.Api.Services.Reprise.ExcelDonnees>();
 builder.Services.AddScoped<ReglementService>();
 builder.Services.AddScoped<EfactureService>();
 builder.Services.AddHttpContextAccessor();
@@ -59,6 +75,8 @@ builder.Services.AddSingleton<Secrets>();
 builder.Services.AddHttpClient<TtnClient>(c => c.Timeout = TimeSpan.FromSeconds(60));
 builder.Services.AddHostedService<EfactureConsultationJob>();
 builder.Services.AddHostedService<ChargesRecurrentesJob>();
+builder.Services.AddHostedService<ContratsJob>();
+builder.Services.AddHostedService<CommunicationJob>();
 
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<Droits>();
@@ -84,7 +102,9 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
 builder.Services.AddAuthorization(o =>
     o.FallbackPolicy = new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build());
 
-builder.Services.AddDataProtection().SetApplicationName("erp");
+// Clés de chiffrement des secrets : dossier fixe si ERP_KEYS_DIR est défini (installation Windows), sinon emplacement par défaut.
+var dp = builder.Services.AddDataProtection().SetApplicationName("erp");
+if (cfg["ERP_KEYS_DIR"] is { Length: > 0 } dossierCles) dp.PersistKeysToFileSystem(new DirectoryInfo(dossierCles));
 
 var app = builder.Build();
 

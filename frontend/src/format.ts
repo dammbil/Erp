@@ -45,6 +45,7 @@ export function badgeClass(statut: string) {
       PartiellementRecu: "b-orange", Facture: "b-vert", NonGeneree: "b-gris", Erreur: "b-rouge", Recu: "b-vert", Cloture: "b-gris", EnComptage: "b-orange",
       Confirme: "b-bleu", EnCours: "b-orange", Termine: "b-vert", AFaire: "b-gris", Terminee: "b-vert",
       Actif: "b-vert", Suspendu: "b-orange", Sorti: "b-gris", Resilie: "b-rouge", Demandee: "b-orange", Approuvee: "b-vert", Refusee: "b-rouge",
+      EnRevue: "b-orange", Approuve: "b-bleu", EnVigueur: "b-vert", Expire: "b-rouge",
       Present: "b-vert", Retard: "b-orange", Absent: "b-rouge", Incomplet: "b-orange", Repos: "b-gris", Ferie: "b-bleu", Conge: "b-bleu", Absence: "b-bleu", NonPlanifie: "b-gris",
     } as Record<string, string>
   )[statut] ?? "b-gris";
@@ -74,6 +75,26 @@ export const UNITES_LOC: Record<string, string> = { Jour: "Jour", Semaine: "Sema
 export const PERIODICITES_LOC: Record<string, string> = {
   Mensuelle: "Mensuelle (fin de mois)", Hebdomadaire: "Hebdomadaire", Quotidienne: "Quotidienne", FinDeContrat: "En fin de contrat", Manuelle: "Manuelle",
 };
+/** Module Contrats (clients, fournisseurs, partenaires). */
+export const STATUTS_CONTRAT: Record<string, string> = {
+  Brouillon: "En rédaction", EnRevue: "En revue", Approuve: "Approuvé", EnVigueur: "En vigueur", Suspendu: "Suspendu",
+  Resilie: "Résilié", Expire: "Expiré", Annule: "Annulé",
+};
+export const NATURES_CONTRAT: Record<string, string> = { Client: "Client (nous fournissons)", Fournisseur: "Fournisseur (nous achetons)", Partenaire: "Partenaire", Autre: "Autre" };
+export const PERIODICITES_CONTRAT: Record<string, string> = {
+  Aucune: "Pas de facturation périodique", Unique: "Facturation unique", Mensuelle: "Mensuelle", Trimestrielle: "Trimestrielle",
+  Semestrielle: "Semestrielle", Annuelle: "Annuelle",
+};
+export const ECHEANCES_CONTRAT: Record<string, string> = { Obligation: "Obligation", Livraison: "Livraison", Paiement: "Paiement", Revision: "Révision", Rappel: "Rappel" };
+export const OBJETS_MESSAGE: Record<string, string> = {
+  Libre: "Message libre", Devis: "Devis", CommandeClient: "Commande client", Facture: "Facture", Avoir: "Avoir", RappelPaiement: "Rappel de paiement",
+  ConfirmationReglement: "Règlement reçu", BonLivraison: "Livraison", BonCommandeFournisseur: "Bon de commande fournisseur", DemandePrix: "Demande de prix",
+  Prospection: "Prospection", Contrat: "Contrat",
+};
+export const STATUTS_MESSAGE: Record<string, string> = { Brouillon: "Brouillon", EnAttente: "En attente", Envoye: "Envoyé", Echec: "Échec", Annule: "Annulé" };
+/** Couleur des badges de statut de message (classes partagées avec les autres statuts). */
+export const BADGE_MESSAGE: Record<string, string> = { Brouillon: "Brouillon", EnAttente: "EnCours", Envoye: "Paye", Echec: "Annule", Annule: "Annule" };
+export const LANGUES_MESSAGE: Record<string, string> = { fr: "Français", en: "English", ar: "العربية" };
 export const STATUTS_CTL: Record<string, string> = { Brouillon: "Brouillon", EnCours: "En cours", Termine: "Terminé", Annule: "Annulé" };
 export const qte = (v: number | null | undefined) => (v ?? 0).toLocaleString(locale, { maximumFractionDigits: 3 });
 export const pct = (v: number | null | undefined) => `${(v ?? 0).toLocaleString(locale, { maximumFractionDigits: 2 })} %`;

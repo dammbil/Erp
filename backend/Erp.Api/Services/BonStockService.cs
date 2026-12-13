@@ -271,6 +271,58 @@ public class BonStockService(ErpDbContext db, StockService stock, SequenceServic
 
     static bool SansCout(TypeMouvement t) => t is TypeMouvement.TransfertSortie or TypeMouvement.TransfertEntree or TypeMouvement.LocationSortie or TypeMouvement.LocationRetour;
 
+    /// <summary>
+    /// Modification d'une correction de stock validée : elle est annulée (mouvements contre-passés) puis recopiée en brouillon,
+    /// à modifier et revalider. Une correction déjà annulée est simplement recopiée.
+    /// </summary>
+    public async Task<BonStock> RouvrirCorrection(int id)
+    {
+        var b = await db.BonsStock.AsNoTracking().Include(x => x.Lignes).FirstOrDefaultAsync(x => x.Id == id) ?? throw new ErreurMetier("Bon introuvable.");
+        if (b.Type != TypeBonStock.Correction) throw new ErreurMetier("Seule une correction de stock se rouvre ainsi.");
+        if (b.Statut == StatutBonStock.Brouillon) return b;
+        if (b.Statut == StatutBonStock.Valide) await Annuler(id, "rouverte pour modification");
+        var copie = new BonStock
+        {
+            Type = b.Type, Date = b.Date, DepotId = b.DepotId, ZoneId = b.ZoneId, Motif = b.Motif, StockInitial = b.StockInitial, Reference = b.Reference,
+            Notes = $"Reprend la correction {b.Numero}", BonOrigineId = b.Id, CreePar = acces.Login,
+            Lignes = b.Lignes.OrderBy(l => l.Ordre).Select(l => new LigneBonStock
+            {
+                Ordre = l.Ordre, ArticleId = l.ArticleId, CodeArticle = l.CodeArticle, Designation = l.Designation, Unite = l.Unite, Quantite = l.Quantite, Sens = l.Sens,
+                DepotId = l.DepotId, ZoneId = l.ZoneId, LotId = l.LotId, NumeroLot = l.NumeroLot, DateExpiration = l.DateExpiration, NumerosSerie = l.NumerosSerie,
+                CoutUnitaire = l.CoutUnitaire, Motif = l.Motif,
+            }).ToList(),
+        };
+        db.BonsStock.Add(copie);
+        await db.SaveChangesAsync();
+        return copie;
+    }
+
+    /// <summary>
+    /// Suppression d'une correction de stock validée ou annulée : une correction validée est d'abord annulée (le stock revient à son
+    /// état d'avant), puis la correction et ses mouvements (aller et retour, sans effet sur les quantités) sont supprimés.
+    /// </summary>
+    public async Task SupprimerCorrection(int id)
+    {
+        var b = await db.BonsStock.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id) ?? throw new ErreurMetier("Bon introuvable.");
+        if (b.Type is not (TypeBonStock.Correction or TypeBonStock.Livraison or TypeBonStock.RetourClient))
+            throw new ErreurMetier("Seuls une correction de stock, un bon de livraison ou un retour client se suppriment ainsi (sinon : annuler le bon).");
+        if (b.Statut == StatutBonStock.Brouillon) { await Supprimer(id); return; }
+        if (b.FactureId != null || b.Statut == StatutBonStock.Facture)
+            throw new ErreurMetier("Ce bon est repris sur une facture : supprimez ou rouvrez d'abord la facture (ou établissez un avoir et un bon de retour).");
+        if (b.Type == TypeBonStock.Livraison && await db.BonsStock.AnyAsync(x => x.BonOrigineId == id && x.Type == TypeBonStock.RetourClient && x.Statut != StatutBonStock.Annule))
+            throw new ErreurMetier("Un bon de retour client reprend cette livraison : supprimez-le ou annulez-le d'abord.");
+        if (await db.LignesDocument.AnyAsync(l => l.LigneBonStockId != null && db.LignesBonStock.Any(x => x.Id == l.LigneBonStockId && x.BonStockId == id)))
+            throw new ErreurMetier("Ce bon est repris sur un brouillon de facture : retirez-le d'abord de la facture.");
+        if (b.Statut == StatutBonStock.Valide) await Annuler(id, "supprimée");
+        await using var tx = await db.Database.BeginTransactionAsync();
+        await db.Mouvements.Where(m => m.BonStockId == id).ExecuteDeleteAsync();
+        foreach (var copie in await db.BonsStock.Where(x => x.BonOrigineId == id).ToListAsync()) copie.BonOrigineId = null;
+        var bon = await db.BonsStock.Include(x => x.Lignes).FirstAsync(x => x.Id == id);
+        db.BonsStock.Remove(bon);
+        await db.SaveChangesAsync();
+        await tx.CommitAsync();
+    }
+
     /// <summary>Annulation d'un bon validé : contre-mouvement de chaque mouvement passé par le bon (dans l'ordre inverse).</summary>
     public async Task<BonStock> Annuler(int id, string? motif)
     {

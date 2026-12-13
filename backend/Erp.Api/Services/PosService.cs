@@ -6,7 +6,8 @@ using Microsoft.EntityFrameworkCore;
 namespace Erp.Api.Services;
 
 public record LigneTicketSaisie(int ArticleId, decimal Quantite, decimal? PrixUnitaireTtc, decimal RemisePct, string? NumerosSerie);
-public record PaiementTicketSaisie(int ModePaiementId, decimal Montant, string? Reference, int? BanqueId = null, string? Tireur = null, DateOnly? DateEcheance = null);
+public record PaiementTicketSaisie(int ModePaiementId, decimal Montant, string? Reference, int? BanqueId = null, string? Tireur = null, DateOnly? DateEcheance = null,
+    int? CompteBanqueId = null);
 public record TicketSaisie(int? TierId, int? CaisseId, string? Notes, List<LigneTicketSaisie> Lignes, List<PaiementTicketSaisie> Paiements, int? DepotId = null,
     decimal RemiseGlobalePct = 0, int? RemplaceTicketId = null);
 public record OuvertureSession(decimal FondInitial, int? CaisseFondId);
@@ -17,14 +18,17 @@ public record RemiseSession(int CaisseId);
 /// <summary>Modification sur place d'un ticket : nouvelles lignes ; complément payé (session ouverte) ou caisse de règlement (session clôturée).</summary>
 public record ModificationTicketSaisie(List<LigneTicketSaisie> Lignes, decimal RemiseGlobalePct, int? TierId, string? Notes,
     List<PaiementTicketSaisie>? Paiements, int? CaisseId, string? Motif);
-public record ReceptionSession(bool Accepter, List<MontantMode>? Recus, string? Motif, string? Notes, List<int>? PaiementsRecus = null);
+/// <summary>Compte bancaire choisi (ou corrigé) à la réception pour un paiement par carte.</summary>
+public record CompteCarte(int PaiementId, int CompteBanqueId);
+public record ReceptionSession(bool Accepter, List<MontantMode>? Recus, string? Motif, string? Notes, List<int>? PaiementsRecus = null,
+    List<CompteCarte>? ComptesCartes = null);
 
 /// <summary>
 /// Point de vente : validation d'un ticket en une transaction (numéro, sortie de stock du dépôt du POS, espèces en caisse),
 /// annulation (retour en stock et retrait de caisse), rapport journalier.
 /// </summary>
 public class PosService(ErpDbContext db, SequenceService sequences, StockService stock, CaisseService caisses, AccesDepots acces, Droits droits,
-    IHttpContextAccessor http)
+    IHttpContextAccessor http, BanqueService banque)
 {
     int UtilisateurId => int.TryParse(http.HttpContext?.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, out var v) ? v : 0;
 
@@ -81,7 +85,7 @@ public class PosService(ErpDbContext db, SequenceService sequences, StockService
 
         // Client : fiche choisie, client comptant du paramétrage, ou « Client comptant »
         var tierId = s.TierId ?? p.PosClientId;
-        var client = tierId == null ? null : await db.Tiers.AsNoTracking().FirstOrDefaultAsync(t => t.Id == tierId);
+        var client = tierId == null ? null : await db.Tiers.AsNoTracking().Include(t => t.RegimeFiscal).FirstOrDefaultAsync(t => t.Id == tierId);
 
         var t = new TicketPos
         {
@@ -89,7 +93,7 @@ public class PosService(ErpDbContext db, SequenceService sequences, StockService
             Utilisateur = acces.Login, DateHeure = DateTime.UtcNow, Date = DateOnly.FromDateTime(DateTime.Now),
             SessionPosId = session.Id, RemiseGlobalePct = s.RemiseGlobalePct, RemplaceId = ancien?.Id, Lignes = lignesT
         };
-        PosCalculs.Totaliser(t);
+        PosCalculs.Totaliser(t, p, client != null && !client.AppliqueTimbre);
 
         // Paiements
         var (paiements, recu, rendu) = await ConstruirePaiements(t.TotalTtc, s.Paiements);
@@ -161,6 +165,7 @@ public class PosService(ErpDbContext db, SequenceService sequences, StockService
     {
         var modes = await db.ModesPaiement.AsNoTracking().ToDictionaryAsync(m => m.Id);
         var pays = saisie.Where(x => x.Montant > 0).ToList();
+        var comptes = await db.ComptesBanque.AsNoTracking().Where(c => c.Actif).Select(c => c.Id).ToListAsync();
         if (pays.Count == 0 && aPayer > 0) throw new ErreurMetier("Indiquez le paiement.");
         if (pays.Any(x => !modes.ContainsKey(x.ModePaiementId))) throw new ErreurMetier("Mode de paiement inconnu.");
         foreach (var x in pays)
@@ -169,6 +174,9 @@ public class PosService(ErpDbContext db, SequenceService sequences, StockService
             if (m.Cheque && (string.IsNullOrWhiteSpace(x.Reference) || x.BanqueId == null))
                 throw new ErreurMetier("Chèque : indiquez la banque et le n° du chèque.");
             if (m.Carte && string.IsNullOrWhiteSpace(x.Reference)) throw new ErreurMetier("Carte bancaire : indiquez le n° d'autorisation.");
+            // Carte : compte bancaire de la société crédité (pour l'écriture de banque), dès qu'un compte est déclaré
+            if (m.Carte && comptes.Count > 0 && (x.CompteBanqueId == null || !comptes.Contains(x.CompteBanqueId.Value)))
+                throw new ErreurMetier("Carte bancaire : choisissez le compte bancaire crédité.");
             if (m.NecessiteReference && string.IsNullOrWhiteSpace(x.Reference)) throw new ErreurMetier($"{m.Libelle} : la référence est obligatoire.");
         }
         var especes = pays.Where(x => modes[x.ModePaiementId].Especes).Sum(x => x.Montant);
@@ -183,7 +191,8 @@ public class PosService(ErpDbContext db, SequenceService sequences, StockService
             if (m > 0) res.Add(new PaiementTicket
             {
                 ModePaiementId = x.ModePaiementId, Montant = m, Reference = x.Reference?.Trim(), BanqueId = modes[x.ModePaiementId].Cheque ? x.BanqueId : null,
-                Tireur = string.IsNullOrWhiteSpace(x.Tireur) ? null : x.Tireur.Trim(), DateEcheance = x.DateEcheance
+                Tireur = string.IsNullOrWhiteSpace(x.Tireur) ? null : x.Tireur.Trim(), DateEcheance = x.DateEcheance,
+                CompteBanqueId = modes[x.ModePaiementId].Carte ? x.CompteBanqueId : null
             });
         }
         return (res, Montant.A3(especes + autres), rendu);
@@ -233,8 +242,10 @@ public class PosService(ErpDbContext db, SequenceService sequences, StockService
         var (lignes, articles) = await ConstruireLignes(p, s.Lignes, s.RemiseGlobalePct);
         var ancienContenu = Contenu(t.Lignes);
         var ancienTotal = t.TotalTtc;
+        var clientModif = await db.Tiers.AsNoTracking().Include(x => x.RegimeFiscal).FirstOrDefaultAsync(x => x.Id == (s.TierId ?? t.TierId));
+        var exonere = clientModif != null && !clientModif.AppliqueTimbre;
         var essai = new TicketPos { RemiseGlobalePct = s.RemiseGlobalePct, Lignes = lignes };
-        PosCalculs.Totaliser(essai);
+        PosCalculs.Totaliser(essai, p, exonere);
         var difference = Montant.A3(essai.TotalTtc - ancienTotal);
 
         // Règlement de la différence, contrôlé avant toute écriture
@@ -312,7 +323,7 @@ public class PosService(ErpDbContext db, SequenceService sequences, StockService
             t.TierId = client.Id; t.ClientNom = client.RaisonSociale;
         }
         if (s.Notes != null) t.Notes = s.Notes;
-        PosCalculs.Totaliser(t);
+        PosCalculs.Totaliser(t, p, exonere);
         t.NbModifications++;
         t.ModifieLe = DateTime.UtcNow;
 
@@ -472,6 +483,20 @@ public class PosService(ErpDbContext db, SequenceService sequences, StockService
         // Pointage des chèques et talons transmis avec la session
         var pieces = await PiecesSession(session.Id).ToListAsync();
         foreach (var x in pieces) x.Recu = s.PaiementsRecus == null || s.PaiementsRecus.Contains(x.Id);
+        // Cartes : compte bancaire choisi ou corrigé à la réception ; obligatoire dès qu'un compte est déclaré
+        var comptesActifs = await db.ComptesBanque.AsNoTracking().Where(c => c.Actif).Select(c => c.Id).ToListAsync();
+        var modesCarte = await db.ModesPaiement.AsNoTracking().Where(m => m.Carte).Select(m => m.Id).ToListAsync();
+        foreach (var x in pieces.Where(p => modesCarte.Contains(p.ModePaiementId)))
+        {
+            var choix = s.ComptesCartes?.FirstOrDefault(c => c.PaiementId == x.Id);
+            if (choix != null)
+            {
+                if (!comptesActifs.Contains(choix.CompteBanqueId)) throw new ErreurMetier("Compte bancaire introuvable ou inactif.");
+                x.CompteBanqueId = choix.CompteBanqueId;
+            }
+            if (x.Recu == true && x.CompteBanqueId == null && comptesActifs.Count > 0)
+                throw new ErreurMetier("Choisissez le compte bancaire crédité pour chaque paiement par carte reçu.");
+        }
         session.Statut = StatutSessionPos.Receptionnee;
         session.ReceptionneePar = acces.Login;
         session.ReceptionneeLe = DateTime.UtcNow;
@@ -480,6 +505,11 @@ public class PosService(ErpDbContext db, SequenceService sequences, StockService
         var especes = session.Modes.Where(m => m.ModePaiement!.Especes).Sum(m => m.Recu ?? 0);
         if (caisseActive && especes > 0)
             await caisses.MouvementSession(caisse, session, especes, $"Session {session.Numero} ({session.Utilisateur}) — espèces reçues");
+        // Cartes reçues : une écriture par compte bancaire crédité
+        foreach (var g in pieces.Where(p => p.Recu == true && p.CompteBanqueId != null && modesCarte.Contains(p.ModePaiementId)).GroupBy(p => p.CompteBanqueId!.Value))
+            banque.Ecrire(g.Key, DateOnly.FromDateTime(DateTime.Today), TypeMouvementBanque.EncaissementCarte, g.Sum(p => p.Montant), session.Numero,
+                $"Session {session.Numero} ({session.Utilisateur}) — cartes bancaires ({g.Count()})", string.Join(", ", g.Select(p => p.Reference)), sessionPosId: session.Id);
+        await db.SaveChangesAsync();
         await tx.CommitAsync();
         return session;
     }
@@ -559,7 +589,8 @@ public class PosService(ErpDbContext db, SequenceService sequences, StockService
             Utilisateur = utilisateur, Nombre = await valides.CountAsync(),
             Premier = await valides.OrderBy(t => t.Id).Select(t => t.Numero).FirstOrDefaultAsync(),
             Dernier = await valides.OrderByDescending(t => t.Id).Select(t => t.Numero).FirstOrDefaultAsync(),
-            TotalTtc = lignes.Sum(l => l.MontantTtc), TotalHt = lignes.Sum(l => l.MontantHt), TotalTva = lignes.Sum(l => l.MontantTva),
+            Timbre = await valides.SumAsync(t => (decimal?)t.Timbre) ?? 0,
+            TotalTtc = lignes.Sum(l => l.MontantTtc) + (await valides.SumAsync(t => (decimal?)t.Timbre) ?? 0), TotalHt = lignes.Sum(l => l.MontantHt), TotalTva = lignes.Sum(l => l.MontantTva),
             TotalRemise = lignes.Sum(l => l.MontantRemise),
             Tva = PosCalculs.RecapTva(lignes).Select(x => new { x.Taux, x.Ht, x.Tva, x.Ttc }),
             Paiements = paiements, Annules = annules,

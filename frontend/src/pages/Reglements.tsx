@@ -1,3 +1,4 @@
+import { BoutonMessage } from "../components/EnvoiMessage";
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { EditeurEcheancier, LigneEcheance, calculerEcheancier } from "./Traites";
@@ -112,13 +113,35 @@ export function ReglementForm() {
     const n: Record<number, { montant: number; retenue: number }> = {};
     for (const f of choix) {
       let ret = 0;
-      if (tauxId) ret = (await api.get(`/reglements/retenue${qs({ factureId: f.id, tauxRetenueId: tauxId, totalPaiement: total })}`)).montant;
+      if (tauxId) ret = (await api.get(`/reglements/retenue${qs({ factureId: f.id, tauxRetenueId: tauxId, totalPaiement: total, reste: f.resteAPayer })}`)).montant;
       ret = Math.min(ret, f.resteAPayer);
       n[f.id] = { montant: r3(f.resteAPayer - ret), retenue: ret };
     }
     setImp(n);
     setR((x: any) => ({ ...x, tauxRetenueId: tauxId, montant: r3(Object.values(n).reduce((s, x) => s + x.montant, 0)),
       montantRetenue: r3(Object.values(n).reduce((s, x) => s + x.retenue, 0)) }));
+  }
+
+  /**
+   * Encaissement partiel saisi sur une facture : la retenue est recalculée sur ce montant (et non sur toute la facture),
+   * sans dépasser le reste à payer.
+   */
+  async function majEncaisse(f: any, montant: number) {
+    const n = { ...imp, [f.id]: { ...imp[f.id], montant } };
+    setImp(n);
+    setR((x: any) => ({ ...x, montant: r3(Object.values(n).reduce((s, x) => s + x.montant, 0)) }));
+    let ret = 0;
+    if (r.tauxRetenueId && montant > 0) {
+      const total = r3(Object.values(n).reduce((s, x) => s + x.montant, 0));
+      ret = (await api.get(`/reglements/retenue${qs({ factureId: f.id, tauxRetenueId: r.tauxRetenueId, totalPaiement: total, part: montant })}`)).montant;
+      ret = Math.max(0, Math.min(ret, r3(f.resteAPayer - montant)));
+    }
+    setImp((cur) => {
+      if (!cur[f.id] || cur[f.id].montant !== montant) return cur;   // saisie plus récente : on garde
+      const m = { ...cur, [f.id]: { ...cur[f.id], retenue: ret } };
+      setR((x: any) => ({ ...x, montantRetenue: r3(Object.values(m).reduce((s, x) => s + x.retenue, 0)) }));
+      return m;
+    });
   }
 
   async function selectionner(f: any, coche: boolean, tauxId = r.tauxRetenueId) {
@@ -174,6 +197,7 @@ export function ReglementForm() {
       <PageHeader titre={edition ? `Règlement ${existant?.numero ?? ""}` : parTraites ? "Encaissement par traites" : "Nouveau règlement"}>
         <button className="btn" onClick={() => nav(retour)}>{edition ? "Fermer" : "Annuler"}</button>
         {edition && existant && !verrou && <button className="btn danger d-supprimer" onClick={supprimer}>Supprimer</button>}
+        {edition && existant && <BoutonMessage libelle="✉ Remercier…" objet="ConfirmationReglement" tierId={existant.tierId} sourceType="Reglement" sourceId={existant.id} />}
         {!verrou && <button className={`btn primaire ${edition ? "d-modifier" : ""}`} onClick={enregistrer}>{parTraites ? `Créer les ${traites.length} traite(s)` : "Enregistrer"}</button>}
       </PageHeader>
       <Erreur msg={err} />
@@ -188,7 +212,10 @@ export function ReglementForm() {
           <Field label="Banque"><select {...b.select("banqueId")}><Options items={l?.banques} label="nom" /></select></Field>
           <Field label="Date d'échéance (chèque)"><input {...b.date("dateEcheance")} /></Field>
         </>}
-        <Field label={parTraites ? "Montant couvert par traites" : "Montant encaissé"}><input {...b.num("montant")} /></Field>
+        <Field label={parTraites ? "Montant couvert par traites" : "Montant encaissé"}>{Object.keys(imp).length === 1
+          // Une seule facture cochée : le montant saisi est l'encaissement de cette facture (retenue recalculée dessus)
+          ? <input type="number" step="any" value={r.montant} onChange={(e) => { const f = factures.find((x) => imp[x.id]); if (f) majEncaisse(f, Number(e.target.value)); }} />
+          : <input {...b.num("montant")} />}</Field>
         <Field label="Taux de retenue à la source">
           <select value={r.tauxRetenueId ?? ""} onChange={(e) => {
             const t = e.target.value ? Number(e.target.value) : null;
@@ -205,7 +232,7 @@ export function ReglementForm() {
       {tier && (
         <div className="carte">
           <h2>Factures à régler</h2>
-          <p className="aide">Sans sélection, le montant est réparti automatiquement sur les factures les plus anciennes.</p>
+          <p className="aide">Sans sélection, le montant est réparti automatiquement sur les factures les plus anciennes. Pour un encaissement partiel, saisissez le montant encaissé sur la facture : la retenue à la source est calculée sur ce montant.</p>
           <table className="table edit">
             <thead><tr><th></th><th>Facture</th><th>Date</th><th>Échéance</th><th className="num">TTC</th><th className="num">Reste</th><th style={{ width: 130 }}>Encaissé</th><th style={{ width: 130 }}>Retenue</th></tr></thead>
             <tbody>
@@ -214,10 +241,7 @@ export function ReglementForm() {
                   <td><input type="checkbox" checked={!!imp[f.id]} onChange={(e) => selectionner(f, e.target.checked)} /></td>
                   <td><a href={`/documents/voir/${f.id}`} target="_blank" rel="noreferrer" title="Ouvrir la facture (nouvel onglet)">{f.numero}</a></td><td>{date(f.date)}</td><td>{date(f.dateEcheance)}</td>
                   <td className="num">{money(f.totalTtc)}</td><td className="num">{money(f.resteAPayer)}</td>
-                  <td>{imp[f.id] && <input type="number" step="any" value={imp[f.id].montant} onChange={(e) => {
-                    const n = { ...imp, [f.id]: { ...imp[f.id], montant: Number(e.target.value) } }; setImp(n);
-                    setR({ ...r, montant: r3(Object.values(n).reduce((s, x) => s + x.montant, 0)) });
-                  }} />}</td>
+                  <td>{imp[f.id] && <input type="number" step="any" value={imp[f.id].montant} onChange={(e) => majEncaisse(f, Number(e.target.value))} />}</td>
                   <td>{imp[f.id] && <input type="number" step="any" value={imp[f.id].retenue} onChange={(e) => {
                     const n = { ...imp, [f.id]: { ...imp[f.id], retenue: Number(e.target.value) } }; setImp(n);
                     setR({ ...r, montantRetenue: r3(Object.values(n).reduce((s, x) => s + x.retenue, 0)) });

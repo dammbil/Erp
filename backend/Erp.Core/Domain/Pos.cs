@@ -22,6 +22,8 @@ public class TicketPos : Entity
     public decimal TotalHt { get; set; }
     public decimal TotalTva { get; set; }
     public decimal TotalRemise { get; set; }
+    /// <summary>Timbre du ticket (paramétrage du POS), compris dans le total TTC.</summary>
+    public decimal Timbre { get; set; }
     public decimal TotalTtc { get; set; }
     /// <summary>Total des paiements remis par le client (espèces comprises avant rendu).</summary>
     public decimal MontantRecu { get; set; }
@@ -104,6 +106,9 @@ public class PaiementTicket : Entity
     public Banque? Banque { get; set; }
     public string? Tireur { get; set; }
     public DateOnly? DateEcheance { get; set; }
+    /// <summary>Carte bancaire (et autres modes encaissés en banque) : compte bancaire de la société crédité.</summary>
+    public int? CompteBanqueId { get; set; }
+    public CompteBanque? CompteBanque { get; set; }
     /// <summary>Pointé à la réception de la session (chèque ou talon reçu) ; null = pas encore réceptionné.</summary>
     public bool? Recu { get; set; }
 }

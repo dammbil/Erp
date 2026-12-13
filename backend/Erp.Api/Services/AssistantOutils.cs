@@ -63,6 +63,7 @@ public class AssistantOutils(ErpDbContext db, AccesDepots acces, Droits droits)
         "lots_expiration" => await LotsExpiration(a),
         "traites" => await Traites(a),
         "contrats_echeance" => await ContratsEcheance(a),
+        "contrats_commerciaux" => await ContratsCommerciaux(a),
         "resume" => await Resume(a),
         "compte_courant" => await CompteCourant(a),
         "etat_caisse" => await EtatCaisse(a),
@@ -566,6 +567,29 @@ public class AssistantOutils(ErpDbContext db, AccesDepots acces, Droits droits)
         return new(T("Contrats à échéance"), l.Count == 0 ? T("Aucun contrat ni période d'essai n'arrive à échéance dans les 60 jours.")
                 : F($"{l.Count(x => x.DateFin <= horizon)} contrat(s) et {l.Count(x => x.FinPeriodeEssai >= auj && x.FinPeriodeEssai <= horizon)} période(s) d'essai arrivent à échéance dans les 60 jours."),
             [T("Contrat"), T("Employé"), T("Type"), T("Fin du contrat"), T("Fin d'essai")], l.Select(x => new object?[] { x.Numero, x.E, T(x.Type.ToString()), x.DateFin, x.FinPeriodeEssai }).ToList(), "/rh/employes");
+    }
+
+    async Task<ResultatOutil> ContratsCommerciaux(ArgsOutil a)
+    {
+        var auj = DateOnly.FromDateTime(DateTime.Today);
+        var horizon = auj.AddDays(60);
+        var q = db.ContratsCommerciaux.AsNoTracking().Where(c => c.ContratParentId == null);
+        if (!string.IsNullOrWhiteSpace(a.Recherche))
+        {
+            var s = a.Recherche.Trim().ToLower();
+            q = q.Where(c => c.Tier!.RaisonSociale.ToLower().Contains(s) || c.Objet.ToLower().Contains(s) || (c.Numero ?? "").ToLower().Contains(s));
+        }
+        var vigueur = await q.CountAsync(c => c.Statut == StatutContratCommercial.EnVigueur);
+        var expires = await q.CountAsync(c => c.Statut == StatutContratCommercial.Expire);
+        var revue = await q.CountAsync(c => c.Statut == StatutContratCommercial.EnRevue);
+        var l = await q.Where(c => (c.Statut == StatutContratCommercial.EnVigueur && c.DateFin != null && c.DateFin <= horizon) || c.Statut == StatutContratCommercial.Expire)
+            .OrderBy(c => c.DateFin).Take(a.Limite + 10)
+            .Select(c => new { c.Numero, T = c.Tier!.RaisonSociale, c.Objet, c.DateFin, c.PreavisJours, c.ReconductionTacite, c.Statut }).ToListAsync();
+        var proches = l.Count(x => x.Statut == StatutContratCommercial.EnVigueur);
+        return new(T("Contrats"), F($"{vigueur} contrat(s) en vigueur ; {proches} arrivent à échéance dans les 60 jours, {expires} expiré(s) à renouveler, {revue} en attente d'approbation."),
+            [T("Contrat"), T("Cocontractant"), T("Objet"), T("Échéance"), T("Préavis avant le"), T("Reconduction")],
+            l.Select(x => new object?[] { x.Numero, x.T, x.Objet, x.DateFin, x.DateFin?.AddDays(-x.PreavisJours), x.Statut == StatutContratCommercial.Expire ? T("Expiré") : x.ReconductionTacite ? T("Tacite") : T("Non") }).ToList(),
+            "/contrats?echeance=60");
     }
 
     async Task<ResultatOutil> Resume(ArgsOutil a)

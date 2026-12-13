@@ -181,6 +181,13 @@ Eq(0m, CalculAchat.Retenue(rs15, petite, petite.TotalTtc).Retenue, "pas de reten
 Eq(Montant.A3(petite.TotalTtc * 1.5m / 100), CalculAchat.Retenue(rs15, petite, petite.TotalTtc, 2014.6m).Retenue, "retenue : seuil atteint par le total du paiement");
 Eq(9.003m, CalculDocument.CalculerRetenue(rs15, 504.37m, 95.83m, 600.2m, 2014.6m), "retenue client : 1,5 % d'une facture de 600,200 réglée avec d'autres (total ≥ 1 000)");
 Eq(0m, CalculDocument.CalculerRetenue(rs15, 504.37m, 95.83m, 600.2m, 600.2m), "retenue client : facture seule sous le seuil");
+Eq(84m, CalculDocument.CalculerRetenuePart(rs15, 13193.277m, 2506.723m, 15700m, 5600m), "retenue client : encaissement partiel de 5 600 sur une facture de 15 700 → 1,5 % de 5 600");
+var rs1 = new TauxRetenue { Taux = 1m, Base = BaseRetenue.TTC, Seuil = 1000m };
+Eq(97.376m, CalculDocument.CalculerRetenueSolde(rs1, 33136.712m, 2957.235m, 36094.947m, 9834.947m), "retenue client : solde de 9 834,947 après deux encaissements → encaissé 9 737,571 + 1 % = reste");
+var pTimbre = new Parametres { PosTimbreActif = true, PosTimbreMontant = 0.1m, PosTimbreSeuil = 5m };
+Eq(0.1m, PosCalculs.Timbre(pTimbre, 12.5m, false), "POS : timbre de 100 millimes au-dessus du seuil");
+Eq(0m, PosCalculs.Timbre(pTimbre, 4.9m, false), "POS : pas de timbre sous le seuil du ticket");
+Eq(0m, PosCalculs.Timbre(pTimbre, 12.5m, true), "POS : client exonéré de timbre");
 Eq(11.000m, CalculAchat.AjusterCmup(10, 50, 50, 1), "écart de prix sur stock intact");
 Eq(10.200m, CalculAchat.AjusterCmup(10, 50, 10, 1), "écart réparti sur le stock");
 Eq(10.000m, CalculAchat.AjusterCmup(10, 0, 10, 1), "stock consommé : pas d'ajustement");
@@ -426,6 +433,54 @@ Eq(true, netOk, "TEJ net servi = TTC − RS");
     Eq(true, Math.Abs(inv.Base - 1500m) <= 0.002m && inv.Resultat.NetAPayer == 1189.706m, "Paie : net → brut retrouve 1 500 (au millime)");
     var inv2 = PaieTunisie.BrutPourNet(pp, fam, 2000m, [new("NS", "Transport non soumis", TypeRubrique.Gain, 50, false, false)]);
     Eq(true, inv2.Resultat.NetAPayer >= 2000m && inv2.Resultat.NetAPayer < 2000.002m, "Paie : net → brut au millime avec famille et indemnité non soumise");
+
+    // ---------------------------------------------------------------- Prime en mois de salaire net
+    {
+        var sitP = new SituationPaie(true, [new EnfantCalcul(), new EnfantCalcul()], 0, "Cdi", 0.5m);
+        List<ElementCalcul> baseP = [new("SB", "Salaire de base", TypeRubrique.Gain, 2000m, true, true)];
+        var netMois = PaieTunisie.Calculer(pp, sitP, baseP).NetAPayer;
+        var primeB = PrimeNette.BrutPour(els => PaieTunisie.Calculer(pp, sitP, els), baseP, netMois);
+        var avec = PaieTunisie.Calculer(pp, sitP, [.. baseP, new("13M", "13e mois", TypeRubrique.Gain, primeB, true, true, Exceptionnelle: true)]).NetAPayer;
+        Eq(netMois * 2, avec, "Prime nette : un mois de net en plus, au millime");
+        Eq(true, primeB > netMois, "Prime nette : prime brute supérieure au net visé");
+    }
+
+    // ---------------------------------------------------------------- Classeur Excel
+    var octets = Xlsx.Ecrire([new FeuilleXlsx("Tiers", [new("Code"), new("Raison sociale", 30), new("Créé le", 12, "date"), new("Plafond", 12, "montant"), new("Client")],
+        [["00123", "Société <A & B>", new DateOnly(2026, 12, 10), 1500.5m, true], [null, "Sans code", null, 0m, false]])]);
+    var lu = Xlsx.Lire(new MemoryStream(octets));
+    var (ent, lignesXl) = lu[0].Tableau();
+    Eq("Tiers", lu[0].Nom, "Excel : nom de feuille relu");
+    Eq("raisonsociale", ent[1], "Excel : en-tête normalisé (sans accents ni espaces)");
+    Eq("00123", lignesXl[0]["code"], "Excel : code texte conservé avec ses zéros");
+    Eq("Société <A & B>", lignesXl[0]["raisonsociale"], "Excel : caractères spéciaux relus");
+    Eq("2026-12-10", lignesXl[0]["creele"], "Excel : date relue au format ISO");
+    Eq("1500.5", lignesXl[0]["plafond"], "Excel : nombre relu");
+    Eq("Oui", lignesXl[0]["client"], "Excel : booléen écrit Oui / Non");
+    Eq(2, lignesXl.Count, "Excel : deux lignes de données");
+    Eq(46366.0, Xlsx.SerieExcel(new DateTime(2026, 12, 10)), "Excel : numéro de série d'une date");
+
+    // ---------------------------------------------------------------- Retenues sur salaire
+    var rep = RetenuesSalaire.Repartir(1000m, 50m, 0m, [
+        new(1, TypeCession.CessionVolontaire, new DateOnly(2026, 1, 1), 300m, null),
+        new(2, TypeCession.SaisieArret, new DateOnly(2026, 2, 1), 400m, 1000m),
+        new(3, TypeCession.PensionAlimentaire, new DateOnly(2026, 3, 1), 200m, null)]);
+    Eq(200m, rep.First(x => x.Id == 3).Montant, "Cessions : pension alimentaire retenue en premier, hors plafond");
+    Eq(400m, rep.First(x => x.Id == 2).Montant, "Cessions : saisie-arrêt avant la cession volontaire");
+    Eq(100m, rep.First(x => x.Id == 1).Montant, "Cessions : cession volontaire limitée au reste de la quotité (50 % de 1 000)");
+    Eq(200m, rep.First(x => x.Id == 1).NonRetenu, "Cessions : part non retenue faute de quotité");
+    var rep2 = RetenuesSalaire.Repartir(500m, 50m, 400m, [new(1, TypeCession.PensionAlimentaire, new DateOnly(2026, 1, 1), 300m, null)]);
+    Eq(100m, rep2[0].Montant, "Cessions : net minimum protégé laissé au salarié");
+    Eq(50m, RetenuesSalaire.Repartir(1000m, 50m, 0m, [new(1, TypeCession.CessionVolontaire, new DateOnly(2026, 1, 1), 300m, 50m)])[0].Montant, "Cessions : limitée au reste dû");
+    Eq(6, RetenuesSalaire.JoursOuvrables(new DateOnly(2026, 12, 7), new DateOnly(2026, 12, 13)), "Mise à pied : 6 jours ouvrables du lundi au dimanche");
+    Eq(5, RetenuesSalaire.JoursOuvrables(new DateOnly(2026, 12, 7), new DateOnly(2026, 12, 13), new HashSet<DateOnly> { new(2026, 12, 8) }), "Mise à pied : jour férié exclu");
+    Eq(25m, RetenuesSalaire.Majoration(pp, CategorieHeuresSup.Complementaires, 40), "Heures sup. : complémentaires à 25 %");
+    Eq(100m, RetenuesSalaire.Majoration(pp, CategorieHeuresSup.ReposHebdomadaire, 48), "Heures sup. : jour de repos à 100 %");
+    Eq(60m, RetenuesSalaire.Majoration(pp, CategorieHeuresSup.Supplementaires, 48, 60m), "Heures sup. : majoration propre");
+    var echPret = RetenuesSalaire.Echeancier(1000m, 300m, 202611, c => c == 202612);
+    Eq(4, echPret.Count, "Prêt : 4 échéances pour 1 000 à 300 / mois");
+    Eq(202701, echPret[1].Mois, "Prêt : mois reporté sauté");
+    Eq(100m, echPret[3].Montant, "Prêt : dernière échéance ajustée au reste");
 }
 
 
@@ -582,6 +637,99 @@ Eq(75m, StockCalculs.NouveauCmup(1, 100, 2, 62.5m), "CMUP exact : 1 × 100 + 2 �
         var mal = dico.Where(x => System.Text.RegularExpressions.Regex.Matches(x.Key, @"\{\d+\}").Count != System.Text.RegularExpressions.Regex.Matches(x.Value, @"\{\d+\}").Count).Select(x => x.Key).ToList();
         Eq(0, mal.Count, $"Assistant : emplacements {{n}} conservés en {l}" + (mal.Count > 0 ? " (" + mal[0] + ")" : ""));
     }
+}
+// ---- Contrats : modèles, variables, calendrier
+{
+    foreach (var pays in new[] { "TN", "JO" })
+    {
+        var clauses = ContratsTypes.Clauses(pays);
+        var inconnues = clauses.SelectMany(c => RedactionContrat.Inconnues(c.Texte + " " + c.Titre))
+            .Concat(ContratsTypes.Modeles().SelectMany(m => RedactionContrat.Inconnues(m.Preambule))).Distinct().ToList();
+        Eq(0, inconnues.Count, $"Contrats {pays} : variables des modèles connues" + (inconnues.Count > 0 ? " (" + inconnues[0] + ")" : ""));
+        var absentes = ContratsTypes.Modeles().SelectMany(m => m.Clauses).Where(c => clauses.All(x => x.Code != c)).Distinct().ToList();
+        Eq(0, absentes.Count, $"Contrats {pays} : clauses des modèles présentes" + (absentes.Count > 0 ? " (" + absentes[0] + ")" : ""));
+        Eq(clauses.Count, clauses.Select(c => c.Code).Distinct().Count(), $"Contrats {pays} : codes de clauses uniques");
+    }
+    Eq(0, ContratsTypes.Categories().Count(c => ContratsTypes.Modeles().All(m => m.Code != c.Modele)), "Contrats : modèle de chaque catégorie présent");
+    var manquantes = new List<string>();
+    var t = RedactionContrat.Fusionner("Entre {{tiers.raison_sociale}} et {{societe.capital}}.", new Dictionary<string, string?> { ["tiers.raison_sociale"] = "ACME" }, manquantes);
+    Eq("Entre ACME et " + RedactionContrat.Blanc + ".", t, "Contrats : fusion, blanc pour une donnée manquante");
+    Eq(1, manquantes.Count, "Contrats : variable manquante signalée");
+    Eq(new DateOnly(2026, 12, 31), RedactionContrat.Echeance(new DateOnly(2026, 1, 1), 12), "Contrats : échéance d'un contrat d'un an");
+    Eq((new DateOnly(2026, 1, 1), new DateOnly(2026, 3, 31)), RedactionContrat.Periode(new DateOnly(2026, 1, 1), PeriodiciteContrat.Trimestrielle, null), "Contrats : période trimestrielle");
+    Eq((new DateOnly(2026, 10, 1), new DateOnly(2026, 11, 15)), RedactionContrat.Periode(new DateOnly(2026, 10, 1), PeriodiciteContrat.Trimestrielle, new DateOnly(2026, 11, 15)), "Contrats : période bornée par l'échéance");
+    Eq<DateOnly?>(null, RedactionContrat.Suivante(new DateOnly(2026, 12, 1), PeriodiciteContrat.Mensuelle, new DateOnly(2026, 12, 31)), "Contrats : plus de période après l'échéance");
+    Eq(new DateOnly(2026, 11, 1), RedactionContrat.LimitePreavis(new DateOnly(2026, 12, 31), 60), "Contrats : date limite de préavis");
+    Eq("une durée de vingt-quatre (24) mois".Replace("vingt-quatre (24) mois", "deux (2) ans"), RedactionContrat.TexteDuree(24), "Contrats : durée en années");
+}
+// ---- Communication : modèles, téléphones, SMS, emails, MIME, demandes à l'assistant
+{
+    var types = MessagesTypes.Tous();
+    var inconnues = types.SelectMany(m => Messagerie.Inconnues(m.Corps + " " + m.Sujet)).Distinct().ToList();
+    Eq(0, inconnues.Count, "Communication : variables des modèles connues" + (inconnues.Count > 0 ? " (" + inconnues[0] + ")" : ""));
+    Eq(types.Count, types.Select(m => m.Code).Distinct().Count(), "Communication : codes de modèles uniques");
+    foreach (var l in new[] { "fr", "en", "ar" })
+        Eq(types.Count(m => m.Langue == "fr"), types.Count(m => m.Langue == l), $"Communication : mêmes modèles en {l}");
+    Eq(0, types.Count(m => m.Canal == CanalMessage.Email && string.IsNullOrWhiteSpace(m.Sujet)), "Communication : objet de chaque modèle d'email");
+    Eq("+21698123456", Messagerie.Telephone("98 123 456", "216"), "Communication : mobile tunisien local");
+    Eq("+21698123456", Messagerie.Telephone("0021698123456", "216"), "Communication : préfixe 00");
+    Eq("+21698123456", Messagerie.Telephone("216 98-123-456", "216"), "Communication : indicatif sans +");
+    Eq("+962791234567", Messagerie.Telephone("079 123 4567", "962"), "Communication : mobile jordanien, 0 national retiré");
+    Eq("+33612345678", Messagerie.Telephone("+33 6 12 34 56 78", "216"), "Communication : numéro international conservé");
+    Eq<string?>(null, Messagerie.Telephone("12-34", "216"), "Communication : numéro trop court refusé");
+    var (ok, ko) = Messagerie.Telephones("98123456; abc, 0021698123456", "216");
+    Eq(1, ok.Count, "Communication : numéros en double fusionnés"); Eq(1, ko.Count, "Communication : numéro invalide isolé");
+    Eq((false, 160, 1), Messagerie.Sms(new string('a', 160)), "Communication : SMS GSM de 160 caractères");
+    Eq((false, 161, 2), Messagerie.Sms(new string('a', 161)), "Communication : SMS GSM concaténé");
+    Eq((false, 2, 1), Messagerie.Sms("€"), "Communication : caractère GSM étendu compté double");
+    Eq((true, 71, 2), Messagerie.Sms(new string('ب', 71)), "Communication : SMS arabe en Unicode (70/67)");
+    Eq(true, Messagerie.EmailValide("compta@client.com.tn"), "Communication : email valide");
+    Eq(false, Messagerie.EmailValide("compta@client"), "Communication : email sans domaine refusé");
+    var fusion = Messagerie.Fusionner("Bonjour {{tiers.contact}}, facture {{document.numero}} .", new Dictionary<string, string?> { ["document.numero"] = "FA26-0001" });
+    Eq("Bonjour, facture FA26-0001.", fusion, "Communication : variable vide sans espace orphelin");
+    Eq("{\"to\": \"+216\", \"message\": \"Il a dit \\\"ok\\\"\\nmerci\"}",
+        Messagerie.CorpsApi("{\"to\": \"{{telephone}}\", \"message\": \"{{message}}\"}", "+216", "Il a dit \"ok\"\nmerci", null, null, "json"), "Communication : corps JSON échappé");
+    Eq("to=%2B21698123456&text=a%20b", Messagerie.CorpsApi("to={{telephone}}&text={{message}}", "+21698123456", "a b", null, null, "form"), "Communication : corps de formulaire encodé");
+    Eq(1, Messagerie.Entetes("Authorization: Bearer {{cle}}\nmauvaise ligne", "K1").Count, "Communication : en-têtes de l'API SMS");
+    var mime = Messagerie.Mime("a@b.tn", "Société é", ["c@d.tn"], null, null, "Facture n° 1", "Texte", "<p>Texte</p>",
+        [new PieceMime("f.pdf", "application/pdf", [1, 2, 3])], "id@b.tn", new DateTimeOffset(2026, 12, 5, 10, 0, 0, TimeSpan.FromHours(1)));
+    Eq(true, mime.Contains("Subject: =?UTF-8?B?") && mime.Contains("multipart/mixed") && mime.Contains("Date: Sat, 05 Dec 2026 10:00:00 +0100"), "Communication : email MIME");
+    Eq(false, mime.Contains("\n") && mime.Replace("\r\n", "").Contains('\n'), "Communication : lignes MIME en CRLF");
+    Eq("..ligne\r\nok", Messagerie.PointsSmtp(".ligne\r\nok"), "Communication : point en début de ligne doublé (SMTP)");
+    var d1 = Messagerie.Demande("Envoie un rappel de paiement par SMS à Clinique El Amen");
+    Eq((CanalMessage?)CanalMessage.Sms, d1?.Canal, "Communication : demande SMS reconnue");
+    Eq(ObjetMessage.RappelPaiement, d1?.Objet, "Communication : objet rappel de paiement");
+    Eq(ObjetMessage.Devis, Messagerie.Demande("Send the quotation by email to ACME")?.Objet, "Communication : demande en anglais");
+    Eq(ObjetMessage.Facture, Messagerie.Demande("أرسل الفاتورة عبر البريد إلى شركة الأمل")?.Objet, "Communication : demande en arabe");
+    Eq("FA2026-00012", Messagerie.Demande("prépare un mail pour la facture FA2026-00012")?.Numero, "Communication : numéro de pièce cité");
+    Eq(true, Messagerie.Demande("Combien de relances ce mois ?") == null, "Communication : question sur les données non prise pour une demande");
+    Eq(true, Messagerie.Demande("Quel est le CA du mois ?") == null, "Communication : question ordinaire ignorée");
+    Eq(true, Messagerie.Correspondance("envoie un sms a clinique el amen", "Clinique El Amen SARL") > 0, "Communication : tiers reconnu dans la demande");
+    Eq(0, Messagerie.Correspondance("envoie un sms a clinique el amen", "Polyclinique Les Oliviers"), "Communication : autre tiers non retenu");
+}
+// ---- Assistant : création de tiers en langage naturel
+{
+    var d = CreationTiers.Analyser("creer un nouveau client oxypro tunisie mf 1234183D/B/M/000 contact wadii Abid mobile 94460077 email wadii@oxypro.tn ste SARL retenue a la rourece de 1.5% active");
+    Eq(true, d?.Client, "Création tiers : client reconnu (faute « creer »)");
+    Eq("Oxypro Tunisie", d?.Nom, "Création tiers : nom");
+    Eq("1234183D/B/M/000", d?.MatriculeFiscal, "Création tiers : matricule fiscal");
+    Eq("Wadii Abid", d?.Contact, "Création tiers : contact");
+    Eq("94460077", d?.Mobile, "Création tiers : mobile");
+    Eq("wadii@oxypro.tn", d?.Email, "Création tiers : email");
+    Eq("SARL", d?.FormeJuridique, "Création tiers : forme juridique");
+    Eq((decimal?)1.5m, d?.RetenuePct, "Création tiers : retenue à la source");
+    Eq(true, d?.Actif, "Création tiers : actif");
+    var f = CreationTiers.Analyser("crrer fournisseur MedSupply SARL, mf 1234567A/A/M/000, tel 71 000 000, adresse rue de Marseille, ville Tunis");
+    Eq(true, f?.Fournisseur, "Création tiers : fournisseur (faute « crrer »)");
+    Eq("MedSupply", f?.Nom, "Création tiers : nom sans la forme juridique");
+    Eq("71000000", f?.Telephone, "Création tiers : téléphone");
+    Eq("Tunis", f?.Ville, "Création tiers : ville");
+    Eq("rue de Marseille", f?.Adresse, "Création tiers : adresse");
+    Eq(true, CreationTiers.Analyser("add a new customer ACME Ltd email info@acme.com")?.Client, "Création tiers : anglais");
+    Eq(true, CreationTiers.Analyser("Quels clients ont été créés ce mois ?") == null, "Création tiers : question non prise pour une demande");
+    Eq(true, CreationTiers.Analyser("Fiche tiers Oxypro") == null, "Création tiers : consultation ignorée");
+    Eq(true, CreationTiers.EstConfirmation("crrer"), "Création tiers : confirmation « crrer »");
+    Eq(false, CreationTiers.EstConfirmation("Quelles factures sont impayées ?"), "Création tiers : question ordinaire non prise pour une confirmation");
 }
 Console.WriteLine(echecs == 0 ? "\nTous les contrôles passent." : $"\n{echecs} échec(s).");
 return echecs == 0 ? 0 : 1;

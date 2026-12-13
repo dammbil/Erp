@@ -46,6 +46,8 @@ public class CompteBanque : Entity
     public DateOnly DateOuverture { get; set; } = DateOnly.FromDateTime(DateTime.Today);
     /// <summary>Découvert autorisé (0 = aucun) : signalé quand le solde passe en dessous.</summary>
     public decimal Decouvert { get; set; }
+    /// <summary>Comptabilité : compte de banque propre (ex. 53201 BIAT) ; vide = compte du mode de paiement ou banque des paramètres comptables.</summary>
+    public string? CompteComptable { get; set; }
     public bool Actif { get; set; } = true;
     public string? Notes { get; set; }
 }
@@ -64,6 +66,10 @@ public enum TypeMouvementBanque
     Credit,
     /// <summary>Débit divers saisi (frais bancaires, prélèvement, agios…).</summary>
     Debit,
+    /// <summary>Paiement fournisseur par chèque, virement ou traite.</summary>
+    PaiementFournisseur,
+    /// <summary>Paiements par carte bancaire du point de vente, crédités à la réception de la session.</summary>
+    EncaissementCarte,
 }
 
 /// <summary>
@@ -82,6 +88,9 @@ public class MouvementBanque : Entity
     public string? Reference { get; set; }
     public int? TransfertId { get; set; }
     public int? BordereauId { get; set; }
+    public int? PaiementFournisseurId { get; set; }
+    /// <summary>Session du point de vente dont les paiements par carte sont crédités.</summary>
+    public int? SessionPosId { get; set; }
     /// <summary>Pointée sur le relevé de la banque (rapprochement).</summary>
     public bool Pointe { get; set; }
     public string? Utilisateur { get; set; }

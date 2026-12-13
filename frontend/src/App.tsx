@@ -35,6 +35,9 @@ import NavigationSearch, { type NavigationItem } from "./components/NavigationSe
 import { moduleDeRoute, styleDroits, type Droits, type DroitsModule } from "./droits";
 import { ContratForm, ContratView, ContratsList, LocationsAFacturer, MaterielChezClients } from "./pages/Locations";
 import PrintContrat from "./print/PrintContrat";
+import PrintContratCommercial from "./print/PrintContratCommercial";
+import { ContratCommercialForm, ContratCommercialView, ContratsCommerciauxList, ContratsParametres } from "./pages/Contrats";
+import { CommunicationJournal, CommunicationModeles, CommunicationRelances } from "./pages/Communication";
 import { InventaireSaisie, InventairesList } from "./pages/Inventaires";
 import { CommandeForm, CommandeView, CommandesList, Proposition, ReceptionForm, ReceptionView, ReceptionsList } from "./pages/Achats";
 import { DocumentForm, DocumentView, DocumentsList } from "./pages/Documents";
@@ -50,12 +53,19 @@ import PrintCertificat from "./print/PrintCertificat";
 import PrintRh from "./print/PrintRh";
 import PrintPaie from "./print/PrintPaie";
 import { EtatsPaie, PaieMois, ParametresPaiePage, PretsSalaries, SimulateurPaie } from "./pages/RhPaie";
+import { CessionsSalaire, HeuresSup, Sanctions } from "./pages/RhRetenues";
+import PrintSanction from "./print/PrintSanction";
+import PrintBadges from "./print/PrintBadges";
+import EspaceEmploye from "./pages/EspaceEmploye";
+import { DemandesEmployes } from "./pages/RhEspace";
 import { Contrats, Employes, FicheEmploye, ParametresRh, TableauBordRh } from "./pages/Rh";
 import { HorairesRh, PlanningRh, Pointages, Pointeuses, PresenceJour, PresenceMois } from "./pages/RhPresence";
 import { Conges, SoldesConges } from "./pages/RhConges";
 import { Certificats, DeclarationRetenues, DettesFournisseurs, FactureAchatForm, FactureAchatView, FacturesAchatList, PaiementForm, PaiementsList, ReceptionsAFacturer } from "./pages/FacturesAchat";
 
-type Utilisateur = { login: string; nom: string; role: string; profil?: string | null; droits?: Droits };
+type Utilisateur = { login: string; nom: string; role: string; profil?: string | null; droits?: Droits; employeId?: number | null };
+/** Compte d'employé sans droit sur les modules : seul « Mon espace » est proposé. */
+export const espaceSeul = (u: Utilisateur | null) => !!u?.employeId && u.role !== "Admin" && !Object.values(u.droits ?? {}).some((d: any) => d?.lire);
 const AuthCtx = createContext<{ user: Utilisateur | null; setUser: (u: Utilisateur | null) => void }>({ user: null, setUser: () => {} });
 export const useAuth = () => useContext(AuthCtx);
 /** Droit de l'utilisateur connecté sur un module. */
@@ -75,6 +85,7 @@ type ModuleMenu = { id: string; titre: string; icone: string; sections: { titre?
 
 const MENU: ModuleMenu[] = [
   { id: "accueil", titre: "Tableau de bord", icone: "accueil", sections: [{ liens: [["/", "Tableau de bord"]] }] },
+  { id: "espace", titre: "Mon espace", icone: "rh", sections: [{ liens: [["/espace", "Mon espace"]] }] },
   { id: "referentiel", titre: "Référentiel", icone: "referentiel", sections: [{ liens: [["/tiers", "Tous les tiers"], ["/tiers?type=client", "Clients"], ["/tiers?type=fournisseur", "Fournisseurs"], ["/tiers?type=prospect", "Prospects"]] }] },
   { id: "stock", titre: "Articles & stock", icone: "stock", sections: [
     { titre: "Articles", liens: [["/articles", "Articles & prestations"], ["/stock/etat", "État du stock"]] },
@@ -85,13 +96,13 @@ const MENU: ModuleMenu[] = [
     { titre: "Fabrication", liens: [["/fabrication/ordres", "Ordres de fabrication"], ["/fabrication/ordres/nouveau", "Nouvel ordre"], ["/fabrication/charge", "Charge des postes"]] },
     { titre: "Données techniques", liens: [["/fabrication/nomenclatures", "Nomenclatures"], ["/fabrication/postes", "Postes de travail"]] }] },
   { id: "rh", titre: "Ressources humaines", icone: "rh", sections: [
-    { titre: "Personnel", liens: [["/rh", "Tableau de bord RH"], ["/rh/employes", "Employés"], ["/rh/contrats", "Contrats de travail"]] },
+    { titre: "Personnel", liens: [["/rh", "Tableau de bord RH"], ["/rh/employes", "Employés"], ["/rh/contrats", "Contrats de travail"], ["/rh/demandes", "Demandes des employés"], ["/rh/sanctions", "Sanctions et mises à pied"]] },
     { titre: "Temps et présence", liens: [["/rh/presence/jour", "Présence journalière"], ["/rh/presence/mois", "Présence mensuelle et clôture"], ["/rh/presence/planning", "Planning"],
-      ["/rh/presence/pointages", "Pointages"], ["/rh/presence/pointeuses", "Pointeuses"], ["/rh/presence/horaires", "Horaires, plannings types, fériés"]] },
+      ["/rh/presence/pointages", "Pointages"], ["/rh/heures-sup", "Heures supplémentaires"], ["/rh/presence/pointeuses", "Pointeuses"], ["/rh/presence/horaires", "Horaires, plannings types, fériés"]] },
     { titre: "Congés", liens: [["/rh/conges", "Congés et absences"], ["/rh/conges/soldes", "Soldes de congés"]] },
     { titre: "Paramètres", liens: [["/rh/parametres", "Fiche employeur et référentiels RH"]] }] },
   { id: "paie", titre: "Paie", icone: "paie", sections: [
-    { titre: "Paie du mois", liens: [["/paie", "Bulletins du mois"], ["/paie/prets", "Avances et prêts"]] },
+    { titre: "Paie du mois", liens: [["/paie", "Bulletins du mois"], ["/paie/prets", "Avances et prêts"], ["/paie/cessions", "Cessions et saisies sur salaire"]] },
     { titre: "Déclarations", liens: [["/paie/etats", "États et déclarations"]] },
     { titre: "Outils et réglages", liens: [["/paie/simulateur", "Simulateur net ↔ brut"], ["/paie/parametres", "Taux, barème et rubriques"]] }] },
   { id: "achats", titre: "Achats", icone: "achats", sections: [
@@ -108,6 +119,10 @@ const MENU: ModuleMenu[] = [
   { id: "btp", titre: "BTP et gestion de chantiers", icone: "btp", sections: [
     { titre: "Pilotage des chantiers", liens: [["/btp", "Tableau de bord BTP"], ["/btp/chantiers", "Chantiers"], ["/btp/chantiers/nouveau", "Nouveau chantier"]] },
     { titre: "Organisation et terrain", liens: [["/btp/planning", "Planning des chantiers"], ["/btp/terrain", "Suivi terrain"]] }] },
+  { id: "contrats", titre: "Contrats", icone: "contrat", sections: [
+    { liens: [["/contrats", "Contrats"], ["/contrats/nouveau", "Nouveau contrat"], ["/contrats?echeance=60", "Échéances à 60 jours"], ["/contrats/parametres", "Modèles et clauses"]] }] },
+  { id: "communication", titre: "Communication", icone: "message", sections: [
+    { liens: [["/communication", "Messages envoyés"], ["/communication/relances", "Relances de paiement"], ["/communication/modeles", "Modèles d'emails et de SMS"]] }] },
   { id: "location", titre: "Location", icone: "location", sections: [{ liens: [["/locations", "Contrats de location"], ["/stock/bons/location-sorties", "Bons de location"], ["/stock/bons/location-retours", "Retours de location"],
     ["/locations/a-facturer", "Locations à facturer"], ["/locations/chez-clients", "Matériel chez les clients"]] }] },
   { id: "tresorerie", titre: "Encaissement & décaissement", icone: "encaissements", sections: [
@@ -162,7 +177,8 @@ function Layout({ children }: { children: React.ReactNode }) {
   const [erreur, setErreur] = useState<string | null>(null);
   const navRef = useRef<HTMLElement>(null);
   const menuRef = useRef<HTMLButtonElement>(null);
-  const masque = (to: string) => (to === "/efactures" && listes && !listes.parametres.efactureActive)
+  const masque = (to: string) => (to === "/espace" && !user?.employeId) || (to === "/" && espaceSeul(user))
+    || (to === "/efactures" && listes && !listes.parametres.efactureActive)
     || (to === "/achats/tej" && listes && !listes.parametres.tejActif)
     || (to.startsWith("/caisse") && listes && !listes.parametres.caisseActive)
     || (to === "/caisse/sessions-pos" && listes && !listes.parametres.posActive)
@@ -177,6 +193,8 @@ function Layout({ children }: { children: React.ReactNode }) {
     || (to.startsWith("/assistant") && listes && !listes.parametres.assistantActive)
     || (to.startsWith("/rh") && listes && !listes.parametres.rhActive)
     || (to.startsWith("/paie") && listes && !(listes.parametres.paieActive && listes.parametres.rhActive))
+    || (to.startsWith("/contrats") && listes && !listes.parametres.contratsActive)
+    || (to.startsWith("/communication") && listes && !listes.parametres.communicationActive)
     || ((to.startsWith("/locations") || to.startsWith("/stock/bons/location-")) && listes && !listes.parametres.locationActive);
   const visible = (to: string) => {
     const module = moduleDeRoute(to);
@@ -244,6 +262,64 @@ function Layout({ children }: { children: React.ReactNode }) {
     return () => { cancelAnimationFrame(frame); document.body.style.overflow = before; document.removeEventListener("keydown", handle); menuRef.current?.focus(); };
   }, [mobileOuvert]);
 
+  // Thème « Bandeau » : modules en barre horizontale en haut, sous-menus du module actif à gauche (façon ERP classique)
+  if (apparence.theme === "bandeau") {
+    const actif = modules.find((m) => m.id === (choisi ?? deRoute)) ?? modules.find((m) => m.id === deRoute) ?? modules[0];
+    const contenu = moduleCourant && !peut(moduleCourant, "lire")
+      ? moduleCourant === "tableau-de-bord" ? espaceSeul(user) ? <Navigate to="/espace" replace /> : <section className="carte workspace-welcome"><h1><span>Bienvenue</span> <span data-no-i18n>{user?.nom}</span></h1><p>Choisissez un module dans la barre du haut pour commencer.</p></section>
+      : <div className="alerte erreur" role="alert">Vous n'avez pas accès à ce module. Demandez à votre administrateur de l'ajouter à votre profil.</div>
+      : children;
+    return (
+      <div className={`app bandeau-shell${mobileOuvert ? " nav-open" : ""}${replie ? " side-replie" : ""}`}>
+        <a className="skip-link" href="#contenu-principal">Aller au contenu</a>
+        <header className="bandeau-top" style={couleur ? { background: couleur } : undefined}>
+          <button ref={menuRef} type="button" className="bandeau-burger" onClick={() => setMobileOuvert(!mobileOuvert)} aria-label="Ouvrir le menu" aria-expanded={mobileOuvert}><Icone nom="menu" /></button>
+          <button type="button" className="bandeau-replier" onClick={basculer} aria-label={replie ? "Afficher le menu latéral" : "Masquer le menu latéral"}
+            title={replie ? "Afficher le menu latéral" : "Masquer le menu latéral"} aria-expanded={!replie} aria-controls="navigation-principale"><Icone nom="menu" /></button>
+          <Link to="/" className="bandeau-logo" title={apparence.nomApplication} data-no-i18n>
+            {apparence.iconeBase64 ? <img src={apparence.iconeBase64} alt="" /> : <Icone nom="grille" />}
+          </Link>
+          <nav className="bandeau-modules" aria-label="Modules">
+            {modules.map((m) => {
+              const premier = m.sections[0].liens[0][0];
+              const titre = m.id === "tresorerie" ? "Trésorerie" : m.titre;
+              return <Link key={m.id} to={premier} title={titre} className={m.id === actif?.id ? "actif" : ""} aria-current={m.id === deRoute ? "page" : undefined}
+                onClick={() => setChoisi(m.id)}><Icone nom={m.icone} /><span>{titre}</span></Link>;
+            })}
+          </nav>
+          <div className="bandeau-actions">
+            <button type="button" className="bandeau-icone" aria-label="Rechercher une page" title="Rechercher une page (Ctrl K)" onClick={() => setRecherche(true)}><Icone nom="recherche" /></button>
+            <ChoixLangue />
+            <span className="workspace-avatar" title={user?.nom || user?.login} data-no-i18n>{initiales}</span>
+            <button type="button" className="bandeau-icone" aria-label="Déconnexion" title="Déconnexion" disabled={deconnexion} onClick={quitter}><Icone nom="sortie" /></button>
+          </div>
+        </header>
+        {mobileOuvert && <button type="button" className="workspace-backdrop" tabIndex={-1} aria-label="Fermer le menu" onClick={() => setMobileOuvert(false)} />}
+        <div className="bandeau-corps">
+          <aside id="navigation-principale" ref={navRef} className="bandeau-side" aria-label="Menu du module">
+            <button type="button" className="bandeau-masquer" onClick={basculer} title="Masquer le menu latéral"><Icone nom="replier" /><span>Masquer le menu</span></button>
+            <button type="button" className="bandeau-recherche" onClick={() => setRecherche(true)}><Icone nom="recherche" /><span>Rechercher</span><kbd>Ctrl K</kbd></button>
+            {mobileOuvert && <div className="bandeau-side-modules">{modules.map((m) => <button key={m.id} type="button" className={m.id === actif?.id ? "actif" : ""} onClick={() => setChoisi(m.id)}><Icone nom={m.icone} />{m.id === "tresorerie" ? "Trésorerie" : m.titre}</button>)}</div>}
+            {actif && actif.sections.map((section, i) => (
+              <div key={section.titre ?? i} className="bandeau-section">
+                <div className="bandeau-section-titre"><Icone nom={actif.icone} /><span>{section.titre ?? (actif.id === "tresorerie" ? "Trésorerie" : actif.titre)}</span></div>
+                {section.liens.map(([to, label]) => <Link key={to} to={to} onClick={() => setMobileOuvert(false)} className={pageActive?.to === to ? "active" : ""} aria-current={pageActive?.to === to ? "page" : undefined}>{label}</Link>)}
+              </div>
+            ))}
+          </aside>
+          <main id="contenu-principal" className="contenu bandeau-contenu" tabIndex={-1} inert={mobileOuvert}>
+            <style>{styleDroits(user?.role === "Admin" ? undefined : user?.droits, moduleCourant)}</style>
+            {erreur && <div className="alerte erreur" role="alert">{erreur}</div>}
+            <ModulePageCtx.Provider value={setModulePage}>{contenu}</ModulePageCtx.Provider>
+          </main>
+        </div>
+        {recherche && <NavigationSearch items={entrees} onClose={() => setRecherche(false)} />}
+        <BulleAssistant />
+        <SelectRecherche />
+      </div>
+    );
+  }
+
   return (
     <div className={`app workspace-shell${replie ? " is-collapsed" : ""}${mobileOuvert ? " nav-open" : ""}`}>
       <a className="skip-link" href="#contenu-principal">Aller au contenu</a>
@@ -291,7 +367,7 @@ function Layout({ children }: { children: React.ReactNode }) {
           {erreur && <div className="alerte erreur" role="alert">{erreur}</div>}
           <ModulePageCtx.Provider value={setModulePage}>
             {moduleCourant && !peut(moduleCourant, "lire")
-              ? moduleCourant === "tableau-de-bord" ? <section className="carte workspace-welcome"><span className="workspace-welcome-icon"><Icone nom="grille" /></span><h1><span>Bienvenue</span> <span data-no-i18n>{user?.nom}</span></h1><p>Choisissez un module dans le menu pour commencer.</p><button className="btn primaire" onClick={() => setRecherche(true)}><Icone nom="recherche" />Rechercher une page</button></section>
+              ? moduleCourant === "tableau-de-bord" ? espaceSeul(user) ? <Navigate to="/espace" replace /> : <section className="carte workspace-welcome"><span className="workspace-welcome-icon"><Icone nom="grille" /></span><h1><span>Bienvenue</span> <span data-no-i18n>{user?.nom}</span></h1><p>Choisissez un module dans le menu pour commencer.</p><button className="btn primaire" onClick={() => setRecherche(true)}><Icone nom="recherche" />Rechercher une page</button></section>
               : <div className="alerte erreur" role="alert">Vous n'avez pas accès à ce module. Demandez à votre administrateur de l'ajouter à votre profil.</div>
               : children}
           </ModulePageCtx.Provider>
@@ -327,9 +403,13 @@ export default function App() {
         <Route path="/impression/traites" element={<PrintTraites />} />
         <Route path="/impression/bon-stock/:id" element={<PrintBonStock />} />
         <Route path="/impression/contrat-location/:id" element={<PrintContrat />} />
+        <Route path="/impression/contrat/:id" element={<PrintContratCommercial />} />
         <Route path="/impression/certificat/:id" element={<PrintCertificat />} />
         <Route path="/impression/rh/bulletin/:id" element={<PrintPaie />} />
+        <Route path="/impression/espace/bulletin/:id" element={<PrintPaie />} />
+        <Route path="/impression/badges" element={<PrintBadges />} />
         <Route path="/impression/rh/retenue/:id" element={<PrintPaie />} />
+        <Route path="/impression/rh/sanction/:id" element={<PrintSanction />} />
         <Route path="/impression/rh/:type/:id" element={<PrintRh />} />
         <Route path="/impression/etiquettes" element={<PrintEtiquettes />} />
         <Route path="/impression/bordereau/:id" element={<PrintBordereau />} />
@@ -341,7 +421,9 @@ export default function App() {
           element={
             <Layout>
               <Routes>
-                <Route path="/" element={<Dashboard />} />
+                <Route path="/" element={espaceSeul(user) ? <Navigate to="/espace" replace /> : <Dashboard />} />
+                <Route path="/espace" element={<EspaceEmploye />} />
+                <Route path="/rh/demandes" element={<DemandesEmployes />} />
                 <Route path="/tiers" element={<TiersList />} />
                 <Route path="/tiers/nouveau" element={<TierForm />} />
                 <Route path="/tiers/:id" element={<TierForm />} />
@@ -382,6 +464,14 @@ export default function App() {
                 <Route path="/analytique/journal" element={<AnalytiqueJournal />} />
                 <Route path="/analytique/budgets" element={<AnalytiqueBudgets />} />
                 <Route path="/analytique/rapports" element={<AnalytiqueRapports />} />
+                <Route path="/communication" element={<CommunicationJournal />} />
+                <Route path="/communication/relances" element={<CommunicationRelances />} />
+                <Route path="/communication/modeles" element={<CommunicationModeles />} />
+                <Route path="/contrats" element={<ContratsCommerciauxList />} />
+                <Route path="/contrats/nouveau" element={<ContratCommercialForm />} />
+                <Route path="/contrats/parametres" element={<ContratsParametres />} />
+                <Route path="/contrats/:id/modifier" element={<ContratCommercialForm />} />
+                <Route path="/contrats/:id" element={<ContratCommercialView />} />
                 <Route path="/locations" element={<ContratsList />} />
                 <Route path="/locations/nouveau" element={<ContratForm />} />
                 <Route path="/locations/modifier/:id" element={<ContratForm />} />
@@ -466,6 +556,8 @@ export default function App() {
                 <Route path="/rh/employes/nouveau" element={<FicheEmploye key="nouveau" />} />
                 <Route path="/rh/employes/:id" element={<FicheEmploye />} />
                 <Route path="/rh/contrats" element={<Contrats />} />
+                <Route path="/rh/sanctions" element={<Sanctions />} />
+                <Route path="/rh/heures-sup" element={<HeuresSup />} />
                 <Route path="/rh/parametres" element={<ParametresRh />} />
                 <Route path="/rh/presence/jour" element={<PresenceJour />} />
                 <Route path="/rh/presence/mois" element={<PresenceMois />} />
@@ -478,6 +570,7 @@ export default function App() {
                 <Route path="/paie" element={<PaieMois />} />
                 <Route path="/paie/etats" element={<EtatsPaie />} />
                 <Route path="/paie/prets" element={<PretsSalaries />} />
+                <Route path="/paie/cessions" element={<CessionsSalaire />} />
                 <Route path="/paie/simulateur" element={<SimulateurPaie />} />
                 <Route path="/paie/parametres" element={<ParametresPaiePage />} />
                 <Route path="/rh/paie/*" element={<Navigate to="/paie" replace />} />

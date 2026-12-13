@@ -27,6 +27,9 @@ services:
       EINVOICE_SIGN_COMMAND: ${EINVOICE_SIGN_COMMAND:-}
       TEJ_XSD_PATH: /app/teif/TEJ.xsd
       TZ: Africa/Tunis
+      # Reprise depuis un SQL Server 2008 à 2014 non mis à jour (TLS 1.0 seulement, erreur « error: 35 ») :
+      # décommentez la ligne suivante, puis docker compose up -d --build ; recommentez-la après la reprise.
+      # OPENSSL_CONF: /app/openssl-sql-ancien.cnf
     volumes:
       - ./teif:/app/teif          # TEJ.xsd (schéma officiel TEJ)
       - dpkeys:/root/.aspnet/DataProtection-Keys   # clés de chiffrement des secrets (certificat, mot de passe TTN) : à sauvegarder

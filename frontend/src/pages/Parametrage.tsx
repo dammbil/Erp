@@ -1,3 +1,4 @@
+import { ReglagesCommunication } from "./Communication";
 import { useEffect, useState } from "react";
 import { AssistantReglages } from "./Assistant";
 import { Link, useParams } from "react-router-dom";
@@ -12,7 +13,10 @@ import TierPicker from "../components/TierPicker";
 import { PageConnexion } from "./Login";
 import { ChampTraite, GABARIT_LCN, TRAITE_EXEMPLE, gabarit, serialiser } from "../print/traiteGabarit";
 import { TraiteLcn } from "../print/PrintTraites";
-import { Apparence, COULEUR_MENU_DEFAUT, apercuApparence, rafraichirApparence, titreOnglet } from "../apparence";
+import { Apparence, COULEUR_MENU_DEFAUT, apercuApparence, apercuEnCours, rafraichirApparence, titreOnglet } from "../apparence";
+
+/** Largeurs de rouleau thermique proposées pour le reçu de caisse (mm). */
+const LARGEURS_TICKET = [48, 57, 58, 72, 76, 80, 104, 112];
 
 type Champ = { k: string; l: string; t?: "text" | "num" | "bool" | "date" | "select" | "compte"; opts?: [string, string][]; ref?: string; refLabel?: string; natures?: NatureCompte[]; defaut?: string };
 type Table = { titre: string; url: string; champs: Champ[]; aide?: string; groupe: string; seq?: string };
@@ -41,7 +45,8 @@ const TABLES: Record<string, Table> = {
     { k: "code", l: "Code" }, { k: "libelle", l: "Libellé" }, { k: "banqueId", l: "Banque", t: "select", ref: "banques", refLabel: "nom" },
     { k: "agence", l: "Agence" }, { k: "rib", l: "RIB" }, { k: "iban", l: "IBAN" },
     { k: "soldeOuverture", l: "Solde initial", t: "num" }, { k: "dateOuverture", l: "Date du solde initial", t: "date" },
-    { k: "decouvert", l: "Découvert autorisé", t: "num" }, { k: "actif", l: "Actif", t: "bool" }] },
+    { k: "decouvert", l: "Découvert autorisé", t: "num" },
+    { k: "compteComptable", l: "Compte comptable", t: "compte", natures: ["Actif", "Passif"], defaut: "compte du mode de paiement ou banque des paramètres comptables" }, { k: "actif", l: "Actif", t: "bool" }] },
   "conditions-paiement": { groupe: "Paiement", seq: "CPA", titre: "Conditions de paiement", url: "/param/conditions-paiement", champs: [
     { k: "code", l: "Code" }, { k: "libelle", l: "Libellé" }, { k: "jours", l: "Jours", t: "num" }, { k: "finDeMois", l: "Fin de mois", t: "bool" }, { k: "actif", l: "Actif", t: "bool" }] },
   banques: { groupe: "Paiement", titre: "Banques", url: "/param/banques", aide: "Le code correspond aux 2 premiers chiffres du RIB.", champs: [
@@ -98,6 +103,7 @@ export function ParamIndex() {
           <Link to="/parametrage/migration?source=dolibarr">Reprise Dolibarr (API REST)</Link>
           <Link to="/parametrage/migration?source=odoo">Reprise Odoo (API JSON-RPC, v13 à v18)</Link>
           <Link to="/parametrage/migration?source=sage">Reprise Sage 100 (base SQL Server)</Link>
+          <Link to="/parametrage/migration?source=asm">Reprise ASM (supérette, base SQL Server)</Link>
           <span className="aide">Tiers, contacts et RIB, articles, dépôts, stocks (lots, séries), factures, avoirs et paiements — relançable sans doublon</span>
         </div>
         {groupes.map((g) => (
@@ -122,7 +128,7 @@ export function ParamTable() {
   const affiche = (c: Champ, v: any) => {
     if (c.t === "bool") return v ? "✔" : "";
     if (c.opts) return c.opts.find((o) => o[0] === v)?.[1] ?? v;
-    if (c.ref) return l?.[c.ref]?.find((x: any) => x.id === v)?.libelle ?? "";
+    if (c.ref) return l?.[c.ref]?.find((x: any) => x.id === v)?.[c.refLabel ?? "libelle"] ?? "";
     return v;
   };
   async function save() {
@@ -180,7 +186,7 @@ function ChampsForm({ champs, obj, set, listes, seq }: { champs: Champ[]; obj: a
           return <Field key={c.k} label={c.l}><CompteSelect value={obj[c.k]} natures={c.natures} defaut={c.defaut} onChange={(v) => set({ ...obj, [c.k]: v })} /></Field>;
         }
         if (c.opts) return <Field key={c.k} label={c.l}><select {...b.select(c.k, false)}>{c.opts.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></Field>;
-        if (c.ref) return <Field key={c.k} label={c.l}><select {...b.select(c.k)}><Options items={listes?.[c.ref]} /></select></Field>;
+        if (c.ref) return <Field key={c.k} label={c.l}><select {...b.select(c.k)}><Options items={listes?.[c.ref]} label={c.refLabel ?? "libelle"} /></select></Field>;
         if (c.k === "code" && seq) return <Field key={c.k} label={c.l}><CodeAuto sequence={seq} value={obj.code} existant={obj.id > 0} onChange={(v) => set({ ...obj, code: v })} /></Field>;
         return <Field key={c.k} label={c.l}><input {...b.text(c.k)} /></Field>;
       })}
@@ -277,6 +283,42 @@ export function ParamGeneraux() {
 }
 
 type ModuleActivable = { cle: string; titre: string; icone: string; resume: string; reglages?: (b: ReturnType<typeof bind>, o: any, set: (o: any) => void) => React.ReactNode };
+
+function ReglagesContrats({ b }: { b: ReturnType<typeof bind> }) {
+  return (
+    <>
+      <div className="form-grille">
+        <div className="field checks"><span>Approbation</span><label><input {...b.check("contratsApprobation")} /> Revue et approbation obligatoires avant la signature (par un autre utilisateur que le rédacteur)</label></div>
+        <div className="field checks"><span>Reconduction</span><label><input {...b.check("contratsReconductionAuto")} /> Appliquer automatiquement la tacite reconduction à l'échéance (sinon le contrat passe « expiré »)</label></div>
+        <div className="field checks"><span>Facturation</span><label><input {...b.check("contratsFacturationAuto")} /> Générer automatiquement les factures brouillon des périodes échues (contrats clients)</label></div>
+        <Field label="Alerte avant la limite de préavis (jours)"><input {...b.num("contratsAlerteJours")} /></Field>
+        <Field label="Loi applicable" large aide="Variable {{loi_applicable}} — vide : selon le pays de la société (droit tunisien / jordanien)"><input {...b.text("contratsLoi")} placeholder="le droit tunisien, notamment le Code des obligations et des contrats" /></Field>
+        <Field label="Juridiction compétente" large aide="Variable {{juridiction}} — vide : tribunaux de Tunis / d'Amman"><input {...b.text("contratsJuridiction")} placeholder="les tribunaux de Tunis" /></Field>
+        <Field label="Signataire par défaut de la société"><input {...b.text("contratsSignataire")} /></Field>
+        <Field label="Qualité du signataire"><input {...b.text("contratsQualiteSignataire")} placeholder="Gérant, Directeur général…" /></Field>
+        <Field label="Lieu de signature par défaut"><input {...b.text("contratsLieuSignature")} /></Field>
+        <Field label="Exemplaires originaux"><input {...b.num("contratsExemplaires")} /></Field>
+      </div>
+      <div className="cartes-param">
+        <div className="carte">
+          <h2>Mise en route</h2>
+          <Link to="/parametrage/societe">1. Fiche société : forme juridique, capital, registre, matricule fiscal (repris dans la comparution des parties)</Link>
+          <Link to="/contrats/parametres">2. Relire et adapter les modèles, clauses et catégories</Link>
+          <Link to="/contrats/nouveau">3. Rédiger un contrat à partir d'un modèle</Link>
+          <Link to="/contrats">4. Suivre les échéances, préavis, renouvellements et facturations</Link>
+          <Link to="/parametrage/numerotation">Numérotation des contrats (CN)</Link>
+          <Link to="/utilisateurs">Droits : module « Contrats » ; profil type « Gestionnaire des contrats »</Link>
+        </div>
+        <div className="carte">
+          <h2>Règles</h2>
+          <p>Un contrat se rédige à partir d'un modèle (préambule et clauses types avec variables), se soumet à la revue si elle est exigée, puis se signe : le texte est alors figé et toute modification passe par un avenant numéroté.</p>
+          <p>À l'échéance, un contrat à tacite reconduction est prolongé sauf dénonciation avant la limite de préavis ; les autres expirent. Les obligations et échéances suivies apparaissent dans les points d'attention.</p>
+          <p>Les modèles fournis suivent les usages tunisiens ou jordaniens selon le pays de la société ; faites-les valider par votre conseil juridique.</p>
+        </div>
+      </div>
+    </>
+  );
+}
 
 function ReglagesLocation({ b }: { b: ReturnType<typeof bind> }) {
   const listes = useListes();
@@ -397,7 +439,7 @@ function ReglagesEtiquettes() {
 /** Aperçu du reçu de caisse avec les réglages en cours. */
 function ApercuRecu({ o }: { o: any }) {
   return (
-    <div className="apercu-recu" style={{ width: `${o.ticketLargeurMm}mm`, fontSize: `${o.ticketTaillePolice}px` }}>
+    <div className="apercu-recu" style={{ width: `${o.ticketLargeurMm}mm`, paddingLeft: `${o.ticketMargeMm ?? 2}mm`, paddingRight: `${o.ticketMargeMm ?? 2}mm`, boxSizing: "border-box", fontSize: `${o.ticketTaillePolice}px` }}>
       <div className="c">{o.ticketLogo && <div className="faux-logo">LOGO</div>}<b>MA SOCIÉTÉ</b><div>Adresse · Tél.</div><div>MF : 1234567A/A/M/000</div>
         {o.ticketEntete && <div className="pre">{o.ticketEntete}</div>}</div>
       <hr />
@@ -435,14 +477,30 @@ function ReglagesPos({ b, o }: { b: ReturnType<typeof bind>; o: any }) {
           <label><input {...b.check("posModifierPrix")} /> Peut modifier le prix</label>
           <label><input {...b.check("posRemise")} /> Peut accorder une remise (plafond : remise ligne max. des paramètres généraux)</label>
           <label><input {...b.check("posTuiles")} /> Articles en tuiles (sinon liste)</label>
+          <label><input {...b.check("posPaveNumerique")} /> Pavé numérique tactile (quantités, prix, remises, paiements ; le clavier de l'appareil ne s'ouvre plus)</label>
         </div>
+        <h3 className="large">Timbre sur les tickets</h3>
+        <div className="field checks"><span>Timbre</span><label><input {...b.check("posTimbreActif")} /> Ajouter un timbre à chaque ticket de caisse</label></div>
+        <Field label="Montant du timbre (DT)" aide="Ex. 0,100 (100 millimes)"><input min={0} disabled={!o.posTimbreActif} {...b.num("posTimbreMontant")} /></Field>
+        <Field label="À partir d'un total de ticket (DT)" aide="Total TTC hors timbre ; 0 = sur tous les tickets"><input min={0} disabled={!o.posTimbreActif} {...b.num("posTimbreSeuil")} /></Field>
+        <Field label="Libellé sur le ticket"><input disabled={!o.posTimbreActif} {...b.text("posTimbreLibelle")} /></Field>
+        <p className="aide large">Le timbre s'ajoute au total à payer et s'imprime sur le reçu ; les clients non soumis au timbre (fiche client ou régime fiscal exonéré) n'en paient pas. Il est comptabilisé au compte de timbre des ventes.</p>
         <p className="aide large">Chaque caissier ouvre sa session au lancement du POS (fond de caisse), la clôture en comptant chaque mode de paiement, puis la remet à une caisse : son titulaire la réceptionne en confirmant les montants, et les espèces entrent dans cette caisse. Modifier un ticket demande le droit « modification » du POS, l'annuler le droit « suppression ».</p>
         <h3 className="large">Reçu de caisse</h3>
       </div>
       <div className="grille-apercu">
         <div className="form-grille">
-          <Field label="Largeur du papier"><select value={o.ticketLargeurMm} onChange={(e) => b.num("ticketLargeurMm").onChange(e)}>
-            <option value={58}>58 mm</option><option value={80}>80 mm</option></select></Field>
+          <Field label="Largeur du papier" aide="Rouleaux courants : 57/58 mm et 80 mm ; « autre » pour toute largeur de 40 à 120 mm">
+            <select value={LARGEURS_TICKET.includes(o.ticketLargeurMm) ? o.ticketLargeurMm : "autre"}
+              onChange={(e) => b.num("ticketLargeurMm").onChange({ target: { value: String(e.target.value === "autre" ? (LARGEURS_TICKET.includes(o.ticketLargeurMm) ? 70 : o.ticketLargeurMm) : e.target.value) } } as any)}>
+              {LARGEURS_TICKET.map((l) => <option key={l} value={l}>{l} mm</option>)}
+              <option value="autre">Autre largeur…</option>
+            </select>
+          </Field>
+          {!LARGEURS_TICKET.includes(o.ticketLargeurMm) && (
+            <Field label="Largeur personnalisée (mm)" aide="De 40 à 120 mm"><input min={40} max={120} {...b.num("ticketLargeurMm")} /></Field>
+          )}
+          <Field label="Marges gauche et droite (mm)" aide="Zone non imprimable : 2 à 4 mm en général ; augmentez si le texte est coupé"><input min={0} max={15} {...b.num("ticketMargeMm")} /></Field>
           <Field label="Taille du texte (px)"><input {...b.num("ticketTaillePolice")} /></Field>
           <Field label="Nombre d'exemplaires"><input {...b.num("ticketCopies")} min={1} max={5} /></Field>
           <Field label="En-tête (sous la société)" large><textarea rows={2} {...b.text("ticketEntete")} /></Field>
@@ -641,6 +699,12 @@ const MODULES_ACTIVABLES: ModuleActivable[] = [
   { cle: "bordereauTraitesActive", titre: "Bordereaux de remise de traites", icone: "traite",
     resume: "Remise des traites clients à l'encaissement par bordereau ; au crédit, les traites passent payées avec leur règlement.",
     reglages: () => <LiensBordereaux /> },
+  { cle: "contratsActive", titre: "Gestion des contrats", icone: "contrat",
+    resume: "Contrats clients, fournisseurs et partenaires : rédaction à partir de modèles et de clauses types, revue et approbation, signature, avenants, échéances et obligations, préavis, tacite reconduction, résiliation, facturation périodique et pièces jointes.",
+    reglages: (b) => <ReglagesContrats b={b} /> },
+  { cle: "communicationActive", titre: "Communication — emails et SMS", icone: "message",
+    resume: "Emails (SMTP) et SMS (SMS Gate ou API HTTP d'un opérateur) aux clients, fournisseurs et prospects : envoi des devis, commandes, factures, livraisons et bons de commande, rappels de paiement manuels ou automatiques, modèles en français, anglais et arabe, journal des messages, brouillons préparés par l'assistant IA.",
+    reglages: (b, o) => <ReglagesCommunication b={b} o={o} /> },
   { cle: "locationActive", titre: "Location de matériel", icone: "location",
     resume: "Contrats de location, bons de sortie et de retour, matériel chez les clients, facturation par période.",
     reglages: (b) => <ReglagesLocation b={b} /> },
@@ -831,6 +895,8 @@ const THEMES: { code: string; nom: string; desc: string; c: Record<string, strin
     c: { rail: "#142334", menu: "#142334", trait: "#aebbcf", on: "#63d6ce", fond: "#f5f7fa", carte: "#ffffff", bord: "#e4e9f0", btn: "#087f8c" } },
   { code: "premium", nom: "Premium", desc: "Clair et sobre, menu ardoise, accent bleu ciel",
     c: { rail: "#020617", menu: "#0f172a", trait: "#94a3b8", on: "#38bdf8", fond: "#f8fafc", carte: "#ffffff", bord: "#e2e8f0", btn: "#0f172a" } },
+  { code: "bandeau", nom: "Bandeau", desc: "Modules en barre horizontale en haut, sous-menus à gauche, fond blanc",
+    c: { rail: "#263c5c", menu: "#ffffff", trait: "#c7ccd4", on: "#23899a", fond: "#ffffff", carte: "#ffffff", bord: "#dfe2e7", btn: "#8b6aa8", haut: "#263c5c" } },
   { code: "minuit", nom: "Minuit", desc: "Sombre bleu nuit, accents bleu et violet",
     c: { rail: "#0b1120", menu: "#111827", trait: "#94a3b8", on: "#60a5fa", fond: "#0b1120", carte: "#111827", bord: "#1f2937", btn: "linear-gradient(135deg, #3b82f6, #6366f1)" } },
 ];
@@ -842,9 +908,11 @@ export function ParamApparence() {
   const [err, setErr] = useState<string | null>(null);
   const [ok, setOk] = useState(false);
   useEffect(() => {
-    api.get("/param/apparence").then(setO).catch((e) => setErr(e.message));
+    // Un aperçu en cours (thème choisi mais pas encore enregistré) est repris : changer de disposition remonte la page
+    api.get("/param/apparence").then((r) => setO({ ...r, ...(apercuEnCours() ?? {}) })).catch((e) => setErr(e.message));
     api.get("/param/societe").then(setSoc).catch(() => setSoc({}));
-    return () => { rafraichirApparence(); };   // annule l'aperçu d'un thème non enregistré
+    // En quittant la page, l'aperçu non enregistré est annulé (pas quand la page est seulement remontée par le changement de disposition)
+    return () => { setTimeout(() => { if (!window.location.pathname.startsWith("/parametrage/apparence")) rafraichirApparence(); }, 0); };
   }, []);
   if (!o) return <Erreur msg={err} />;
   const b = bind(o, (n: any) => { setO(n); setOk(false); });
@@ -884,7 +952,8 @@ export function ParamApparence() {
           {THEMES.map((t) => (
             <button key={t.code} type="button" className={`theme-tuile${(o.theme || "classique") === t.code ? " choisi" : ""}`}
               onClick={() => { set({ theme: t.code }); apercuApparence({ theme: t.code }); }}>
-              <div className="theme-mini" style={{ background: t.c.fond, border: `1px solid ${t.c.bord}` }}>
+              <div className={`theme-mini${t.c.haut ? " mini-haut" : ""}`} style={{ background: t.c.fond, border: `1px solid ${t.c.bord}` }}>
+                {t.c.haut && <div className="m-haut" style={{ background: t.c.haut }}>{[0, 1, 2, 3, 4].map((i) => <i key={i} />)}</div>}
                 <div className="m-menu" style={{ background: t.c.menu }}>
                   {[0, 1, 2, 3].map((i) => <i key={i} className={i === 1 ? "on" : ""} style={{ background: i === 1 ? t.c.on : t.c.trait }} />)}
                 </div>

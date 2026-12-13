@@ -17,7 +17,7 @@ export default function PrintPaie() {
   const [err, setErr] = useState<string | null>(null);
   const annee = Number(new URLSearchParams(window.location.search).get("annee")) || new Date().getFullYear();
   useEffect(() => {
-    const charger = type === "bulletin" ? api.get(`/rh/paie/bulletins/${id}`)
+    const charger = type === "bulletin" ? api.get(window.location.pathname.includes("/espace/") ? `/espace/bulletins/${id}` : `/rh/paie/bulletins/${id}`)
       : Promise.all([api.get(`/rh/paie/etats/annuel?annee=${annee}`), api.get(`/rh/employes/${id}/document`)]).then(([l, doc]) =>
         ({ ligne: (l as any[]).find((x) => String(x.employeId) === id), ...doc }));
     charger.then((x) => { setD(x); setTimeout(() => window.print(), 400); }).catch((e) => setErr(e.message));

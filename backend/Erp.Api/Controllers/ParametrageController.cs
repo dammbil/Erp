@@ -44,7 +44,7 @@ public class ParametrageController(ErpDbContext db, Erp.Api.Services.AccesDepots
         if ((a.IconeBase64?.Length ?? 0) > 400_000) return BadRequest(new { message = "Icône trop lourde (300 Ko au plus)." });
         if ((a.ConnexionImageBase64?.Length ?? 0) > 4_000_000) return BadRequest(new { message = "Image de fond trop lourde (3 Mo au plus)." });
         if (a.ConnexionPosition is not ("Centre" or "Gauche" or "Droite")) a.ConnexionPosition = "Centre";
-        if (a.Theme is not ("classique" or "premium" or "minuit")) a.Theme = "classique";
+        if (a.Theme is not ("classique" or "premium" or "minuit" or "bandeau")) a.Theme = "classique";
         a.NomApplication = a.NomApplication.Trim();
         var ex = await db.Apparences.FirstOrDefaultAsync();
         if (ex == null) { a.Id = 1; db.Apparences.Add(a); await db.SaveChangesAsync(); return a; }
@@ -86,6 +86,9 @@ public class ParametrageController(ErpDbContext db, Erp.Api.Services.AccesDepots
         if (!string.IsNullOrEmpty(p.EfactureP12MotDePasse)) p.EfactureP12MotDePasse = Masque;
         if (!string.IsNullOrEmpty(p.EfactureP12)) p.EfactureP12 = Masque;
         if (!string.IsNullOrEmpty(p.AssistantCle)) p.AssistantCle = Masque;
+        if (!string.IsNullOrEmpty(p.SmtpMotDePasse)) p.SmtpMotDePasse = Masque;
+        if (!string.IsNullOrEmpty(p.SmsGateMotDePasse)) p.SmsGateMotDePasse = Masque;
+        if (!string.IsNullOrEmpty(p.SmsApiCle)) p.SmsApiCle = Masque;
         return p;
     }
 
@@ -105,6 +108,30 @@ public class ParametrageController(ErpDbContext db, Erp.Api.Services.AccesDepots
         p.AssistantQuotaJour = Math.Clamp(p.AssistantQuotaJour, 0, 1000);
         p.AssistantCacheMinutes = Math.Clamp(p.AssistantCacheMinutes, 0, 1440);
         p.AssistantBudgetJetonsMois = Math.Max(0, p.AssistantBudgetJetonsMois);
+        p.ContratsAlerteJours = Math.Clamp(p.ContratsAlerteJours, 0, 365);
+        p.ContratsExemplaires = Math.Clamp(p.ContratsExemplaires, 1, 10);
+        p.TicketLargeurMm = Math.Clamp(p.TicketLargeurMm <= 0 ? 80 : p.TicketLargeurMm, 40, 120);
+        p.TicketMargeMm = Math.Clamp(p.TicketMargeMm, 0, 15);
+        if (p.TicketMargeMm * 2 > p.TicketLargeurMm - 30) p.TicketMargeMm = (p.TicketLargeurMm - 30) / 2;
+        p.TicketTaillePolice = Math.Clamp(p.TicketTaillePolice <= 0 ? 12 : p.TicketTaillePolice, 7, 24);
+        p.TicketCopies = Math.Clamp(p.TicketCopies, 1, 5);
+        p.SmtpMotDePasse = string.IsNullOrEmpty(p.SmtpMotDePasse) || p.SmtpMotDePasse == Masque ? ex.SmtpMotDePasse : secrets.Chiffrer(p.SmtpMotDePasse);
+        p.SmsGateMotDePasse = string.IsNullOrEmpty(p.SmsGateMotDePasse) || p.SmsGateMotDePasse == Masque ? ex.SmsGateMotDePasse : secrets.Chiffrer(p.SmsGateMotDePasse.Trim());
+        p.SmsApiCle = string.IsNullOrEmpty(p.SmsApiCle) || p.SmsApiCle == Masque ? ex.SmsApiCle : secrets.Chiffrer(p.SmsApiCle.Trim());
+        if (p.SmtpSecurite is not ("StartTls" or "Ssl" or "Aucune")) p.SmtpSecurite = "StartTls";
+        if (p.SmsFournisseur is not ("SmsGate" or "PostApi")) p.SmsFournisseur = "SmsGate";
+        if (p.SmsApiMethode is not ("POST" or "GET")) p.SmsApiMethode = "POST";
+        if (p.SmsApiFormat is not ("json" or "form")) p.SmsApiFormat = "json";
+        if (p.RelancesCanal is not ("Email" or "Sms" or "Les2")) p.RelancesCanal = "Email";
+        if (p.CommunicationLangue is not ("fr" or "en" or "ar")) p.CommunicationLangue = "fr";
+        p.SmtpPort = Math.Clamp(p.SmtpPort, 1, 65535);
+        p.SmsGateSim = Math.Clamp(p.SmsGateSim, 0, 4);
+        p.SmsLongueurMax = Math.Clamp(p.SmsLongueurMax, 70, 1600);
+        p.SmsIndicatif = new string((p.SmsIndicatif ?? "").Where(char.IsDigit).ToArray());
+        p.RelancesMontantMin = Math.Max(0, p.RelancesMontantMin);
+        foreach (var url in new[] { p.SmsGateUrl, p.SmsApiUrl }.Where(u => !string.IsNullOrWhiteSpace(u)))
+            if (!Uri.TryCreate(url!.Replace("{{", "").Replace("}}", ""), UriKind.Absolute, out var u) || u.Scheme is not ("http" or "https"))
+                throw new ErreurMetier($"Adresse invalide : {url} (http:// ou https://).");
         if (p.PaieActive && !p.RhActive)
             throw new ErreurMetier(ex.RhActive ? "Le module Paie utilise les employés du module Ressources humaines : désactivez d'abord la Paie."
                 : "Le module Paie utilise les employés, contrats et la présence du module Ressources humaines : activez d'abord Ressources humaines.");
@@ -172,6 +199,6 @@ public class ParametrageController(ErpDbContext db, Erp.Api.Services.AccesDepots
         caisses = await (await caisses.Filtrer(db.Caisses.AsNoTracking())).Where(c => c.Actif).OrderBy(c => c.Code)
             .Select(c => new { c.Id, c.Code, c.Libelle }).ToListAsync(),
         caisseDefaut = await caisses.ParDefaut(),
-        comptesBanque = await db.ComptesBanque.AsNoTracking().Where(c => c.Actif).OrderBy(c => c.Code).Select(c => new { c.Id, c.Code, c.Libelle }).ToListAsync(),
+        comptesBanque = await db.ComptesBanque.AsNoTracking().Where(c => c.Actif).OrderBy(c => c.Code).Select(c => new { c.Id, c.Code, c.Libelle, c.Rib, Banque = c.Banque != null ? c.Banque.Nom : null }).ToListAsync(),
     };
 }

@@ -174,6 +174,196 @@ public class PaieController(ErpDbContext db, PaieService paie, RhService rh) : C
         return s;
     }
 
+    /// <summary>
+    /// Saisie groupée d'un élément variable pour tous les employés du mois (ou d'un service, ou d'une sélection) : prime de 13e, 14e,
+    /// 15e mois… en nombre de mois de salaire de base, en % du salaire de base ou en montant fixe, au prorata du temps de présence
+    /// sur l'année si demandé. Avec Simulation, rend le détail sans rien enregistrer.
+    /// </summary>
+    [HttpPost("variables/groupe"), Droit(ActionDroit.Creer)]
+    public async Task<object> AjouterGroupe(SaisieGroupee g)
+    {
+        await paie.VerifierActif();
+        if (g.Mois is < 1 or > 12) throw new ErreurMetier("Mois invalide.");
+        if (await db.PeriodesPaie.AnyAsync(p => p.Annee == g.Annee && p.Mois == g.Mois && p.Statut == StatutPeriodePaie.Cloturee)) throw new ErreurMetier("Période de paie clôturée.");
+        if (g.Valeur <= 0) throw new ErreurMetier("Indiquez une valeur positive.");
+        RubriquePaie? rub;
+        if (!string.IsNullOrWhiteSpace(g.Prime))
+        {
+            var n = int.TryParse(g.Prime, out var x) && x is >= 13 and <= 20 ? x : throw new ErreurMetier("Prime invalide (13 à 20).");
+            var code = $"{n}M";
+            rub = await db.RubriquesPaie.FirstOrDefaultAsync(r => r.Code == code);
+            if (rub == null && !g.Simulation)
+            {
+                rub = new RubriquePaie { Code = code, Libelle = n == 13 ? "Prime de fin d'année / 13e mois" : $"Prime de {n}e mois", Type = TypeRubrique.Gain,
+                    Mode = ModeRubrique.Montant, Exceptionnelle = true, Ordre = 400 + n - 13 };
+                db.RubriquesPaie.Add(rub);
+                await db.SaveChangesAsync();
+            }
+            rub ??= new RubriquePaie { Code = code, Libelle = $"Prime de {n}e mois", Type = TypeRubrique.Gain, Mode = ModeRubrique.Montant };
+        }
+        else rub = await db.RubriquesPaie.FirstOrDefaultAsync(r => r.Id == g.RubriqueId) ?? throw new ErreurMetier("Choisissez la rubrique.");
+        if (g.Calcul != "Montant" && rub.Mode != ModeRubrique.Montant)
+            throw new ErreurMetier("Cette rubrique se calcule elle-même (taux ou quantité) : choisissez le calcul « Montant » ou une rubrique en montant.");
+
+        var debut = new DateOnly(g.Annee, g.Mois, 1); var fin = debut.AddMonths(1).AddDays(-1);
+        var q = db.Employes.AsNoTracking().Where(e => e.DateEmbauche <= fin && (e.DateSortie == null ? e.Statut != StatutEmploye.Sorti : e.DateSortie >= debut));
+        if (g.ServiceId != null) q = q.Where(e => e.ServiceId == g.ServiceId);
+        if (g.EmployeIds is { Count: > 0 }) q = q.Where(e => g.EmployeIds.Contains(e.Id));
+        var employes = await q.OrderBy(e => e.Nom).ThenBy(e => e.Prenom).ToListAsync();
+        if (employes.Count == 0) throw new ErreurMetier("Aucun employé présent ce mois-ci pour ce choix.");
+        var ids = employes.Select(e => e.Id).ToList();
+        var contrats = (await db.ContratsTravail.AsNoTracking().Where(c => ids.Contains(c.EmployeId) && c.Statut != StatutContrat.Brouillon && c.DateDebut <= fin).ToListAsync())
+            .GroupBy(c => c.EmployeId).ToDictionary(x => x.Key, x => x.OrderByDescending(c => c.DateDebut).First());
+        var hist = (await db.HistoriquesSalaire.AsNoTracking().Where(h => ids.Contains(h.EmployeId)).ToListAsync())
+            .GroupBy(h => h.EmployeId).ToDictionary(x => x.Key, x => x.OrderBy(h => h.DateEffet).ToList());
+        var valides = (await db.BulletinsPaie.AsNoTracking().Where(b => b.Annee == g.Annee && b.Mois == g.Mois && ids.Contains(b.EmployeId) && b.Statut != StatutBulletin.Brouillon)
+            .Select(b => b.EmployeId).ToListAsync()).ToHashSet();
+        var deja = (await db.ElementsVariablesPaie.AsNoTracking().Where(v => v.Annee == g.Annee && v.Mois == g.Mois && v.RubriqueId == rub.Id && rub.Id > 0 && ids.Contains(v.EmployeId))
+            .Select(v => v.EmployeId).ToListAsync()).ToHashSet();
+        var p = await paie.Parametres();
+        var rhp = await db.ParametresRh.AsNoTracking().FirstOrDefaultAsync();
+        var ayants = g.Calcul == "MoisSalaireNet"
+            ? (await db.AyantsDroit.AsNoTracking().Where(a => ids.Contains(a.EmployeId) && a.ACharge).ToListAsync()).GroupBy(a => a.EmployeId).ToDictionary(x => x.Key, x => x.ToList())
+            : [];
+        // Période de référence du prorata : l'année civile du mois choisi (ou les 12 mois finissant ce mois-ci)
+        var refDebut = g.Reference == "12mois" ? fin.AddMonths(-12).AddDays(1) : new DateOnly(g.Annee, 1, 1);
+        var refFin = g.Reference == "12mois" ? fin : new DateOnly(g.Annee, 12, 31);
+        var jours = refFin.DayNumber - refDebut.DayNumber + 1;
+        var lignes = new List<object>();
+        int crees = 0, remplaces = 0, ignores = 0;
+        decimal total = 0;
+        foreach (var e in employes)
+        {
+            var sv = PaieService.SalaireAu(e, contrats.GetValueOrDefault(e.Id), hist.GetValueOrDefault(e.Id) ?? [], fin);
+            var hebdo = contrats.GetValueOrDefault(e.Id)?.HeuresHebdomadaires is > 0 ? contrats[e.Id].HeuresHebdomadaires : rhp?.HeuresHebdomadaires ?? 48;
+            var mensuel = sv.Type switch
+            {
+                "Journalier" => sv.Salaire * p.JoursMois,
+                "Horaire" => (sv.TauxHoraire > 0 ? sv.TauxHoraire : sv.Salaire) * hebdo * 52m / 12m,
+                _ => sv.Salaire,
+            };
+            var de = e.DateEmbauche > refDebut ? e.DateEmbauche : refDebut;
+            var a = e.DateSortie != null && e.DateSortie < refFin ? e.DateSortie.Value : refFin;
+            var fraction = !g.Prorata ? 1m : a < de ? 0m : Math.Round((decimal)(a.DayNumber - de.DayNumber + 1) / jours, 4);
+            decimal? netMensuel = null, netPrime = null;
+            decimal montant;
+            if (g.Calcul == "MoisSalaireNet")
+            {
+                // Prime brute telle que le salarié touche en plus N mois de son salaire net (salaire de base seul, sa situation familiale)
+                var sit = PaieService.Situation(p, e, contrats.GetValueOrDefault(e.Id), ayants.GetValueOrDefault(e.Id) ?? [], rhp?.TauxAccidentTravail ?? 0, fin);
+                List<ElementCalcul> baseEl = [new("SB", "Salaire de base", TypeRubrique.Gain, Montant.A3(mensuel), true, true)];
+                netMensuel = PaieService.CalculerPaie(p, sit, baseEl).NetAPayer;
+                netPrime = Montant.A3(netMensuel.Value * g.Valeur * fraction);
+                montant = PrimeNette.BrutPour(els => PaieService.CalculerPaie(p, sit, els), baseEl, netPrime.Value, rub.Libelle);
+            }
+            else
+            {
+                var brut = g.Calcul switch { "MoisSalaire" => mensuel * g.Valeur, "PourcentageBase" => mensuel * g.Valeur / 100m, _ => g.Valeur };
+                montant = Montant.A3(brut * fraction);
+            }
+            var statut = valides.Contains(e.Id) ? "Bulletin validé : ignoré" : deja.Contains(e.Id) ? (g.Remplacer ? "Remplacé" : "Déjà saisi : ignoré") : montant <= 0 ? "Montant nul : ignoré" : "Ajouté";
+            lignes.Add(new { e.Id, e.Matricule, Employe = e.Prenom + " " + e.Nom, Salaire = Montant.A3(mensuel), Type = sv.Type, Fraction = fraction, NetMensuel = netMensuel, NetPrime = netPrime, Montant = montant, Statut = statut });
+            if (!statut.EndsWith("ignoré")) total += montant;
+            if (g.Simulation || statut.EndsWith("ignoré")) { if (statut.EndsWith("ignoré")) ignores++; continue; }
+            if (statut == "Remplacé")
+            {
+                await db.ElementsVariablesPaie.Where(v => v.Annee == g.Annee && v.Mois == g.Mois && v.RubriqueId == rub.Id && v.EmployeId == e.Id).ExecuteDeleteAsync();
+                remplaces++;
+            }
+            else crees++;
+            db.ElementsVariablesPaie.Add(new ElementVariablePaie
+            {
+                EmployeId = e.Id, Annee = g.Annee, Mois = g.Mois, RubriqueId = rub.Id, Montant = montant, Utilisateur = Login,
+                Note = g.Note ?? (g.Calcul == "MoisSalaire" ? $"{g.Valeur:0.##} mois de salaire{(g.Prorata && fraction < 1 ? $" × {fraction:0.####} (prorata)" : "")}"
+                    : g.Calcul == "MoisSalaireNet" ? $"{g.Valeur:0.##} mois de salaire net ({netPrime:0.000} net){(g.Prorata && fraction < 1 ? $", prorata {fraction:0.####}" : "")}" : null),
+            });
+        }
+        if (!g.Simulation)
+        {
+            await db.SaveChangesAsync();
+            // Bulletins du mois déjà calculés (brouillons) : recalculés avec la prime
+            var brouillons = await db.BulletinsPaie.AsNoTracking().Where(b => b.Annee == g.Annee && b.Mois == g.Mois && ids.Contains(b.EmployeId) && b.Statut == StatutBulletin.Brouillon)
+                .Select(b => b.EmployeId).ToListAsync();
+            if (brouillons.Count > 0) await paie.Calculer(g.Annee, g.Mois, brouillons, Login);
+        }
+        return new { Rubrique = rub.Libelle, Lignes = lignes, Total = total, Crees = crees, Remplaces = remplaces, Ignores = ignores };
+    }
+
+    /// <summary>Éléments modifiables : bulletin du mois non validé et période non clôturée. Rend les éléments et les employés dont le bulletin est figé.</summary>
+    async Task<(List<ElementVariablePaie> Ok, int Figes)> Modifiables(List<int> ids)
+    {
+        var l = await db.ElementsVariablesPaie.Where(v => ids.Contains(v.Id)).ToListAsync();
+        var res = new List<ElementVariablePaie>(); var figes = 0;
+        foreach (var g in l.GroupBy(v => (v.Annee, v.Mois)))
+        {
+            if (await db.PeriodesPaie.AnyAsync(p => p.Annee == g.Key.Annee && p.Mois == g.Key.Mois && p.Statut == StatutPeriodePaie.Cloturee)) { figes += g.Count(); continue; }
+            var emp = g.Select(v => v.EmployeId).Distinct().ToList();
+            var valides = (await db.BulletinsPaie.Where(b => b.Annee == g.Key.Annee && b.Mois == g.Key.Mois && emp.Contains(b.EmployeId) && b.Statut != StatutBulletin.Brouillon)
+                .Select(b => b.EmployeId).ToListAsync()).ToHashSet();
+            foreach (var v in g) if (valides.Contains(v.EmployeId)) figes++; else res.Add(v);
+        }
+        return (res, figes);
+    }
+
+    async Task RecalculerApres(List<ElementVariablePaie> l)
+    {
+        foreach (var g in l.GroupBy(v => (v.Annee, v.Mois)))
+        {
+            var emp = g.Select(v => v.EmployeId).Distinct().ToList();
+            var brouillons = await db.BulletinsPaie.AsNoTracking().Where(b => b.Annee == g.Key.Annee && b.Mois == g.Key.Mois && emp.Contains(b.EmployeId) && b.Statut == StatutBulletin.Brouillon)
+                .Select(b => b.EmployeId).ToListAsync();
+            if (brouillons.Count > 0) await paie.Calculer(g.Key.Annee, g.Key.Mois, brouillons, Login);
+        }
+    }
+
+    /// <summary>Modifie un élément variable (montant, quantité, note).</summary>
+    [HttpPut("variables/{id:int}"), Droit(ActionDroit.Modifier)]
+    public async Task<object> ModifierVariable(int id, ElementVariablePaie s)
+    {
+        var (ok, figes) = await Modifiables([id]);
+        if (ok.Count == 0) throw new ErreurMetier(figes > 0 ? "Le bulletin de ce mois est validé (ou la période clôturée) : annulez la validation pour modifier." : "Élément introuvable.");
+        var v = ok[0];
+        if (s.RubriqueId > 0 && s.RubriqueId != v.RubriqueId) { await Verifier(v.EmployeId, s.RubriqueId); v.RubriqueId = s.RubriqueId; }
+        v.Montant = s.Montant; v.Quantite = s.Quantite; v.Note = s.Note; v.Utilisateur = Login;
+        await db.SaveChangesAsync();
+        await RecalculerApres(ok);
+        return new { v.Id };
+    }
+
+    /// <summary>
+    /// Modification par lot des éléments choisis : nouveau montant, montant multiplié par un coefficient (ex. 0,5 pour un demi-mois),
+    /// ou nouvelle note. Les éléments des bulletins validés sont laissés tels quels.
+    /// </summary>
+    [HttpPost("variables/modifier"), Droit(ActionDroit.Modifier)]
+    public async Task<object> ModifierVariables(ModificationVariables m)
+    {
+        if (m.Ids.Count == 0) throw new ErreurMetier("Aucun élément choisi.");
+        if (m.Montant is < 0 || m.Coefficient is <= 0) throw new ErreurMetier("Valeur invalide.");
+        var (ok, figes) = await Modifiables(m.Ids);
+        foreach (var v in ok)
+        {
+            if (m.Montant != null) v.Montant = Montant.A3(m.Montant.Value);
+            else if (m.Coefficient != null) v.Montant = Montant.A3(v.Montant * m.Coefficient.Value);
+            if (m.Note != null) v.Note = m.Note == "" ? null : m.Note;
+            v.Utilisateur = Login;
+        }
+        await db.SaveChangesAsync();
+        await RecalculerApres(ok);
+        return new { Modifies = ok.Count, Figes = figes };
+    }
+
+    /// <summary>Suppression par lot (sélection ou tous les éléments du mois affichés). Les bulletins concernés en brouillon sont recalculés.</summary>
+    [HttpPost("variables/supprimer"), Droit(ActionDroit.Supprimer)]
+    public async Task<object> SupprimerVariables(ModificationVariables m)
+    {
+        if (m.Ids.Count == 0) throw new ErreurMetier("Aucun élément choisi.");
+        var (ok, figes) = await Modifiables(m.Ids);
+        db.ElementsVariablesPaie.RemoveRange(ok);
+        await db.SaveChangesAsync();
+        await RecalculerApres(ok);
+        return new { Supprimes = ok.Count, Figes = figes };
+    }
+
     [HttpDelete("variables/{id:int}"), Droit(ActionDroit.Supprimer)]
     public async Task<IActionResult> SupprimerVariable(int id)
     {
@@ -182,6 +372,7 @@ public class PaieController(ErpDbContext db, PaieService paie, RhService rh) : C
             throw new ErreurMetier("Le bulletin de ce mois est validé.");
         db.ElementsVariablesPaie.Remove(v);
         await db.SaveChangesAsync();
+        await RecalculerApres([v]);
         return NoContent();
     }
 
@@ -189,7 +380,7 @@ public class PaieController(ErpDbContext db, PaieService paie, RhService rh) : C
     public async Task<object> Prets(int? employeId, bool tous = false) => await db.PretsSalaries.AsNoTracking().Include(x => x.Employe)
         .Where(x => (employeId == null || x.EmployeId == employeId) && (tous || !x.Solde)).OrderByDescending(x => x.Date)
         .Select(x => new { x.Id, x.EmployeId, Employe = x.Employe!.Prenom + " " + x.Employe.Nom, x.Employe.Matricule, x.Type, x.Date, x.Montant, x.Mensualite,
-            x.DebutRetenue, x.Rembourse, Reste = x.Montant - x.Rembourse, x.Motif, x.Solde, x.Utilisateur }).ToListAsync();
+            x.DebutRetenue, x.Rembourse, Reste = x.Montant - x.Rembourse, x.Motif, x.Solde, x.MoisReportes, x.Utilisateur }).ToListAsync();
 
     [HttpPost("prets"), Droit(ActionDroit.Creer)]
     public async Task<PretSalarie> AjouterPret(PretSalarie s)
@@ -210,7 +401,10 @@ public class PaieController(ErpDbContext db, PaieService paie, RhService rh) : C
         var p = await db.PretsSalaries.FindAsync(id) ?? throw new ErreurMetier("Prêt introuvable.");
         if (s.Mensualite <= 0 || s.Montant < p.Rembourse) throw new ErreurMetier("Montant inférieur au déjà remboursé ou mensualité nulle.");
         p.Montant = s.Montant; p.Mensualite = s.Mensualite; p.DebutRetenue = s.DebutRetenue; p.Motif = s.Motif; p.Solde = s.Solde || p.Rembourse >= s.Montant;
+        p.MoisReportes = string.Join(",", (s.MoisReportes ?? "").Split(',', ';', ' ').Select(x => x.Trim()).Where(x => int.TryParse(x, out var c) && c % 100 is >= 1 and <= 12).Distinct().OrderBy(x => x));
+        if (p.MoisReportes == "") p.MoisReportes = null;
         await db.SaveChangesAsync();
+        await paie.RecalculerBrouillons(p.EmployeId, new DateOnly(p.DebutRetenue / 100, Math.Clamp(p.DebutRetenue % 100, 1, 12), 1), DateOnly.FromDateTime(DateTime.Today).AddMonths(2), Login);
         return p;
     }
 
@@ -299,6 +493,27 @@ public class PaieController(ErpDbContext db, PaieService paie, RhService rh) : C
         p.Statut = StatutPeriodePaie.Ouverte; p.ClotureLe = null; p.CloturePar = null;
         await db.SaveChangesAsync();
         return NoContent();
+    }
+
+    /// <summary>
+    /// Supprime le calcul du mois (bulletins en brouillon de la sélection, ou de tout le mois) pour repartir de zéro après correction
+    /// des salaires, contrats ou éléments. Les bulletins validés doivent d'abord repasser en brouillon (« Annuler la validation »).
+    /// </summary>
+    [HttpPost("supprimer"), Droit(ActionDroit.Supprimer)]
+    public async Task<object> SupprimerCalcul(ValidationPaie v)
+    {
+        if (await db.PeriodesPaie.AnyAsync(p => p.Annee == v.Annee && p.Mois == v.Mois && p.Statut == StatutPeriodePaie.Cloturee))
+            throw new ErreurMetier("La paie de ce mois est clôturée : rouvrez le mois d'abord.");
+        var q = db.BulletinsPaie.Where(b => b.Annee == v.Annee && b.Mois == v.Mois);
+        if (v.Ids is { Count: > 0 }) q = q.Where(b => v.Ids.Contains(b.Id));
+        var liste = await q.Include(b => b.Lignes).ToListAsync();
+        var valides = liste.Count(b => b.Statut != StatutBulletin.Brouillon);
+        var brouillons = liste.Where(b => b.Statut == StatutBulletin.Brouillon).ToList();
+        if (brouillons.Count == 0)
+            throw new ErreurMetier(valides > 0 ? "Ces bulletins sont validés : cliquez d'abord sur « Annuler la validation », puis supprimez le calcul." : "Aucun bulletin à supprimer.");
+        db.BulletinsPaie.RemoveRange(brouillons);
+        await db.SaveChangesAsync();
+        return new { n = brouillons.Count, valides };
     }
 
     [HttpDelete("bulletins/{id:int}"), Droit(ActionDroit.Supprimer)]
@@ -392,3 +607,8 @@ public class PaieController(ErpDbContext db, PaieService paie, RhService rh) : C
             Banque = db.Employes.Where(e => e.Id == b.EmployeId).Select(e => db.Banques.Where(x => x.Id == e.BanqueId).Select(x => x.Nom).FirstOrDefault()).FirstOrDefault() })
         .ToListAsync();
 }
+
+public record SaisieGroupee(int Annee, int Mois, int? RubriqueId, string? Prime, string Calcul, decimal Valeur, bool Prorata, string? Reference,
+    int? ServiceId, List<int>? EmployeIds, bool Remplacer, string? Note, bool Simulation);
+
+public record ModificationVariables(List<int> Ids, decimal? Montant, decimal? Coefficient, string? Note);

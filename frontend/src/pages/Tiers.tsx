@@ -1,8 +1,9 @@
+import { BoutonMessage } from "../components/EnvoiMessage";
 import Icone from "../components/Icone";
 import ArticlePicker from "../components/ArticlePicker";
 import CompteSelect from "../components/CompteSelect";
 import { useEffect, useState } from "react";
-import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { api, qs } from "../api";
 import { STATUTS_DOC, TYPES_ID, date, money } from "../format";
 import CodeAuto from "../components/CodeAuto";
@@ -62,7 +63,7 @@ export function TiersList() {
   );
 }
 
-const vide = (type: string | null) => ({
+export const vide = (type: string | null) => ({
   id: 0, code: "", estClient: type !== "fournisseur" && type !== "prospect", estFournisseur: type === "fournisseur",
   estProspect: type === "prospect", raisonSociale: "", typeIdentifiant: "MatriculeFiscal", pays: "TN", soumisTimbre: true, timbreAchat: true,
   soumisRetenue: false, remisePct: 0, plafondEncours: 0, bloque: false, actif: true, contacts: [], comptes: [],
@@ -73,7 +74,9 @@ export function TierForm() {
   const [sp] = useSearchParams();
   const nav = useNavigate();
   const l = useListes();
-  const [t, setT] = useState<any>(vide(sp.get("type")));
+  const loc = useLocation();
+  // Fiche préparée par l'assistant IA (création d'un tiers décrit en une phrase), à compléter avant l'enregistrement
+  const [t, setT] = useState<any>(() => ({ ...vide(sp.get("type")), ...((loc.state as any)?.prefill ?? {}), id: 0 }));
   const [encours, setEncours] = useState<any>(null);
   const [onglet, setOnglet] = useState("general");
   const [err, setErr] = useState<string | null>(null);
@@ -132,6 +135,9 @@ export function TierForm() {
         {t.id > 0 && t.estProspect && !t.estClient && <button className="btn primaire d-modifier" onClick={() => changerRoles({ client: true, fournisseur: t.estFournisseur, prospect: false })}>Convertir en client</button>}
         {t.id > 0 && (t.estClient || t.estProspect) && <Link className="btn dm-devis-creer" to={`/documents/devis/nouveau?tierId=${t.id}`}>+ Devis</Link>}
         {t.id > 0 && t.estClient && <Link className="btn dm-commandes-clients-creer" to={`/documents/commandes/nouveau?tierId=${t.id}`}>+ Commande</Link>}
+        {t.id > 0 && l?.parametres?.contratsActive && <Link className="btn dm-contrats-lire" to={`/contrats?tierId=${t.id}`}>Contrats</Link>}
+        {t.id > 0 && <BoutonMessage objet={t.estProspect && !t.estClient ? "Prospection" : "Libre"} tierId={t.id} tiers={t.raisonSociale} />}
+        {t.id > 0 && l?.parametres?.communicationActive && <Link className="btn dm-communication-lire" to={`/communication?tierId=${t.id}`}>Messages</Link>}
         {t.id > 0 && t.estClient && <Link className="btn dm-factures-creer" to={`/documents/factures/nouveau?tierId=${t.id}`}>+ Facture</Link>}
         {t.id > 0 && t.estFournisseur && <Link className="btn dm-factures-fournisseurs-lire" to={`/achats/factures?fournisseurId=${t.id}`}>Factures fournisseur</Link>}
         {t.id > 0 && t.estFournisseur && <Link className="btn dm-paiements-fournisseurs-lire" to={`/achats/releve?fournisseurId=${t.id}`}>Relevé fournisseur</Link>}
