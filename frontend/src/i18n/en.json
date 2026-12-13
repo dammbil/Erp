@@ -5705,5 +5705,11 @@
   "Pavé numérique tactile (quantités, prix, remises, paiements ; le clavier de l'appareil ne s'ouvre plus)": "Touch keypad (quantities, prices, discounts, payments; the device keyboard no longer opens)",
   "Le timbre s'ajoute au total à payer et s'imprime sur le reçu ; les clients non soumis au timbre (fiche client ou régime fiscal exonéré) n'en paient pas. Il est comptabilisé au compte de timbre des ventes.": "The stamp is added to the amount due and printed on the receipt; customers not subject to stamp duty (customer record or exempt tax regime) do not pay it. It is posted to the sales stamp account.",
   "Fond de caisse": "Cash float",
-  "Remise en dinars": "Discount in dinars"
+  "Remise en dinars": "Discount in dinars",
+  "Compte bancaire crédité": "Credited bank account",
+  "Compte bancaire crédité *": "Credited bank account *",
+  "Choisir… *": "Choose… *",
+  "Encaissement carte (POS)": "Card receipt (POS)",
+  "Choisissez le compte bancaire crédité pour chaque paiement par carte reçu (écriture de banque et comptabilité).": "Choose the credited bank account for each card payment received (bank entry and accounting).",
+  "Carte : choisissez le compte bancaire crédité": "Card: choose the credited bank account"
 }

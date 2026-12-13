@@ -5705,5 +5705,11 @@
   "Pavé numérique tactile (quantités, prix, remises, paiements ; le clavier de l'appareil ne s'ouvre plus)": "لوحة أرقام لمسية (الكميات، الأسعار، التخفيضات، الدفعات ؛ لا تُفتح لوحة مفاتيح الجهاز)",
   "Le timbre s'ajoute au total à payer et s'imprime sur le reçu ; les clients non soumis au timbre (fiche client ou régime fiscal exonéré) n'en paient pas. Il est comptabilisé au compte de timbre des ventes.": "يُضاف الطابع إلى المبلغ المستحق ويُطبع على الوصل ؛ الحرفاء غير الخاضعين للطابع لا يدفعونه. ويُسجَّل في حساب طابع المبيعات.",
   "Fond de caisse": "صندوق البداية",
-  "Remise en dinars": "التخفيض بالدينار"
+  "Remise en dinars": "التخفيض بالدينار",
+  "Compte bancaire crédité": "الحساب البنكي المدين له",
+  "Compte bancaire crédité *": "الحساب البنكي المدين له *",
+  "Choisir… *": "اختر… *",
+  "Encaissement carte (POS)": "تحصيل بالبطاقة (نقطة البيع)",
+  "Choisissez le compte bancaire crédité pour chaque paiement par carte reçu (écriture de banque et comptabilité).": "اختر الحساب البنكي لكل دفع بالبطاقة تم استلامه (قيد البنك والمحاسبة).",
+  "Carte : choisissez le compte bancaire crédité": "البطاقة: اختر الحساب البنكي"
 }

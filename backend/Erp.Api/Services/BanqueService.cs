@@ -25,6 +25,7 @@ public class BanqueService(ErpDbContext db, SequenceService sequences, IHttpCont
         TypeMouvementBanque.RemiseTraites => "Remise de traites",
         TypeMouvementBanque.Credit => "Crédit divers",
         TypeMouvementBanque.PaiementFournisseur => "Paiement fournisseur",
+        TypeMouvementBanque.EncaissementCarte => "Encaissement carte (POS)",
         _ => "Débit divers",
     };
 
@@ -37,12 +38,12 @@ public class BanqueService(ErpDbContext db, SequenceService sequences, IHttpCont
 
     /// <summary>Écriture automatique (sans SaveChanges : enregistrée avec l'opération d'origine).</summary>
     public MouvementBanque Ecrire(int compteId, DateOnly date, TypeMouvementBanque type, decimal montant, string numero, string libelle,
-        string? reference = null, int? transfertId = null, int? bordereauId = null, int? paiementFournisseurId = null)
+        string? reference = null, int? transfertId = null, int? bordereauId = null, int? paiementFournisseurId = null, int? sessionPosId = null)
     {
         var m = new MouvementBanque
         {
             CompteBanqueId = compteId, Date = date, Type = type, Montant = Montant.A3(montant), Numero = numero, Libelle = libelle,
-            Reference = reference, TransfertId = transfertId, BordereauId = bordereauId, PaiementFournisseurId = paiementFournisseurId, Utilisateur = Login
+            Reference = reference, TransfertId = transfertId, BordereauId = bordereauId, PaiementFournisseurId = paiementFournisseurId, SessionPosId = sessionPosId, Utilisateur = Login
         };
         db.MouvementsBanque.Add(m);
         return m;
@@ -55,7 +56,7 @@ public class BanqueService(ErpDbContext db, SequenceService sequences, IHttpCont
         {
             if (!m.Pointe) { db.MouvementsBanque.Remove(m); continue; }
             Ecrire(m.CompteBanqueId, DateOnly.FromDateTime(DateTime.Today), m.Type, -m.Montant, m.Numero, $"Annulation — {motif}", m.Reference,
-                m.TransfertId, m.BordereauId, m.PaiementFournisseurId);
+                m.TransfertId, m.BordereauId, m.PaiementFournisseurId, m.SessionPosId);
         }
     }
 

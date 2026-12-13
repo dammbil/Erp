@@ -477,27 +477,39 @@ export function ClotureSessionModal({ session, onClose, onCloturee }: { session:
 }
 
 /** Chèques et talons de paiement (cartes, tickets…) de la session : à joindre à la remise, pointés à la réception. */
-function PiecesSession({ sessionId, pointage, onPointage }: { sessionId: number; pointage?: Record<number, boolean>; onPointage?: (p: Record<number, boolean>) => void }) {
+function PiecesSession({ sessionId, pointage, onPointage, comptesBanque, comptes, onComptes }: {
+  sessionId: number; pointage?: Record<number, boolean>; onPointage?: (p: Record<number, boolean>) => void;
+  /** Réception : compte bancaire crédité de chaque paiement par carte, modifiable */
+  comptesBanque?: any[]; comptes?: Record<number, number | null>; onComptes?: (c: Record<number, number | null>) => void;
+}) {
   const { data } = useLoad<any[]>(`/pos/sessions/${sessionId}/pieces`, [sessionId]);
+  const avecCompte = !!data?.some((x) => x.carte);
   if (!data?.length) return null;
   const parMode = [...new Set(data.map((x) => x.mode))];
   return (
     <div style={{ marginTop: 10 }}>
       <h3>Chèques et talons à transmettre ({data.length})</h3>
       <table className="table compacte">
-        <thead><tr>{pointage && <th>Reçu</th>}<th>Mode</th><th>Ticket</th><th>N° (chèque / autorisation)</th><th>Banque</th><th>Tireur</th><th>Échéance</th><th className="num">Montant</th></tr></thead>
+        <thead><tr>{pointage && <th>Reçu</th>}<th>Mode</th><th>Ticket</th><th>N° (chèque / autorisation)</th><th>Banque</th><th>Tireur</th><th>Échéance</th>{avecCompte && <th>Compte bancaire crédité</th>}<th className="num">Montant</th></tr></thead>
         <tbody>
           {data.map((x) => (
             <tr key={x.id} className={pointage && !pointage[x.id] ? "inactif" : ""}>
               {pointage && <td><input type="checkbox" checked={!!pointage[x.id]} onChange={(e) => onPointage?.({ ...pointage, [x.id]: e.target.checked })} /></td>}
               <td>{x.mode}</td><td>{x.ticket}</td><td>{x.reference}</td><td>{x.banque}</td><td>{x.tireur}</td><td>{x.dateEcheance ? date(x.dateEcheance) : ""}</td>
+              {avecCompte && <td>{!x.carte ? "" : comptes && onComptes && comptesBanque?.length
+                ? <select value={comptes[x.id] ?? ""} onChange={(e) => onComptes({ ...comptes, [x.id]: Number(e.target.value) || null })}
+                    className={pointage?.[x.id] && !comptes[x.id] ? "invalide" : ""}>
+                    <option value="">Choisir… *</option>
+                    {comptesBanque.map((c) => <option key={c.id} value={c.id}>{c.code} — {c.libelle}</option>)}
+                  </select>
+                : x.compteBanque ?? <small className="aide">—</small>}</td>}
               <td className="num">{money(x.montant)}</td>
             </tr>
           ))}
         </tbody>
         <tfoot>{parMode.map((m) => {
           const l = data.filter((x) => x.mode === m);
-          return <tr key={m}><td colSpan={pointage ? 7 : 6}>Total {m} ({l.length})</td><td className="num">{money(l.reduce((s, x) => s + x.montant, 0))}</td></tr>;
+          return <tr key={m}><td colSpan={(pointage ? 7 : 6) + (avecCompte ? 1 : 0)}>Total {m} ({l.length})</td><td className="num">{money(l.reduce((s, x) => s + x.montant, 0))}</td></tr>;
         })}</tfoot>
       </table>
     </div>
@@ -550,9 +562,17 @@ function Paiement({ ctx, total, onClose, onValider, titre, libelle }: { ctx: any
   const [banques, setBanques] = useState<Record<number, number | null>>({});
   const [tireurs, setTireurs] = useState<Record<number, string>>({});
   const [echeances, setEcheances] = useState<Record<number, string>>({});
+  // Carte : compte bancaire crédité (dernier choisi sur ce poste, ou le seul compte déclaré)
+  const comptesBanque: any[] = ctx.comptesBanque ?? [];
+  const [comptes, setComptes] = useState<Record<number, number | null>>(() => {
+    let memo: number | null = null;
+    try { memo = Number(localStorage.getItem("erp.pos.compteCarte")) || null; } catch { /* stockage indisponible */ }
+    const def = comptesBanque.some((c) => c.id === memo) ? memo : comptesBanque.length === 1 ? comptesBanque[0].id : null;
+    return Object.fromEntries(ctx.modes.filter((m: any) => m.carte).map((m: any) => [m.id, def]));
+  });
   // Chèque : banque + n° ; carte : n° d'autorisation ; mode à référence : référence
   const manque = ctx.modes.find((m: any) => (montants[m.id] ?? 0) > 0 && (
-    (m.cheque && (!refs[m.id] || !banques[m.id])) || ((m.carte || m.necessiteReference) && !refs[m.id])));
+    (m.cheque && (!refs[m.id] || !banques[m.id])) || ((m.carte || m.necessiteReference) && !refs[m.id]) || (m.carte && comptesBanque.length > 0 && !comptes[m.id])));
   const [envoi, setEnvoi] = useState(false);
   const verrouPaiement = useRef(false);
   const [erreurValidation, setErreurValidation] = useState<string | null>(null);
@@ -587,7 +607,17 @@ function Paiement({ ctx, total, onClose, onValider, titre, libelle }: { ctx: any
               <input placeholder="Tireur (si différent du client)" value={tireurs[m.id] ?? ""} onChange={(e) => setTireurs({ ...tireurs, [m.id]: e.target.value })} />
               <input type="date" title="Échéance (chèque différé)" value={echeances[m.id] ?? ""} onChange={(e) => setEcheances({ ...echeances, [m.id]: e.target.value })} />
             </div>}
-            {!!montants[m.id] && m.carte && <input placeholder="N° d'autorisation *" value={refs[m.id] ?? ""} onChange={(e) => setRefs({ ...refs, [m.id]: e.target.value })} />}
+            {!!montants[m.id] && m.carte && <div className="pos-detail">
+              <input placeholder="N° d'autorisation *" value={refs[m.id] ?? ""} onChange={(e) => setRefs({ ...refs, [m.id]: e.target.value })} />
+              {comptesBanque.length > 0 && <select title="Compte bancaire crédité" value={comptes[m.id] ?? ""} onChange={(e) => {
+                const v = Number(e.target.value) || null;
+                setComptes({ ...comptes, [m.id]: v });
+                try { if (v) localStorage.setItem("erp.pos.compteCarte", String(v)); } catch { /* stockage indisponible */ }
+              }}>
+                <option value="">Compte bancaire crédité *</option>
+                {comptesBanque.map((c) => <option key={c.id} value={c.id}>{c.code} — {c.libelle}</option>)}
+              </select>}
+            </div>}
             {!!montants[m.id] && !m.cheque && !m.carte && !m.especes && <input placeholder={m.necessiteReference ? "Référence *" : "Référence / n° du ticket ou bon"}
               value={refs[m.id] ?? ""} onChange={(e) => setRefs({ ...refs, [m.id]: e.target.value })} />}
           </div>
@@ -605,14 +635,15 @@ function Paiement({ ctx, total, onClose, onValider, titre, libelle }: { ctx: any
       <div className="actions">
         <span style={{ flex: 1 }} />
         <button className="btn" onClick={onClose}>Retour</button>
-        {manque && <span className="rouge">{manque.cheque ? "Chèque : banque et n° obligatoires" : manque.carte ? "Carte : n° d'autorisation obligatoire" : `${manque.libelle} : référence obligatoire`}</span>}
+        {manque && <span className="rouge">{manque.cheque ? "Chèque : banque et n° obligatoires" : manque.carte ? (!refs[manque.id] ? "Carte : n° d'autorisation obligatoire" : "Carte : choisissez le compte bancaire crédité") : `${manque.libelle} : référence obligatoire`}</span>}
         <button className="btn primaire" disabled={!!erreur || !!manque || envoi} onClick={async () => {
           if (verrouPaiement.current) return;
           verrouPaiement.current = true; setEnvoi(true); setErreurValidation(null);
           try {
             await onValider(Object.entries(montants).filter(([, v]) => v > 0).map(([k, v]) => {
               const id = Number(k);
-              return { modePaiementId: id, montant: v, reference: refs[id] || null, banqueId: banques[id] ?? null, tireur: tireurs[id] || null, dateEcheance: echeances[id] || null };
+              return { modePaiementId: id, montant: v, reference: refs[id] || null, banqueId: banques[id] ?? null, tireur: tireurs[id] || null, dateEcheance: echeances[id] || null,
+                compteBanqueId: comptes[id] ?? null };
             }));
           } catch (e) { setErreurValidation(e instanceof Error ? e.message : "Le paiement a échoué. Réessayez."); }
           finally { verrouPaiement.current = false; setEnvoi(false); }
@@ -868,8 +899,17 @@ export function SessionsPos() {
 function ReceptionSessionModal({ session, onClose }: { session: any; onClose: (ok: boolean) => void }) {
   const [recus, setRecus] = useState<Record<number, number>>(() => Object.fromEntries(session.modes.map((m: any) => [m.modePaiementId, m.compte])));
   const { data: pieces } = useLoad<any[]>(`/pos/sessions/${session.id}/pieces`, [session.id]);
+  const { data: comptesBanque } = useLoad<any[]>("/pos/comptes-banque");
   const [pointage, setPointage] = useState<Record<number, boolean> | null>(null);
-  useEffect(() => { if (pieces && !pointage) setPointage(Object.fromEntries(pieces.map((x) => [x.id, true]))); }, [pieces, pointage]);
+  const [comptes, setComptes] = useState<Record<number, number | null>>({});
+  useEffect(() => {
+    if (pieces && !pointage) {
+      setPointage(Object.fromEntries(pieces.map((x) => [x.id, true])));
+      // Compte choisi au POS ; sinon le seul compte déclaré
+      setComptes(Object.fromEntries(pieces.filter((x) => x.carte).map((x) => [x.id, x.compteBanqueId ?? (comptesBanque?.length === 1 ? comptesBanque[0].id : null)])));
+    }
+  }, [pieces, pointage, comptesBanque]);
+  const sansCompte = (comptesBanque?.length ?? 0) > 0 && (pieces ?? []).some((x) => x.carte && pointage?.[x.id] && !comptes[x.id]);
   // Modes à pièces (chèques, cartes…) : le reçu suit le pointage des pièces
   function pointer(p: Record<number, boolean>) {
     setPointage(p);
@@ -903,7 +943,8 @@ function ReceptionSessionModal({ session, onClose }: { session: any; onClose: (o
         </tbody>
         <tfoot><tr><td colSpan={4}>Écart total</td><td className={`num ${Math.abs(ecart) > 0.0005 ? "rouge" : ""}`}>{money(r3(ecart))}</td></tr></tfoot>
       </table>
-      {pointage && <PiecesSession sessionId={session.id} pointage={pointage} onPointage={pointer} />}
+      {pointage && <PiecesSession sessionId={session.id} pointage={pointage} onPointage={pointer} comptesBanque={comptesBanque ?? []} comptes={comptes} onComptes={setComptes} />}
+      {sansCompte && <p className="rouge">Choisissez le compte bancaire crédité pour chaque paiement par carte reçu (écriture de banque et comptabilité).</p>}
       <Field label="Notes" large><input value={notes} onChange={(e) => setNotes(e.target.value)} /></Field>
       <div className="actions" style={{ marginTop: 12 }}>
         <button className="btn danger" onClick={async () => {
@@ -913,11 +954,12 @@ function ReceptionSessionModal({ session, onClose }: { session: any; onClose: (o
         }}>Refuser</button>
         <span style={{ flex: 1 }} />
         <button className="btn" onClick={() => onClose(false)}>Annuler</button>
-        <button className="btn primaire" onClick={async () => {
+        <button className="btn primaire" disabled={sansCompte} onClick={async () => {
           if (await action(() => api.post(`/pos/sessions/${session.id}/receptionner`, {
+            comptesCartes: Object.entries(comptes).filter(([, v]) => v).map(([k, v]) => ({ paiementId: Number(k), compteBanqueId: v })),
             accepter: true, notes, recus: Object.entries(recus).map(([k, v]) => ({ modePaiementId: Number(k), montant: v })),
             paiementsRecus: pointage ? Object.entries(pointage).filter(([, v]) => v).map(([k]) => Number(k)) : null }), setErr,
-            Math.abs(ecart) > 0.0005 ? `Réceptionner avec un écart de ${money(r3(ecart))} par rapport au déclaré ?` : "Réceptionner la session ? Les espèces entrent dans votre caisse.")) onClose(true);
+            Math.abs(ecart) > 0.0005 ? `Réceptionner avec un écart de ${money(r3(ecart))} par rapport au déclaré ?` : "Réceptionner la session ? Les espèces entrent dans votre caisse et les cartes sont créditées sur les comptes bancaires choisis.")) onClose(true);
         }}>Réceptionner</button>
       </div>
     </Modal>
