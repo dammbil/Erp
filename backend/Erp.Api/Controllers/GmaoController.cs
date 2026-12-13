@@ -8,7 +8,7 @@ namespace Erp.Api.Controllers;
 [ApiController]
 [Route("api/gmao")]
 [Module(Modules.Gmao)]
-public class GmaoController(GmaoService service) : ControllerBase
+public class GmaoController(GmaoService service, SupervisionService supervision) : ControllerBase
 {
     // Contexte : lu par les écrans GMAO et par le formulaire de demande d'intervention (droits vérifiés par écran)
     [ModuleDynamique, HttpGet("contexte")]
@@ -104,4 +104,26 @@ public class GmaoController(GmaoService service) : ControllerBase
     public Task<object> Planning(DateOnly du, DateOnly au, int? depotId, int? technicienId) => service.Planning(du, au, depotId, technicienId);
     [HttpGet("indicateurs")]
     public Task<object> Indicateurs(DateOnly du, DateOnly au, int? depotId, int? familleId) => service.Indicateurs(du, au, depotId, familleId);
+
+    // Supervision des équipements connectés
+    [HttpGet("supervision")]
+    public Task<object> Supervision(bool? actives, NiveauAlarme? niveau, int? equipementId, int jours = 7) => supervision.VueEnsemble(actives, niveau, equipementId, jours);
+    [HttpGet("equipements/{id:int}/connexions")]
+    public Task<object> Connexions(int id) => supervision.Connexions(id);
+    [Droit(ActionDroit.Creer), HttpPost("equipements/{id:int}/connexions")]
+    public Task<object> CreerConnexion(int id, ConnexionSaisie s) => supervision.EnregistrerConnexion(null, id, s);
+    [HttpPut("connexions/{id:int}")]
+    public Task<object> ModifierConnexion(int id, ConnexionSaisie s) => supervision.EnregistrerConnexion(id, 0, s);
+    [HttpDelete("connexions/{id:int}")]
+    public Task<object> SupprimerConnexion(int id) => supervision.SupprimerConnexion(id);
+    [HttpPost("connexions/{id:int}/jeton")]
+    public Task<object> NouveauJeton(int id) => supervision.NouveauJeton(id);
+    [HttpPost("connexions/{id:int}/tester")]
+    public Task<object> Tester(int id) => supervision.Tester(id);
+    [Droit(ActionDroit.Lire), HttpPost("connexions/{id:int}/simuler")]
+    public Task<object> Simuler(int id, SimulationSaisie s) => supervision.Simuler(id, s);
+    [HttpPost("alarmes/{id:int}/acquitter")]
+    public Task<object> Acquitter(int id) => supervision.Acquitter(id);
+    [HttpPost("alarmes/{id:int}/clore")]
+    public Task<object> Clore(int id) => supervision.Clore(id);
 }

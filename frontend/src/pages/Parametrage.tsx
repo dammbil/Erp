@@ -623,6 +623,7 @@ const MODULES_ACTIVABLES: ModuleActivable[] = [
             <Field label="Heures d'exploitation par jour" aide="Temps requis du MTBF et de la disponibilité (8 h, 16 h, 24 h…)"><input min={1} max={24} {...b.num("gmaoHeuresParJour")} /></Field>
             <Field label="Taux horaire par défaut (main d'œuvre)" aide="Si l'employé n'a pas de taux horaire"><input min={0} {...b.num("gmaoTauxHoraire")} /></Field>
             <label className="field large"><span>Diagnostic</span><span><input {...b.check("gmaoCodesObligatoires")} /> Mode et cause de défaillance obligatoires pour terminer une réparation</span></label>
+            <Field label="Port UDP de réception syslog" aide="Équipements qui envoient leur journal syslog (imprimantes, onduleurs, switchs…). 0 = désactivé ; 5514 conseillé (ouvert dans docker-compose)"><input min={0} max={65535} {...b.num("gmaoSyslogPort")} /></Field>
           </div>
         </div>
         <div className="carte">
@@ -633,6 +634,7 @@ const MODULES_ACTIVABLES: ModuleActivable[] = [
           <Link to="/gmao/demandes">4. Recevoir les demandes d'intervention des utilisateurs</Link>
           <Link to="/gmao/ordres">5. Réaliser, saisir temps et pièces, clôturer les ordres de travail</Link>
           <Link to="/gmao/indicateurs">6. Suivre MTBF, MTTR, disponibilité et coûts</Link>
+          <Link to="/gmao/supervision">7. Connecter les équipements (HTTP, Modbus TCP, MQTT, syslog, ping) : leurs pannes ouvrent automatiquement une demande</Link>
           <Link to="/utilisateurs">Profils : Responsable maintenance, Technicien de maintenance, Demandeur d'intervention</Link>
         </div>
       </div>

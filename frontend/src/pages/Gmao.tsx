@@ -7,6 +7,7 @@ import { Badge, Erreur, Field, Info, Modal, Options, PageHeader, action, useLoad
 import ArticlePicker from "../components/ArticlePicker";
 import TierPicker from "../components/TierPicker";
 import PiecesJointes from "../components/PiecesJointes";
+import { ConnexionsEquipement } from "./GmaoSupervision";
 import "./gmao.css";
 
 /*
@@ -62,6 +63,7 @@ export function GmaoNav() {
         <NavLink to="/gmao/plans">Plans préventifs</NavLink>
         <NavLink to="/gmao/planning">Planning</NavLink>
         <NavLink to="/gmao/indicateurs">Indicateurs</NavLink>
+        <NavLink to="/gmao/supervision">Supervision</NavLink>
       </>}
       {peut("gmao-demandes") && <NavLink to="/gmao/demandes">Demandes d'intervention</NavLink>}
       {peut("gmao") && <NavLink to="/gmao/referentiels">Référentiels</NavLink>}
@@ -100,6 +102,8 @@ export function GmaoTableauDeBord() {
             <small className="aide"> charge : {heures(d.heuresBacklog)}</small></Link>
           <Link className={`kpi clic${d.demandesNouvelles ? " alerte-kpi" : ""}`} to="/gmao/demandes"><span>Demandes à traiter</span><b>{d.demandesNouvelles}</b></Link>
           <Link className={`kpi clic${d.plansEnRetard ? " alerte-kpi" : ""}`} to="/gmao/plans?echus=1"><span>Préventif à lancer · en retard</span><b>{d.plansAGenerer} · {d.plansEnRetard}</b></Link>
+          {d.connexions > 0 && <Link className={`kpi clic${d.alarmesActives ? " alerte-kpi" : ""}`} to="/gmao/supervision"><span>Alarmes actives (équipements connectés)</span><b>{d.alarmesActives}</b>
+            <small className="aide">{` ${d.connexions} connexion(s)`}</small></Link>}
         </div>
         <h3 className="gmao-titre">Indicateurs du parc — 12 derniers mois (EN 15341)</h3>
         <div className="kpis petit">
@@ -201,7 +205,8 @@ export function GmaoEquipement() {
   const ctx = useContexte();
   const { data, reload, error } = useLoad<any>(nouveau ? null : `/gmao/equipements/${id}`, [id]);
   const [edition, setEdition] = useState(false);
-  const [onglet, setOnglet] = useState("fiche");
+  const [sp] = useSearchParams();
+  const [onglet, setOnglet] = useState(sp.get("onglet") ?? "fiche");
   const [err, setErr] = useState<string | null>(null);
   const [modal, setModal] = useState<"" | "releve" | "reforme" | "demande">("");
   const peut = usePeut();
@@ -211,7 +216,7 @@ export function GmaoEquipement() {
   const e = data.equipement;
   const reforme = e.statut === "Reforme";
   const onglets: [string, string][] = [["fiche", "Fiche"], ["historique", `Historique (${data.ordres.length})`], ["plans", `Plans préventifs (${data.plans.length})`],
-    ["pieces", `Pièces de rechange (${data.pieces.length})`], ["compteur", "Compteur"], ["documents", "Documents"]];
+    ["pieces", `Pièces de rechange (${data.pieces.length})`], ["compteur", "Compteur"], ["connexion", "Connexion et alarmes"], ["documents", "Documents"]];
   return (
     <>
       <PageHeader titre={<>{e.code} — {e.designation} {badge(e.statut, STATUTS_EQ)}</>}>
@@ -304,6 +309,7 @@ export function GmaoEquipement() {
           <tbody>{data.releves.map((r: any) => <tr key={r.id}><td>{dateHeure(r.date)}</td><td className="num">{qte(r.valeur)} {e.uniteCompteur}</td><td>{r.utilisateur}</td><td>{r.notes}</td></tr>)}
             {data.releves.length === 0 && <tr><td colSpan={4} className="vide">Aucun relevé.</td></tr>}</tbody></table>
       ) : <Info>Cet équipement n'a pas de compteur d'usage. Renseignez son unité (heures, km, cycles…) pour suivre l'usage et programmer des entretiens au compteur.</Info>)}
+      {onglet === "connexion" && <ConnexionsEquipement equipementId={e.id} reforme={reforme} codes={ctx?.codes ?? []} />}
       {onglet === "documents" && <PiecesJointes entite="Equipement" id={e.id} lectureSeule={!peut("gmao", "modifier")} />}
       {modal === "releve" && <ModalReleve e={e} onClose={(ok) => { setModal(""); if (ok) reload(); }} />}
       {modal === "reforme" && <ModalReforme e={e} onClose={(ok) => { setModal(""); if (ok) reload(); }} />}
@@ -477,7 +483,7 @@ export function GmaoDemandes() {
           {data?.map((d) => (
             <tr key={d.id}>
               <td>{d.numero}</td><td>{dateHeure(d.date)}</td><td>{d.equipement}{d.localisation && <><br /><small>{d.localisation}</small></>}{d.equipementArrete && <><br /><small className="rouge">équipement arrêté</small></>}</td>
-              <td className="pre">{d.description}</td><td>{badge(d.priorite, PRIORITES)}</td><td>{d.demandeur}</td>
+              <td className="pre">{d.description}</td><td>{badge(d.priorite, PRIORITES)}</td><td>{d.automatique ? <Badge statut="EnCours" libelle="Supervision (automatique)" /> : d.demandeur}</td>
               <td>{badge(d.statut, STATUTS_DI)}{d.motifRejet && <><br /><small>{d.motifRejet}</small></>}</td>
               <td>{d.ordreTravailId ? (peut("gmao") ? <Link to={`/gmao/ordres/${d.ordreTravailId}`}>{d.ordre}</Link> : <>{d.ordre} · {STATUTS_OT[d.ordreStatut] ?? ""}</>)
                 : d.statut === "Nouvelle" && peut("gmao-demandes", "modifier") && <button className="btn petit" onClick={() => setDecision(d)}>Traiter</button>}</td>
