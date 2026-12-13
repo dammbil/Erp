@@ -619,12 +619,16 @@ public class ComptabiliteService(ErpDbContext db, Droits droits, AccesDepots acc
         var lib = $"Ventes POS {date:dd/MM/yyyy} — {t[0].Depot?.Libelle} ({t.Count} ticket(s))";
         // Encaissements nets du rendu (le rendu sort des espèces) ; espèces sur le compte propre de la caisse du ticket s'il existe
         var caisses = await db.Caisses.AsNoTracking().Where(c => c.CompteComptable != null && c.CompteComptable != "").ToDictionaryAsync(c => c.Id, c => c.CompteComptable!.Trim());
+        // Cartes : compte comptable du compte bancaire crédité, s'il en a un
+        var banques = await db.ComptesBanque.AsNoTracking().Where(c => c.CompteComptable != null && c.CompteComptable != "").ToDictionaryAsync(c => c.Id, c => c.CompteComptable!.Trim());
         foreach (var x in t)
         {
             var especes = x.CaisseId is { } cid && caisses.TryGetValue(cid, out var cc) ? cc : k.Caisse;
             var paye = x.Paiements.Sum(p => p.Montant);
             var rendu = paye - x.TotalTtc;
-            foreach (var p in x.Paiements) ComptaCalculs.Ajouter(lignes, p.ModePaiement?.Especes == true && Renseigne(p.ModePaiement.CompteComptable) == null ? especes : Tresorerie(p.ModePaiement, k), p.Montant, lib);
+            foreach (var p in x.Paiements) ComptaCalculs.Ajouter(lignes,
+                p.CompteBanqueId is { } cb && banques.TryGetValue(cb, out var cpt) ? cpt
+                : p.ModePaiement?.Especes == true && Renseigne(p.ModePaiement.CompteComptable) == null ? especes : Tresorerie(p.ModePaiement, k), p.Montant, lib);
             if (rendu != 0) ComptaCalculs.Ajouter(lignes, especes, -rendu, lib);
             if (x.Paiements.Count == 0) ComptaCalculs.Ajouter(lignes, especes, x.TotalTtc, lib);
         }
