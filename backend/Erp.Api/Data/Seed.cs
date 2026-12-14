@@ -511,7 +511,7 @@ public static class Seed
         },
         "Responsable maintenance" => m.Code switch
         {
-            Modules.Gmao => "LCMS", Modules.GmaoDemandes => "LCM", Modules.Immobilisations => "L",
+            Modules.Gmao => "LCMS", Modules.GmaoDemandes => "LCM", Modules.GmaoCloture => "LM", Modules.Immobilisations => "L",
             Modules.Articles or Modules.Stock or Modules.Depots or Modules.Tiers or Modules.Commandes or Modules.Rh => "L", _ => "",
         },
         "Technicien de maintenance" => m.Code switch

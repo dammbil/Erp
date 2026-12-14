@@ -251,6 +251,16 @@ public class OrdreTravail : Entity
     public DateTime? ClotureLe { get; set; }
     public string? CloturePar { get; set; }
     public string? MotifAnnulation { get; set; }
+    /// <summary>Réception des travaux par le demandeur (utilisateur final) : préalable à la clôture d'un ordre issu d'une demande.</summary>
+    public DateTime? ValideLe { get; set; }
+    public string? ValidePar { get; set; }
+    /// <summary>Satisfaction du demandeur, de 1 à 5.</summary>
+    public int? Satisfaction { get; set; }
+    public string? AvisDemandeur { get; set; }
+    /// <summary>Refus des travaux par le demandeur : l'ordre est rouvert.</summary>
+    public int RefusDemandeur { get; set; }
+    public DateTime? RefuseLe { get; set; }
+    public string? MotifRefusDemandeur { get; set; }
 }
 
 public class TacheOrdreTravail : Entity

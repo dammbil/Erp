@@ -906,6 +906,13 @@ public class AssistantOutils(ErpDbContext db, AccesDepots acces, Droits droits)
             var eqs = await EquipementsVisibles();
             await Si(Modules.GmaoDemandes, T("Demandes d'intervention à traiter"), async () =>
                 (await db.DemandesIntervention.AsNoTracking().CountAsync(d => d.Statut == StatutDemandeIntervention.Nouvelle && eqs.Contains(d.EquipementId)), null));
+            var moi = acces.Login;
+            await Si(Modules.GmaoDemandes, T("Travaux de maintenance à valider (vos demandes)"), async () =>
+                (await db.DemandesIntervention.AsNoTracking().CountAsync(d => !d.Automatique && d.Demandeur == moi
+                    && db.OrdresTravail.Any(o => o.Id == d.OrdreTravailId && o.Statut == StatutOrdreTravail.Termine && o.ValideLe == null)), null));
+            await Si(Modules.GmaoCloture, T("Ordres de travail validés à clôturer"), async () =>
+                (await db.OrdresTravail.AsNoTracking().CountAsync(o => o.Statut == StatutOrdreTravail.Termine && eqs.Contains(o.EquipementId)
+                    && (o.ValideLe != null || o.DemandeId == null || db.DemandesIntervention.Any(d => d.Id == o.DemandeId && (d.Automatique || d.Demandeur == null)))), null));
             await Si(Modules.Gmao, T("Ordres de travail de maintenance en retard"), async () =>
                 (await OrdresOuverts().CountAsync(o => o.DatePrevue < auj && eqs.Contains(o.EquipementId)), null));
             await Si(Modules.Gmao, T("Alarmes actives des équipements connectés"), async () =>

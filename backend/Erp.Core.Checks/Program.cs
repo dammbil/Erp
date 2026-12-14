@@ -864,6 +864,17 @@ Eq(75m, StockCalculs.NouveauCmup(1, 100, 2, 62.5m), "CMUP exact : 1 × 100 + 2 �
     Eq(true, GmaoCalculs.TransitionPermise(StatutOrdreTravail.Planifie, StatutOrdreTravail.EnCours), "GMAO : planifié → en cours");
     Eq(false, GmaoCalculs.TransitionPermise(StatutOrdreTravail.Planifie, StatutOrdreTravail.Cloture), "GMAO : pas de clôture sans réalisation");
     Eq(false, GmaoCalculs.TransitionPermise(StatutOrdreTravail.Cloture, StatutOrdreTravail.Annule), "GMAO : ordre clôturé non annulable");
+    {
+        var fin = new DateTime(2026, 12, 1, 10, 0, 0, DateTimeKind.Utc);
+        Eq(true, GmaoCalculs.ValidationRequise("sonia", false), "GMAO : demande d'un utilisateur → validation des travaux requise");
+        Eq(false, GmaoCalculs.ValidationRequise("Supervision", true), "GMAO : demande automatique → pas de validation");
+        Eq(false, GmaoCalculs.ValidationRequise(null, false), "GMAO : sans demandeur → pas de validation");
+        Eq(false, GmaoCalculs.ValidationAcquise(true, null, fin, 0, fin.AddDays(60)), "GMAO : sans délai tacite, la validation du demandeur reste exigée");
+        Eq(true, GmaoCalculs.ValidationAcquise(true, fin.AddHours(2), fin, 0, fin.AddHours(3)), "GMAO : travaux validés → clôture possible");
+        Eq(false, GmaoCalculs.ValidationAcquise(true, null, fin, 7, fin.AddDays(6)), "GMAO : délai tacite non écoulé");
+        Eq(true, GmaoCalculs.ValidationAcquise(true, null, fin, 7, fin.AddDays(7)), "GMAO : validation tacite après le délai");
+        Eq(true, GmaoCalculs.ValidationAcquise(false, null, null, 0, fin), "GMAO : ordre préventif → clôture sans validation");
+    }
     Eq(true, GmaoCalculs.TransitionPermise(StatutOrdreTravail.Termine, StatutOrdreTravail.EnCours), "GMAO : réouverture d'un ordre terminé");
 
     // Coûts : main d'œuvre + pièces consommées (pas les prévues ni les retournées) + externe

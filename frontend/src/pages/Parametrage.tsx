@@ -623,6 +623,7 @@ const MODULES_ACTIVABLES: ModuleActivable[] = [
             <Field label="Heures d'exploitation par jour" aide="Temps requis du MTBF et de la disponibilité (8 h, 16 h, 24 h…)"><input min={1} max={24} {...b.num("gmaoHeuresParJour")} /></Field>
             <Field label="Taux horaire par défaut (main d'œuvre)" aide="Si l'employé n'a pas de taux horaire"><input min={0} {...b.num("gmaoTauxHoraire")} /></Field>
             <label className="field large"><span>Diagnostic</span><span><input {...b.check("gmaoCodesObligatoires")} /> Mode et cause de défaillance obligatoires pour terminer une réparation</span></label>
+            <Field label="Validation tacite des travaux (jours)" aide="Sans réponse du demandeur ce nombre de jours après la fin de l'intervention, le responsable peut clôturer. 0 = la validation du demandeur est toujours exigée"><input min={0} max={90} {...b.num("gmaoValidationTaciteJours")} /></Field>
             <Field label="Port UDP de réception syslog" aide="Équipements qui envoient leur journal syslog (imprimantes, onduleurs, switchs…). 0 = désactivé ; 5514 conseillé (ouvert dans docker-compose)"><input min={0} max={65535} {...b.num("gmaoSyslogPort")} /></Field>
           </div>
         </div>

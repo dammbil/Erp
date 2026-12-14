@@ -48,3 +48,10 @@ textarea.sup-code { direction: ltr; }
 .sup-regles td { padding: 6px 4px; }
 .sup-regles td input:not([type="checkbox"]), .sup-regles td select { width: 100%; min-width: 0; box-sizing: border-box; }
 .table tr.sup-levee td { color: var(--doux); }
+
+/* Réception des travaux : satisfaction du demandeur */
+.gmao-etoiles { color: #d99a00; letter-spacing: 1px; white-space: nowrap; }
+.gmao-etoiles span { color: var(--bord, #ccc); }
+.gmao-notes { display: flex; gap: 4px; }
+.gmao-notes button { background: none; border: 1px solid var(--bord, #ccc); border-radius: 6px; font-size: 20px; line-height: 1; padding: 4px 8px; color: #bbb; cursor: pointer; }
+.gmao-notes button.actif { color: #d99a00; border-color: #d99a00; }

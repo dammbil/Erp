@@ -224,6 +224,8 @@ public class Parametres : Entity
     public decimal GmaoTauxHoraire { get; set; } = 15;
     /// <summary>Saisie obligatoire du mode et de la cause de défaillance pour clôturer un ordre correctif (ISO 14224).</summary>
     public bool GmaoCodesObligatoires { get; set; } = true;
+    /// <summary>Validation tacite des travaux : jours après la fin de l'intervention sans réponse du demandeur (0 = jamais, sa validation est exigée).</summary>
+    public int GmaoValidationTaciteJours { get; set; }
     /// <summary>Port UDP de réception syslog des équipements supervisés (0 = désactivé ; 5514 conseillé, 514 exige des droits élevés).</summary>
     public int GmaoSyslogPort { get; set; }
     /// <summary>Gestion analytique par axes, centres, périodes et budgets.</summary>

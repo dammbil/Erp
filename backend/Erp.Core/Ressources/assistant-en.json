@@ -626,5 +626,7 @@
  "Quelle est la disponibilité des équipements cette année ?": "What is the equipment availability this year?",
  "Supervision : alarmes actives des équipements connectés et connexions en défaut": "Monitoring: active alarms on connected equipment and faulty connections",
  "Quelles alarmes sont actives sur les équipements ?": "Which alarms are active on the equipment?",
- "trésorerie, caisse, comptes courants, stock, achats, RH, maintenance… Je réponds le plus souvent sans IA, instantanément. Essayez :": "treasury, cash registers, current accounts, stock, purchases, HR, maintenance… I usually answer without AI, instantly. Try:"
+ "trésorerie, caisse, comptes courants, stock, achats, RH, maintenance… Je réponds le plus souvent sans IA, instantanément. Essayez :": "treasury, cash registers, current accounts, stock, purchases, HR, maintenance… I usually answer without AI, instantly. Try:",
+ "Travaux de maintenance à valider (vos demandes)": "Maintenance work to validate (your requests)",
+ "Ordres de travail validés à clôturer": "Validated work orders to close"
 }
