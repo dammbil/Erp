@@ -29,6 +29,7 @@ public class ImmobilisationsController(ImmobilisationService service) : Controll
     [Droit(ActionDroit.Supprimer), HttpPost("{id:int}/annuler-sortie")] public Task<object> AnnulerSortie(int id) => service.AnnulerSortie(id);
 
     // Achats et GMAO
+    [HttpPost("depuis-stock")] public Task<object> DepuisStock(StockImmoSaisie s) => service.DepuisStock(s);
     [HttpGet("a-immobiliser")] public Task<object> AImmobiliser(int jours = 365, bool tout = false) => service.AImmobiliser(jours, tout);
     [HttpPost("depuis-achat")] public Task<object> DepuisAchat(AcquisitionAchatSaisie s) => service.DepuisAchat(s);
     [Droit(ActionDroit.Creer), HttpGet("modele-equipement/{equipementId:int}")] public Task<object> ModeleEquipement(int equipementId) => service.ModeleDepuisEquipement(equipementId);

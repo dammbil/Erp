@@ -64,6 +64,7 @@ export const TYPES_MVT: Record<string, string> = {
   ConsommationFabrication: "Consommation (fabrication)", ProductionFabrication: "Production (fabrication)",
   ConsommationChantier: "Consommation (chantier)", RetourChantier: "Retour (chantier)",
   ConsommationMaintenance: "Consommation (maintenance)", RetourMaintenance: "Retour (maintenance)",
+  SortieImmobilisation: "Sortie (immobilisation)", RetourImmobilisation: "Retour (immobilisation)",
 };
 export const STATUTS_BC: Record<string, string> = {
   Brouillon: "Brouillon", Valide: "Validé", PartiellementRecu: "Reçu partiellement", Recu: "Reçu", Cloture: "Soldé", Annule: "Annulé",

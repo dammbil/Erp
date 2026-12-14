@@ -1,0 +1,3 @@
+/* Choix d'un article dans le stock d'un dépôt (immobilisations, pièces de maintenance) */
+.choix-stock-liste { max-height: 420px; overflow: auto; }
+.choix-stock-series { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 4px 12px; max-height: 240px; overflow: auto; margin: 8px 0; }
