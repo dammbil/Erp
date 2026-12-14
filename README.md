@@ -1,6 +1,6 @@
-# ERP — Module Facturation
+# ERP — EHR TECH
 
-ERP de gestion commerciale pour la Tunisie. Premier module : **facturation**, entièrement paramétrable.
+ERP de gestion commerciale pour la Tunisie. Premier module : facturation, entièrement paramétrable.
 
 - **Backend** : ASP.NET Core 10 (API REST), Entity Framework Core, **PostgreSQL**
 - **Frontend** : React 19 + TypeScript (Vite)
