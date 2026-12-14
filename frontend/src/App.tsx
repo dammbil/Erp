@@ -24,6 +24,8 @@ import { RestaurationSalle, RestaurationCommandes, RestaurationCommande, Restaur
 import { BtpTableauDeBord, BtpChantiers, BtpChantier, BtpPlanning, BtpTerrain } from "./pages/Btp";
 import { GmaoTableauDeBord, GmaoEquipements, GmaoEquipement, GmaoDemandes, GmaoOrdres, GmaoOrdre, GmaoPlans, GmaoPlan, GmaoPlanning, GmaoIndicateurs, GmaoReferentiels } from "./pages/Gmao";
 import { GmaoSupervision } from "./pages/GmaoSupervision";
+import { ImmoTableauDeBord, ImmoRegistre, ImmoFiche, ImmoForm, ImmoAchats, ImmoDotations, ImmoInventaires, ImmoInventaire, ImmoTableau, ImmoCategories } from "./pages/Immobilisations";
+import PrintEtiquettesImmo from "./print/PrintEtiquettesImmo";
 import PrintOrdreTravail from "./print/PrintOrdreTravail";
 import Assistant, { BulleAssistant } from "./pages/Assistant";
 import SelectRecherche from "./components/SelectRecherche";
@@ -126,6 +128,10 @@ const MENU: ModuleMenu[] = [
     { titre: "Pilotage", liens: [["/gmao", "Tableau de bord maintenance"], ["/gmao/indicateurs", "Indicateurs (MTBF, MTTR, disponibilité)"], ["/gmao/planning", "Planning de maintenance"], ["/gmao/supervision", "Supervision des équipements connectés"]] },
     { titre: "Interventions", liens: [["/gmao/demandes", "Demandes d'intervention"], ["/gmao/ordres", "Ordres de travail"], ["/gmao/ordres/nouveau", "Nouvel ordre de travail"]] },
     { titre: "Patrimoine et préventif", liens: [["/gmao/equipements", "Équipements"], ["/gmao/plans", "Plans préventifs"], ["/gmao/referentiels", "Familles et codes de défaillance"]] }] },
+  { id: "immobilisations", titre: "Immobilisations", icone: "immobilisation", sections: [
+    { titre: "Registre", liens: [["/immobilisations", "Vue d'ensemble"], ["/immobilisations/registre", "Registre des immobilisations"], ["/immobilisations/nouveau", "Nouvelle immobilisation"]] },
+    { titre: "Acquisitions et amortissements", liens: [["/immobilisations/achats", "Achats à immobiliser"], ["/immobilisations/dotations", "Dotations aux amortissements"], ["/immobilisations/tableau", "Tableau des immobilisations"]] },
+    { titre: "Contrôle", liens: [["/immobilisations/inventaires", "Inventaire physique"], ["/immobilisations/categories", "Catégories et comptes"]] }] },
   { id: "contrats", titre: "Contrats", icone: "contrat", sections: [
     { liens: [["/contrats", "Contrats"], ["/contrats/nouveau", "Nouveau contrat"], ["/contrats?echeance=60", "Échéances à 60 jours"], ["/contrats/parametres", "Modèles et clauses"]] }] },
   { id: "communication", titre: "Communication", icone: "message", sections: [
@@ -196,6 +202,7 @@ function Layout({ children }: { children: React.ReactNode }) {
     || (to.startsWith("/restauration") && listes && !listes.parametres.restaurationActive)
     || (to.startsWith("/btp") && listes && !listes.parametres.btpActive)
     || (to.startsWith("/gmao") && listes && !listes.parametres.gmaoActive)
+    || (to.startsWith("/immobilisations") && listes && !listes.parametres.immoActive)
     || (to.startsWith("/analytique") && listes && !listes.parametres.analytiqueActive)
     || (to.startsWith("/comptabilite") && listes && !listes.parametres.comptabiliteActive)
     || (to.startsWith("/assistant") && listes && !listes.parametres.assistantActive)
@@ -419,6 +426,7 @@ export default function App() {
         <Route path="/impression/rh/retenue/:id" element={<PrintPaie />} />
         <Route path="/impression/rh/sanction/:id" element={<PrintSanction />} />
         <Route path="/impression/gmao/ordre/:id" element={<PrintOrdreTravail />} />
+        <Route path="/impression/immobilisations/etiquettes" element={<PrintEtiquettesImmo />} />
         <Route path="/impression/rh/:type/:id" element={<PrintRh />} />
         <Route path="/impression/etiquettes" element={<PrintEtiquettes />} />
         <Route path="/impression/bordereau/:id" element={<PrintBordereau />} />
@@ -473,6 +481,17 @@ export default function App() {
                 <Route path="/gmao/indicateurs" element={<GmaoIndicateurs />} />
                 <Route path="/gmao/referentiels" element={<GmaoReferentiels />} />
                 <Route path="/gmao/supervision" element={<GmaoSupervision />} />
+                <Route path="/immobilisations" element={<ImmoTableauDeBord />} />
+                <Route path="/immobilisations/registre" element={<ImmoRegistre />} />
+                <Route path="/immobilisations/nouveau" element={<ImmoForm />} />
+                <Route path="/immobilisations/achats" element={<ImmoAchats />} />
+                <Route path="/immobilisations/dotations" element={<ImmoDotations />} />
+                <Route path="/immobilisations/inventaires" element={<ImmoInventaires />} />
+                <Route path="/immobilisations/inventaires/:id" element={<ImmoInventaire />} />
+                <Route path="/immobilisations/tableau" element={<ImmoTableau />} />
+                <Route path="/immobilisations/categories" element={<ImmoCategories />} />
+                <Route path="/immobilisations/:id" element={<ImmoFiche />} />
+                <Route path="/immobilisations/:id/modifier" element={<ImmoForm />} />
                 <Route path="/assistant" element={<Assistant />} />
                 <Route path="/comptabilite" element={<ComptaTableau />} />
                 <Route path="/comptabilite/ecritures" element={<ComptaEcritures />} />

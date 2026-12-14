@@ -181,6 +181,12 @@ public class Parametres : Entity
     public bool BtpActive { get; set; }
     /// <summary>GMAO : équipements, maintenance préventive et corrective, demandes d'intervention, ordres de travail, indicateurs.</summary>
     public bool GmaoActive { get; set; }
+    /// <summary>Immobilisations : registre, amortissements (NCT 5 / IAS 16), dépréciations (IAS 36), sorties, inventaire physique.</summary>
+    public bool ImmoActive { get; set; }
+    /// <summary>Seuil (HT) en dessous duquel un bien durable peut être passé en charges : proposé, non bloquant.</summary>
+    public decimal ImmoSeuil { get; set; } = 500;
+    /// <summary>Créer l'équipement GMAO à la mise en service d'une immobilisation corporelle.</summary>
+    public bool ImmoCreerEquipement { get; set; } = true;
     /// <summary>Heures d'exploitation par jour des équipements (temps requis du MTBF et de la disponibilité).</summary>
     public decimal GmaoHeuresParJour { get; set; } = 8;
     /// <summary>Taux horaire par défaut de la main d'œuvre de maintenance (si l'employé n'a pas de coût horaire).</summary>

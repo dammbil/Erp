@@ -44,7 +44,7 @@ public record CoutExterneSaisie(int? FournisseurId, string? Libelle, decimal Mon
 /// plans (calendrier ou compteur), corrective par demandes d'intervention, ordres de travail avec tâches, temps,
 /// pièces sorties du stock, prestations externes et diagnostic codifié (ISO 14224), indicateurs EN 15341.
 /// </summary>
-public class GmaoService(ErpDbContext db, AccesDepots acces, Droits droits, SequenceService sequences, StockService stock)
+public class GmaoService(ErpDbContext db, AccesDepots acces, Droits droits, SequenceService sequences, StockService stock, ImmobilisationService immobilisations)
 {
     static DateOnly AujourdHui => DateOnly.FromDateTime(DateTime.Today);
 
@@ -399,12 +399,17 @@ public class GmaoService(ErpDbContext db, AccesDepots acces, Droits droits, Sequ
         if (await db.Equipements.AnyAsync(x => x.ParentId == id && x.Statut != StatutEquipement.Reforme))
             throw new ErreurMetier("Réformez ou rattachez ailleurs ses sous-ensembles d'abord.");
         if (s.ValeurCession is { } v) Positif(v, "Valeur de cession");
-        e.Statut = StatutEquipement.Reforme; e.DateReforme = s.Date; e.MotifReforme = Obligatoire(s.Motif, 1000, "Le motif de réforme");
+        var motif = Obligatoire(s.Motif, 1000, "Le motif de réforme");
+        await using var tx = await db.Database.BeginTransactionAsync();
+        // Équipement immobilisé : la réforme entraîne la sortie de l'immobilisation (cession si une valeur est indiquée, sinon mise au rebut)
+        await immobilisations.SortieDepuisReforme(id, s.Date, s.ValeurCession, motif);
+        e.Statut = StatutEquipement.Reforme; e.DateReforme = s.Date; e.MotifReforme = motif;
         e.ValeurCession = s.ValeurCession; e.Version++; e.ModifieLe = DateTime.UtcNow; e.ModifiePar = acces.Login;
         foreach (var pl in await db.PlansMaintenance.Where(x => x.EquipementId == id && x.Actif).ToListAsync()) { pl.Actif = false; pl.Version++; }
         foreach (var d in await db.DemandesIntervention.Where(x => x.EquipementId == id && x.Statut == StatutDemandeIntervention.Nouvelle).ToListAsync())
         { d.Statut = StatutDemandeIntervention.Annulee; d.MotifRejet = "Équipement réformé"; d.TraiteeLe = DateTime.UtcNow; d.TraiteePar = acces.Login; }
         await db.SaveChangesAsync();
+        await tx.CommitAsync();
         return new { e.Id, e.Version };
     }
 

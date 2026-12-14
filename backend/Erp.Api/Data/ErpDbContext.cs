@@ -79,6 +79,14 @@ public class ErpDbContext(DbContextOptions<ErpDbContext> options) : DbContext(op
     public DbSet<DemandeIntervention> DemandesIntervention => Set<DemandeIntervention>();
     public DbSet<OrdreTravail> OrdresTravail => Set<OrdreTravail>();
     public DbSet<ConnexionEquipement> ConnexionsEquipement => Set<ConnexionEquipement>();
+    public DbSet<CategorieImmobilisation> CategoriesImmobilisation => Set<CategorieImmobilisation>();
+    public DbSet<Immobilisation> Immobilisations => Set<Immobilisation>();
+    public DbSet<ElementCoutImmobilisation> ElementsCoutImmobilisation => Set<ElementCoutImmobilisation>();
+    public DbSet<EvenementImmobilisation> EvenementsImmobilisation => Set<EvenementImmobilisation>();
+    public DbSet<LotDotations> LotsDotations => Set<LotDotations>();
+    public DbSet<DotationImmobilisation> DotationsImmobilisation => Set<DotationImmobilisation>();
+    public DbSet<InventaireImmobilisations> InventairesImmobilisations => Set<InventaireImmobilisations>();
+    public DbSet<LigneInventaireImmobilisation> LignesInventaireImmobilisation => Set<LigneInventaireImmobilisation>();
     public DbSet<RegleAlarme> ReglesAlarme => Set<RegleAlarme>();
     public DbSet<EvenementEquipement> EvenementsEquipement => Set<EvenementEquipement>();
     public DbSet<TacheOrdreTravail> TachesOrdreTravail => Set<TacheOrdreTravail>();
@@ -351,6 +359,36 @@ public class ErpDbContext(DbContextOptions<ErpDbContext> options) : DbContext(op
             e.Property(x => x.Version).IsConcurrencyToken();
         });
         m.Entity<PieceOrdreTravail>(e => { e.HasOne<Depot>().WithMany().HasForeignKey(x => x.DepotId); });
+        m.Entity<CategorieImmobilisation>(e => { e.HasIndex(x => x.Code).IsUnique(); e.Property(x => x.Code).HasMaxLength(20); e.Property(x => x.Libelle).HasMaxLength(200);
+            e.Property(x => x.CompteImmobilisation).HasMaxLength(20); e.Property(x => x.CompteAmortissement).HasMaxLength(20); e.Property(x => x.CompteDotation).HasMaxLength(20);
+            e.Property(x => x.CompteDepreciation).HasMaxLength(20); e.HasOne<FamilleEquipement>().WithMany().HasForeignKey(x => x.FamilleEquipementId); });
+        m.Entity<Immobilisation>(e =>
+        {
+            e.HasIndex(x => x.Code).IsUnique(); e.HasIndex(x => new { x.Statut, x.CategorieId }); e.HasIndex(x => x.DepotId); e.HasIndex(x => x.ServiceId);
+            e.HasIndex(x => x.EquipementId).IsUnique(); e.HasIndex(x => x.ParentId); e.HasIndex(x => x.FactureAchatId);
+            e.Property(x => x.Code).HasMaxLength(40); e.Property(x => x.Designation).HasMaxLength(200); e.Property(x => x.NumeroSerie).HasMaxLength(100);
+            e.HasOne(x => x.Categorie).WithMany().HasForeignKey(x => x.CategorieId);
+            e.HasOne<Immobilisation>().WithMany().HasForeignKey(x => x.ParentId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.Fournisseur).WithMany().HasForeignKey(x => x.FournisseurId);
+            e.HasOne<Tier>().WithMany().HasForeignKey(x => x.AcheteurId);
+            e.HasOne<FactureAchat>().WithMany().HasForeignKey(x => x.FactureAchatId);
+            e.HasOne<Depot>().WithMany().HasForeignKey(x => x.DepotId);
+            e.HasOne<ServiceRh>().WithMany().HasForeignKey(x => x.ServiceId);
+            e.HasOne<Employe>().WithMany().HasForeignKey(x => x.ResponsableId);
+            e.HasOne<Equipement>().WithMany().HasForeignKey(x => x.EquipementId);
+            e.HasMany(x => x.Couts).WithOne().HasForeignKey(x => x.ImmobilisationId);
+            e.Property(x => x.Version).IsConcurrencyToken();
+        });
+        m.Entity<ElementCoutImmobilisation>(e => { e.HasIndex(x => x.LigneFactureAchatId); e.HasIndex(x => x.OrdreTravailId); e.Property(x => x.Libelle).HasMaxLength(250);
+            e.HasOne<LigneFactureAchat>().WithMany().HasForeignKey(x => x.LigneFactureAchatId); e.HasOne<OrdreTravail>().WithMany().HasForeignKey(x => x.OrdreTravailId); });
+        m.Entity<EvenementImmobilisation>(e => { e.HasIndex(x => new { x.ImmobilisationId, x.Date }); e.Property(x => x.Libelle).HasMaxLength(500);
+            e.HasOne<Immobilisation>().WithMany().HasForeignKey(x => x.ImmobilisationId); });
+        m.Entity<LotDotations>(e => { e.HasIndex(x => x.Numero).IsUnique(); e.HasIndex(x => x.Au); });
+        m.Entity<DotationImmobilisation>(e => { e.HasIndex(x => new { x.ImmobilisationId, x.Au }); e.HasIndex(x => x.LotDotationsId);
+            e.HasOne<Immobilisation>().WithMany().HasForeignKey(x => x.ImmobilisationId); e.HasOne<LotDotations>().WithMany().HasForeignKey(x => x.LotDotationsId); });
+        m.Entity<InventaireImmobilisations>(e => { e.HasIndex(x => x.Numero).IsUnique(); e.HasMany(x => x.Lignes).WithOne().HasForeignKey(x => x.InventaireImmobilisationsId); });
+        m.Entity<LigneInventaireImmobilisation>(e => { e.HasIndex(x => new { x.InventaireImmobilisationsId, x.ImmobilisationId }).IsUnique();
+            e.HasOne(x => x.Immobilisation).WithMany().HasForeignKey(x => x.ImmobilisationId); });
         m.Entity<ConnexionEquipement>(e =>
         {
             e.HasIndex(x => x.EquipementId); e.HasIndex(x => x.Jeton).IsUnique(); e.HasIndex(x => new { x.Actif, x.Protocole });
@@ -793,6 +831,8 @@ public class ErpDbContext(DbContextOptions<ErpDbContext> options) : DbContext(op
                 || (fk.PrincipalEntityType.ClrType == typeof(OrdreTravail) && (fk.DeclaringEntityType.ClrType == typeof(TacheOrdreTravail)
                     || fk.DeclaringEntityType.ClrType == typeof(MainOeuvreOrdreTravail) || fk.DeclaringEntityType.ClrType == typeof(CoutExterneOrdreTravail)))
                 || (fk.PrincipalEntityType.ClrType == typeof(Equipement) && fk.DeclaringEntityType.ClrType == typeof(PieceRechangeEquipement))
+                || (fk.PrincipalEntityType.ClrType == typeof(Immobilisation) && fk.DeclaringEntityType.ClrType == typeof(ElementCoutImmobilisation))
+                || (fk.PrincipalEntityType.ClrType == typeof(InventaireImmobilisations) && fk.DeclaringEntityType.ClrType == typeof(LigneInventaireImmobilisation))
                 || (fk.PrincipalEntityType.ClrType == typeof(ConnexionEquipement) && fk.DeclaringEntityType.ClrType == typeof(RegleAlarme))
                 || (fk.DeclaringEntityType.ClrType == typeof(LigneCleAnalytique) && fk.PrincipalEntityType.ClrType == typeof(CleAnalytique))
                 || (fk.DeclaringEntityType.ClrType == typeof(LignePieceAnalytique) && fk.PrincipalEntityType.ClrType == typeof(PieceAnalytique))

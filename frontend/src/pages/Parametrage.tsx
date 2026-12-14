@@ -629,6 +629,27 @@ const MODULES_ACTIVABLES: ModuleActivable[] = [
         </div>
       </div>
     ) },
+  { cle: "immoActive", titre: "Immobilisations", icone: "immobilisation",
+    resume: "Registre des immobilisations (NCT 5 / IAS 16, IAS 38) depuis les factures d'achat ou les équipements GMAO, mise en service et affectation (site, service, responsable), amortissement linéaire, dégressif ou selon l'usage, dotations comptabilisées, dépréciations (IAS 36), dépenses capitalisées, sorties avec plus ou moins-value, inventaire physique avec étiquettes et tableau des immobilisations.",
+    reglages: (b) => (
+      <div className="cartes-param">
+        <div className="carte">
+          <h2>Réglages</h2>
+          <div className="form-grille">
+            <Field label="Seuil d'immobilisation (HT)" aide="Biens non stockés proposés à l'immobilisation à partir de ce montant (en dessous : charges de l'exercice)"><input min={0} {...b.num("immoSeuil")} /></Field>
+            <label className="field large"><span>GMAO</span><span><input {...b.check("immoCreerEquipement")} /> Créer l'équipement de maintenance à la mise en service d'une immobilisation corporelle</span></label>
+          </div>
+        </div>
+        <div className="carte">
+          <h2>Mise en route</h2>
+          <Link to="/immobilisations/categories">1. Vérifier les catégories, durées et comptes (proposés selon le plan comptable)</Link>
+          <Link to="/immobilisations/nouveau">2. Reprendre les biens existants (mode « Reprise de l'existant » avec les amortissements antérieurs)</Link>
+          <Link to="/immobilisations/achats">3. Immobiliser les factures d'achat de biens durables</Link>
+          <Link to="/immobilisations/dotations">4. Générer les dotations chaque mois ou à la clôture</Link>
+          <Link to="/immobilisations/inventaires">5. Imprimer les étiquettes et faire l'inventaire physique</Link>
+        </div>
+      </div>
+    ) },
   { cle: "restaurationActive", titre: "Restauration, café et traiteur", icone: "restauration",
     resume: "Plan de salle, carte par dépôt, commandes sur place et à emporter, suivi en cuisine, événements traiteur et besoins en ingrédients. Encaissement et tickets via le POS existant.",
     reglages: () => (

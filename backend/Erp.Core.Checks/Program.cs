@@ -854,5 +854,61 @@ Eq(75m, StockCalculs.NouveauCmup(1, 100, 2, 62.5m), "CMUP exact : 1 × 100 + 2 �
     Eq(null, SupervisionCalculs.AnalyserAdresseModbus("temperature"), "Modbus : variable non Modbus refusée");
     Eq("C001", Convert.ToHexString(SupervisionCalculs.LongueurMqtt(192)), "MQTT : longueur variable");
 }
+
+// Immobilisations : amortissements (NCT 5 / IAS 16), dépréciation (IAS 36), sortie
+{
+    var vide = new List<AjustementAmortissement>();
+    var lin = new ParametresAmortissement(MethodeAmortissement.Lineaire, new DateOnly(2026, 1, 1), 12000, 0, 60, null, vide);
+    Eq(12000m, ImmoCalculs.Cumul(lin, new DateOnly(2030, 12, 31)), "Immo linéaire : amorti en totalité à la fin");
+    Eq(new DateOnly(2030, 12, 31), ImmoCalculs.FinPrevue(lin), "Immo linéaire : fin d'utilité");
+    Eq(Math.Round(12000m * 365 / 1826, 3), ImmoCalculs.Cumul(lin, new DateOnly(2026, 12, 31)), "Immo linéaire : prorata des jours");
+    var plan = ImmoCalculs.Plan(lin);
+    Eq(5, plan.Count, "Immo linéaire : 5 exercices");
+    Eq(12000m, plan.Sum(x => x.Dotation), "Immo linéaire : somme des dotations = base");
+    Eq(0m, plan[^1].ValeurNette, "Immo linéaire : valeur nette finale nulle");
+    var milieu = ImmoCalculs.Plan(lin with { Debut = new DateOnly(2026, 7, 1) });
+    Eq(6, milieu.Count, "Immo linéaire mise en service en juillet : 6 exercices");
+    Eq(12000m, milieu.Sum(x => x.Dotation), "Immo linéaire mi-année : somme = base");
+    var resid = ImmoCalculs.Plan(lin with { Residuelle = 2000 });
+    Eq(10000m, resid.Sum(x => x.Dotation), "Immo : la valeur résiduelle n'est pas amortie");
+    Eq(2000m, resid[^1].ValeurNette, "Immo : valeur nette finale = valeur résiduelle");
+
+    var deg = new ParametresAmortissement(MethodeAmortissement.Degressif, new DateOnly(2026, 4, 15), 10000, 0, 60, 2m, vide);
+    Eq("3000,2800,1680,1080,1080,360", string.Join(",", ImmoCalculs.Plan(deg).Select(x => x.Dotation.ToString("0", System.Globalization.CultureInfo.InvariantCulture))),
+        "Immo dégressif 5 ans coefficient 2 : annuités avec bascule en linéaire");
+    Eq(2m, ImmoCalculs.CoefficientDegressif(60), "Immo : coefficient dégressif 5 ans = 2");
+    Eq(true, ImmoCalculs.Erreur(MethodeAmortissement.Degressif, 1000, 0, 24, 1.5m, null) != null, "Immo : dégressif refusé sous 3 ans");
+    Eq(true, ImmoCalculs.Erreur(MethodeAmortissement.Lineaire, 1000, 1200, 24, null, null) != null, "Immo : valeur résiduelle > brut refusée");
+
+    var releves = new List<(DateOnly, decimal)> { (new DateOnly(2026, 6, 30), 1500), (new DateOnly(2026, 12, 31), 3500) };
+    var uo = new ParametresAmortissement(MethodeAmortissement.UnitesOeuvre, new DateOnly(2026, 1, 1), 20000, 0, 0, null, vide, 10000,
+        d => ImmoCalculs.UnitesConsommees(releves, 1000, d));
+    Eq(1000m, ImmoCalculs.Cumul(uo, new DateOnly(2026, 6, 30)), "Immo unités d'œuvre : 500 h sur 10 000 = 1 000");
+    Eq(5000m, ImmoCalculs.Cumul(uo, new DateOnly(2026, 12, 31)), "Immo unités d'œuvre : 2 500 h sur 10 000 = 5 000");
+
+    var dep = lin with { Ajustements = [new AjustementAmortissement(new DateOnly(2028, 1, 1), Depreciation: 1000)] };
+    Eq(11000m, ImmoCalculs.Cumul(dep, new DateOnly(2030, 12, 31)), "Immo dépréciation : base amortissable réduite de la dépréciation");
+    Eq(0m, ImmoCalculs.ValeurNette(dep, new DateOnly(2030, 12, 31)), "Immo dépréciation : valeur nette finale nulle");
+    var avantDep = ImmoCalculs.ValeurNette(dep, new DateOnly(2027, 12, 31));
+    Eq(avantDep - 1000, ImmoCalculs.ValeurNette(dep, new DateOnly(2028, 1, 1)) + (ImmoCalculs.Cumul(dep, new DateOnly(2028, 1, 1)) - ImmoCalculs.Cumul(dep, new DateOnly(2027, 12, 31))),
+        "Immo dépréciation : la valeur nette baisse du montant déprécié");
+    var ajout = lin with { Ajustements = [new AjustementAmortissement(new DateOnly(2028, 1, 1), AjoutBrut: 3000)] };
+    Eq(15000m, ImmoCalculs.Cumul(ajout, new DateOnly(2030, 12, 31)), "Immo dépense capitalisée : amortie sur la durée restante");
+    var revise = lin with { Ajustements = [new AjustementAmortissement(new DateOnly(2028, 1, 1), NouvelleDureeMois: 84)] };
+    Eq(true, ImmoCalculs.Cumul(revise, new DateOnly(2030, 12, 31)) < 12000, "Immo révision de durée : amortissement étalé");
+    Eq(12000m, ImmoCalculs.Cumul(revise, new DateOnly(2032, 12, 31)), "Immo révision de durée : amorti à la nouvelle fin");
+    var reprise = new ParametresAmortissement(MethodeAmortissement.Lineaire, new DateOnly(2020, 1, 1), 10000, 0, 120, null,
+        [new AjustementAmortissement(new DateOnly(2026, 1, 1), CumulImpose: 6000)]);
+    Eq(Math.Round(6000m + 4000m * 365 / 1461, 3), ImmoCalculs.Cumul(reprise, new DateOnly(2026, 12, 31)), "Immo reprise d'un bien amorti : reste étalé sur la durée restante");
+    Eq(10000m, ImmoCalculs.Cumul(reprise, new DateOnly(2029, 12, 31)), "Immo reprise : amorti en totalité à la fin");
+    Eq(0m, ImmoCalculs.Cumul(new ParametresAmortissement(MethodeAmortissement.NonAmortissable, new DateOnly(2026, 1, 1), 50000, 0, 0, null, vide), new DateOnly(2040, 1, 1)),
+        "Immo : terrain non amorti");
+    var so = ImmoCalculs.Sortie(12000, 7000, 0, 4000);
+    Eq(5000m, so.ValeurNette, "Immo sortie : valeur nette");
+    Eq(-1000m, so.Resultat, "Immo sortie : moins-value");
+    Eq(500m, ImmoCalculs.Sortie(12000, 7000, 1000, 4500).Resultat, "Immo sortie : plus-value après dépréciation");
+    Eq("333.333,333.333,333.334", string.Join(",", ImmoCalculs.Repartir(1000, 3).Select(x => x.ToString(System.Globalization.CultureInfo.InvariantCulture))), "Immo : répartition d'une facture en 3 biens");
+    Eq(1000m, ImmoCalculs.Dotation(lin, new DateOnly(2026, 12, 31), ImmoCalculs.Cumul(lin, new DateOnly(2026, 12, 31)) - 1000), "Immo : dotation = cumul théorique − déjà comptabilisé");
+}
 Console.WriteLine(echecs == 0 ? "\nTous les contrôles passent." : $"\n{echecs} échec(s).");
 return echecs == 0 ? 0 : 1;

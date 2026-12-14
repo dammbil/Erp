@@ -35,7 +35,7 @@ public class ComptabiliteService(ErpDbContext db, Droits droits, AccesDepots acc
         return p;
     }
 
-    async Task<ParametresComptables> Comptes() => await db.ParametresComptables.AsNoTracking().FirstOrDefaultAsync() ?? new ParametresComptables();
+    public async Task<ParametresComptables> Comptes() => await db.ParametresComptables.AsNoTracking().FirstOrDefaultAsync() ?? new ParametresComptables();
 
     // ------------------------------------------------------------------ Plan comptable, journaux, exercices
     public async Task<object> Plan()
@@ -130,7 +130,7 @@ public class ComptabiliteService(ErpDbContext db, Droits droits, AccesDepots acc
         return cache[code] = c;
     }
 
-    async Task<EcritureComptable> Construire(string journal, DateOnly date, string libelle, string? reference, List<LigneEcriture> lignes,
+    public async Task<EcritureComptable> Construire(string journal, DateOnly date, string libelle, string? reference, List<LigneEcriture> lignes,
         string source, int? sourceId, string? cleSource)
     {
         var j = await db.JournauxComptables.FirstOrDefaultAsync(x => x.Code == journal) ?? throw new ErreurMetier($"Journal {journal} introuvable.");
@@ -442,6 +442,15 @@ public class ComptabiliteService(ErpDbContext db, Droits droits, AccesDepots acc
                ?? (a?.Type == TypeArticle.Prestation || a == null && location ? k.VentesServices : k.VentesMarchandises);
     }
 
+    /// <summary>Compte de charge ou d'achat d'une ligne de facture fournisseur (catégorie de charge, article, famille), comme à la comptabilisation.</summary>
+    public async Task<string> CompteLigneAchat(LigneFactureAchat l, ParametresComptables k)
+    {
+        var plan = await db.ComptesComptables.AsNoTracking().Select(c => c.Code).ToListAsync();
+        bool DansLePlan(string? c) => !string.IsNullOrWhiteSpace(c) && plan.Any(p => c.Trim().StartsWith(p));
+        return l.CategorieCharge != null && DansLePlan(l.CategorieCharge.CompteComptable) ? l.CategorieCharge.CompteComptable!.Trim()
+            : l.CategorieCharge != null && l.Article == null ? k.AchatsNonStockes : await CompteAchat(l.Article, k);
+    }
+
     async Task<string> CompteAchat(Article? a, ParametresComptables k)
     {
         if (!string.IsNullOrWhiteSpace(a?.CompteAchat)) return a.CompteAchat.Trim();
@@ -516,11 +525,23 @@ public class ComptabiliteService(ErpDbContext db, Droits droits, AccesDepots acc
         var plan = await db.ComptesComptables.AsNoTracking().Select(c => c.Code).ToListAsync();
         bool DansLePlan(string? c) => !string.IsNullOrWhiteSpace(c) && plan.Any(p => c.Trim().StartsWith(p));
         var poids = new Dictionary<string, decimal>();
+        // Lignes immobilisées (module Immobilisations) : la part rattachée à un bien va au compte d'immobilisation de sa catégorie
+        var ids = f.Lignes.Select(l => l.Id).ToList();
+        var immo = await db.ElementsCoutImmobilisation.AsNoTracking().Where(e => e.LigneFactureAchatId != null && ids.Contains(e.LigneFactureAchatId.Value) && e.EcritureId == null)
+            .Join(db.Immobilisations, e => e.ImmobilisationId, i => i.Id, (e, i) => new { Ligne = e.LigneFactureAchatId!.Value, e.Montant, i.Categorie!.CompteImmobilisation })
+            .ToListAsync();
         foreach (var l in f.Lignes)
         {
             var c = l.CategorieCharge != null && DansLePlan(l.CategorieCharge.CompteComptable) ? l.CategorieCharge.CompteComptable!.Trim()
                 : l.CategorieCharge != null && l.Article == null ? k.AchatsNonStockes : await CompteAchat(l.Article, k);
-            poids[c] = poids.GetValueOrDefault(c) + l.MontantHt;
+            var reste = l.MontantHt;
+            foreach (var x in immo.Where(x => x.Ligne == l.Id))
+            {
+                var m = Math.Min(Math.Abs(reste), x.Montant) * Math.Sign(l.MontantHt);
+                poids[x.CompteImmobilisation] = poids.GetValueOrDefault(x.CompteImmobilisation) + m;
+                reste -= m;
+            }
+            if (reste != 0) poids[c] = poids.GetValueOrDefault(c) + reste;
         }
         if (poids.Count == 0) poids[k.Achats] = f.TotalHt;
         foreach (var (compte, ht) in ComptaCalculs.Repartir(f.TotalHt, poids)) ComptaCalculs.Ajouter(lignes, compte, signe * ht, lib);

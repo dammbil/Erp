@@ -66,6 +66,7 @@ builder.Services.AddScoped<RestaurationService>();
 builder.Services.AddScoped<BtpService>();
 builder.Services.AddScoped<GmaoService>();
 builder.Services.AddScoped<SupervisionService>();
+builder.Services.AddScoped<ImmobilisationService>();
 builder.Services.AddHostedService<SupervisionJob>();
 builder.Services.AddHostedService<SupervisionMqttJob>();
 builder.Services.AddHostedService<SupervisionSyslogJob>();
