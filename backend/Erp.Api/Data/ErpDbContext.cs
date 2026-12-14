@@ -410,6 +410,7 @@ public class ErpDbContext(DbContextOptions<ErpDbContext> options) : DbContext(op
             e.HasOne<DemandeIntervention>().WithMany().HasForeignKey(x => x.DemandeInterventionId);
         });
         m.Entity<MouvementStock>().HasIndex(x => x.OrdreTravailId);
+        m.Entity<MouvementStock>().HasIndex(x => x.ImmobilisationId);
         m.Entity<MouvementStock>().HasOne<OrdreTravail>().WithMany().HasForeignKey(x => x.OrdreTravailId);
 
         m.Entity<Chantier>(e =>

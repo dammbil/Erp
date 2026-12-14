@@ -5,6 +5,7 @@ import { addDays, date, money, qte, today } from "../format";
 import { usePeut } from "../App";
 import { Badge, Erreur, Field, Info, Modal, Options, PageHeader, action, useLoad } from "../ui";
 import ArticlePicker from "../components/ArticlePicker";
+import ChoixStock from "../components/ChoixStock";
 import TierPicker from "../components/TierPicker";
 import PiecesJointes from "../components/PiecesJointes";
 import { ConnexionsEquipement } from "./GmaoSupervision";
@@ -821,10 +822,26 @@ function MainOeuvre({ o, ctx, saisie, reload, setErr }: { o: any; ctx: any; sais
 function Pieces({ o, ctx, saisie, reload, setErr }: { o: any; ctx: any; saisie: boolean; reload: () => void; setErr: (m: string | null) => void }) {
   const [l, setL] = useState<any>(null);
   const [depotId, setDepotId] = useState<number>(o.equipement.depotId);
+  const [choixStock, setChoixStock] = useState(false);
+  const [retenu, setRetenu] = useState<any>(null);
   const STATUTS: Record<string, string> = { Prevue: "Prévue", Consommee: "Sortie du stock", Retournee: "Retournée" };
+  const ajouter = async (consommer: boolean) => {
+    if (await action(() => api.post(`/gmao/ordres/${o.id}/pieces`, { articleId: retenu.article.id, depotId: retenu.depotId, quantite: retenu.quantite, lotStockId: retenu.lotId,
+      numerosSerie: retenu.series.length ? retenu.series.join("\n") : null, consommer }), setErr)) { setRetenu(null); setChoixStock(false); reload(); }
+  };
   return (
     <div className="carte">
-      <h2>Pièces et consommables</h2>
+      <h2>Pièces et consommables {saisie && <button className="btn petit" onClick={() => { setRetenu(null); setChoixStock(true); }}>Choisir dans le stock d'un dépôt</button>}</h2>
+      {choixStock && <Modal titre="Pièces de maintenance — stock des dépôts" onClose={() => setChoixStock(false)} large>
+        {retenu ? <>
+          <p><b>{retenu.article.code}</b> <span data-no-i18n>{retenu.article.designation}</span>{retenu.series.length ? ` — n° ${retenu.series.join(", ")}` : ` × ${qte(retenu.quantite)}`}
+            {` — ${ctx?.depots?.find((d: any) => d.id === retenu.depotId)?.libelle ?? ""}, coût estimé ${money(retenu.article.cout * retenu.quantite)}`}</p>
+          <p className="aide">« Prévoir » réserve la pièce sur l'ordre sans toucher au stock ; « Sortir du stock » la consomme tout de suite au coût du dépôt.</p>
+          <div className="actions"><button className="btn lien" onClick={() => setRetenu(null)}>← Autre pièce</button><span style={{ flex: 1 }} />
+            <button className="btn" onClick={() => ajouter(false)}>Prévoir</button>
+            <button className="btn primaire" onClick={() => ajouter(true)}>Sortir du stock</button></div>
+        </> : <ChoixStock depots={ctx?.depots} depotId={depotId} action="Retenir cette pièce" onChoix={(v) => { setDepotId(v.depotId); setRetenu(v); }} />}
+      </Modal>}
       <table className="table edit">
         <thead><tr><th>Article</th><th>Dépôt</th><th className="num">Quantité</th><th>N° de série</th><th>État</th><th className="num">Coût</th><th></th></tr></thead>
         <tbody>

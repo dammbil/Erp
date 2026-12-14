@@ -24,7 +24,7 @@ import { RestaurationSalle, RestaurationCommandes, RestaurationCommande, Restaur
 import { BtpTableauDeBord, BtpChantiers, BtpChantier, BtpPlanning, BtpTerrain } from "./pages/Btp";
 import { GmaoTableauDeBord, GmaoEquipements, GmaoEquipement, GmaoDemandes, GmaoOrdres, GmaoOrdre, GmaoPlans, GmaoPlan, GmaoPlanning, GmaoIndicateurs, GmaoReferentiels } from "./pages/Gmao";
 import { GmaoSupervision } from "./pages/GmaoSupervision";
-import { ImmoTableauDeBord, ImmoRegistre, ImmoFiche, ImmoForm, ImmoAchats, ImmoDotations, ImmoInventaires, ImmoInventaire, ImmoTableau, ImmoCategories } from "./pages/Immobilisations";
+import { ImmoTableauDeBord, ImmoRegistre, ImmoFiche, ImmoForm, ImmoAchats, ImmoStock, ImmoDotations, ImmoInventaires, ImmoInventaire, ImmoTableau, ImmoCategories } from "./pages/Immobilisations";
 import PrintEtiquettesImmo from "./print/PrintEtiquettesImmo";
 import PrintOrdreTravail from "./print/PrintOrdreTravail";
 import Assistant, { BulleAssistant } from "./pages/Assistant";
@@ -131,7 +131,7 @@ const MENU: ModuleMenu[] = [
     { titre: "Patrimoine et préventif", liens: [["/gmao/equipements", "Équipements"], ["/gmao/plans", "Plans préventifs"], ["/gmao/referentiels", "Familles et codes de défaillance"]] }] },
   { id: "immobilisations", titre: "Immobilisations", icone: "immobilisation", sections: [
     { titre: "Registre", liens: [["/immobilisations", "Vue d'ensemble"], ["/immobilisations/registre", "Registre des immobilisations"], ["/immobilisations/nouveau", "Nouvelle immobilisation"]] },
-    { titre: "Acquisitions et amortissements", liens: [["/immobilisations/achats", "Achats à immobiliser"], ["/immobilisations/dotations", "Dotations aux amortissements"], ["/immobilisations/tableau", "Tableau des immobilisations"]] },
+    { titre: "Acquisitions et amortissements", liens: [["/immobilisations/achats", "Achats à immobiliser"], ["/immobilisations/stock", "Immobiliser depuis le stock"], ["/immobilisations/dotations", "Dotations aux amortissements"], ["/immobilisations/tableau", "Tableau des immobilisations"]] },
     { titre: "Contrôle", liens: [["/immobilisations/inventaires", "Inventaire physique"], ["/immobilisations/categories", "Catégories et comptes"]] }] },
   { id: "contrats", titre: "Contrats", icone: "contrat", sections: [
     { liens: [["/contrats", "Contrats"], ["/contrats/nouveau", "Nouveau contrat"], ["/contrats?echeance=60", "Échéances à 60 jours"], ["/contrats/parametres", "Modèles et clauses"]] }] },
@@ -487,6 +487,7 @@ export default function App() {
                 <Route path="/immobilisations/registre" element={<ImmoRegistre />} />
                 <Route path="/immobilisations/nouveau" element={<ImmoForm />} />
                 <Route path="/immobilisations/achats" element={<ImmoAchats />} />
+                <Route path="/immobilisations/stock" element={<ImmoStock />} />
                 <Route path="/immobilisations/dotations" element={<ImmoDotations />} />
                 <Route path="/immobilisations/inventaires" element={<ImmoInventaires />} />
                 <Route path="/immobilisations/inventaires/:id" element={<ImmoInventaire />} />

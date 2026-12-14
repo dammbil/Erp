@@ -16,7 +16,12 @@ public record MiseEnServiceSaisie(DateOnly Date, decimal? CompteurInitial, bool 
 public record AffectationImmoSaisie(DateOnly Date, int DepotId, int? ServiceId, int? ResponsableId, string? Localisation, string? Motif, int Version);
 public record DepreciationSaisie(DateOnly Date, decimal ValeurRecouvrable, string? Motif, int Version);
 public record RevisionPlanSaisie(DateOnly Date, int DureeMois, decimal ValeurResiduelle, string? Motif, int Version);
-public record AjoutCoutSaisie(DateOnly Date, string? Libelle, decimal Montant, int? LigneFactureAchatId, int? OrdreTravailId, int Version);
+public record AjoutCoutSaisie(DateOnly Date, string? Libelle, decimal Montant, int? LigneFactureAchatId, int? OrdreTravailId, int Version,
+    int? DepotStockId = null, int? ArticleId = null, decimal Quantite = 0, int? LotId = null, List<string>? Series = null);
+/// <summary>Biens prélevés dans le stock d'un dépôt : un bien par unité (ou par n° de série), ou un seul bien pour la quantité.</summary>
+public record StockImmoSaisie(int DepotStockId, int ArticleId, decimal Quantite, int? LotId, List<string>? Series, bool UnBienParUnite, int CategorieId,
+    string? Designation, int DepotId, int? ServiceId, int? ResponsableId, string? Localisation, DateOnly? Date, DateOnly? MiseEnService, bool CreerEquipement,
+    decimal ValeurResiduelle = 0, int? DureeMois = null);
 public record SortieImmoSaisie(DateOnly Date, TypeSortie Type, decimal Prix, int? AcheteurId, string? Motif, int Version);
 public record AcquisitionAchatSaisie(int LigneFactureAchatId, int Nombre, int CategorieId, string? Designation, int DepotId, int? ServiceId, int? ResponsableId,
     string? Localisation, List<int>? LignesFrais, DateOnly? MiseEnService, bool CreerEquipement, decimal ValeurResiduelle = 0, int? DureeMois = null);
@@ -29,7 +34,7 @@ public record ConstatSaisie(int? LigneId, string? Code, ConstatInventaire Consta
 /// affectation (site, service, responsable), plan et dotations d'amortissement, dépréciations, révisions, dépenses capitalisées (dont ordres de
 /// travail amélioratifs), sorties (cession, rebut, perte) avec leurs écritures, inventaire physique et tableau des immobilisations.
 /// </summary>
-public class ImmobilisationService(ErpDbContext db, Droits droits, AccesDepots acces, SequenceService sequences, ComptabiliteService compta)
+public class ImmobilisationService(ErpDbContext db, Droits droits, AccesDepots acces, SequenceService sequences, ComptabiliteService compta, StockService stock)
 {
     static readonly MethodeAmortissement[] Amortissables = [MethodeAmortissement.Lineaire, MethodeAmortissement.Degressif, MethodeAmortissement.UnitesOeuvre];
 
@@ -400,6 +405,7 @@ public class ImmobilisationService(ErpDbContext db, Droits droits, AccesDepots a
         if (await db.Immobilisations.AnyAsync(x => x.ParentId == id)) throw new ErreurMetier("Supprimez d'abord ses composants.");
         await using var tx = await db.Database.BeginTransactionAsync();
         foreach (var c in i.Couts) await SupprimerEcriture(c.EcritureId, "reclassement");
+        await RemettreEnStock(i, $"Suppression de l'immobilisation {i.Code}");
         db.EvenementsImmobilisation.RemoveRange(db.EvenementsImmobilisation.Where(e => e.ImmobilisationId == id));
         db.LignesInventaireImmobilisation.RemoveRange(db.LignesInventaireImmobilisation.Where(l => l.ImmobilisationId == id));
         db.Immobilisations.Remove(i);
@@ -510,6 +516,107 @@ public class ImmobilisationService(ErpDbContext db, Droits droits, AccesDepots a
                 var ecr = await Ecrire(f.Date, $"Immobilisation {i.Code} — reclassement facture {f.Numero}", i.Code, lignesEcr, $"IMR:{i.Id}", i.Id);
                 foreach (var c in i.Couts) c.EcritureId = ecr;
             }
+            crees.Add(i);
+        }
+        await db.SaveChangesAsync();
+        if (s.MiseEnService is { } ms)
+            foreach (var i in crees) await MettreEnServiceInterne(i, ms, null, s.CreerEquipement && cat.Nature == NatureImmobilisation.Corporelle);
+        await db.SaveChangesAsync();
+        await tx.CommitAsync();
+        return new { Crees = crees.Count, Codes = crees.Select(i => i.Code).ToList(), Ids = crees.Select(i => i.Id).ToList() };
+    }
+
+    // ───────────── Depuis le stock des dépôts ─────────────
+
+    /// <summary>Sortie de stock (type « Immobilisation ») au coût de sortie (CMUP ou lot) ; renvoie la valeur et un libellé.</summary>
+    async Task<(decimal Montant, string Libelle)> PreleverStock(Immobilisation i, int articleId, int depotId, decimal quantite, int? lotId, List<string>? series, DateOnly date, string motif)
+    {
+        var a = await db.Articles.AsNoTracking().FirstOrDefaultAsync(x => x.Id == articleId && x.GereStock && x.Type == TypeArticle.Article)
+            ?? throw new ErreurMetier("Article introuvable ou non géré en stock.");
+        var sn = (series ?? []).Select(x => x.Trim()).Where(x => x != "").Distinct().ToList();
+        if (a.Suivi == TypeSuivi.Serie)
+        {
+            if (sn.Count == 0) throw new ErreurMetier($"Choisissez le ou les n° de série de {a.Code}.");
+            quantite = sn.Count;
+        }
+        Positif(quantite, "La quantité", true);
+        var cu = await stock.Sortir(new SortieStock(a.Id, depotId, quantite, lotId, null, sn.Count > 0 ? sn : null),
+            new Contexte(TypeMouvement.SortieImmobilisation, i.Code, motif, Date: date.ToDateTime(TimeOnly.FromDateTime(DateTime.Now)), ImmobilisationId: i.Id));
+        var montant = A3(cu * quantite);
+        if (montant <= 0) throw new ErreurMetier($"{a.Code} n'a pas de coût en stock : renseignez son coût d'achat avant de l'immobiliser.");
+        var libelle = $"{a.Code} — {a.Designation}" + (quantite != 1 ? $" × {quantite:0.###}" : "") + (sn.Count > 0 ? $" (n° {string.Join(", ", sn)})" : "");
+        return (montant, SupervisionCalculs.Tronquer(libelle, 250));
+    }
+
+    /// <summary>Annule les prélèvements en stock d'une fiche supprimée : remise en stock au coût de sortie, mêmes lots et n° de série.</summary>
+    async Task RemettreEnStock(Immobilisation i, string motif)
+    {
+        var sorties = await db.Mouvements.AsNoTracking().Include(m => m.NumeroSerie)
+            .Where(m => m.ImmobilisationId == i.Id && m.Type == TypeMouvement.SortieImmobilisation && m.Quantite < 0).OrderBy(m => m.Id).ToListAsync();
+        foreach (var m in sorties)
+            await stock.Entrer(new EntreeStock(m.ArticleId, m.DepotId, m.ZoneId, -m.Quantite, m.CoutUnitaire, m.LotId, Series: m.NumeroSerie == null ? null : [m.NumeroSerie.Numero]),
+                new Contexte(TypeMouvement.RetourImmobilisation, i.Code, motif, ImmobilisationId: i.Id));
+    }
+
+    /// <summary>
+    /// Immobilise des biens pris dans le stock d'un dépôt (matériel acheté pour la revente ou le stock, puis affecté à l'usage interne) :
+    /// sortie de stock, un bien par n° de série ou par unité (ou un seul bien), écriture d'entrée en immobilisation (crédit : production immobilisée).
+    /// </summary>
+    public async Task<object> DepuisStock(StockImmoSaisie s)
+    {
+        await Autoriser(ActionDroit.Creer);
+        var cat = await db.CategoriesImmobilisation.FirstOrDefaultAsync(c => c.Id == s.CategorieId && c.Actif) ?? throw new ErreurMetier("Choisissez une catégorie active.");
+        await VerifierDepot(s.DepotId);
+        var a = await db.Articles.AsNoTracking().FirstOrDefaultAsync(x => x.Id == s.ArticleId && x.GereStock && x.Type == TypeArticle.Article)
+            ?? throw new ErreurMetier("Article introuvable ou non géré en stock.");
+        var date = s.Date ?? DateOnly.FromDateTime(DateTime.Today);
+        var series = (s.Series ?? []).Select(x => x.Trim()).Where(x => x != "").Distinct().ToList();
+        // Découpage : un bien par n° de série, par unité (quantité entière) ou un seul bien pour toute la quantité
+        List<(decimal Quantite, List<string>? Series)> biens;
+        if (a.Suivi == TypeSuivi.Serie)
+        {
+            if (series.Count == 0) throw new ErreurMetier("Choisissez les n° de série à immobiliser.");
+            biens = s.UnBienParUnite || series.Count == 1 ? series.Select(x => (1m, (List<string>?)[x])).ToList() : [(series.Count, series)];
+        }
+        else
+        {
+            Positif(s.Quantite, "La quantité", true);
+            if (s.UnBienParUnite)
+            {
+                if (s.Quantite != Math.Floor(s.Quantite) || s.Quantite > 500) throw new ErreurMetier("Un bien par unité : quantité entière, 500 au plus.");
+                biens = Enumerable.Range(0, (int)s.Quantite).Select(_ => (1m, (List<string>?)null)).ToList();
+            }
+            else biens = [(s.Quantite, null)];
+        }
+        var k = await ComptesDefaut();
+        await using var tx = await db.Database.BeginTransactionAsync();
+        var crees = new List<Immobilisation>();
+        var n = biens.Count;
+        for (var j = 0; j < n; j++)
+        {
+            var (q, sn) = biens[j];
+            var i = new Immobilisation
+            {
+                Code = await sequences.Code("IMM", null, c => db.Immobilisations.AnyAsync(x => x.Code == c)),
+                Designation = SupervisionCalculs.Tronquer(Texte(s.Designation, 200, "La désignation") ?? a.Designation, 200) + (n > 1 && sn == null ? $" ({j + 1}/{n})" : ""),
+                CategorieId = cat.Id, Statut = StatutImmobilisation.EnCours, ModeAcquisition = ModeAcquisition.Achat, DateAcquisition = date,
+                ReferencePiece = SupervisionCalculs.Tronquer($"Stock {a.Code}", 100), NumeroSerie = sn is [var un] ? SupervisionCalculs.Tronquer(un, 100) : null,
+                Methode = cat.Methode, DureeMois = s.DureeMois ?? cat.DureeMois, Coefficient = cat.Methode == MethodeAmortissement.Degressif ? cat.Coefficient : null,
+                DepotId = s.DepotId, ServiceId = s.ServiceId, ResponsableId = s.ResponsableId, Localisation = Texte(s.Localisation, 200, "La localisation"),
+                ValeurResiduelle = A3(Math.Max(0, s.ValeurResiduelle)), CreePar = acces.Login, ModifiePar = acces.Login,
+            };
+            db.Immobilisations.Add(i);
+            await db.SaveChangesAsync();
+            var (montant, libelle) = await PreleverStock(i, a.Id, s.DepotStockId, q, s.LotId, sn, date, $"Immobilisation {i.Code}");
+            var el = new ElementCoutImmobilisation { Date = date, Libelle = libelle, Montant = montant, Origine = OrigineCout.Stock, ArticleId = a.Id, DepotStockId = s.DepotStockId, QuantiteStock = q };
+            i.Couts.Add(el);
+            Recalculer(i);
+            if (i.ValeurResiduelle > i.ValeurBrute) i.ValeurResiduelle = 0;
+            await db.SaveChangesAsync();
+            el.EcritureId = await Ecrire(date, $"Immobilisation {i.Code} — prélèvement en stock {a.Code}", i.Code,
+                [(cat.CompteImmobilisation, montant, 0, null), (k.ProductionImmobilisee, 0, montant, null)], $"IMK:{i.Id}", i.Id);
+            await Evenement(i, date, TypeEvenementImmobilisation.Creation, $"Prélevé dans le stock : {libelle}", i.ValeurBrute, el.EcritureId,
+                depot: i.DepotId, service: i.ServiceId, responsable: i.ResponsableId, localisation: i.Localisation);
             crees.Add(i);
         }
         await db.SaveChangesAsync();
@@ -688,6 +795,15 @@ public class ImmobilisationService(ErpDbContext db, Droits droits, AccesDepots a
                 if (compte != cat.CompteImmobilisation)
                     ecr = await Ecrire(s.Date, $"Immobilisation {i.Code} — reclassement dépense", i.Code, [(cat.CompteImmobilisation, el.Montant, 0, null), (compte, 0, el.Montant, null)], $"IMR:{i.Id}:{lid}", i.Id);
             }
+        }
+        else if (s.ArticleId is { } artId && s.DepotStockId is { } dep)
+        {
+            var (montant, libelle) = await PreleverStock(i, artId, dep, s.Quantite, s.LotId, s.Series, s.Date, $"Dépense capitalisée sur {i.Code}");
+            el.Origine = OrigineCout.Stock; el.ArticleId = artId; el.DepotStockId = dep; el.QuantiteStock = s.Quantite; el.Montant = montant;
+            el.Libelle = SupervisionCalculs.Tronquer(Texte(s.Libelle, 250, "Le libellé") ?? libelle, 250);
+            var k = await ComptesDefaut();
+            ecr = await Ecrire(s.Date, $"Immobilisation {i.Code} — prélèvement en stock", i.Code, [(cat.CompteImmobilisation, el.Montant, 0, null), (k.ProductionImmobilisee, 0, el.Montant, null)],
+                $"IMK:{i.Id}:{DateTime.UtcNow.Ticks}", i.Id);
         }
         else
         {

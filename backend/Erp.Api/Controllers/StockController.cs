@@ -63,6 +63,10 @@ public class StockController(ErpDbContext db, AccesDepots acces, Droits droits) 
         return new { items = res, valeurTotale = res.Sum(x => x.Valeur) };
     }
 
+    /// <summary>Articles en stock dans un dépôt (immobilisation d'un bien, pièce de maintenance) : accessible à qui voit le dépôt.</summary>
+    [LectureLibre, HttpGet("disponible")]
+    public Task<object> Disponible([FromServices] StockService stock, int depotId, string? q, int page = 1) => stock.Disponible(depotId, q, page);
+
     /// <summary>Lots disponibles d'un article dans un dépôt, dans l'ordre de sortie (FEFO/FIFO).</summary>
     [LectureLibre, HttpGet("lots-disponibles")]
     public async Task<object> LotsDisponibles(int articleId, int depotId)

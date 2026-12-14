@@ -15,7 +15,7 @@ public record SortieStock(int ArticleId, int DepotId, decimal Quantite, int? Lot
     IEnumerable<string>? Series = null);
 
 public record Contexte(TypeMouvement Type, string? Reference, string? Motif = null, int? DocumentId = null,
-    int? ReceptionId = null, int? InventaireId = null, bool MajCoutMoyen = true, DateTime? Date = null, int? BonStockId = null, int? TicketPosId = null, int? OrdreFabricationId = null, int? ConsommationChantierId = null, int? OrdreTravailId = null);
+    int? ReceptionId = null, int? InventaireId = null, bool MajCoutMoyen = true, DateTime? Date = null, int? BonStockId = null, int? TicketPosId = null, int? OrdreFabricationId = null, int? ConsommationChantierId = null, int? OrdreTravailId = null, int? ImmobilisationId = null);
 
 /// <summary>
 /// Moteur des mouvements de stock. Toute variation passe par <see cref="Entrer"/> ou <see cref="Sortir"/> :
@@ -44,6 +44,28 @@ public class StockService(ErpDbContext db, AccesDepots acces)
         return l;
     }
 
+    /// <summary>Articles disponibles dans le stock d'un dépôt (quantité positive), pour une immobilisation ou une pièce de maintenance.</summary>
+    public async Task<object> Disponible(int depotId, string? q, int page, int taille = 50)
+    {
+        await acces.Verifier(depotId);
+        var r = db.Stocks.AsNoTracking().Where(s => s.DepotId == depotId && s.Article!.GereStock && s.Article.Type == TypeArticle.Article);
+        if (!string.IsNullOrWhiteSpace(q))
+        {
+            var t = q.Trim().ToLower();
+            r = r.Where(x => x.Article!.Code.ToLower().Contains(t) || x.Article.Designation.ToLower().Contains(t) || x.Article.CodeBarre == q.Trim()
+                || db.NumerosSerie.Any(n => n.ArticleId == x.ArticleId && n.DepotId == depotId && n.Statut == StatutSerie.EnStock && n.Numero == q.Trim()));
+        }
+        var groupes = r.GroupBy(s => s.ArticleId).Select(g => new { ArticleId = g.Key, Quantite = g.Sum(x => x.Quantite) }).Where(g => g.Quantite > 0);
+        var total = await groupes.CountAsync();
+        taille = Math.Clamp(taille, 1, 200);
+        var lignes = await groupes.Join(db.Articles, g => g.ArticleId, a => a.Id, (g, a) => new { g.Quantite, A = a })
+            .OrderBy(x => x.A.Code).Skip((Math.Max(page, 1) - 1) * taille).Take(taille)
+            .Select(x => new { x.A.Id, x.A.Code, x.A.Designation, x.A.CodeBarre, Famille = x.A.Famille!.Libelle, Unite = x.A.Unite!.Code, Suivi = x.A.Suivi.ToString(),
+                x.Quantite, Cout = x.A.CoutMoyen > 0 ? x.A.CoutMoyen : x.A.PrixAchatHt })
+            .ToListAsync();
+        return new { Total = total, Page = page, Items = lignes };
+    }
+
     async Task<decimal> QuantiteTotale(int articleId) =>
         await db.Stocks.Where(s => s.ArticleId == articleId).SumAsync(s => s.Quantite);
 
@@ -53,7 +75,7 @@ public class StockService(ErpDbContext db, AccesDepots acces)
             Date = c.Date ?? DateTime.UtcNow, Type = c.Type, ArticleId = a.Id, DepotId = depotId, ZoneId = zoneId, LotId = lotId,
             NumeroSerieId = serieId, Quantite = qte, CoutUnitaire = cout, CoutMoyenApres = a.CoutMoyen, Reference = c.Reference,
             Motif = c.Motif, DocumentId = c.DocumentId, ReceptionId = c.ReceptionId, InventaireId = c.InventaireId, BonStockId = c.BonStockId, TicketPosId = c.TicketPosId, OrdreFabricationId = c.OrdreFabricationId,
-            ConsommationChantierId = c.ConsommationChantierId, OrdreTravailId = c.OrdreTravailId, Utilisateur = acces.Login
+            ConsommationChantierId = c.ConsommationChantierId, OrdreTravailId = c.OrdreTravailId, ImmobilisationId = c.ImmobilisationId, Utilisateur = acces.Login
         });
 
     async Task<Lot?> ResoudreLot(Article a, EntreeStock e)

@@ -14,7 +14,7 @@ public enum ModeAcquisition { Achat, ProductionPropre, Apport, Don, Reprise, Loc
 
 public enum TypeSortie { Cession, MiseAuRebut, PerteOuVol }
 
-public enum OrigineCout { Saisie, FactureAchat, OrdreTravail, Reprise }
+public enum OrigineCout { Saisie, FactureAchat, OrdreTravail, Reprise, Stock }
 
 public enum TypeEvenementImmobilisation
 {
@@ -120,6 +120,10 @@ public class ElementCoutImmobilisation : Entity
     public int? FactureAchatId { get; set; }
     public int? LigneFactureAchatId { get; set; }
     public int? OrdreTravailId { get; set; }
+    /// <summary>Bien ou pièce prélevé dans le stock d'un dépôt (sortie de type « Immobilisation », remise en stock si la fiche est supprimée).</summary>
+    public int? ArticleId { get; set; }
+    public int? DepotStockId { get; set; }
+    public decimal? QuantiteStock { get; set; }
     /// <summary>Écriture de reclassement (facture déjà comptabilisée en charges) ou de production immobilisée.</summary>
     public int? EcritureId { get; set; }
 }

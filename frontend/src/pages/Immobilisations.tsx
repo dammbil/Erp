@@ -6,6 +6,7 @@ import { usePeut } from "../App";
 import { Badge, Erreur, Field, Info, Modal, Options, PageHeader, Pagination, action, useLoad } from "../ui";
 import TierPicker from "../components/TierPicker";
 import PiecesJointes from "../components/PiecesJointes";
+import ChoixStock, { type ChoixStockValeur } from "../components/ChoixStock";
 import { STATUTS_EQ } from "./Gmao";
 import "./gmao.css";
 import "./immobilisations.css";
@@ -27,7 +28,7 @@ const EVENEMENTS: Record<string, string> = {
   Creation: "Création", MiseEnService: "Mise en service", Affectation: "Affectation", AjoutCout: "Dépense capitalisée", Depreciation: "Dépréciation",
   RepriseDepreciation: "Reprise de dépréciation", RevisionPlan: "Révision du plan", Dotation: "Dotation", Sortie: "Sortie", Inventaire: "Inventaire", AnnulationSortie: "Annulation de sortie",
 };
-const ORIGINES: Record<string, string> = { Saisie: "Saisie", FactureAchat: "Facture d'achat", OrdreTravail: "Ordre de travail", Reprise: "Reprise" };
+const ORIGINES: Record<string, string> = { Saisie: "Saisie", FactureAchat: "Facture d'achat", OrdreTravail: "Ordre de travail", Reprise: "Reprise", Stock: "Stock du dépôt" };
 const BADGE: Record<string, string> = { EnCours: "EnCours", EnService: "Termine", Sortie: "Cloture", Present: "Termine", Deplace: "PayePartiel", Absent: "Annule", Endommage: "Annule", NonVerifie: "Brouillon" };
 const badge = (s: string, l: Record<string, string>) => <Badge statut={BADGE[s] ?? s} libelle={l[s] ?? s} />;
 const duree = (m?: number | null) => (!m ? "—" : m % 12 === 0 ? `${m / 12} ans` : `${m} mois`);
@@ -43,6 +44,7 @@ export function ImmoNav() {
       <NavLink to="/immobilisations" end>Vue d'ensemble</NavLink>
       <NavLink to="/immobilisations/registre">Registre</NavLink>
       <NavLink to="/immobilisations/achats">Achats à immobiliser</NavLink>
+      <NavLink to="/immobilisations/stock">Depuis le stock</NavLink>
       <NavLink to="/immobilisations/dotations">Dotations</NavLink>
       <NavLink to="/immobilisations/inventaires">Inventaire physique</NavLink>
       <NavLink to="/immobilisations/tableau">Tableau des immobilisations</NavLink>
@@ -59,6 +61,7 @@ export function ImmoTableauDeBord() {
   return (
     <>
       <PageHeader titre="Immobilisations">
+        {peut("immobilisations", "creer") && <Link className="btn" to="/immobilisations/stock">Immobiliser depuis le stock</Link>}
         {peut("immobilisations", "creer") && <Link className="btn" to="/immobilisations/achats">Immobiliser un achat</Link>}
         {peut("immobilisations", "creer") && <Link className="btn primaire" to="/immobilisations/nouveau">+ Nouvelle immobilisation</Link>}
       </PageHeader>
@@ -421,11 +424,30 @@ function ModalRevision({ i, onClose }: { i: any; onClose: (ok: boolean) => void 
 }
 
 function ModalCout({ i, onClose }: { i: any; onClose: (ok: boolean) => void }) {
+  const ctx = useContexte();
   const [s, setS] = useState<any>({ date: today(), libelle: "", montant: 0 });
   const [err, setErr] = useState<string | null>(null);
+  const [source, setSource] = useState<"saisie" | "stock">("saisie");
+  const [choix, setChoix] = useState<ChoixStockValeur | null>(null);
   return (
-    <Modal titre={`Dépense capitalisée — ${i.code}`} onClose={() => onClose(false)}>
+    <Modal titre={`Dépense capitalisée — ${i.code}`} onClose={() => onClose(false)} large={source === "stock"}>
       <Erreur msg={err} />
+      <div className="onglets"><button className={source === "saisie" ? "actif" : ""} onClick={() => setSource("saisie")}>Montant saisi</button>
+        <button className={source === "stock" ? "actif" : ""} onClick={() => setSource("stock")}>Pièce ou matériel du stock</button></div>
+      {source === "stock" ? (choix ? <>
+        <p>{`${choix.article.code} — ${choix.article.designation}`}{choix.series.length ? ` (n° ${choix.series.join(", ")})` : ` × ${qte(choix.quantite)}`}{` — environ ${money(choix.article.cout * choix.quantite)}`}
+          {" "}<button className="btn lien" onClick={() => setChoix(null)}>Changer</button></p>
+        <p className="aide">La pièce sort du stock du dépôt à son coût (CMUP ou lot) et s'ajoute au coût du bien : remplacement d'un composant, extension (IAS 16.13).</p>
+        <div className="form-grille">
+          <Field label="Date"><input type="date" value={s.date} onChange={(e) => setS({ ...s, date: e.target.value })} /></Field>
+          <Field label="Libellé" large aide="Vide : article et quantité"><input value={s.libelle} onChange={(e) => setS({ ...s, libelle: e.target.value })} /></Field>
+        </div>
+        <div className="actions"><span style={{ flex: 1 }} /><button className="btn" onClick={() => onClose(false)}>Annuler</button>
+          <button className="btn primaire" onClick={async () => {
+            if (await action(() => api.post(`/immobilisations/${i.id}/couts`, { date: s.date, libelle: s.libelle || null, montant: 0, ligneFactureAchatId: null, ordreTravailId: null, version: i.version,
+              depotStockId: choix.depotId, articleId: choix.article.id, quantite: choix.quantite, lotId: choix.lotId, series: choix.series }), setErr)) onClose(true);
+          }}>Sortir du stock et immobiliser</button></div>
+      </> : <ChoixStock depots={ctx?.depots} depotId={i.depotId} action="Retenir" onChoix={setChoix} />) : <>
       <p className="aide">Seules les dépenses qui augmentent les avantages futurs (extension, rénovation, remplacement d'un composant) s'immobilisent ; l'entretien courant reste en charges (IAS 16.12-13). Pour une facture fournisseur, utilisez « Achats à immobiliser » ; pour un ordre de travail, l'onglet Maintenance.</p>
       <div className="form-grille">
         <Field label="Date"><input type="date" value={s.date} onChange={(e) => setS({ ...s, date: e.target.value })} /></Field>
@@ -436,6 +458,7 @@ function ModalCout({ i, onClose }: { i: any; onClose: (ok: boolean) => void }) {
         <button className="btn primaire" onClick={async () => {
           if (await action(() => api.post(`/immobilisations/${i.id}/couts`, { ...s, ligneFactureAchatId: null, ordreTravailId: null, version: i.version }), setErr)) onClose(true);
         }}>Ajouter</button></div>
+      </>}
     </Modal>
   );
 }
@@ -679,6 +702,74 @@ function ModalImmobiliserAchat({ l, autres, onClose }: { l: any; autres: any[]; 
           if (r) { if (r.ids.length === 1) nav(`/immobilisations/${r.ids[0]}`); else onClose(true); }
         }}>Immobiliser</button></div>
     </Modal>
+  );
+}
+
+// ───────────────────────── Depuis le stock ─────────────────────────
+
+/** Immobiliser un bien pris dans le stock d'un dépôt : matériel acheté pour le stock puis affecté à l'usage interne. */
+export function ImmoStock() {
+  const ctx = useContexte();
+  const nav = useNavigate();
+  const [choix, setChoix] = useState<ChoixStockValeur | null>(null);
+  const [s, setS] = useState<any>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [fait, setFait] = useState<any>(null);
+  const retenir = (v: ChoixStockValeur) => {
+    setChoix(v); setErr(null);
+    setS({ categorieId: "", designation: v.article.designation, unBienParUnite: v.quantite > 1, depotId: v.depotId, serviceId: "", responsableId: "", localisation: "",
+      date: today(), miseEnService: true, dateMiseEnService: today(), creerEquipement: ctx?.immoCreerEquipement ?? true, valeurResiduelle: 0 });
+  };
+  const nombre = choix ? (s?.unBienParUnite ? (choix.series.length || Math.floor(choix.quantite)) : 1) : 0;
+  return (
+    <>
+      <PageHeader titre="Immobiliser depuis le stock" />
+      <ImmoNav />
+      <p className="aide">Un article stocké (acheté pour le stock ou la revente) affecté à l'usage interne de l'entreprise devient une immobilisation : il sort du stock du dépôt à son coût (CMUP ou lot), et l'écriture d'entrée en immobilisation est passée en production immobilisée.</p>
+      <Erreur msg={err} />
+      {fait && <Info>{`${fait.crees} immobilisation(s) créée(s) : ${fait.codes.join(", ")}.`} <Link to={fait.ids.length === 1 ? `/immobilisations/${fait.ids[0]}` : "/immobilisations/registre"}>Ouvrir</Link></Info>}
+      {!choix ? <div className="carte"><h2>1. Choisir l'article dans le stock d'un dépôt</h2><ChoixStock depots={ctx?.depots} action="Immobiliser" onChoix={retenir} /></div> : <>
+        <div className="carte">
+          <h2>1. Article prélevé</h2>
+          <p><b>{choix.article.code}</b> <span data-no-i18n>{choix.article.designation}</span>
+            {` — ${choix.series.length ? `${choix.series.length} n° de série` : qte(choix.quantite)} · ${ctx?.depots?.find((d: any) => d.id === choix.depotId)?.nom ?? ""} · coût estimé ${money(choix.article.cout * choix.quantite)}`}
+            {" "}<button className="btn lien" onClick={() => { setChoix(null); setS(null); }}>Changer</button></p>
+          {choix.series.length > 0 && <p className="aide" data-no-i18n>{choix.series.join(", ")}</p>}
+        </div>
+        <div className="carte">
+          <h2>2. Immobilisation</h2>
+          <div className="form-grille">
+            <Field label="Catégorie *"><select value={s.categorieId} onChange={(e) => setS({ ...s, categorieId: e.target.value })}><Options items={ctx?.categories?.filter((c: any) => c.actif)} label={(c: any) => `${c.code} — ${c.libelle}`} /></select></Field>
+            <Field label="Désignation" large><input value={s.designation} onChange={(e) => setS({ ...s, designation: e.target.value })} /></Field>
+            <Field label="Date d'affectation"><input type="date" value={s.date} onChange={(e) => setS({ ...s, date: e.target.value })} /></Field>
+            {(choix.quantite > 1) && <div className="field checks large"><span>Découpage</span><label><input type="checkbox" checked={s.unBienParUnite} onChange={(e) => setS({ ...s, unBienParUnite: e.target.checked })} />
+              {choix.series.length ? " Un bien par n° de série" : " Un bien par unité (sinon un seul bien pour toute la quantité)"}</label></div>}
+            <Field label="Valeur résiduelle (par bien)"><input type="number" min={0} step="0.001" value={s.valeurResiduelle} onChange={(e) => setS({ ...s, valeurResiduelle: Number(e.target.value) })} /></Field>
+          </div>
+          <h3 className="gmao-titre">Affectation</h3>
+          <div className="form-grille">
+            <Field label="Site"><select value={s.depotId} onChange={(e) => setS({ ...s, depotId: Number(e.target.value) })}><Options items={ctx?.depots} label="nom" vide={false} /></select></Field>
+            <Field label="Service"><select value={s.serviceId} onChange={(e) => setS({ ...s, serviceId: e.target.value })}><Options items={ctx?.services} /></select></Field>
+            <Field label="Responsable (détenteur)"><select value={s.responsableId} onChange={(e) => setS({ ...s, responsableId: e.target.value })}><Options items={ctx?.employes} label="nom" /></select></Field>
+            <Field label="Emplacement"><input value={s.localisation} onChange={(e) => setS({ ...s, localisation: e.target.value })} /></Field>
+            <div className="field checks large"><span>Mise en service</span><label><input type="checkbox" checked={s.miseEnService} onChange={(e) => setS({ ...s, miseEnService: e.target.checked })} /> Le bien est prêt à l'emploi</label></div>
+            {s.miseEnService && <Field label="Date de mise en service"><input type="date" value={s.dateMiseEnService} onChange={(e) => setS({ ...s, dateMiseEnService: e.target.value })} /></Field>}
+            {s.miseEnService && ctx?.gmaoActive && <div className="field checks"><span>GMAO</span><label><input type="checkbox" checked={s.creerEquipement} onChange={(e) => setS({ ...s, creerEquipement: e.target.checked })} /> Créer l'équipement de maintenance</label></div>}
+          </div>
+          <div className="actions"><span className="aide">{`${nombre} bien(s) à créer`}</span><span style={{ flex: 1 }} />
+            <button className="btn" onClick={() => nav("/immobilisations")}>Annuler</button>
+            <button className="btn primaire" onClick={async () => {
+              const r: any = await action(() => api.post("/immobilisations/depuis-stock", {
+                depotStockId: choix.depotId, articleId: choix.article.id, quantite: choix.quantite, lotId: choix.lotId, series: choix.series, unBienParUnite: s.unBienParUnite,
+                categorieId: Number(s.categorieId), designation: s.designation || null, depotId: Number(s.depotId), serviceId: s.serviceId ? Number(s.serviceId) : null,
+                responsableId: s.responsableId ? Number(s.responsableId) : null, localisation: s.localisation || null, date: s.date,
+                miseEnService: s.miseEnService ? s.dateMiseEnService : null, creerEquipement: s.creerEquipement, valeurResiduelle: s.valeurResiduelle,
+              }), setErr, `Sortir cet article du stock et créer ${nombre} immobilisation(s) ?`);
+              if (r) { if (r.ids.length === 1) nav(`/immobilisations/${r.ids[0]}`); else { setFait(r); setChoix(null); setS(null); } }
+            }}>Sortir du stock et immobiliser</button></div>
+        </div>
+      </>}
+    </>
   );
 }
 
