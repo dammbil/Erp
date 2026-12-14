@@ -1,0 +1,21 @@
+/* Parc automobile : complète gmao.css */
+.parc-plaque { display: inline-block; font-family: ui-monospace, "SF Mono", Consolas, monospace; font-weight: 700; letter-spacing: .5px;
+  border: 1.5px solid currentColor; border-radius: 4px; padding: 0 6px; white-space: nowrap; direction: ltr; unicode-bidi: isolate; }
+.parc-passe td { opacity: .55; }
+.parc-anomalie td { background: color-mix(in srgb, #e5484d 7%, transparent); }
+.parc-types { flex-wrap: wrap; gap: 4px 14px; }
+.parc-carnet { list-style: none; margin: 0; padding: 0; border-inline-start: 2px solid var(--bord, #ddd); }
+.parc-carnet li { display: grid; grid-template-columns: 130px 120px 1fr auto; gap: 10px; align-items: baseline; padding: 6px 12px; position: relative; }
+.parc-carnet li::before { content: ""; position: absolute; inset-inline-start: -6px; top: 12px; width: 10px; height: 10px; border-radius: 50%; background: var(--accent, #2f7d5b); }
+.parc-carnet li time { color: var(--texte-doux, #666); font-size: .9em; }
+.parc-carnet li small { white-space: nowrap; color: var(--texte-doux, #666); }
+.parc-carnet .parc-c-Sinistre::before, .parc-carnet .parc-c-Reforme::before { background: #e5484d; }
+.parc-carnet .parc-c-Maintenance::before { background: #d99a00; }
+.parc-carnet .parc-c-Plein::before { background: #3e7bfa; }
+.parc-csv { width: 100%; font-family: ui-monospace, Consolas, monospace; margin-top: 8px; }
+.parc-actions { white-space: nowrap; }
+.parc-actions .btn { margin-inline-end: 4px; }
+@media (max-width: 720px) { .parc-carnet li { grid-template-columns: 1fr; gap: 2px; } }
+@media print { .gmao-nav, .filtres, .page-header .btn { display: none !important; } }
+.parc-nowrap { white-space: nowrap; }
+.parc-immat, .parc-plaque { direction: ltr; unicode-bidi: isolate; white-space: nowrap; }

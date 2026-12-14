@@ -1002,14 +1002,14 @@ public class ImmobilisationService(ErpDbContext db, Droits droits, AccesDepots a
     }
 
     /// <summary>Réforme d'un équipement GMAO immobilisé : la sortie de l'immobilisation suit (droit de sortie des immobilisations exigé).</summary>
-    public async Task SortieDepuisReforme(int equipementId, DateOnly date, decimal? valeurCession, string motif)
+    public async Task SortieDepuisReforme(int equipementId, DateOnly date, decimal? valeurCession, string motif, TypeSortie? type = null, int? acheteurId = null)
     {
         var i = await db.Immobilisations.Include(x => x.Categorie).Include(x => x.Couts).FirstOrDefaultAsync(x => x.EquipementId == equipementId && x.Statut != StatutImmobilisation.Sortie);
         if (i == null) return;
         if (!await db.Parametres.AsNoTracking().Select(p => p.ImmoActive).FirstAsync()) return;
         if (!await droits.Peut(Modules.Immobilisations, ActionDroit.Supprimer))
             throw new ErreurMetier($"Cet équipement est l'immobilisation {i.Code} : sa réforme entraîne une sortie comptable, réservée aux personnes qui ont le droit de sortie des immobilisations.");
-        await SortirInterne(i, new SortieImmoSaisie(date, valeurCession > 0 ? TypeSortie.Cession : TypeSortie.MiseAuRebut, valeurCession ?? 0, null, $"Réforme GMAO : {motif}", 0), reformerEquipement: false);
+        await SortirInterne(i, new SortieImmoSaisie(date, type ?? (valeurCession > 0 ? TypeSortie.Cession : TypeSortie.MiseAuRebut), valeurCession ?? 0, acheteurId, $"Réforme : {motif}", 0), reformerEquipement: false);
     }
 
     /// <summary>Annule une sortie dont l'écriture est encore en brouillard.</summary>

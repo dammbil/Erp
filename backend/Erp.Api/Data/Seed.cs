@@ -275,6 +275,8 @@ public static class Seed
             Code("IMM", "Immobilisations", "IM", "{P}{N:5}"),
             new Sequence { Code = "DOT", Libelle = "Lots de dotations aux amortissements", Prefixe = "DA" },
             new Sequence { Code = "INI", Libelle = "Inventaires physiques des immobilisations", Prefixe = "II" },
+            new Sequence { Code = "SIN", Libelle = "Sinistres du parc automobile", Prefixe = "SN" },
+            new Sequence { Code = "RSV", Libelle = "Réservations de véhicules", Prefixe = "RV" },
             Code("TIE", "Tiers (code unique client / fournisseur / prospect)", "T", "{P}{N:5}"),
             Code("CLI", "Clients", "C", "{P}{N:5}"),
             Code("PRO", "Prospects", "P", "{P}{N:5}"),
@@ -511,7 +513,7 @@ public static class Seed
         },
         "Responsable maintenance" => m.Code switch
         {
-            Modules.Gmao => "LCMS", Modules.GmaoDemandes => "LCM", Modules.GmaoCloture => "LM", Modules.Immobilisations => "L",
+            Modules.Gmao => "LCMS", Modules.GmaoDemandes => "LCM", Modules.GmaoCloture => "LM", Modules.Immobilisations or Modules.Parc => "L",
             Modules.Articles or Modules.Stock or Modules.Depots or Modules.Tiers or Modules.Commandes or Modules.Rh => "L", _ => "",
         },
         "Technicien de maintenance" => m.Code switch
@@ -542,6 +544,12 @@ public static class Seed
             Modules.Factures or Modules.FacturesFournisseurs or Modules.Btp or Modules.Depots => "L", _ => "",
         },
         "Consultation analytique" => m.Code is Modules.Analytique or Modules.AnalytiqueParametrage ? "L" : "",
+        "Gestionnaire du parc automobile" => m.Code switch
+        {
+            Modules.Parc or Modules.ParcReservations => "LCMS", Modules.GmaoDemandes => "LC",
+            Modules.Gmao or Modules.Immobilisations or Modules.Rh or Modules.Tiers or Modules.Depots or Modules.FacturesFournisseurs => "L", _ => "",
+        },
+        "Conducteur (réservation de véhicules)" => m.Code == Modules.ParcReservations ? "LC" : m.Code == Modules.GmaoDemandes ? "LC" : "",
         "Gestionnaire des contrats" => m.Code switch
         {
             Modules.Contrats => "LCMS", Modules.Tiers => "LCM", Modules.Communication => "LC",
@@ -575,6 +583,8 @@ public static class Seed
         ("Responsable analytique", "Configuration analytique (tous dépôts), journal, validations, extournes, budgets et rapports"),
         ("Comptable analytique", "Saisie et import des pièces, ventilation, validation, budgets et rapports des dépôts affectés"),
         ("Consultation analytique", "Lecture du journal, des référentiels, des budgets et des rapports analytiques des dépôts affectés"),
+        ("Gestionnaire du parc automobile", "Véhicules, affectations, carburant, échéances, assurances, sinistres, réservations et coûts ; signalement des pannes à la maintenance"),
+        ("Conducteur (réservation de véhicules)", "Demander un véhicule de pool, suivre ses réservations et signaler une panne"),
         ("Gestionnaire des contrats", "Rédaction, approbation, signature, suivi des échéances, renouvellements et facturation des contrats ; consultation des pièces commerciales"),
     ];
 

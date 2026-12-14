@@ -640,6 +640,27 @@ const MODULES_ACTIVABLES: ModuleActivable[] = [
         </div>
       </div>
     ) },
+  { cle: "parcActive", titre: "Parc automobile", icone: "vehicule",
+    resume: "Véhicules de l'acquisition à la réforme, gérés comme équipements GMAO (entretien par date ou kilométrage) : affectation aux employés avec contrôle du permis, carnet de vie, carburant (pleins, cartes, import, consommation et anomalies), vignette, visite technique et autres échéances, assurances, sinistres avec réparation par la maintenance, dépenses et amendes, réservations de véhicules de pool et coût de possession.",
+    reglages: (b) => (
+      <div className="cartes-param">
+        <div className="carte">
+          <h2>Réglages</h2>
+          <div className="form-grille">
+            <Field label="Alerte avant échéance (jours)" aide="Assurance, vignette, visite technique, permis, fin de location, entretien"><input min={1} max={180} {...b.num("parcAlerteJours")} /></Field>
+            <Field label="Surconsommation tolérée (%)" aide="Écart avec la consommation de référence du véhicule avant alerte"><input min={0} max={200} {...b.num("parcEcartConsommation")} /></Field>
+          </div>
+        </div>
+        <div className="carte">
+          <h2>Mise en route</h2>
+          <Link to="/parc/vehicules/nouveau">1. Enregistrer les véhicules (immatriculation, carte grise, propriété ou location, kilométrage)</Link>
+          <Link to="/parc/conducteurs">2. Saisir les permis des conducteurs</Link>
+          <Link to="/parc/echeances">3. Enregistrer assurances, vignettes et visites techniques</Link>
+          <Link to="/parc/carburant">4. Déclarer les cartes carburant et importer les relevés</Link>
+          <Link to="/gmao/plans">5. Planifier l'entretien (vidange, révision, pneus) dans la GMAO</Link>
+        </div>
+      </div>
+    ) },
   { cle: "immoActive", titre: "Immobilisations", icone: "immobilisation",
     resume: "Registre des immobilisations (NCT 5 / IAS 16, IAS 38) depuis les factures d'achat ou les équipements GMAO, mise en service et affectation (site, service, responsable), amortissement linéaire, dégressif ou selon l'usage, dotations comptabilisées, dépréciations (IAS 36), dépenses capitalisées, sorties avec plus ou moins-value, inventaire physique avec étiquettes et tableau des immobilisations.",
     reglages: (b) => (

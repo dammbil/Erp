@@ -628,5 +628,8 @@
  "Quelles alarmes sont actives sur les équipements ?": "Which alarms are active on the equipment?",
  "trésorerie, caisse, comptes courants, stock, achats, RH, maintenance… Je réponds le plus souvent sans IA, instantanément. Essayez :": "treasury, cash registers, current accounts, stock, purchases, HR, maintenance… I usually answer without AI, instantly. Try:",
  "Travaux de maintenance à valider (vos demandes)": "Maintenance work to validate (your requests)",
- "Ordres de travail validés à clôturer": "Validated work orders to close"
+ "Ordres de travail validés à clôturer": "Validated work orders to close",
+ "Assurances et échéances des véhicules à renouveler": "Vehicle insurance and due dates to renew",
+ "Sinistres de véhicules en cours": "Open vehicle claims",
+ "Demandes de véhicules à traiter": "Vehicle requests to handle"
 }

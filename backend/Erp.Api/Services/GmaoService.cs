@@ -403,17 +403,42 @@ public class GmaoService(ErpDbContext db, AccesDepots acces, Droits droits, Sequ
         if (s.ValeurCession is { } v) Positif(v, "Valeur de cession");
         var motif = Obligatoire(s.Motif, 1000, "Le motif de réforme");
         await using var tx = await db.Database.BeginTransactionAsync();
-        // Équipement immobilisé : la réforme entraîne la sortie de l'immobilisation (cession si une valeur est indiquée, sinon mise au rebut)
-        await immobilisations.SortieDepuisReforme(id, s.Date, s.ValeurCession, motif);
-        e.Statut = StatutEquipement.Reforme; e.DateReforme = s.Date; e.MotifReforme = motif;
-        e.ValeurCession = s.ValeurCession; e.Version++; e.ModifieLe = DateTime.UtcNow; e.ModifiePar = acces.Login;
-        foreach (var pl in await db.PlansMaintenance.Where(x => x.EquipementId == id && x.Actif).ToListAsync()) { pl.Actif = false; pl.Version++; }
-        foreach (var d in await db.DemandesIntervention.Where(x => x.EquipementId == id && x.Statut == StatutDemandeIntervention.Nouvelle).ToListAsync())
-        { d.Statut = StatutDemandeIntervention.Annulee; d.MotifRejet = "Équipement réformé"; d.TraiteeLe = DateTime.UtcNow; d.TraiteePar = acces.Login; }
+        await ReformerInterne(e, s.Date, motif, s.ValeurCession);
         await db.SaveChangesAsync();
         await tx.CommitAsync();
         return new { e.Id, e.Version };
     }
+
+    /// <summary>
+    /// Réforme sans contrôle de droit GMAO (appelée aussi par le parc automobile, dans sa transaction) : sortie de l'immobilisation liée,
+    /// plans désactivés, demandes nouvelles annulées, véhicule lié réformé.
+    /// </summary>
+    public async Task ReformerInterne(Equipement e, DateOnly date, string motif, decimal? valeurCession, bool depuisParc = false, TypeSortie? typeSortie = null, int? acheteurId = null)
+    {
+        if (await db.OrdresTravail.AnyAsync(o => o.EquipementId == e.Id && (o.Statut == StatutOrdreTravail.Brouillon || o.Statut == StatutOrdreTravail.Planifie
+            || o.Statut == StatutOrdreTravail.EnCours || o.Statut == StatutOrdreTravail.AttentePieces || o.Statut == StatutOrdreTravail.Termine)))
+            throw new ErreurMetier("Clôturez ou annulez d'abord les ordres de travail ouverts de cet équipement.");
+        // Équipement immobilisé : la réforme entraîne la sortie de l'immobilisation (cession si une valeur est indiquée, sinon mise au rebut)
+        await immobilisations.SortieDepuisReforme(e.Id, date, valeurCession, motif, typeSortie, acheteurId);
+        e.Statut = StatutEquipement.Reforme; e.DateReforme = date; e.MotifReforme = motif;
+        e.ValeurCession = valeurCession; e.Version++; e.ModifieLe = DateTime.UtcNow; e.ModifiePar = acces.Login;
+        foreach (var pl in await db.PlansMaintenance.Where(x => x.EquipementId == e.Id && x.Actif).ToListAsync()) { pl.Actif = false; pl.Version++; }
+        foreach (var d in await db.DemandesIntervention.Where(x => x.EquipementId == e.Id && x.Statut == StatutDemandeIntervention.Nouvelle).ToListAsync())
+        { d.Statut = StatutDemandeIntervention.Annulee; d.MotifRejet = "Équipement réformé"; d.TraiteeLe = DateTime.UtcNow; d.TraiteePar = acces.Login; }
+        // Véhicule du parc réformé depuis la GMAO : le parc suit (affectation close, cartes carburant désactivées)
+        if (!depuisParc && await db.Vehicules.FirstOrDefaultAsync(x => x.EquipementId == e.Id) is { Statut: StatutVehicule.EnService } v)
+        {
+            v.Statut = StatutVehicule.Reforme; v.DateReforme = date; v.MotifReforme = motif; v.PrixCession = valeurCession; v.KmReforme = e.Compteur;
+            v.TypeReforme = valeurCession is > 0 ? TypeReformeVehicule.Cession : TypeReformeVehicule.Epave; v.Version++;
+            foreach (var a in await db.AffectationsVehicule.Where(x => x.VehiculeId == v.Id && x.Fin == null).ToListAsync())
+            { a.Fin = date.ToDateTime(TimeOnly.MinValue); a.KmFin = e.Compteur; }
+            foreach (var c in await db.CartesCarburant.Where(x => x.VehiculeId == v.Id && x.Active).ToListAsync()) c.Active = false;
+            db.EvenementsVehicule.Add(new EvenementVehicule { VehiculeId = v.Id, Date = DateTime.UtcNow, Type = TypeEvenementVehicule.Reforme, Libelle = $"Réformé depuis la GMAO : {motif}", Kilometrage = e.Compteur, Utilisateur = acces.Login });
+        }
+    }
+
+    /// <summary>Relevé de compteur sans contrôle de droit GMAO (kilométrage saisi au parc automobile : pleins, affectations, retours).</summary>
+    public Task ReleveInterne(Equipement e, decimal valeur, DateTime? date, string? notes) => EnregistrerReleve(e, valeur, date, notes, null);
 
     public async Task<object> Releve(int id, ReleveSaisie s)
     {
