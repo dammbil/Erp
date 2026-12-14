@@ -61,11 +61,14 @@ public class GmaoController(GmaoService service, SupervisionService supervision)
 
     // Demandes d'intervention : module propre, ouvert à tout demandeur autorisé
     [Module(Modules.GmaoDemandes), HttpGet("demandes")]
-    public Task<object> Demandes(StatutDemandeIntervention? statut, int? equipementId) => service.Demandes(statut, equipementId);
+    public Task<object> Demandes(StatutDemandeIntervention? statut, int? equipementId, bool? aValider) => service.Demandes(statut, equipementId, aValider);
     [Module(Modules.GmaoDemandes), HttpPost("demandes")]
     public Task<object> CreerDemande(DemandeInterventionSaisie s) => service.CreerDemande(s);
     [Module(Modules.GmaoDemandes), HttpPost("demandes/{id:int}/decision")]
     public Task<object> Decider(int id, DecisionDemandeSaisie s) => service.DeciderDemande(id, s);
+    // Réception des travaux : le demandeur valide ou refuse, même avec la seule consultation des demandes (vérifié par le service)
+    [Module(Modules.GmaoDemandes), Droit(ActionDroit.Lire), HttpPost("demandes/{id:int}/validation")]
+    public Task<object> Validation(int id, ValidationTravauxSaisie s) => service.ValiderTravaux(id, s);
 
     // Ordres de travail
     [HttpGet("ordres")]

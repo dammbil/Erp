@@ -85,6 +85,15 @@ public static class GmaoCalculs
         _ => false,
     };
 
+    /// <summary>
+    /// Réception des travaux : un ordre issu d'une demande d'un utilisateur (pas d'une alarme de supervision) se clôture une fois les travaux
+    /// validés par le demandeur, ou tacitement après le délai réglé (0 = jamais) compté depuis la fin de l'intervention.
+    /// </summary>
+    public static bool ValidationRequise(string? demandeur, bool automatique) => !automatique && !string.IsNullOrWhiteSpace(demandeur);
+    public static DateTime? ValidationTacite(DateTime? fin, int taciteJours) => taciteJours > 0 && fin != null ? fin.Value.AddDays(taciteJours) : null;
+    public static bool ValidationAcquise(bool requise, DateTime? valideLe, DateTime? fin, int taciteJours, DateTime maintenant) =>
+        !requise || valideLe != null || ValidationTacite(fin, taciteJours) is { } t && t <= maintenant;
+
     /// <summary>Coût d'un ordre de travail : main d'œuvre + pièces consommées + prestations externes.</summary>
     public static void Totaliser(OrdreTravail ot)
     {

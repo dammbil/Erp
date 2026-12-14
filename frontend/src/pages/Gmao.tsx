@@ -468,8 +468,11 @@ function ModalDemande({ equipementId, onClose }: { equipementId?: number; onClos
 export function GmaoDemandes() {
   const [sp, setSp] = useSearchParams();
   const [statut, setStatut] = useState("Nouvelle");
-  const { data, reload, error } = useLoad<any[]>(`/gmao/demandes${qs({ statut: statut || null })}`, [statut]);
+  const { data, reload: recharger, error } = useLoad<any[]>(`/gmao/demandes${qs({ statut: statut || null })}`, [statut]);
+  const { data: aValider, reload: rechargerAValider } = useLoad<any[]>("/gmao/demandes?aValider=true");
+  const reload = () => { recharger(); rechargerAValider(); };
   const [decision, setDecision] = useState<any>(null);
+  const [reception, setReception] = useState<any>(null);
   const peut = usePeut();
   const nouvelle = sp.get("nouvelle") === "1";
   return (
@@ -479,6 +482,15 @@ export function GmaoDemandes() {
       </PageHeader>
       <GmaoNav />
       <Erreur msg={error} />
+      {(aValider?.length ?? 0) > 0 && <div className="carte">
+        <h2>{`Travaux à valider (${aValider!.length})`}</h2>
+        <p className="aide">La maintenance a terminé ces interventions demandées par vous : vérifiez le résultat, puis validez (l'ordre pourra être clôturé) ou refusez avec un motif (l'ordre est rouvert).</p>
+        <table className="table"><tbody>{aValider!.map((d) => <tr key={d.id}>
+          <td>{d.numero}<br /><small>{d.ordre}</small></td><td data-no-i18n>{d.equipement}</td>
+          <td><span className="pre" data-no-i18n>{d.reception.travauxRealises || d.description}</span><br /><small>{`Terminé le ${dateHeure(d.reception.fin)}`}</small></td>
+          <td><button className="btn petit primaire" onClick={() => setReception({ d, accepter: true })}>Valider</button>{" "}
+            <button className="btn petit" onClick={() => setReception({ d, accepter: false })}>Refuser</button></td></tr>)}</tbody></table>
+      </div>}
       <div className="filtres"><select value={statut} onChange={(e) => setStatut(e.target.value)}><option value="">Toutes</option>{Object.entries(STATUTS_DI).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></div>
       <table className="table">
         <thead><tr><th>N°</th><th>Date</th><th>Équipement</th><th>Description</th><th>Priorité</th><th>Demandeur</th><th>État</th><th></th></tr></thead>
@@ -488,7 +500,10 @@ export function GmaoDemandes() {
               <td>{d.numero}</td><td>{dateHeure(d.date)}</td><td>{d.equipement}{d.localisation && <><br /><small>{d.localisation}</small></>}{d.equipementArrete && <><br /><small className="rouge">équipement arrêté</small></>}</td>
               <td className="pre">{d.description}</td><td>{badge(d.priorite, PRIORITES)}</td><td>{d.automatique ? <Badge statut="EnCours" libelle="Supervision (automatique)" /> : d.demandeur}</td>
               <td>{badge(d.statut, STATUTS_DI)}{d.motifRejet && <><br /><small>{d.motifRejet}</small></>}</td>
-              <td>{d.ordreTravailId ? (peut("gmao") ? <Link to={`/gmao/ordres/${d.ordreTravailId}`}>{d.ordre}</Link> : <>{d.ordre} · {STATUTS_OT[d.ordreStatut] ?? ""}</>)
+              <td>{d.ordreTravailId ? <>{peut("gmao") ? <Link to={`/gmao/ordres/${d.ordreTravailId}`}>{d.ordre}</Link> : <>{d.ordre} · {STATUTS_OT[d.ordreStatut] ?? ""}</>}
+                {d.reception?.valideLe ? <><br /><small>{`Validé par ${d.reception.validePar}`}{d.reception.satisfaction && <> <Etoiles n={d.reception.satisfaction} /></>}</small></>
+                  : d.reception?.aValider ? <><br /><button className="btn petit primaire" onClick={() => setReception({ d, accepter: true })}>Valider les travaux</button></>
+                  : d.ordreStatut === "Termine" && !d.automatique ? <><br /><small>À valider par le demandeur</small></> : null}</>
                 : d.statut === "Nouvelle" && peut("gmao-demandes", "modifier") && <button className="btn petit" onClick={() => setDecision(d)}>Traiter</button>}</td>
             </tr>
           ))}
@@ -497,7 +512,43 @@ export function GmaoDemandes() {
       </table>
       {nouvelle && <ModalDemande onClose={(ok) => { setSp({}); if (ok) reload(); }} />}
       {decision && <ModalDecision d={decision} onClose={(ok) => { setDecision(null); if (ok) reload(); }} />}
+      {reception && <ModalReception d={reception.d} accepter={reception.accepter} onClose={(ok) => { setReception(null); if (ok) reload(); }} />}
     </>
+  );
+}
+
+function Etoiles({ n }: { n: number }) {
+  return <span className="gmao-etoiles" aria-label={`${n} sur 5`} title={`${n} sur 5`}>{"★".repeat(n)}<span>{"★".repeat(5 - n)}</span></span>;
+}
+
+/** Réception des travaux par le demandeur : validation (satisfaction, avis) ou refus motivé qui rouvre l'ordre. */
+function ModalReception({ d, accepter: initial, onClose }: { d: any; accepter: boolean; onClose: (ok: boolean) => void }) {
+  const [accepter, setAccepter] = useState(initial);
+  const [satisfaction, setSatisfaction] = useState<number | null>(null);
+  const [commentaire, setCommentaire] = useState("");
+  const [err, setErr] = useState<string | null>(null);
+  return (
+    <Modal titre={`Réception des travaux — ${d.ordre}`} onClose={() => onClose(false)}>
+      <Erreur msg={err} />
+      <p><b data-no-i18n>{d.equipement}</b></p>
+      <dl className="gmao-dl"><dt>Votre demande</dt><dd className="pre" data-no-i18n>{d.description}</dd>
+        {d.reception?.travauxRealises && <><dt>Travaux réalisés</dt><dd className="pre" data-no-i18n>{d.reception.travauxRealises}</dd></>}
+        {d.reception?.fin && <><dt>Terminés le</dt><dd>{dateHeure(d.reception.fin)}</dd></>}</dl>
+      <div className="field checks" style={{ marginTop: 14 }}><span>Décision</span>
+        <label><input type="radio" checked={accepter} onChange={() => setAccepter(true)} /> Les travaux sont conformes : je valide</label>
+        <label><input type="radio" checked={!accepter} onChange={() => setAccepter(false)} /> Le problème persiste : je refuse</label></div>
+      {accepter && <div className="field" style={{ marginTop: 12 }}><span>Satisfaction (facultatif)</span>
+        <div className="gmao-notes" role="radiogroup" aria-label="Satisfaction">{[1, 2, 3, 4, 5].map((k) => <button key={k} type="button" role="radio" aria-checked={satisfaction === k}
+          className={satisfaction != null && k <= satisfaction ? "actif" : ""} onClick={() => setSatisfaction(satisfaction === k ? null : k)} title={`${k} sur 5`}>★</button>)}</div></div>}
+      <div style={{ marginTop: 12 }} />
+      <Field label={accepter ? "Avis (facultatif)" : "Motif du refus *"} large><textarea rows={3} value={commentaire} onChange={(e) => setCommentaire(e.target.value)}
+        placeholder={accepter ? "" : "Ce qui ne fonctionne toujours pas"} /></Field>
+      <div className="actions"><span style={{ flex: 1 }} /><button className="btn" onClick={() => onClose(false)}>Annuler</button>
+        <button className={`btn ${accepter ? "primaire" : "danger"}`} onClick={async () => {
+          if (await action(() => api.post(`/gmao/demandes/${d.id}/validation`, { accepter, satisfaction: accepter ? satisfaction : null, commentaire: commentaire || null }), setErr,
+            accepter ? undefined : "Refuser les travaux ? L'ordre de travail est rouvert pour reprise.")) onClose(true);
+        }}>{accepter ? "Valider les travaux" : "Refuser les travaux"}</button></div>
+    </Modal>
   );
 }
 
@@ -674,13 +725,20 @@ function DetailOrdre({ o, ctx, reload, onModifier }: { o: any; ctx: any; reload:
         {modif && ["Planifie", "EnCours"].includes(o.statut) && <button className="btn" onClick={() => etat("AttentePieces")}>En attente de pièces</button>}
         {modif && o.statut === "EnCours" && <button className="btn primaire" onClick={() => etat("Termine", "Terminer l'intervention ? L'arrêt de l'équipement prend fin et il repasse en service.")}>Terminer</button>}
         {modif && o.statut === "Termine" && <button className="btn" onClick={() => etat("EnCours")}>Rouvrir</button>}
-        {modif && o.statut === "Termine" && <button className="btn primaire" onClick={() => etat("Cloture", "Clôturer l'ordre ? Les coûts sont figés et, pour un préventif, la prochaine échéance du plan est recalculée.")}>Clôturer</button>}
+        {o.statut === "Termine" && o.reception.peutCloturer && <button className="btn primaire" disabled={!o.reception.acquise}
+          title={o.reception.acquise ? undefined : `En attente de la validation des travaux par ${o.reception.demandeur}`}
+          onClick={() => etat("Cloture", "Clôturer l'ordre ? Les coûts sont figés et, pour un préventif, la prochaine échéance du plan est recalculée.")}>Clôturer</button>}
         {peut("gmao", "supprimer") && estOuvert && <button className="btn danger" onClick={() => setAnnulation(true)}>Annuler</button>}
         <ImmoOrdreAmelioratif o={o} onFait={reload} />
       </PageHeader>
       <GmaoNav />
       <Erreur msg={err} />
       {o.motifAnnulation && <Info>Annulé : {o.motifAnnulation}</Info>}
+      {o.statut === "Termine" && (o.reception.acquise
+        ? <Info>{o.reception.peutCloturer ? "Travaux terminés et réceptionnés : vous pouvez clôturer l'ordre." : "Travaux terminés et réceptionnés : la clôture revient au responsable maintenance."}</Info>
+        : <Info>{`Travaux terminés : en attente de leur validation par le demandeur (${o.reception.demandeur}) avant la clôture par le responsable maintenance.`}
+          {o.reception.taciteLe && ` ${`Validation tacite le ${dateHeure(o.reception.taciteLe)}.`}`}</Info>)}
+      {o.statut === "EnCours" && o.reception.refuseLe && <Info>{`Travaux refusés par le demandeur le ${dateHeure(o.reception.refuseLe)} : ${o.reception.motifRefusDemandeur}`}</Info>}
       <div className="gmao-grille">
         <div className="carte"><h2>Intervention</h2><dl className="gmao-dl">
           <dt>Équipement</dt><dd><Link to={`/gmao/equipements/${o.equipement.id}`}>{o.equipement.code} — {o.equipement.designation}</Link> {badge(o.equipement.statut, STATUTS_EQ)}
@@ -696,6 +754,11 @@ function DetailOrdre({ o, ctx, reload, onModifier }: { o: any; ctx: any; reload:
           <dt>Main d'œuvre</dt><dd>{money(o.coutMainOeuvre)}</dd><dt>Pièces</dt><dd>{money(o.coutPieces)}</dd><dt>Prestations externes</dt><dd>{money(o.coutExterne)}</dd>
           <dt>Total</dt><dd><b>{money(o.coutTotal)}</b></dd>
           {o.heuresArret != null && <><dt>Arrêt de l'équipement</dt><dd>{heures(o.heuresArret)}{!o.arretFin && " (en cours)"}</dd></>}
+          {o.reception.requise && <><dt>Réception des travaux</dt><dd>{o.reception.valideLe
+            ? <>{`Validés le ${dateHeure(o.reception.valideLe)} par ${o.reception.validePar}`}{o.reception.satisfaction && <> · <Etoiles n={o.reception.satisfaction} /></>}
+              {o.reception.avisDemandeur && <><br /><small className="pre" data-no-i18n>{o.reception.avisDemandeur}</small></>}</>
+            : ["Termine", "Cloture"].includes(o.statut) ? (o.statut === "Cloture" ? "Validation tacite" : `En attente (${o.reception.demandeur})`) : "Après la fin des travaux"}
+            {o.reception.refusDemandeur > 0 && <><br /><small>{`${o.reception.refusDemandeur} refus du demandeur`}</small></>}</dd></>}
           {o.cloturePar && <><dt>Clôturé</dt><dd>{dateHeure(o.clotureLe)} par {o.cloturePar}</dd></>}
         </dl></div>
       </div>

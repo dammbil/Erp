@@ -34,6 +34,8 @@ public record RealisationSaisie(int Version, DateTime? Debut = null, DateTime? F
     bool Defaillance = false, int? ModeDefaillanceId = null, int? CauseDefaillanceId = null, int? MecanismeDefaillanceId = null, int? ActionId = null,
     string? Diagnostic = null, string? TravauxRealises = null, decimal? CompteurReleve = null);
 public record EtatOrdreSaisie(int Version, StatutOrdreTravail Statut, string? Motif = null);
+/// <summary>Réception des travaux par le demandeur : validation (satisfaction 1 à 5, avis) ou refus motivé qui rouvre l'ordre.</summary>
+public record ValidationTravauxSaisie(bool Accepter, int? Satisfaction = null, string? Commentaire = null);
 public record TacheOtSaisie(bool Faite, string? Resultat = null, bool NonConforme = false);
 public record MainOeuvreSaisie(int? EmployeId, string? Intervenant, DateOnly Date, decimal Heures, decimal? TauxHoraire = null);
 public record PieceOtSaisie(int ArticleId, int DepotId, decimal Quantite, int? LotStockId = null, int? ZoneId = null, string? NumerosSerie = null, bool Consommer = false);
@@ -630,12 +632,15 @@ public class GmaoService(ErpDbContext db, AccesDepots acces, Droits droits, Sequ
 
     // ───────────── Demandes d'intervention ─────────────
 
-    public async Task<object> Demandes(StatutDemandeIntervention? statut, int? equipementId)
+    public async Task<object> Demandes(StatutDemandeIntervention? statut, int? equipementId, bool? aValider = null)
     {
         await Autoriser(ActionDroit.Lire, Modules.GmaoDemandes);
         var ids = await acces.Depots();
+        var moi = acces.Login;
         var r = db.DemandesIntervention.AsNoTracking().Where(d => ids == null || ids.Contains(d.Equipement!.DepotId));
         if (statut != null) r = r.Where(d => d.Statut == statut);
+        if (aValider == true) r = r.Where(d => !d.Automatique && d.Demandeur == moi
+            && db.OrdresTravail.Any(o => o.Id == d.OrdreTravailId && o.Statut == StatutOrdreTravail.Termine && o.ValideLe == null));
         if (equipementId != null) r = r.Where(d => d.EquipementId == equipementId);
         return await r.OrderBy(d => d.Statut).ThenBy(d => d.Priorite).ThenByDescending(d => d.Date).Take(500).Select(d => new
         {
@@ -644,6 +649,11 @@ public class GmaoService(ErpDbContext db, AccesDepots acces, Droits droits, Sequ
             d.OrdreTravailId, Ordre = db.OrdresTravail.Where(o => o.Id == d.OrdreTravailId).Select(o => o.Numero).FirstOrDefault(),
             OrdreStatut = db.OrdresTravail.Where(o => o.Id == d.OrdreTravailId).Select(o => o.Statut.ToString()).FirstOrDefault(),
             d.TraiteePar, d.TraiteeLe, d.MotifRejet, d.Automatique,
+            Reception = db.OrdresTravail.Where(o => o.Id == d.OrdreTravailId).Select(o => new
+            {
+                o.Fin, o.TravauxRealises, o.ValideLe, o.ValidePar, o.Satisfaction, o.AvisDemandeur, o.RefusDemandeur, o.RefuseLe, o.MotifRefusDemandeur,
+                AValider = !d.Automatique && d.Demandeur == moi && o.Statut == StatutOrdreTravail.Termine && o.ValideLe == null,
+            }).FirstOrDefault(),
         }).ToListAsync();
     }
 
@@ -704,6 +714,41 @@ public class GmaoService(ErpDbContext db, AccesDepots acces, Droits droits, Sequ
         return new { d.Id, Statut = d.Statut.ToString(), OrdreId = ot.Id, ot.Numero };
     }
 
+    /// <summary>
+    /// Réception des travaux par le demandeur (utilisateur final) sur un ordre terminé : il valide (satisfaction, avis), ce qui permet
+    /// la clôture par le responsable maintenance, ou refuse avec un motif, ce qui rouvre l'ordre pour reprise.
+    /// </summary>
+    public async Task<object> ValiderTravaux(int demandeId, ValidationTravauxSaisie s)
+    {
+        await Autoriser(ActionDroit.Lire, Modules.GmaoDemandes);
+        await using var tx = await db.Database.BeginTransactionAsync();
+        var d = await db.DemandesIntervention.Include(x => x.Equipement).FirstOrDefaultAsync(x => x.Id == demandeId) ?? throw new ErreurMetier("Demande introuvable.");
+        await DepotAutorise(d.Equipement!.DepotId);
+        if (!GmaoCalculs.ValidationRequise(d.Demandeur, d.Automatique)) throw new ErreurMetier("Cette demande n'appelle pas de validation des travaux.");
+        if (!string.Equals(d.Demandeur, acces.Login, StringComparison.OrdinalIgnoreCase))
+            throw new ErreurMetier($"Seul le demandeur ({d.Demandeur}) valide les travaux de sa demande.");
+        var o = d.OrdreTravailId == null ? null : await Ordre(d.OrdreTravailId.Value);
+        if (o == null || o.Statut != StatutOrdreTravail.Termine) throw new ErreurMetier("Les travaux ne sont pas terminés : rien à valider pour l'instant.");
+        if (o.ValideLe != null) throw new ErreurMetier("Les travaux sont déjà validés.");
+        var maintenant = DateTime.UtcNow;
+        if (s.Accepter)
+        {
+            if (s.Satisfaction is < 1 or > 5) throw new ErreurMetier("La satisfaction se note de 1 à 5.");
+            o.ValideLe = maintenant; o.ValidePar = acces.Login; o.Satisfaction = s.Satisfaction; o.AvisDemandeur = Texte(s.Commentaire, 1000, "L'avis");
+        }
+        else
+        {
+            o.MotifRefusDemandeur = Obligatoire(s.Commentaire, 1000, "Le motif du refus");
+            o.RefusDemandeur++; o.RefuseLe = maintenant;
+            o.Statut = StatutOrdreTravail.EnCours; o.Fin = null;
+        }
+        Toucher(o);
+        await db.SaveChangesAsync();
+        await MajStatutEquipement(o.EquipementId);
+        await db.SaveChangesAsync(); await tx.CommitAsync();
+        return new { o.Id, o.Numero, Statut = o.Statut.ToString(), o.Version };
+    }
+
     // ───────────── Ordres de travail ─────────────
 
     public async Task<object> Ordres(StatutOrdreTravail? statut, bool? ouverts, int? equipementId, int? technicienId, TypeMaintenance? type,
@@ -754,8 +799,18 @@ public class GmaoService(ErpDbContext db, AccesDepots acces, Droits droits, Sequ
             .ToDictionaryAsync(c => c.Id, c => $"{c.Code} — {c.Libelle}");
         string? C(int? x) => x != null && codes.TryGetValue(x.Value, out var l) ? l : null;
         var demande = o.DemandeId == null ? null : await db.DemandesIntervention.AsNoTracking().Where(d => d.Id == o.DemandeId)
-            .Select(d => new { d.Id, d.Numero, d.Date, d.Demandeur, d.Description }).FirstOrDefaultAsync();
+            .Select(d => new { d.Id, d.Numero, d.Date, d.Demandeur, d.Description, d.Automatique }).FirstOrDefaultAsync();
         var depots = await db.Depots.AsNoTracking().ToDictionaryAsync(d => d.Id, d => d.Libelle);
+        var tacite = (await db.Parametres.AsNoTracking().FirstAsync()).GmaoValidationTaciteJours;
+        var requise = demande != null && GmaoCalculs.ValidationRequise(demande.Demandeur, demande.Automatique);
+        var reception = new
+        {
+            Requise = requise, Demandeur = requise ? demande!.Demandeur : null, o.ValideLe, o.ValidePar, o.Satisfaction, o.AvisDemandeur,
+            o.RefusDemandeur, o.RefuseLe, o.MotifRefusDemandeur,
+            TaciteLe = requise && o.ValideLe == null && o.Statut == StatutOrdreTravail.Termine ? GmaoCalculs.ValidationTacite(o.Fin, tacite) : null,
+            Acquise = GmaoCalculs.ValidationAcquise(requise, o.ValideLe, o.Fin, tacite, DateTime.UtcNow),
+            PeutCloturer = await droits.Peut(Modules.GmaoCloture, ActionDroit.Modifier),
+        };
         return new
         {
             o.Id, o.Numero, o.Titre, Type = o.Type.ToString(), Priorite = o.Priorite.ToString(), Statut = o.Statut.ToString(), o.EquipementId,
@@ -769,7 +824,7 @@ public class GmaoService(ErpDbContext db, AccesDepots acces, Droits droits, Sequ
             o.Defaillance, o.ModeDefaillanceId, o.CauseDefaillanceId, o.MecanismeDefaillanceId, o.ActionId,
             Mode = C(o.ModeDefaillanceId), Cause = C(o.CauseDefaillanceId), Mecanisme = C(o.MecanismeDefaillanceId), Action = C(o.ActionId),
             o.Diagnostic, o.TravauxRealises, o.CompteurReleve, o.CoutMainOeuvre, o.CoutPieces, o.CoutExterne, o.CoutTotal, o.Notes, o.Version,
-            o.CreeLe, o.CreePar, o.ModifieLe, o.ModifiePar, o.ClotureLe, o.CloturePar, o.MotifAnnulation,
+            o.CreeLe, o.CreePar, o.ModifieLe, o.ModifiePar, o.ClotureLe, o.CloturePar, o.MotifAnnulation, Reception = reception,
             Taches = o.Taches.OrderBy(t => t.Ordre).Select(t => new { t.Id, t.Ordre, t.Libelle, t.ValeurAttendue, t.Obligatoire, t.Faite, t.Resultat, t.NonConforme, t.FaiteLe, t.FaitePar }),
             MainOeuvre = o.MainOeuvre.OrderBy(m => m.Date).ThenBy(m => m.Id).Select(m => new { m.Id, m.EmployeId, m.Intervenant, m.Date, m.Heures, m.TauxHoraire, m.Montant }),
             Pieces = o.Pieces.OrderBy(p => p.Id).Select(p => new { p.Id, p.ArticleId, p.Article!.Code, p.Article.Designation, Suivi = p.Article.Suivi.ToString(), p.DepotId,
@@ -883,8 +938,15 @@ public class GmaoService(ErpDbContext db, AccesDepots acces, Droits droits, Sequ
                 if (o.ArretDebut != null) o.ArretFin ??= o.Fin;
                 if (string.IsNullOrWhiteSpace(o.TravauxRealises) && o.Taches.Count == 0)
                     throw new ErreurMetier("Décrivez les travaux réalisés avant de terminer.");
+                // Chaque fin d'intervention appelle une nouvelle réception par le demandeur
+                o.ValideLe = null; o.ValidePar = null; o.Satisfaction = null; o.AvisDemandeur = null;
                 break;
             case StatutOrdreTravail.Cloture:
+                // Clôture réservée au responsable maintenance, après la validation des travaux par le demandeur
+                await droits.Exiger(Modules.GmaoCloture, ActionDroit.Modifier);
+                var origine = o.DemandeId == null ? null : await db.DemandesIntervention.AsNoTracking().FirstOrDefaultAsync(d => d.Id == o.DemandeId);
+                if (!GmaoCalculs.ValidationAcquise(origine != null && GmaoCalculs.ValidationRequise(origine.Demandeur, origine.Automatique), o.ValideLe, o.Fin, p.GmaoValidationTaciteJours, maintenant))
+                    throw new ErreurMetier($"Les travaux attendent la validation du demandeur ({origine!.Demandeur}) : la clôture suit sa réception des travaux.");
                 GmaoCalculs.Totaliser(o);
                 o.ClotureLe = maintenant; o.CloturePar = acces.Login;
                 if (o.PlanId != null)
