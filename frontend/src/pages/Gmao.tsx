@@ -8,6 +8,7 @@ import ArticlePicker from "../components/ArticlePicker";
 import TierPicker from "../components/TierPicker";
 import PiecesJointes from "../components/PiecesJointes";
 import { ConnexionsEquipement } from "./GmaoSupervision";
+import { ImmoEquipement, ImmoOrdreAmelioratif } from "./Immobilisations";
 import "./gmao.css";
 
 /*
@@ -261,6 +262,7 @@ export function GmaoEquipement() {
             <dt>Durée de vie prévue</dt><dd>{e.dureeVieAnnees ? `${e.dureeVieAnnees} ans` : "—"}</dd><dt>Valeur de remplacement</dt><dd>{money(e.valeurRemplacement)}</dd>
             {reforme && <><dt>Réformé le</dt><dd>{date(e.dateReforme)} — <span data-no-i18n>{e.motifReforme}</span>{e.valeurCession != null && <span>{` (cession ${money(e.valeurCession)})`}</span>}</dd></>}
           </dl></div>
+          <ImmoEquipement equipementId={e.id} reforme={reforme} />
           <div className="carte"><h2>Coûts de maintenance cumulés</h2><dl className="gmao-dl">
             <dt>Main d'œuvre</dt><dd>{money(data.couts?.mainOeuvre ?? 0)}</dd><dt>Pièces</dt><dd>{money(data.couts?.pieces ?? 0)}</dd>
             <dt>Prestations externes</dt><dd>{money(data.couts?.externe ?? 0)}</dd><dt>Total</dt><dd><b>{money(data.couts?.total ?? 0)}</b></dd>
@@ -673,6 +675,7 @@ function DetailOrdre({ o, ctx, reload, onModifier }: { o: any; ctx: any; reload:
         {modif && o.statut === "Termine" && <button className="btn" onClick={() => etat("EnCours")}>Rouvrir</button>}
         {modif && o.statut === "Termine" && <button className="btn primaire" onClick={() => etat("Cloture", "Clôturer l'ordre ? Les coûts sont figés et, pour un préventif, la prochaine échéance du plan est recalculée.")}>Clôturer</button>}
         {peut("gmao", "supprimer") && estOuvert && <button className="btn danger" onClick={() => setAnnulation(true)}>Annuler</button>}
+        <ImmoOrdreAmelioratif o={o} onFait={reload} />
       </PageHeader>
       <GmaoNav />
       <Erreur msg={err} />

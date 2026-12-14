@@ -31,6 +31,7 @@ export const ICONES: Record<string, string> = {
   caisse: "M3 9h18v11H3zM5 9V6h14v3M7 13h4M15 16h2M7 16h4",
   fabrication: "M2 20h20M4 20V10l5 3V10l5 3V10l5 3v7M18 20V4h2v9",
   restauration: "M5 3v5a3 3 0 0 0 6 0V3M8 3v18M17 3v10h4V3h-4v18",
+  immobilisation: "M3 21h18M5 21V9l7-5 7 5v12M9 21v-6h6v6M9 11h.01M15 11h.01",
   maintenance: "M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z",
   btp: "M4 21h8M7 21V3h3v18M3 7h19M3 7l4-4h3l9 4M19 7v6M17 13h4v3h-4M14 21v-3h8v3",
   analytique: "M4 3h16v18H4zM8 7h8M8 11h3M8 15h3M8 18h3M15 13v5M18 10v8",

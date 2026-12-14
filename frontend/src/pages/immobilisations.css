@@ -1,0 +1,10 @@
+/* Immobilisations : complète gmao.css (navigation, grilles, listes de définitions) */
+.immo-points { margin: 0 0 12px; padding-inline-start: 18px; }
+.immo-points li { margin: 4px 0; }
+.immo-choix { display: block; margin: 4px 0; }
+.immo-defile { overflow-x: auto; }
+.immo-tableau th, .immo-tableau td { white-space: nowrap; }
+.table tr.total td { font-weight: 600; border-top: 2px solid var(--bord); }
+@media print {
+  .gmao-nav, .filtres, .page-header .btn { display: none !important; }
+}

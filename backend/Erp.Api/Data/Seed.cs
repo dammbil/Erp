@@ -164,6 +164,18 @@ public static class Seed
                     db.JoursFeries.Add(new JourFerie { Date = new DateOnly(an, m, j), Libelle = lib });
             await db.SaveChangesAsync();
         }
+        if (!await db.CategoriesImmobilisation.AnyAsync())
+        {
+            // Catégories usuelles selon le plan chargé (NC 01 ou plan IFRS jordanien) : comptes et durées modifiables dans Immobilisations › Catégories
+            var plan = await db.ParametresComptables.AsNoTracking().Select(p => p.Plan).FirstOrDefaultAsync();
+            foreach (var c in PlansImmo.Categories(plan))
+                db.CategoriesImmobilisation.Add(new CategorieImmobilisation
+                {
+                    Code = c.Code, Libelle = c.Libelle, Nature = c.Nature, Methode = c.Methode, DureeMois = c.DureeMois, CompteImmobilisation = c.Compte,
+                    CompteAmortissement = c.Amortissement, CompteDepreciation = c.Depreciation, Coefficient = ImmoCalculs.CoefficientDegressif(c.DureeMois),
+                });
+            await db.SaveChangesAsync();
+        }
         if (!await db.CodesDefaillance.AnyAsync())
         {
             // Codes de défaillance usuels, d'après ISO 14224 (annexe B) : modifiables dans GMAO › Référentiels
@@ -260,6 +272,9 @@ public static class Seed
             new Sequence { Code = "OTM", Libelle = "Ordres de travail de maintenance (GMAO)", Prefixe = "OT" },
             Code("EQP", "Équipements (GMAO)", "EQ", "{P}{N:5}"),
             Code("PMP", "Plans de maintenance préventive (GMAO)", "PM", "{P}{N:4}"),
+            Code("IMM", "Immobilisations", "IM", "{P}{N:5}"),
+            new Sequence { Code = "DOT", Libelle = "Lots de dotations aux amortissements", Prefixe = "DA" },
+            new Sequence { Code = "INI", Libelle = "Inventaires physiques des immobilisations", Prefixe = "II" },
             Code("TIE", "Tiers (code unique client / fournisseur / prospect)", "T", "{P}{N:5}"),
             Code("CLI", "Clients", "C", "{P}{N:5}"),
             Code("PRO", "Prospects", "P", "{P}{N:5}"),
@@ -454,7 +469,7 @@ public static class Seed
             Modules.RhPaie => "L",
             Modules.Utilisateurs or Modules.Reprise => "",
             Modules.Reglements or Modules.FacturesFournisseurs or Modules.PaiementsFournisseurs or Modules.Caisse or Modules.Banque
-                or Modules.BordereauxCheques or Modules.BordereauxTraites or Modules.Comptabilite => "LCMS",
+                or Modules.BordereauxCheques or Modules.BordereauxTraites or Modules.Comptabilite or Modules.Immobilisations => "LCMS",
             Modules.Tej => "LCM", Modules.Efacture or Modules.JoFotara => "LM", Modules.Communication => "LC", _ => "L",
         },
         "Consultation" => m.Groupe == "Administration" || m.Code == Modules.RhPaie ? "" : "L",
@@ -490,9 +505,13 @@ public static class Seed
             Modules.Banque or Modules.Caisse or Modules.Reglements or Modules.BordereauxCheques or Modules.BordereauxTraites or Modules.PaiementsFournisseurs => "LCMS",
             Modules.TableauDeBord or Modules.Tiers or Modules.Factures or Modules.FacturesFournisseurs => "L", _ => "",
         },
+        "Responsable des immobilisations" => m.Code switch
+        {
+            Modules.Immobilisations => "LCMS", Modules.Gmao or Modules.FacturesFournisseurs or Modules.Comptabilite or Modules.Tiers or Modules.Depots or Modules.Rh => "L", _ => "",
+        },
         "Responsable maintenance" => m.Code switch
         {
-            Modules.Gmao => "LCMS", Modules.GmaoDemandes => "LCM",
+            Modules.Gmao => "LCMS", Modules.GmaoDemandes => "LCM", Modules.Immobilisations => "L",
             Modules.Articles or Modules.Stock or Modules.Depots or Modules.Tiers or Modules.Commandes or Modules.Rh => "L", _ => "",
         },
         "Technicien de maintenance" => m.Code switch
@@ -546,6 +565,7 @@ public static class Seed
         ("Cuisine", "Bons de préparation et avancement en cuisine, sans prix ni encaissement"),
         ("Caissier restauration", "Consultation des commandes et encaissement dans une session POS"),
         ("Trésorier", "Banque, caisse, règlements, bordereaux, paiements fournisseurs"),
+        ("Responsable des immobilisations", "Registre des immobilisations, acquisitions, mises en service, affectations, amortissements, dépréciations, sorties et inventaires ; consultation des achats, de la GMAO et de la comptabilité"),
         ("Responsable maintenance", "GMAO : équipements, plans préventifs, ordres de travail, demandes d'intervention, indicateurs ; consultation du stock et des achats"),
         ("Technicien de maintenance", "Réalisation des ordres de travail : tâches, temps, pièces, diagnostic ; signalement des pannes"),
         ("Demandeur d'intervention", "Signaler une panne ou une anomalie sur un équipement et suivre sa demande"),

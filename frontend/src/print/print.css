@@ -201,3 +201,10 @@
 .ot-couts { margin-top: 3mm; }
 .ot-signatures { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6mm; margin-top: auto; padding-top: 8mm; }
 .ot-signatures div { border: 1px solid #aaa; min-height: 26mm; padding: 2mm; font-size: 10px; color: #444; }
+
+/* Étiquettes d'immobilisations : 70 × 36 mm */
+.immo-etq-grille { display: grid; grid-template-columns: repeat(auto-fill, 70mm); gap: 3mm; }
+.immo-etq { width: 70mm; height: 36mm; border: 0.3mm dashed #999; padding: 2mm; box-sizing: border-box; display: flex; gap: 2mm; align-items: center; break-inside: avoid; overflow: hidden; }
+.immo-etq-texte { display: flex; flex-direction: column; gap: 0.5mm; flex: 1; min-width: 0; font-size: 7pt; line-height: 1.15; }
+.immo-etq-texte b { font-size: 10pt; }
+.immo-etq-texte span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
