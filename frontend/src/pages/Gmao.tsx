@@ -10,6 +10,7 @@ import TierPicker from "../components/TierPicker";
 import PiecesJointes from "../components/PiecesJointes";
 import { ConnexionsEquipement } from "./GmaoSupervision";
 import { ImmoEquipement, ImmoOrdreAmelioratif } from "./Immobilisations";
+import { ParcEquipement } from "./Parc";
 import "./gmao.css";
 
 /*
@@ -26,7 +27,7 @@ export const PRIORITES: Record<string, string> = { Urgente: "Urgente", Haute: "H
 export const STATUTS_OT: Record<string, string> = {
   Brouillon: "Brouillon", Planifie: "Planifié", EnCours: "En cours", AttentePieces: "Attente pièces", Termine: "Terminé", Cloture: "Clôturé", Annule: "Annulé",
 };
-const STATUTS_DI: Record<string, string> = { Nouvelle: "Nouvelle", Acceptee: "Acceptée", Rejetee: "Rejetée", Annulee: "Annulée" };
+export const STATUTS_DI: Record<string, string> = { Nouvelle: "Nouvelle", Acceptee: "Acceptée", Rejetee: "Rejetée", Annulee: "Annulée" };
 const PERIODICITES: Record<string, string> = { Jours: "Jours", Semaines: "Semaines", Mois: "Mois", Annees: "Années", Compteur: "Compteur (usage)" };
 const TYPES_CODE: Record<string, string> = { Mode: "Mode de défaillance", Cause: "Cause", Mecanisme: "Mécanisme", Action: "Action corrective" };
 const CRITICITES: Record<string, string> = { A: "A — critique", B: "B — importante", C: "C — faible" };
@@ -264,6 +265,7 @@ export function GmaoEquipement() {
             {reforme && <><dt>Réformé le</dt><dd>{date(e.dateReforme)} — <span data-no-i18n>{e.motifReforme}</span>{e.valeurCession != null && <span>{` (cession ${money(e.valeurCession)})`}</span>}</dd></>}
           </dl></div>
           <ImmoEquipement equipementId={e.id} reforme={reforme} />
+          <ParcEquipement equipementId={e.id} reforme={reforme} />
           <div className="carte"><h2>Coûts de maintenance cumulés</h2><dl className="gmao-dl">
             <dt>Main d'œuvre</dt><dd>{money(data.couts?.mainOeuvre ?? 0)}</dd><dt>Pièces</dt><dd>{money(data.couts?.pieces ?? 0)}</dd>
             <dt>Prestations externes</dt><dd>{money(data.couts?.externe ?? 0)}</dd><dt>Total</dt><dd><b>{money(data.couts?.total ?? 0)}</b></dd>

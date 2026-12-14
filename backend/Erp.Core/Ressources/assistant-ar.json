@@ -614,5 +614,8 @@
  "Quelles alarmes sont actives sur les équipements ?": "ما هي الإنذارات النشطة على المعدّات؟",
  "trésorerie, caisse, comptes courants, stock, achats, RH, maintenance… Je réponds le plus souvent sans IA, instantanément. Essayez :": "الخزينة، الصندوق، الحسابات الجارية، المخزون، المشتريات، الموارد البشرية، الصيانة… أجيب غالباً دون ذكاء اصطناعي، فوراً. جرّب:",
  "Travaux de maintenance à valider (vos demandes)": "أشغال صيانة للمصادقة (طلباتكم)",
- "Ordres de travail validés à clôturer": "أوامر عمل مصادق عليها للإقفال"
+ "Ordres de travail validés à clôturer": "أوامر عمل مصادق عليها للإقفال",
+ "Assurances et échéances des véhicules à renouveler": "تأمينات وآجال المركبات للتجديد",
+ "Sinistres de véhicules en cours": "حوادث المركبات الجارية",
+ "Demandes de véhicules à traiter": "طلبات المركبات للمعالجة"
 }

@@ -26,6 +26,7 @@ import { GmaoTableauDeBord, GmaoEquipements, GmaoEquipement, GmaoDemandes, GmaoO
 import { GmaoSupervision } from "./pages/GmaoSupervision";
 import { ImmoTableauDeBord, ImmoRegistre, ImmoFiche, ImmoForm, ImmoAchats, ImmoStock, ImmoDotations, ImmoInventaires, ImmoInventaire, ImmoTableau, ImmoCategories } from "./pages/Immobilisations";
 import PrintEtiquettesImmo from "./print/PrintEtiquettesImmo";
+import { ParcTableauDeBord, ParcVehicules, ParcVehicule, ParcVehiculeForm, ParcCarburant, ParcEcheances, ParcSinistres, ParcSinistre, ParcDepenses, ParcReservations, ParcConducteurs, ParcCouts } from "./pages/Parc";
 import PrintOrdreTravail from "./print/PrintOrdreTravail";
 import Assistant, { BulleAssistant } from "./pages/Assistant";
 import SelectRecherche from "./components/SelectRecherche";
@@ -128,6 +129,10 @@ const MENU: ModuleMenu[] = [
     { titre: "Pilotage", liens: [["/gmao", "Tableau de bord maintenance"], ["/gmao/indicateurs", "Indicateurs (MTBF, MTTR, disponibilité)"], ["/gmao/planning", "Planning de maintenance"], ["/gmao/supervision", "Supervision des équipements connectés"]] },
     { titre: "Interventions", liens: [["/gmao/demandes", "Demandes d'intervention"], ["/gmao/ordres", "Ordres de travail"], ["/gmao/ordres/nouveau", "Nouvel ordre de travail"]] },
     { titre: "Patrimoine et préventif", liens: [["/gmao/equipements", "Équipements"], ["/gmao/plans", "Plans préventifs"], ["/gmao/referentiels", "Familles et codes de défaillance"]] }] },
+  { id: "parc", titre: "Parc automobile", icone: "vehicule", sections: [
+    { titre: "Véhicules", liens: [["/parc", "Vue d'ensemble"], ["/parc/vehicules", "Véhicules"], ["/parc/vehicules/nouveau", "Nouveau véhicule"], ["/parc/conducteurs", "Conducteurs et permis"]] },
+    { titre: "Exploitation", liens: [["/parc/carburant", "Carburant"], ["/parc/echeances", "Échéances et assurances"], ["/parc/sinistres", "Sinistres"], ["/parc/depenses", "Dépenses"], ["/parc/reservations", "Réservations"]] },
+    { titre: "Analyse", liens: [["/parc/couts", "Coût de possession"]] }] },
   { id: "immobilisations", titre: "Immobilisations", icone: "immobilisation", sections: [
     { titre: "Registre", liens: [["/immobilisations", "Vue d'ensemble"], ["/immobilisations/registre", "Registre des immobilisations"], ["/immobilisations/nouveau", "Nouvelle immobilisation"]] },
     { titre: "Acquisitions et amortissements", liens: [["/immobilisations/achats", "Achats à immobiliser"], ["/immobilisations/stock", "Immobiliser depuis le stock"], ["/immobilisations/dotations", "Dotations aux amortissements"], ["/immobilisations/tableau", "Tableau des immobilisations"]] },
@@ -203,6 +208,7 @@ function Layout({ children }: { children: React.ReactNode }) {
     || (to.startsWith("/btp") && listes && !listes.parametres.btpActive)
     || (to.startsWith("/gmao") && listes && !listes.parametres.gmaoActive)
     || (to.startsWith("/immobilisations") && listes && !listes.parametres.immoActive)
+    || (to.startsWith("/parc") && listes && !listes.parametres.parcActive)
     || (to.startsWith("/analytique") && listes && !listes.parametres.analytiqueActive)
     || (to.startsWith("/comptabilite") && listes && !listes.parametres.comptabiliteActive)
     || (to.startsWith("/assistant") && listes && !listes.parametres.assistantActive)
@@ -481,6 +487,20 @@ export default function App() {
                 <Route path="/gmao/indicateurs" element={<GmaoIndicateurs />} />
                 <Route path="/gmao/referentiels" element={<GmaoReferentiels />} />
                 <Route path="/gmao/supervision" element={<GmaoSupervision />} />
+                <Route path="/parc" element={<ParcTableauDeBord />} />
+                <Route path="/parc/vehicules" element={<ParcVehicules />} />
+                <Route path="/parc/vehicules/nouveau" element={<ParcVehiculeForm />} />
+                <Route path="/parc/vehicules/:id" element={<ParcVehicule />} />
+                <Route path="/parc/vehicules/:id/modifier" element={<ParcVehiculeForm />} />
+                <Route path="/parc/carburant" element={<ParcCarburant />} />
+                <Route path="/parc/echeances" element={<ParcEcheances />} />
+                <Route path="/parc/sinistres" element={<ParcSinistres />} />
+                <Route path="/parc/sinistres/nouveau" element={<ParcSinistre />} />
+                <Route path="/parc/sinistres/:id" element={<ParcSinistre />} />
+                <Route path="/parc/depenses" element={<ParcDepenses />} />
+                <Route path="/parc/reservations" element={<ParcReservations />} />
+                <Route path="/parc/conducteurs" element={<ParcConducteurs />} />
+                <Route path="/parc/couts" element={<ParcCouts />} />
                 <Route path="/immobilisations" element={<ImmoTableauDeBord />} />
                 <Route path="/immobilisations/registre" element={<ImmoRegistre />} />
                 <Route path="/immobilisations/nouveau" element={<ImmoForm />} />

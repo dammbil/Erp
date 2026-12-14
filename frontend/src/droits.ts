@@ -5,7 +5,7 @@ export type Droits = Record<string, DroitsModule>;
 /** Module d'un écran (préfixe d'adresse le plus long qui correspond). */
 const ROUTES: [string, string][] = [
   ["/assistant", "assistant"], ["/comptabilite", "comptabilite"], ["/analytique/configuration", "analytique-parametrage"], ["/analytique", "analytique"],
-  ["/btp/terrain", "btp-terrain"], ["/btp", "btp"], ["/gmao/demandes", "gmao-demandes"], ["/immobilisations", "immobilisations"], ["/gmao", "gmao"],
+  ["/btp/terrain", "btp-terrain"], ["/btp", "btp"], ["/gmao/demandes", "gmao-demandes"], ["/immobilisations", "immobilisations"], ["/parc/reservations", "parc-reservations"], ["/parc", "parc"], ["/gmao", "gmao"],
   ["/restauration/cuisine", "restauration-cuisine"], ["/restauration", "restauration"],
   ["/documents/devis", "devis"], ["/documents/commandes", "commandes-clients"], ["/documents/factures", "factures"], ["/documents/avoirs", "factures"],
   ["/reglements", "reglements"], ["/traites", "reglements"], ["/efactures", "efacture"],

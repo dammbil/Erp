@@ -87,6 +87,17 @@ public class ErpDbContext(DbContextOptions<ErpDbContext> options) : DbContext(op
     public DbSet<DotationImmobilisation> DotationsImmobilisation => Set<DotationImmobilisation>();
     public DbSet<InventaireImmobilisations> InventairesImmobilisations => Set<InventaireImmobilisations>();
     public DbSet<LigneInventaireImmobilisation> LignesInventaireImmobilisation => Set<LigneInventaireImmobilisation>();
+    public DbSet<Vehicule> Vehicules => Set<Vehicule>();
+    public DbSet<AffectationVehicule> AffectationsVehicule => Set<AffectationVehicule>();
+    public DbSet<PermisConduire> PermisConduire => Set<PermisConduire>();
+    public DbSet<CarteCarburant> CartesCarburant => Set<CarteCarburant>();
+    public DbSet<PleinCarburant> PleinsCarburant => Set<PleinCarburant>();
+    public DbSet<EcheanceVehicule> EcheancesVehicule => Set<EcheanceVehicule>();
+    public DbSet<AssuranceVehicule> AssurancesVehicule => Set<AssuranceVehicule>();
+    public DbSet<SinistreVehicule> SinistresVehicule => Set<SinistreVehicule>();
+    public DbSet<DepenseVehicule> DepensesVehicule => Set<DepenseVehicule>();
+    public DbSet<ReservationVehicule> ReservationsVehicule => Set<ReservationVehicule>();
+    public DbSet<EvenementVehicule> EvenementsVehicule => Set<EvenementVehicule>();
     public DbSet<RegleAlarme> ReglesAlarme => Set<RegleAlarme>();
     public DbSet<EvenementEquipement> EvenementsEquipement => Set<EvenementEquipement>();
     public DbSet<TacheOrdreTravail> TachesOrdreTravail => Set<TacheOrdreTravail>();
@@ -359,6 +370,42 @@ public class ErpDbContext(DbContextOptions<ErpDbContext> options) : DbContext(op
             e.Property(x => x.Version).IsConcurrencyToken();
         });
         m.Entity<PieceOrdreTravail>(e => { e.HasOne<Depot>().WithMany().HasForeignKey(x => x.DepotId); });
+        // Parc automobile
+        m.Entity<Vehicule>(e =>
+        {
+            e.HasIndex(x => x.Immatriculation).IsUnique(); e.HasIndex(x => x.Vin).IsUnique(); e.HasIndex(x => x.EquipementId).IsUnique();
+            e.Property(x => x.Immatriculation).HasMaxLength(30); e.Property(x => x.Vin).HasMaxLength(17); e.Property(x => x.Finition).HasMaxLength(120);
+            e.Property(x => x.Couleur).HasMaxLength(40); e.Property(x => x.NumeroCarteGrise).HasMaxLength(40); e.Property(x => x.ContratLocation).HasMaxLength(80);
+            e.HasOne(x => x.Equipement).WithMany().HasForeignKey(x => x.EquipementId);
+            e.HasOne(x => x.Loueur).WithMany().HasForeignKey(x => x.LoueurId);
+            e.HasOne<Tier>().WithMany().HasForeignKey(x => x.AcheteurId);
+            e.Property(x => x.Version).IsConcurrencyToken();
+        });
+        m.Entity<AffectationVehicule>(e => { e.HasIndex(x => new { x.VehiculeId, x.Debut }); e.HasIndex(x => x.EmployeId);
+            e.HasOne(x => x.Vehicule).WithMany().HasForeignKey(x => x.VehiculeId); e.HasOne(x => x.Employe).WithMany().HasForeignKey(x => x.EmployeId);
+            e.HasOne<ServiceRh>().WithMany().HasForeignKey(x => x.ServiceId); });
+        m.Entity<PermisConduire>(e => { e.HasIndex(x => x.EmployeId).IsUnique(); e.Property(x => x.Numero).HasMaxLength(40); e.Property(x => x.Categories).HasMaxLength(60);
+            e.HasOne(x => x.Employe).WithMany().HasForeignKey(x => x.EmployeId); });
+        m.Entity<CarteCarburant>(e => { e.HasIndex(x => x.Numero).IsUnique(); e.Property(x => x.Numero).HasMaxLength(40); e.Property(x => x.Fournisseur).HasMaxLength(80);
+            e.HasOne(x => x.Vehicule).WithMany().HasForeignKey(x => x.VehiculeId); e.HasOne<Employe>().WithMany().HasForeignKey(x => x.EmployeId); });
+        m.Entity<PleinCarburant>(e => { e.HasIndex(x => new { x.VehiculeId, x.Date }); e.HasIndex(x => x.Reference);
+            e.HasOne(x => x.Vehicule).WithMany().HasForeignKey(x => x.VehiculeId); e.HasOne(x => x.Conducteur).WithMany().HasForeignKey(x => x.ConducteurId);
+            e.HasOne(x => x.Carte).WithMany().HasForeignKey(x => x.CarteId); e.Property(x => x.Station).HasMaxLength(120); e.Property(x => x.Reference).HasMaxLength(80); });
+        m.Entity<EcheanceVehicule>(e => { e.HasIndex(x => new { x.VehiculeId, x.Type, x.Fin }); e.HasOne(x => x.Vehicule).WithMany().HasForeignKey(x => x.VehiculeId); });
+        m.Entity<AssuranceVehicule>(e => { e.HasIndex(x => new { x.VehiculeId, x.Fin }); e.HasOne(x => x.Vehicule).WithMany().HasForeignKey(x => x.VehiculeId);
+            e.HasOne(x => x.Assureur).WithMany().HasForeignKey(x => x.AssureurId); e.Property(x => x.NumeroPolice).HasMaxLength(60); });
+        m.Entity<SinistreVehicule>(e => { e.HasIndex(x => x.Numero).IsUnique(); e.HasIndex(x => new { x.VehiculeId, x.Date });
+            e.HasOne(x => x.Vehicule).WithMany().HasForeignKey(x => x.VehiculeId); e.HasOne(x => x.Conducteur).WithMany().HasForeignKey(x => x.ConducteurId);
+            e.HasOne(x => x.Assurance).WithMany().HasForeignKey(x => x.AssuranceId); e.HasOne<DemandeIntervention>().WithMany().HasForeignKey(x => x.DemandeInterventionId);
+            e.Property(x => x.Version).IsConcurrencyToken(); });
+        m.Entity<DepenseVehicule>(e => { e.HasIndex(x => new { x.VehiculeId, x.Date }); e.HasOne(x => x.Vehicule).WithMany().HasForeignKey(x => x.VehiculeId);
+            e.HasOne(x => x.Fournisseur).WithMany().HasForeignKey(x => x.FournisseurId); e.HasOne(x => x.Conducteur).WithMany().HasForeignKey(x => x.ConducteurId);
+            e.HasOne<FactureAchat>().WithMany().HasForeignKey(x => x.FactureAchatId); e.Property(x => x.Libelle).HasMaxLength(250); });
+        m.Entity<ReservationVehicule>(e => { e.HasIndex(x => x.Numero).IsUnique(); e.HasIndex(x => new { x.VehiculeId, x.Debut }); e.HasIndex(x => x.Demandeur);
+            e.HasOne(x => x.Vehicule).WithMany().HasForeignKey(x => x.VehiculeId); e.HasOne(x => x.Conducteur).WithMany().HasForeignKey(x => x.ConducteurId); });
+        m.Entity<EvenementVehicule>(e => { e.HasIndex(x => new { x.VehiculeId, x.Date }); e.HasOne<Vehicule>().WithMany().HasForeignKey(x => x.VehiculeId);
+            e.Property(x => x.Libelle).HasMaxLength(500); });
+
         m.Entity<CategorieImmobilisation>(e => { e.HasIndex(x => x.Code).IsUnique(); e.Property(x => x.Code).HasMaxLength(20); e.Property(x => x.Libelle).HasMaxLength(200);
             e.Property(x => x.CompteImmobilisation).HasMaxLength(20); e.Property(x => x.CompteAmortissement).HasMaxLength(20); e.Property(x => x.CompteDotation).HasMaxLength(20);
             e.Property(x => x.CompteDepreciation).HasMaxLength(20); e.HasOne<FamilleEquipement>().WithMany().HasForeignKey(x => x.FamilleEquipementId); });

@@ -3,7 +3,7 @@
 ERP de gestion intégrée (Tunisie · Jordanie) — **auteur : Bilel Dammak**, EHR TECH — <bilel.dammak@gmail.com> · dépôt : [github.com/dammbil/erp](https://github.com/dammbil/erp)
 
 ERP web de gestion d'entreprise : ventes, achats, stock, trésorerie, comptabilité, ressources humaines et paie,
-production, maintenance (GMAO), immobilisations, location, contrats, restauration, BTP et assistant IA.
+production, maintenance (GMAO), parc automobile, immobilisations, location, contrats, restauration, BTP et assistant IA.
 Chaque domaine est un **module activable** : désactivé, il n'apparaît ni dans les menus ni dans les traitements.
 
 | | |
@@ -406,7 +406,37 @@ Gestion des immobilisations selon **NCT 5 / IAS 16** (corporelles), **NCT 6 / IA
 - **Inventaire physique** par scan d'**étiquettes** (code-barres et QR), réaffectation des biens trouvés ailleurs à la clôture.
 - **Tableau des immobilisations et des amortissements** de l'exercice (brut, amortissements, dépréciations, VNC, résultat des sorties).
 
-### 5.9 Ressources humaines (activable)
+### 5.9 Parc automobile (activable)
+
+Gestion de la flotte de l'acquisition à la réforme. **Chaque véhicule est un équipement GMAO** (famille « Véhicules », compteur en km) :
+l'entretien préventif (vidange, révision, pneus) se planifie dans la GMAO par date ou par kilométrage, les pannes et réparations passent
+par les demandes d'intervention et les ordres de travail, et l'immobilisation se fait depuis le registre des immobilisations.
+
+- **Fiche véhicule** : immatriculation normalisée (`123 TU 4567`, `RS 123456`), VIN contrôlé (17 caractères), marque, modèle, finition,
+  catégorie (tourisme, utilitaire, camion, bus, moto, engin, remorque), énergie, puissance fiscale, cylindrée, places, PTAC,
+  carte grise, réservoir, consommation de référence ; propriété, crédit-bail ou location (loueur, contrat, loyer, kilométrage contractuel).
+- **Affectations** : conducteur attitré, service ou pool, avec kilométrage et état à la remise et au retour (PV) ; **permis contrôlé**
+  (validité et catégorie exigée : B, C, D, E…) ; historique complet.
+- **Carnet de vie** : tous les événements du véhicule sur une frise (entrée au parc, affectations, pleins, entretiens GMAO, échéances,
+  assurances, sinistres, dépenses, réforme), filtrable par nature.
+- **Carburant** : pleins (kilométrage, litres, prix, station, paiement par carte, bon ou espèces), **cartes carburant** avec plafond mensuel,
+  **import CSV** des relevés de cartes (sans doublon), consommation mesurée de plein complet à plein complet, **anomalies** signalées
+  (recul du compteur, quantité supérieure au réservoir, surconsommation, carte d'un autre véhicule, plafond dépassé).
+- **Échéances réglementaires** : vignette, visite technique, carte grise, autorisation de transport, tachygraphe, extincteur… avec alerte
+  avant expiration ; le renouvellement remplace l'échéance précédente.
+- **Assurances** : assureur, police, formule (RC, tiers étendu, tous risques, flotte), période, prime, franchise, garanties, attestation.
+- **Sinistres** : déclaration (lieu, nature, conducteur retrouvé d'après l'affectation, tiers, constat amiable, blessés, responsabilité),
+  suivi assureur (dossier, expert, dégâts, franchise, indemnité), **réparation demandée à la maintenance** en un clic, retenue au conducteur.
+- **Dépenses** : garage externe, pneumatiques, lavage, péage, parking, **amendes** (conducteur identifié à la date de l'infraction, imputation possible), taxes.
+- **Réservations de véhicules de pool** : demande par l'employé, contrôle de disponibilité, acceptation ou refus, remise des clés et retour avec kilométrage.
+- **Réforme** : cession, épave, vol ou restitution ; affectation close, réservations annulées, cartes désactivées, équipement GMAO réformé
+  et, si le véhicule est immobilisé, sortie de l'immobilisation avec son écriture.
+- **Coût de possession (TCO)** par véhicule et par période : carburant, maintenance, dépenses, assurance et taxes au prorata, loyers,
+  sinistres nets et amortissement ; coût au kilomètre et consommation.
+- **Tableau de bord** : disponibilité, coût du mois, consommation moyenne, alertes (assurance, vignette, visite, permis, fin de location,
+  kilométrage contractuel, entretien échu), sinistres et réservations ; points d'attention dans l'assistant IA.
+
+### 5.10 Ressources humaines (activable)
 
 - **Employeur** (CNSS, convention, règles de présence et de congés) et **fiche employé** complète (identité, famille, emploi, catégorie,
   CNSS, RIB, formation, santé, photo, pièces jointes).
@@ -418,7 +448,7 @@ Gestion des immobilisations selon **NCT 5 / IAS 16** (corporelles), **NCT 6 / IA
 - **Congés et absences** avec soldes ; **heures supplémentaires** approuvées ; **sanctions disciplinaires** avec convocation et notification.
 - **Badges** employés (CR80, photo, QR, recto-verso) ; **espace employé** (solde, présence, demandes, bulletins, badge).
 
-### 5.10 Paie (activable, avec Ressources humaines)
+### 5.11 Paie (activable, avec Ressources humaines)
 
 - Paramètres **LF 2026** modifiables (Tunisie) : CNSS, accident du travail, TFP, FOPROLOS, barème IRPP, CSS, frais professionnels,
   déductions familiales, SMIG ; exonérations par type de contrat. Édition Jordanie : voir § 1.
@@ -428,7 +458,7 @@ Gestion des immobilisations selon **NCT 5 / IAS 16** (corporelles), **NCT 6 / IA
 - **Historique des salaires** avec rappels automatiques ; **cessions et saisies** (quotité cessible, net protégé) ;
   **prêts et avances** avec échéancier ; mises à pied ; **simulateur net ↔ brut**.
 
-### 5.11 Comptabilité générale (activable)
+### 5.12 Comptabilité générale (activable)
 
 - **Plan comptable selon le pays** : NC 01 (Tunisie) ou plan IFRS bilingue (Jordanie).
 - **Journaux** VT, AC, BQ, CA, PA, OD, AN ; **exercices** avec verrouillage mensuel, clôture et à-nouveaux.
@@ -438,13 +468,13 @@ Gestion des immobilisations selon **NCT 5 / IAS 16** (corporelles), **NCT 6 / IA
 - **Affectation des comptes** par article, famille, tiers (collectif et auxiliaire), taux de TVA, retenue, mode de paiement, caisse, rubrique de paie.
 - **États** : journal, grand livre, balance, bilan, état de résultat, déclaration de TVA (ou taxe sur les ventes) avec liquidation, export CSV.
 
-### 5.12 Comptabilité analytique (activable)
+### 5.13 Comptabilité analytique (activable)
 
 Axes et centres par dépôt, clés de ventilation, journal avec validation et extourne, périodes clôturées, budgets et résultats
 par centre ; import des factures clients et fournisseurs et des consommations BTP.
 Voir [docs/ANALYTIQUE.md](docs/ANALYTIQUE.md) et [docs/INSTALLATION_ANALYTIQUE.md](docs/INSTALLATION_ANALYTIQUE.md).
 
-### 5.13 Location (activable)
+### 5.14 Location (activable)
 
 - Articles louables (tarifs jour / semaine / mois, caution), dépôts de location.
 - **Contrat** (client, dates, lieu, périodicité de facturation, caution, conditions) ; **bon de location** vers le dépôt « chez les clients »,
@@ -452,32 +482,32 @@ Voir [docs/ANALYTIQUE.md](docs/ANALYTIQUE.md) et [docs/INSTALLATION_ANALYTIQUE.m
 - **Facturation par période** sur la présence réelle du matériel (prorata, forfait, durée minimale), aperçu, facturation groupée ;
   clôture et restitution de caution.
 
-### 5.14 Contrats (activable)
+### 5.15 Contrats (activable)
 
 - Contrats clients, fournisseurs et partenaires rédigés depuis des **modèles** et une **bibliothèque de clauses** adaptées au droit
   tunisien (COC) ou jordanien, avec **variables** fusionnées (`{{tiers.raison_sociale}}`…).
 - Cycle **brouillon → revue → approbation → signature** (texte figé et versionné), **avenants**, tacite reconduction, préavis et alertes,
   échéances, résiliation, renouvellement, **facturation périodique**, impression avec filigrane « PROJET ».
 
-### 5.15 Communication (activable)
+### 5.16 Communication (activable)
 
 - **Emails** SMTP et **SMS** (SMS Gate sur Android ou API d'un opérateur), numéros au format international.
 - Bouton **Envoyer** sur les devis, commandes, factures, livraisons, bons de commande, contrats, règlements et fiches tiers.
 - **Modèles** en français, anglais et arabe ; **relances de paiement** groupées ou automatiques par paliers ; **journal** des messages.
 
-### 5.16 Restauration, café et traiteur (activable)
+### 5.17 Restauration, café et traiteur (activable)
 
 Plan de salle par dépôt, carte reliée aux articles, commandes sur place et à emporter, **écran cuisine**, événements traiteur et
 besoins en ingrédients ; encaissement par le POS, préparations par les nomenclatures.
 Voir [docs/RESTAURATION.md](docs/RESTAURATION.md).
 
-### 5.17 BTP et chantiers (activable)
+### 5.18 BTP et chantiers (activable)
 
 Dossiers de chantier par client et dépôt, lots et budgets HT, planning, avancement, journal de terrain, dépenses et consommations
 de matériaux par le moteur de stock ; profil terrain sans données financières.
 Voir [docs/BTP.md](docs/BTP.md).
 
-### 5.18 Analyse
+### 5.19 Analyse
 
 - **Marges** : marge théorique du catalogue et **marges réalisées** par article, famille ou client.
 - **Tableau de bord** de l'activité.
@@ -489,7 +519,7 @@ Voir [docs/BTP.md](docs/BTP.md).
     questions de suite, bulle flottante sur tous les écrans.
   - Fournisseurs : aucun (local seul), Anthropic, API compatible OpenAI, Ollama ; quotas, budget mensuel et statistiques.
 
-### 5.19 Administration
+### 5.20 Administration
 
 - **Paramétrage** : société, TVA, retenues, régimes fiscaux, modes et conditions de paiement, banques, remises, familles, unités,
   formes juridiques, numérotation, timbre, traites, modules.
@@ -514,6 +544,7 @@ Voir [docs/BTP.md](docs/BTP.md).
 | RH | Responsable RH · Chef d'équipe (présence) |
 | Production | Responsable production |
 | Maintenance | Responsable maintenance (clôture des ordres) · Technicien de maintenance · Demandeur d'intervention |
+| Parc automobile | Gestionnaire du parc automobile · Conducteur (réservation de véhicules) |
 | Restauration | Responsable restauration · Service en salle · Cuisine · Caissier restauration |
 | BTP | Responsable BTP · Conducteur de travaux · Chef de chantier |
 | Contrats | Gestionnaire des contrats |

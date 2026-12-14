@@ -782,6 +782,38 @@ Eq(75m, StockCalculs.NouveauCmup(1, 100, 2, 62.5m), "CMUP exact : 1 × 100 + 2 �
         Eq(true, GmaoCalculs.ValidationAcquise(true, null, fin, 7, fin.AddDays(7)), "GMAO : validation tacite après le délai");
         Eq(true, GmaoCalculs.ValidationAcquise(false, null, null, 0, fin), "GMAO : ordre préventif → clôture sans validation");
     }
+    {
+        // Parc automobile
+        Eq("123 TU 4567", ParcCalculs.NormaliserImmatriculation(" 123tu4567 "), "Parc : immatriculation tunisienne collée");
+        Eq("45 TU 789", ParcCalculs.NormaliserImmatriculation("045 تونس 0789"), "Parc : immatriculation en arabe");
+        Eq("RS 123456", ParcCalculs.NormaliserImmatriculation("rs-123456"), "Parc : régime suspendu");
+        Eq("12-34567", ParcCalculs.NormaliserImmatriculation("12-34567"), "Parc : autre format conservé");
+        Eq(true, ParcCalculs.VinValide("VF1RFB00X56789012"), "Parc : VIN valide");
+        Eq(false, ParcCalculs.VinValide("VF1RFB00O56789012"), "Parc : VIN avec O refusé");
+        Eq(false, ParcCalculs.VinValide("ABC"), "Parc : VIN trop court");
+        var pd0 = new DateTime(2026, 1, 1);
+        var pleins = new List<PleinCalcul> { new(pd0, 10000, 40, true), new(pd0.AddDays(5), 10300, 15, false), new(pd0.AddDays(9), 10600, 27, true), new(pd0.AddDays(15), 11000, 30, true) };
+        var cs = ParcCalculs.Consommations(pleins);
+        Eq(null, cs[0], "Parc : premier plein sans consommation");
+        Eq(null, cs[1], "Parc : plein partiel sans consommation");
+        Eq(7m, cs[2], "Parc : 42 L sur 600 km = 7 L/100 (plein partiel inclus)");
+        Eq(7.5m, cs[3], "Parc : 30 L sur 400 km = 7,5 L/100");
+        Eq(7.2m, ParcCalculs.ConsommationMoyenne(pleins), "Parc : consommation moyenne 72 L / 1 000 km");
+        var an = ParcCalculs.Anomalies(11000, 10900, 70, 60, 10m, 7m, 25);
+        Eq(3, an.Count, "Parc : recul du compteur, réservoir dépassé et surconsommation");
+        Eq(0, ParcCalculs.Anomalies(10000, 10500, 35, 60, 7.5m, 7m, 25).Count, "Parc : plein normal sans anomalie");
+        var pj = new DateOnly(2026, 6, 1);
+        Eq(EtatEcheance.Expiree, ParcCalculs.Etat(pj.AddDays(-1), pj, 30), "Parc : échéance expirée");
+        Eq(EtatEcheance.Proche, ParcCalculs.Etat(pj.AddDays(30), pj, 30), "Parc : échéance dans le délai d'alerte");
+        Eq(EtatEcheance.Valide, ParcCalculs.Etat(pj.AddDays(31), pj, 30), "Parc : échéance lointaine");
+        Eq(true, ParcCalculs.Chevauche(pd0, pd0.AddDays(3), pd0.AddDays(2), null), "Parc : affectations qui se chevauchent");
+        Eq(false, ParcCalculs.Chevauche(pd0, pd0.AddDays(3), pd0.AddDays(3), pd0.AddDays(5)), "Parc : périodes bout à bout");
+        Eq("C", ParcCalculs.PermisExige(CategorieVehicule.Utilitaire, 5000), "Parc : utilitaire lourd → permis C");
+        Eq(true, ParcCalculs.PermisCouvre("B", "B"), "Parc : permis B pour une voiture");
+        Eq(true, ParcCalculs.PermisCouvre("C, D", "B"), "Parc : permis C couvre B");
+        Eq(false, ParcCalculs.PermisCouvre("B", "C"), "Parc : permis B ne couvre pas un camion");
+        Eq(0.25m, ParcCalculs.CoutKm(2500, 10000), "Parc : coût au kilomètre");
+    }
     Eq(true, GmaoCalculs.TransitionPermise(StatutOrdreTravail.Termine, StatutOrdreTravail.EnCours), "GMAO : réouverture d'un ordre terminé");
 
     // Coûts : main d'œuvre + pièces consommées (pas les prévues ni les retournées) + externe

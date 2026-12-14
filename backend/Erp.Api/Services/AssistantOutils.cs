@@ -901,6 +901,21 @@ public class AssistantOutils(ErpDbContext db, AccesDepots acces, Droits droits)
         if (await db.Parametres.AsNoTracking().Select(p => p.CaisseActive).FirstAsync())
             await Si(Modules.Caisse, T("Caisses au-delà de leur plafond"), async () =>
                 (await db.Caisses.AsNoTracking().CountAsync(c => c.Actif && c.Plafond > 0 && c.SoldeOuverture + (db.MouvementsCaisse.Where(m => m.CaisseId == c.Id).Sum(m => (decimal?)m.Montant) ?? 0) > c.Plafond), null));
+        if (await db.Parametres.AsNoTracking().Select(p => p.ParcActive).FirstAsync())
+        {
+            var limite = auj.AddDays(await db.Parametres.AsNoTracking().Select(p => p.ParcAlerteJours).FirstAsync());
+            var depotsParc = await acces.Depots();
+            var vehicules = await db.Vehicules.AsNoTracking().Where(v => v.Statut == StatutVehicule.EnService && (depotsParc == null || depotsParc.Contains(v.Equipement!.DepotId)))
+                .Select(v => v.Id).ToListAsync();
+            await Si(Modules.Parc, T("Assurances et échéances des véhicules à renouveler"), async () =>
+                (await db.EcheancesVehicule.AsNoTracking().CountAsync(e => vehicules.Contains(e.VehiculeId) && !e.Renouvelee && e.Fin <= limite)
+                    + await db.AssurancesVehicule.AsNoTracking().CountAsync(a => vehicules.Contains(a.VehiculeId) && !a.Renouvelee && a.Fin <= limite), null));
+            await Si(Modules.Parc, T("Sinistres de véhicules en cours"), async () =>
+                (await db.SinistresVehicule.AsNoTracking().CountAsync(x => vehicules.Contains(x.VehiculeId) && x.Statut != StatutSinistre.Clos && x.Statut != StatutSinistre.SansSuite), null));
+            if (await droits.Peut(Modules.ParcReservations, ActionDroit.Modifier))
+                await Si(Modules.ParcReservations, T("Demandes de véhicules à traiter"), async () =>
+                    (await db.ReservationsVehicule.AsNoTracking().CountAsync(r => r.Statut == StatutReservationVehicule.Demandee), null));
+        }
         if (await db.Parametres.AsNoTracking().Select(p => p.GmaoActive).FirstAsync())
         {
             var eqs = await EquipementsVisibles();

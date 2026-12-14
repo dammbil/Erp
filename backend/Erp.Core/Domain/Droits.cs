@@ -55,7 +55,7 @@ public static class Modules
         Etiquettes = "etiquettes", DemandesTransfert = "demandes-transfert", BordereauxCheques = "bordereaux-cheques", BordereauxTraites = "bordereaux-traites", Banque = "banque", Fabrication = "fabrication",
         Rh = "rh", RhPresence = "rh-presence", RhConges = "rh-conges", RhPaie = "rh-paie",
         Restauration = "restauration", Cuisine = "restauration-cuisine",
-        Btp = "btp", BtpTerrain = "btp-terrain", Gmao = "gmao", GmaoDemandes = "gmao-demandes", GmaoCloture = "gmao-cloture", Immobilisations = "immobilisations",
+        Btp = "btp", BtpTerrain = "btp-terrain", Gmao = "gmao", GmaoDemandes = "gmao-demandes", GmaoCloture = "gmao-cloture", Immobilisations = "immobilisations", Parc = "parc", ParcReservations = "parc-reservations",
         Analytique = "analytique", AnalytiqueParametrage = "analytique-parametrage", Assistant = "assistant", Comptabilite = "comptabilite";
 
     /// <summary>Dans l'ordre et selon les groupes du menu principal.</summary>
@@ -89,6 +89,8 @@ public static class Modules
         new(Gmao, "GMAO : équipements, plans préventifs, ordres de travail (modification = planifier, réaliser, consommer les pièces, terminer ; suppression = annuler, réformer), indicateurs", "Maintenance (GMAO)", Tout, nameof(Parametres.GmaoActive)),
         new(GmaoDemandes, "GMAO : demandes d'intervention (création = signaler une panne ; modification = accepter ou rejeter)", "Maintenance (GMAO)", [ActionDroit.Lire, ActionDroit.Creer, ActionDroit.Modifier], nameof(Parametres.GmaoActive)),
         new(GmaoCloture, "GMAO : clôture des ordres de travail (responsable maintenance), après validation des travaux par le demandeur", "Maintenance (GMAO)", [ActionDroit.Lire, ActionDroit.Modifier], nameof(Parametres.GmaoActive)),
+        new(Parc, "Parc automobile : véhicules, affectations, carburant, échéances, assurances, sinistres, dépenses, coûts (suppression = réformer un véhicule)", "Parc automobile", Tout, nameof(Parametres.ParcActive)),
+        new(ParcReservations, "Parc automobile : réservations de véhicules (création = demander un véhicule ; modification = accepter, refuser, remettre les clés)", "Parc automobile", Tout, nameof(Parametres.ParcActive)),
         new(Immobilisations, "Immobilisations : registre, mise en service, affectation, amortissements, dépréciations, inventaire physique (suppression = sortie, annulation de dotations)", "Immobilisations", Tout, nameof(Parametres.ImmoActive)),
         new(Efacture, "Facture électronique (El Fatoora)", "Ventes", [ActionDroit.Lire, ActionDroit.Modifier], nameof(Parametres.EfactureActive)),
         new(Location, "Location : contrats, bons, facturation", "Location", Tout, nameof(Parametres.LocationActive)),
@@ -124,6 +126,9 @@ public static class Modules
         [Gmao] = ["Équipements, plans, ordres de travail, planning et indicateurs", "Créer équipements, plans et ordres de travail", "Planifier, réaliser, saisir temps et pièces, terminer et clôturer les ordres ; relever les compteurs", "Annuler un ordre, réformer un équipement, supprimer un plan"],
         [Immobilisations] = ["Registre, fiches, plans d'amortissement, tableau des immobilisations, inventaires", "Créer une immobilisation (depuis un achat ou un équipement), générer les dotations, ouvrir un inventaire",
             "Modifier, mettre en service, affecter, déprécier, réviser le plan, saisir l'inventaire", "Sortir (cession, mise au rebut), annuler des dotations ou une sortie non validée"],
+        [Parc] = ["Véhicules, carnet de vie, carburant, échéances, sinistres, coûts et tableau de bord", "Créer véhicules, pleins, échéances, assurances, sinistres et dépenses",
+            "Modifier, affecter, relever le kilométrage, suivre les sinistres, gérer permis et cartes carburant", "Réformer un véhicule, supprimer une saisie"],
+        [ParcReservations] = ["Voir les réservations et la disponibilité des véhicules de pool", "Demander un véhicule", "Accepter ou refuser une demande, enregistrer la sortie et le retour", "Annuler une réservation acceptée"],
         [GmaoCloture] = ["Voir les ordres terminés en attente de clôture", "", "Clôturer un ordre de travail terminé et validé", ""],
         [GmaoDemandes] = ["Consulter les demandes d'intervention", "Signaler une panne ou une anomalie", "Accepter (création de l'ordre de travail) ou rejeter une demande", ""],
         [Tiers] = ["Fiches clients, fournisseurs, prospects, relevés", "Créer un tiers", "Modifier un tiers, plafond, conditions", "Supprimer un tiers sans pièce"],

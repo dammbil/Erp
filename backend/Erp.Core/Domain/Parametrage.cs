@@ -183,7 +183,13 @@ public class Parametres : Entity
     public bool GmaoActive { get; set; }
     /// <summary>Immobilisations : registre, amortissements (NCT 5 / IAS 16), dépréciations (IAS 36), sorties, inventaire physique.</summary>
     public bool ImmoActive { get; set; }
-    /// <summary>Seuil (HT) en dessous duquel un bien durable peut être passé en charges : proposé, non bloquant.</summary>
+    /// <summary>Parc automobile : véhicules (équipements GMAO), affectations, carburant, échéances, assurances, sinistres, réservations.</summary>
+    public bool ParcActive { get; set; }
+    /// <summary>Nombre de jours avant l'échéance (assurance, vignette, visite technique, permis, fin de location) pour alerter.</summary>
+    public int ParcAlerteJours { get; set; } = 30;
+    /// <summary>Écart toléré (%) entre la consommation mesurée et la consommation de référence avant alerte.</summary>
+    public decimal ParcEcartConsommation { get; set; } = 25;
+    /// <summary>Seuil d'immobilisation (HT) en dessous duquel un bien durable peut être passé en charges : proposé, non bloquant.</summary>
     public decimal ImmoSeuil { get; set; } = 500;
     /// <summary>Créer l'équipement GMAO à la mise en service d'une immobilisation corporelle.</summary>
     public bool ImmoCreerEquipement { get; set; } = true;
