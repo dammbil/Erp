@@ -53,6 +53,24 @@ public class ImmobilisationsController(ImmobilisationService service) : Controll
     [HttpPost("inventaires/{id:int}/constats")] public Task<object> Constater(int id, ConstatSaisie s) => service.Constater(id, s);
     [HttpPost("inventaires/{id:int}/cloture")] public Task<object> Cloturer(int id, bool appliquerDeplacements = true) => service.CloturerInventaire(id, appliquerDeplacements);
 
+    // Import / export Excel (registre des immobilisations)
+    [Droit(ActionDroit.Lire), HttpGet("excel/modele")]
+    public IActionResult ModeleExcel([FromServices] ExcelGestion excel) =>
+        File(Erp.Core.Services.Xlsx.Ecrire(excel.ModeleImmo()), ExcelGestion.TypeXlsx, "modele-immobilisations.xlsx");
+    [Droit(ActionDroit.Lire), HttpGet("excel/export")]
+    public async Task<IActionResult> ExportExcel([FromServices] ExcelGestion excel, bool sorties = false) =>
+        File(await excel.ExporterImmo(sorties), ExcelGestion.TypeXlsx, $"immobilisations-{DateTime.Now:yyyyMMdd-HHmm}.xlsx");
+    /// <summary>Import d'un classeur : simulation = vérification sans rien enregistrer.</summary>
+    [Droit(ActionDroit.Creer), HttpPost("excel/import"), RequestSizeLimit(20_000_000)]
+    public async Task<ResultatImportExcel> ImportExcel([FromServices] ExcelGestion excel, IFormFile fichier, [FromForm] bool mettreAJour = true, [FromForm] bool simulation = true)
+    {
+        if (fichier == null || fichier.Length == 0) throw new ErreurMetier("Choisissez un fichier Excel (.xlsx).");
+        using var ms = new MemoryStream();
+        await fichier.CopyToAsync(ms);
+        ms.Position = 0;
+        return await excel.ImporterImmo(ms, mettreAJour, simulation);
+    }
+
     // États
     [HttpGet("tableau")] public Task<object> Tableau(DateOnly du, DateOnly au) => service.Tableau(du, au);
     [HttpGet("etiquettes")] public Task<object> Etiquettes([FromQuery] List<int> ids) => service.Etiquettes(ids);

@@ -129,4 +129,22 @@ public class GmaoController(GmaoService service, SupervisionService supervision)
     public Task<object> Acquitter(int id) => supervision.Acquitter(id);
     [HttpPost("alarmes/{id:int}/clore")]
     public Task<object> Clore(int id) => supervision.Clore(id);
+
+    // Import / export Excel (équipements, ordres de travail et plans préventifs)
+    [Droit(ActionDroit.Lire), HttpGet("excel/modele")]
+    public IActionResult ModeleExcel([FromServices] ExcelGestion excel) =>
+        File(Erp.Core.Services.Xlsx.Ecrire(excel.ModeleEquipements()), ExcelGestion.TypeXlsx, "modele-equipements.xlsx");
+    [Droit(ActionDroit.Lire), HttpGet("excel/export")]
+    public async Task<IActionResult> ExportExcel([FromServices] ExcelGestion excel, bool reformes = false, DateOnly? du = null, DateOnly? au = null) =>
+        File(await excel.ExporterGmao(reformes, du, au), ExcelGestion.TypeXlsx, $"equipements-{DateTime.Now:yyyyMMdd-HHmm}.xlsx");
+    /// <summary>Import d'un classeur : simulation = vérification sans rien enregistrer.</summary>
+    [Droit(ActionDroit.Creer), HttpPost("excel/import"), RequestSizeLimit(20_000_000)]
+    public async Task<ResultatImportExcel> ImportExcel([FromServices] ExcelGestion excel, IFormFile fichier, [FromForm] bool mettreAJour = true, [FromForm] bool simulation = true)
+    {
+        if (fichier == null || fichier.Length == 0) throw new ErreurMetier("Choisissez un fichier Excel (.xlsx).");
+        using var ms = new MemoryStream();
+        await fichier.CopyToAsync(ms);
+        ms.Position = 0;
+        return await excel.ImporterEquipements(ms, mettreAJour, simulation);
+    }
 }

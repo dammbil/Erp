@@ -5,6 +5,7 @@ import { usePeut } from "../App";
 import { Badge, Erreur, Field, Info, Modal, PageHeader, action, useLoad } from "../ui";
 import { GmaoNav, PRIORITES } from "./Gmao";
 import "./gmao.css";
+import { locale } from "../i18n";
 
 /*
  * Supervision des équipements connectés : l'équipement envoie ses alarmes (HTTP, syslog, MQTT) ou l'ERP le lit
@@ -28,7 +29,7 @@ export const NIVEAUX: Record<string, string> = { Information: "Information", Ave
 const NIVEAU_BADGE: Record<string, string> = { Information: "Brouillon", Avertissement: "PayePartiel", Panne: "Annule" };
 const STATUTS_DI: Record<string, string> = { Nouvelle: "Nouvelle", Acceptee: "Acceptée", Rejetee: "Rejetée", Annulee: "Annulée" };
 
-const dateHeure = (iso?: string | null) => (iso ? new Date(iso).toLocaleString(undefined, { dateStyle: "short", timeStyle: "short" }) : "");
+const dateHeure = (iso?: string | null) => (iso ? new Date(iso).toLocaleString(locale, { dateStyle: "short", timeStyle: "short" }) : "");
 const niveau = (n: string) => <Badge statut={NIVEAU_BADGE[n] ?? n} libelle={NIVEAUX[n] ?? n} />;
 const urlAlarmes = () => `${window.location.origin}/api/supervision/alarmes`;
 

@@ -5,6 +5,7 @@ import PiecesJointes from "../components/PiecesJointes";
 import { date, today } from "../format";
 import { Badge, Erreur, Field, Info, Modal, Options, PageHeader, action, bind, useLigneCiblee, useLoad } from "../ui";
 import { ChoixEmploye, ChoixService, STATUTS_DEMANDE, telecharger } from "./Rh";
+import { locale } from "../i18n";
 
 // ====================================================================== Demandes de congé et d'absence
 export function Conges() {
@@ -52,7 +53,7 @@ export function Conges() {
                 <td>{x.numero}</td><td><Link to={`/rh/employes/${x.employeId}`} onClick={(e) => e.stopPropagation()}>{x.employe}</Link> <span className="aide">{x.matricule}</span></td>
                 <td><span className="pastille" style={{ background: x.couleur }}>{x.typeCode}</span> {x.type}</td>
                 <td>{date(x.du)}{x.debutApresMidi ? " ½" : ""}</td><td>{date(x.au)}{x.finMatin ? " ½" : ""}</td><td className="num">{x.nbJours}{x.heures ? ` (${x.heures} h)` : ""}</td>
-                <td>{x.motif}</td><td><Badge statut={x.statut} libelle={STATUTS_DEMANDE[x.statut]} /></td><td className="aide">{x.traitePar}{x.traiteLe ? ` · ${new Date(x.traiteLe).toLocaleDateString()}` : ""}</td>
+                <td>{x.motif}</td><td><Badge statut={x.statut} libelle={STATUTS_DEMANDE[x.statut]} /></td><td className="aide">{x.traitePar}{x.traiteLe ? ` · ${new Date(x.traiteLe).toLocaleDateString(locale)}` : ""}</td>
               </tr>
             ))}
             {data?.length === 0 && <tr><td colSpan={9} className="vide">Aucune demande.</td></tr>}
@@ -75,12 +76,12 @@ function CalendrierConges({ demandes, onClic }: { demandes: any[]; onClic: (d: a
     <>
       <div className="filtres">
         <button className="btn petit" onClick={() => setMois(new Date(mois.getFullYear(), mois.getMonth() - 1, 1))}>‹</button>
-        <b>{mois.toLocaleDateString([], { month: "long", year: "numeric" })}</b>
+        <b>{mois.toLocaleDateString(locale, { month: "long", year: "numeric" })}</b>
         <button className="btn petit" onClick={() => setMois(new Date(mois.getFullYear(), mois.getMonth() + 1, 1))}>›</button>
       </div>
       <div className="planning-defile">
         <table className="planning">
-          <thead><tr><th className="p-nom">Employé</th>{jours.map((j) => <th key={j.getDate()} className={j.getDay() === 0 ? "p-dim" : ""}>{j.toLocaleDateString([], { weekday: "narrow" })}<br />{j.getDate()}</th>)}</tr></thead>
+          <thead><tr><th className="p-nom">Employé</th>{jours.map((j) => <th key={j.getDate()} className={j.getDay() === 0 ? "p-dim" : ""}>{j.toLocaleDateString(locale, { weekday: "narrow" })}<br />{j.getDate()}</th>)}</tr></thead>
           <tbody>
             {employes.map(([id, nom]) => (
               <tr key={id}><td className="p-nom">{nom}</td>

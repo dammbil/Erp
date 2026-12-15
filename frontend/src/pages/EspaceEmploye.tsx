@@ -3,6 +3,7 @@ import { api } from "../api";
 import { date, money, today } from "../format";
 import { Badge, Erreur, Field, Info, Modal, PageHeader, action, bind, useLoad } from "../ui";
 import { TYPES_CONTRAT } from "./Rh";
+import { locale } from "../i18n";
 
 const MOIS = ["", "Janvier", "Février", "Mars", "Avril", "Mai", "Juin", "Juillet", "Août", "Septembre", "Octobre", "Novembre", "Décembre"];
 export const TYPES_DEMANDE: Record<string, string> = {
@@ -15,7 +16,7 @@ export const STATUTS_DEMANDE: Record<string, [string, string]> = {
 };
 const STATUTS_ABS: Record<string, string> = { Demandee: "En attente", Approuvee: "Approuvée", Refusee: "Refusée", Annulee: "Annulée" };
 const SITUATIONS: Record<string, string> = { Celibataire: "Célibataire", Marie: "Marié(e)", Divorce: "Divorcé(e)", Veuf: "Veuf / veuve" };
-const j = (v: any) => `${Number(v ?? 0).toLocaleString(undefined, { maximumFractionDigits: 1 })} j`;
+const j = (v: any) => `${Number(v ?? 0).toLocaleString(locale, { maximumFractionDigits: 1 })} j`;
 const hm = (min: number) => `${Math.floor(min / 60)} h ${String(min % 60).padStart(2, "0")}`;
 
 /** Espace employé : profil, solde de congés, demandes (congé, autorisation, attestation, avance…), bulletins de paie. */

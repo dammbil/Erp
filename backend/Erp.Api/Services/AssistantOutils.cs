@@ -16,7 +16,7 @@ public record ResultatOutil(string Titre, string Reponse, string[] Colonnes, Lis
 /// Outils de l'assistant : requêtes de lecture seule, agrégées côté serveur (jamais de données brutes envoyées au LLM),
 /// limitées aux dépôts de l'utilisateur. Le contrôle des droits par module est fait par <see cref="AssistantService"/>.
 /// </summary>
-public class AssistantOutils(ErpDbContext db, AccesDepots acces, Droits droits)
+public class AssistantOutils(ErpDbContext db, AccesDepots acces, Droits droits, ParcService parc)
 {
     static readonly StatutDocument[] Comptables = [StatutDocument.Valide, StatutDocument.PayePartiel, StatutDocument.Paye];
     static string M(decimal v) => v.ToString("N3", Culture);
@@ -81,6 +81,14 @@ public class AssistantOutils(ErpDbContext db, AccesDepots acces, Droits droits)
         "gmao_equipements" => await GmaoEquipements(a),
         "gmao_indicateurs" => await GmaoIndicateurs(a),
         "gmao_alarmes" => await GmaoAlarmes(a),
+        "immo_registre" => await ImmoRegistre(a),
+        "immo_dotations" => await ImmoDotations(a),
+        "parc_vehicules" => await ParcVehicules(a),
+        "parc_echeances" => await ParcEcheances(a),
+        "parc_carburant" => await ParcCarburant(a),
+        "parc_couts" => await ParcCouts(a),
+        "parc_sinistres" => await ParcSinistres(a),
+        "parc_reservations" => await ParcReservations(a),
         _ => throw new ErreurMetier(T("Outil inconnu.")),
     };
 
@@ -1138,5 +1146,253 @@ public class AssistantOutils(ErpDbContext db, AccesDepots acces, Droits droits)
         return new(T("Supervision des équipements"), texte, [T("Depuis"), T("Équipement"), T("Gravité"), T("Alarme"), T("Répétitions"), T("Demande")],
             l.Select(x => new object?[] { DateOnly.FromDateTime(x.Date.ToLocalTime()), x.Equipement, L(Niveaux, x.Niveau),
                 (x.Code != null ? x.Code + " : " : "") + (x.Message.Length > 90 ? x.Message[..89] + "…" : x.Message), x.Occurrences, x.Demande }).ToList(), "/gmao/supervision");
+    }
+
+    // ───────────── Immobilisations ─────────────
+
+    static readonly Dictionary<string, string> StatutsImmo = new() { ["EnCours"] = "Non mise en service", ["EnService"] = "En service", ["Sortie"] = "Sortie" };
+    static readonly Dictionary<string, string> MethodesImmo = new() { ["Lineaire"] = "linéaire", ["Degressif"] = "dégressif", ["UnitesOeuvre"] = "selon l'usage", ["NonAmortissable"] = "non amortissable" };
+
+    async Task<IQueryable<Immobilisation>> ImmosVisibles()
+    {
+        var depots = await acces.Depots();
+        return db.Immobilisations.AsNoTracking().Where(i => i.Statut != StatutImmobilisation.Sortie && (depots == null || depots.Contains(i.DepotId)));
+    }
+
+    async Task<ResultatOutil> ImmoRegistre(ArgsOutil a)
+    {
+        var dev = await Devise();
+        var q = await ImmosVisibles();
+        if (!string.IsNullOrWhiteSpace(a.Recherche))
+        {
+            var r = Like(a.Recherche);
+            var f = q.Where(i => i.Code.ToLower().Contains(r) || i.Designation.ToLower().Contains(r) || (i.NumeroSerie ?? "").ToLower().Contains(r) || (i.Localisation ?? "").ToLower().Contains(r));
+            var n = await f.CountAsync();
+            if (n == 1)
+            {
+                var i = await f.Include(x => x.Categorie).FirstAsync();
+                var vnc = i.ValeurBrute - i.CumulAmortissements - i.CumulDepreciations;
+                var site = await db.Depots.AsNoTracking().Where(d => d.Id == i.DepotId).Select(d => d.Libelle).FirstOrDefaultAsync();
+                var texte = F($"{i.Code} — {i.Designation} ({i.Categorie!.Libelle}) : {L(StatutsImmo, i.Statut)}, acquise le {i.DateAcquisition:dd/MM/yyyy} pour {M(i.ValeurBrute)} {dev}")
+                    + (i.DateMiseEnService != null ? F($", mise en service le {i.DateMiseEnService:dd/MM/yyyy}") : "")
+                    + (i.Methode == MethodeAmortissement.NonAmortissable ? T(", non amortissable") : F($", amortissement {L(MethodesImmo, i.Methode)} sur {i.DureeMois} mois"))
+                    + F($" ; amortissements et dépréciations {M(i.CumulAmortissements + i.CumulDepreciations)} {dev}, valeur nette {M(vnc)} {dev}.")
+                    + (site != null ? F($" Site : {site}") + (i.Localisation != null ? F($", {i.Localisation}") : "") + "." : "");
+                var dots = await db.DotationsImmobilisation.AsNoTracking().Where(d => d.ImmobilisationId == i.Id).OrderByDescending(d => d.Au).Take(a.Limite)
+                    .Select(d => new { d.Au, d.Montant }).ToListAsync();
+                return new(F($"Immobilisation {i.Code}"), texte, [T("Dotation au"), F($"Montant ({dev})")], dots.Select(d => new object?[] { d.Au, d.Montant }).ToList(), $"/immobilisations/{i.Id}");
+            }
+            if (n > 1) q = f;
+        }
+        var parCat = await q.GroupBy(i => i.Categorie!.Libelle).Select(g => new
+        {
+            Categorie = g.Key, N = g.Count(), Brut = g.Sum(i => i.ValeurBrute), Amort = g.Sum(i => i.CumulAmortissements + i.CumulDepreciations),
+        }).OrderByDescending(x => x.Brut).ToListAsync();
+        var total = parCat.Sum(x => x.N);
+        if (total == 0) return new(T("Registre des immobilisations"), T("Aucune immobilisation enregistrée."), [], [], "/immobilisations/registre");
+        var brut = parCat.Sum(x => x.Brut); var am = parCat.Sum(x => x.Amort);
+        var encours = await q.CountAsync(i => i.Statut == StatutImmobilisation.EnCours);
+        var amorties = await q.CountAsync(i => i.Statut == StatutImmobilisation.EnService && i.Methode != MethodeAmortissement.NonAmortissable
+            && i.ValeurBrute - i.CumulAmortissements - i.CumulDepreciations <= i.ValeurResiduelle);
+        var texte2 = F($"{total} immobilisation(s) : valeur brute {M(brut)} {dev}, amortissements et dépréciations {M(am)} {dev}, valeur nette comptable {M(brut - am)} {dev} ; {encours} non mise(s) en service, {amorties} totalement amortie(s).");
+        return new(T("Registre des immobilisations"), texte2, [T("Catégorie"), T("Biens"), F($"Valeur brute ({dev})"), F($"Amortissements ({dev})"), F($"VNC ({dev})")],
+            parCat.Take(Math.Max(a.Limite, 12)).Select(x => new object?[] { x.Categorie, x.N, x.Brut, x.Amort, x.Brut - x.Amort }).ToList(), "/immobilisations/registre");
+    }
+
+    async Task<ResultatOutil> ImmoDotations(ArgsOutil a)
+    {
+        var dev = await Devise();
+        var visibles = (await ImmosVisibles()).Select(i => i.Id);
+        var dots = db.DotationsImmobilisation.AsNoTracking().Where(d => d.Au >= a.Du && d.Au <= a.Au && (visibles.Contains(d.ImmobilisationId)
+            || db.Immobilisations.Any(i => i.Id == d.ImmobilisationId && i.Statut == StatutImmobilisation.Sortie)));
+        var total = await dots.SumAsync(d => (decimal?)d.Montant) ?? 0;
+        var lots = await db.LotsDotations.AsNoTracking().Where(l => l.Au >= a.Du && l.Au <= a.Au).OrderByDescending(l => l.Au).Take(Math.Max(a.Limite, 12)).ToListAsync();
+        var dernier = await db.LotsDotations.AsNoTracking().OrderByDescending(l => l.Au).Select(l => (DateOnly?)l.Au).FirstOrDefaultAsync();
+        var encours = await (await ImmosVisibles()).CountAsync(i => i.Statut == StatutImmobilisation.EnCours);
+        var texte = (total == 0 ? F($"Aucune dotation aux amortissements {P(a)}.") : F($"Dotations aux amortissements {P(a)} : {M(total)} {dev}."))
+            + (dernier != null ? F($" Dernière génération au {dernier:dd/MM/yyyy}.") : T(" Aucune dotation générée à ce jour."))
+            + (encours > 0 ? F($" {encours} immobilisation(s) pas encore mise(s) en service (non amorties).") : "");
+        return new(T("Dotations aux amortissements"), texte, [T("Lot"), T("Du"), T("Au"), T("Biens"), F($"Montant ({dev})")],
+            lots.Select(l => new object?[] { l.Numero, l.Du, l.Au, l.Nombre, l.Total }).ToList(), "/immobilisations/dotations");
+    }
+
+    // ───────────── Parc automobile ─────────────
+
+    static readonly Dictionary<string, string> TypesEcheanceVeh = new()
+    {
+        ["Vignette"] = "Vignette", ["VisiteTechnique"] = "Visite technique", ["CarteGrise"] = "Carte grise", ["AutorisationTransport"] = "Autorisation de transport",
+        ["Tachygraphe"] = "Tachygraphe", ["Extincteur"] = "Extincteur", ["ControlePollution"] = "Contrôle de pollution", ["Autre"] = "Autre",
+    };
+    static readonly Dictionary<string, string> StatutsSinistre = new()
+        { ["Declare"] = "Déclaré", ["EnExpertise"] = "En expertise", ["EnReparation"] = "En réparation", ["Indemnise"] = "Indemnisé", ["Clos"] = "Clos", ["SansSuite"] = "Sans suite" };
+    static readonly Dictionary<string, string> TypesSinistre = new()
+    {
+        ["Accident"] = "Accident", ["BrisDeGlace"] = "Bris de glace", ["Vol"] = "Vol", ["TentativeVol"] = "Tentative de vol", ["Incendie"] = "Incendie",
+        ["Vandalisme"] = "Vandalisme", ["EvenementNaturel"] = "Événement naturel", ["Autre"] = "Autre",
+    };
+    static readonly Dictionary<string, string> StatutsReservation = new()
+        { ["Demandee"] = "Demandée", ["Acceptee"] = "Acceptée", ["Refusee"] = "Refusée", ["EnCours"] = "En cours", ["Terminee"] = "Terminée", ["Annulee"] = "Annulée" };
+    static readonly Dictionary<string, string> AffectationsVeh = new() { ["Nominative"] = "Nominative", ["Service"] = "Service", ["Pool"] = "Pool" };
+
+    async Task<IQueryable<Vehicule>> VehiculesVisibles()
+    {
+        var depots = await acces.Depots();
+        return db.Vehicules.AsNoTracking().Where(v => v.Statut == StatutVehicule.EnService && (depots == null || depots.Contains(v.Equipement!.DepotId)));
+    }
+
+    /// <summary>Véhicules correspondant au texte recherché (immatriculation, marque, modèle) ; tous si rien ne correspond.</summary>
+    async Task<IQueryable<Vehicule>> VehiculesRecherche(string? recherche)
+    {
+        var q = await VehiculesVisibles();
+        if (string.IsNullOrWhiteSpace(recherche)) return q;
+        var r = Like(recherche); var immat = ParcCalculs.NormaliserImmatriculation(recherche);
+        var f = q.Where(v => v.Immatriculation == immat || v.Immatriculation.ToLower().Contains(r) || (v.Vin ?? "").ToLower() == r
+            || (v.Equipement!.Fabricant ?? "").ToLower().Contains(r) || (v.Equipement!.Modele ?? "").ToLower().Contains(r) || v.Equipement!.Code.ToLower() == r);
+        return await f.AnyAsync() ? f : q;
+    }
+
+    async Task<ResultatOutil> ParcVehicules(ArgsOutil a)
+    {
+        var auj = DateOnly.FromDateTime(DateTime.Today);
+        var q = await VehiculesRecherche(a.Recherche);
+        var affs = db.AffectationsVehicule.AsNoTracking().Where(x => x.Fin == null);
+        if (!string.IsNullOrWhiteSpace(a.Recherche) && await q.CountAsync() == 1)
+        {
+            var v = await q.Include(x => x.Equipement).FirstAsync();
+            var e = v.Equipement!;
+            var aff = await affs.Where(x => x.VehiculeId == v.Id).OrderByDescending(x => x.Debut).Select(x => new { x.Type, Conducteur = x.Employe == null ? null : x.Employe.Prenom + " " + x.Employe.Nom }).FirstOrDefaultAsync();
+            var pleins = await db.PleinsCarburant.AsNoTracking().Where(p => p.VehiculeId == v.Id).OrderBy(p => p.Date).ThenBy(p => p.Kilometrage)
+                .Select(p => new PleinCalcul(p.Date, p.Kilometrage, p.Litres, p.PleinComplet)).ToListAsync();
+            var conso = ParcCalculs.ConsommationMoyenne(pleins);
+            var ech = (await db.EcheancesVehicule.AsNoTracking().Where(x => x.VehiculeId == v.Id && !x.Renouvelee).Select(x => new { Objet = x.Type.ToString(), x.Fin, Assurance = false }).ToListAsync())
+                .Concat(await db.AssurancesVehicule.AsNoTracking().Where(x => x.VehiculeId == v.Id && !x.Renouvelee).Select(x => new { Objet = x.NumeroPolice, x.Fin, Assurance = true }).ToListAsync())
+                .OrderBy(x => x.Fin).Take(a.Limite).ToList();
+            var ots = await OrdresOuverts().CountAsync(o => o.EquipementId == e.Id);
+            var texte = F($"{v.Immatriculation} — {e.Fabricant} {e.Modele} : {L(StatutsEquipement, e.Statut)}, {e.Compteur:N0} km")
+                + (aff == null ? T(", non affecté") : aff.Conducteur != null ? F($", affecté à {aff.Conducteur}") : F($", affectation {L(AffectationsVeh, aff.Type)}"))
+                + (conso != null ? F($", consommation moyenne {conso} L/100 km") : "") + F($" ; {ots} ordre(s) de maintenance ouvert(s).");
+            return new(F($"Véhicule {v.Immatriculation}"), texte, [T("Échéance"), T("Fin"), T("État")],
+                ech.Select(x => new object?[] { x.Assurance ? F($"Assurance {x.Objet}") : T(TypesEcheanceVeh.GetValueOrDefault(x.Objet) ?? x.Objet), x.Fin,
+                    x.Fin < auj ? T("Expirée") : x.Fin <= auj.AddDays(30) ? T("À renouveler") : T("Valide") }).ToList(), $"/parc/vehicules/{v.Id}");
+        }
+        var total = await q.CountAsync();
+        if (total == 0) return new(T("Parc automobile"), T("Aucun véhicule en service."), [], [], "/parc/vehicules");
+        var indispo = await q.CountAsync(v => v.Equipement!.Statut != StatutEquipement.EnService);
+        var pool = await q.CountAsync(v => v.Pool);
+        var loues = await q.CountAsync(v => v.Propriete != ProprieteVehicule.Propriete);
+        var nominatifs = await q.CountAsync(v => affs.Any(x => x.VehiculeId == v.Id && x.Type == TypeAffectationVehicule.Nominative));
+        var l = await q.OrderBy(v => v.Equipement!.Statut == StatutEquipement.EnService ? 1 : 0).ThenBy(v => v.Immatriculation).Take(Math.Max(a.Limite, 15))
+            .Select(v => new
+            {
+                v.Immatriculation, Vehicule = v.Equipement!.Fabricant + " " + v.Equipement.Modele, Km = v.Equipement.Compteur, v.Equipement.Statut,
+                Conducteur = affs.Where(x => x.VehiculeId == v.Id).OrderByDescending(x => x.Debut).Select(x => x.Employe == null ? null : x.Employe.Prenom + " " + x.Employe.Nom).FirstOrDefault(),
+            }).ToListAsync();
+        var texte2 = F($"{total} véhicule(s) en service : {total - indispo} disponible(s), {indispo} en panne ou en maintenance ; {nominatifs} affecté(s) à un conducteur, {pool} en pool, {loues} en location.");
+        return new(T("Parc automobile"), texte2, [T("Immatriculation"), T("Véhicule"), T("Kilométrage"), T("Conducteur"), T("État")],
+            l.Select(x => new object?[] { x.Immatriculation, x.Vehicule, x.Km, x.Conducteur, L(StatutsEquipement, x.Statut) }).ToList(), "/parc/vehicules");
+    }
+
+    async Task<ResultatOutil> ParcEcheances(ArgsOutil a)
+    {
+        var auj = DateOnly.FromDateTime(DateTime.Today);
+        var jours = await db.Parametres.AsNoTracking().Select(p => p.ParcAlerteJours).FirstAsync();
+        if (jours <= 0) jours = 30;
+        var limite = auj.AddDays(jours);
+        var q = await VehiculesRecherche(a.Recherche);
+        var ids = q.Select(v => v.Id);
+        var lignes = new List<(string Immat, string Objet, DateOnly Fin)>();
+        lignes.AddRange((await db.EcheancesVehicule.AsNoTracking().Where(e => ids.Contains(e.VehiculeId) && !e.Renouvelee && e.Fin <= limite)
+            .Select(e => new { e.Vehicule!.Immatriculation, e.Type, e.Fin }).ToListAsync()).Select(e => (e.Immatriculation, L(TypesEcheanceVeh, e.Type), e.Fin)));
+        lignes.AddRange((await db.AssurancesVehicule.AsNoTracking().Where(e => ids.Contains(e.VehiculeId) && !e.Renouvelee && e.Fin <= limite)
+            .Select(e => new { e.Vehicule!.Immatriculation, e.NumeroPolice, e.Fin }).ToListAsync()).Select(e => (e.Immatriculation, F($"Assurance {e.NumeroPolice}"), e.Fin)));
+        lignes.AddRange((await q.Where(v => v.Propriete != ProprieteVehicule.Propriete && v.FinLocation != null && v.FinLocation <= limite)
+            .Select(v => new { v.Immatriculation, v.FinLocation }).ToListAsync()).Select(v => (v.Immatriculation, T("Fin de location"), v.FinLocation!.Value)));
+        var sansAssurance = await q.CountAsync(v => !db.AssurancesVehicule.Any(x => x.VehiculeId == v.Id && x.Debut <= auj && x.Fin >= auj));
+        var permis = await db.PermisConduire.AsNoTracking().Where(p => p.Expiration != null && p.Expiration <= limite && p.Employe!.Statut == StatutEmploye.Actif)
+            .Select(p => new { Nom = p.Employe!.Prenom + " " + p.Employe.Nom, p.Expiration }).ToListAsync();
+        lignes.AddRange(permis.Select(p => (p.Nom, T("Permis de conduire"), p.Expiration!.Value)));
+        var expirees = lignes.Count(x => x.Fin < auj);
+        var texte = lignes.Count == 0 && sansAssurance == 0 ? F($"Aucune échéance à renouveler dans les {jours} jours.")
+            : F($"{lignes.Count} échéance(s) à renouveler dans les {jours} jours, dont {expirees} expirée(s) ; {sansAssurance} véhicule(s) sans assurance en cours.");
+        return new(T("Échéances du parc automobile"), texte, [T("Véhicule ou conducteur"), T("Objet"), T("Fin"), T("État")],
+            lignes.OrderBy(x => x.Fin).Take(Math.Max(a.Limite, 20)).Select(x => new object?[] { x.Immat, x.Objet, x.Fin, x.Fin < auj ? T("Expirée") : T("À renouveler") }).ToList(), "/parc/echeances");
+    }
+
+    async Task<ResultatOutil> ParcCarburant(ArgsOutil a)
+    {
+        var dev = await Devise();
+        var ids = (await VehiculesRecherche(a.Recherche)).Select(v => v.Id);
+        var t1 = a.Du.ToDateTime(TimeOnly.MinValue); var t2 = a.Au.ToDateTime(TimeOnly.MaxValue);
+        var pleins = await db.PleinsCarburant.AsNoTracking().Where(p => ids.Contains(p.VehiculeId) && p.Date >= t1 && p.Date <= t2)
+            .Select(p => new { p.VehiculeId, p.Vehicule!.Immatriculation, p.Date, p.Kilometrage, p.Litres, p.Montant, p.PleinComplet, p.Anomalies }).ToListAsync();
+        if (pleins.Count == 0) return new(T("Carburant"), F($"Aucun plein enregistré {P(a)}."), [], [], "/parc/carburant");
+        var l = pleins.GroupBy(p => p.Immatriculation).Select(g =>
+        {
+            var o = g.OrderBy(p => p.Date).ThenBy(p => p.Kilometrage).ToList();
+            return new
+            {
+                Immat = g.Key, N = o.Count, Litres = o.Sum(p => p.Litres), Montant = o.Sum(p => p.Montant), Km = o.Max(p => p.Kilometrage) - o.Min(p => p.Kilometrage),
+                Conso = ParcCalculs.ConsommationMoyenne(o.Select(p => new PleinCalcul(p.Date, p.Kilometrage, p.Litres, p.PleinComplet)).ToList()),
+            };
+        }).OrderByDescending(x => x.Montant).ToList();
+        var anomalies = pleins.Count(p => !string.IsNullOrEmpty(p.Anomalies));
+        var texte = F($"Carburant {P(a)} : {pleins.Count} plein(s), {pleins.Sum(p => p.Litres):N1} L pour {M(pleins.Sum(p => p.Montant))} {dev} ; {anomalies} plein(s) avec anomalie (surconsommation, kilométrage, réservoir).");
+        return new(T("Carburant"), texte, [T("Véhicule"), T("Pleins"), T("Litres"), F($"Montant ({dev})"), T("Km parcourus"), T("L/100 km")],
+            l.Take(Math.Max(a.Limite, 15)).Select(x => new object?[] { x.Immat, x.N, x.Litres, x.Montant, x.Km, x.Conso }).ToList(), "/parc/carburant");
+    }
+
+    async Task<ResultatOutil> ParcCouts(ArgsOutil a)
+    {
+        var dev = await Devise();
+        var du = a.Du.Year <= 2000 ? new DateOnly(a.Au.Year, 1, 1) : a.Du;
+        var l = await parc.CoutsResume(du, a.Au, a.Recherche);
+        var per = a with { Du = du };
+        if (l.Count == 0) return new(T("Coûts du parc automobile"), T("Aucun véhicule en service."), [], [], "/parc/couts");
+        var total = l.Sum(x => x.Total); var km = l.Sum(x => x.Km);
+        var texte = F($"Coût de possession du parc {P(per)} : {M(total)} {dev} pour {km:N0} km parcourus")
+            + (km > 0 ? F($" ({M(total / km)} {dev}/km)") : "") + F($" ; carburant {M(l.Sum(x => x.Carburant))} {dev}, entretien {M(l.Sum(x => x.Entretien))} {dev}.");
+        return new(T("Coûts du parc automobile"), texte, [T("Véhicule"), F($"Carburant ({dev})"), F($"Entretien ({dev})"), F($"Autres ({dev})"), F($"Total ({dev})"), F($"Coût/km ({dev})")],
+            l.OrderByDescending(x => x.Total).Take(Math.Max(a.Limite, 15)).Select(x => new object?[] { x.Immatriculation, x.Carburant, x.Entretien, x.Autres, x.Total, x.CoutKm }).ToList(), "/parc/couts");
+    }
+
+    async Task<ResultatOutil> ParcSinistres(ArgsOutil a)
+    {
+        var dev = await Devise();
+        var ids = (await VehiculesRecherche(a.Recherche)).Select(v => v.Id);
+        var tous = db.SinistresVehicule.AsNoTracking().Where(x => ids.Contains(x.VehiculeId));
+        var encours = await tous.CountAsync(x => x.Statut != StatutSinistre.Clos && x.Statut != StatutSinistre.SansSuite);
+        var t1 = a.Du.ToDateTime(TimeOnly.MinValue); var t2 = a.Au.ToDateTime(TimeOnly.MaxValue);
+        var per = tous.Where(x => x.Date >= t1 && x.Date <= t2);
+        var n = await per.CountAsync();
+        var degats = await per.SumAsync(x => (decimal?)x.MontantDegats) ?? 0;
+        var indem = await per.SumAsync(x => (decimal?)x.Indemnite) ?? 0;
+        var resp = await per.CountAsync(x => x.Responsabilite == ResponsabiliteSinistre.Responsable);
+        var l = await tous.Where(x => (x.Date >= t1 && x.Date <= t2) || (x.Statut != StatutSinistre.Clos && x.Statut != StatutSinistre.SansSuite))
+            .OrderByDescending(x => x.Date).Take(Math.Max(a.Limite, 15))
+            .Select(x => new { x.Numero, x.Date, x.Vehicule!.Immatriculation, x.Type, Conducteur = x.Conducteur == null ? null : x.Conducteur.Prenom + " " + x.Conducteur.Nom, x.Statut, x.MontantDegats }).ToListAsync();
+        var texte = F($"{encours} sinistre(s) en cours de traitement ; {n} sinistre(s) {P(a)}, dont {resp} responsable(s) : dégâts {M(degats)} {dev}, indemnités {M(indem)} {dev}.");
+        return new(T("Sinistres des véhicules"), texte, [T("Sinistre"), T("Date"), T("Véhicule"), T("Type"), T("Conducteur"), T("État"), F($"Dégâts ({dev})")],
+            l.Select(x => new object?[] { x.Numero, DateOnly.FromDateTime(x.Date.ToLocalTime()), x.Immatriculation, L(TypesSinistre, x.Type), x.Conducteur, L(StatutsSinistre, x.Statut), x.MontantDegats }).ToList(),
+            "/parc/sinistres");
+    }
+
+    async Task<ResultatOutil> ParcReservations(ArgsOutil a)
+    {
+        var maintenant = DateTime.UtcNow;
+        var debutJour = DateTime.Today.ToUniversalTime(); var finJour = debutJour.AddDays(1);
+        var q = db.ReservationsVehicule.AsNoTracking();
+        var demandes = await q.CountAsync(r => r.Statut == StatutReservationVehicule.Demandee);
+        var sorties = await q.CountAsync(r => r.Statut == StatutReservationVehicule.EnCours);
+        var retards = await q.CountAsync(r => r.Statut == StatutReservationVehicule.EnCours && r.Fin < maintenant);
+        var jour = await q.CountAsync(r => r.Statut == StatutReservationVehicule.Acceptee && r.Debut < finJour && r.Fin > debutJour);
+        var l = await q.Where(r => r.Statut == StatutReservationVehicule.Demandee || r.Statut == StatutReservationVehicule.EnCours
+                || (r.Statut == StatutReservationVehicule.Acceptee && r.Fin > maintenant))
+            .OrderBy(r => r.Statut).ThenBy(r => r.Debut).Take(Math.Max(a.Limite, 15))
+            .Select(r => new { r.Numero, r.Demandeur, r.Debut, r.Fin, r.Destination, r.Statut, Immat = r.Vehicule == null ? null : r.Vehicule.Immatriculation }).ToListAsync();
+        var texte = F($"{demandes} demande(s) de véhicule à traiter, {jour} réservation(s) acceptée(s) pour aujourd'hui, {sorties} véhicule(s) sorti(s)")
+            + (retards > 0 ? F($", dont {retards} en retard de retour.") : ".");
+        return new(T("Réservations de véhicules"), texte, [T("Réservation"), T("Demandeur"), T("Début"), T("Fin"), T("Destination"), T("État"), T("Véhicule")],
+            l.Select(r => new object?[] { r.Numero, r.Demandeur, r.Debut.ToLocalTime().ToString("dd/MM/yyyy HH:mm"), r.Fin.ToLocalTime().ToString("dd/MM/yyyy HH:mm"), r.Destination,
+                L(StatutsReservation, r.Statut), r.Immat }).ToList(), "/parc/reservations");
     }
 }

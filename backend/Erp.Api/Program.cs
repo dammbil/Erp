@@ -70,6 +70,7 @@ builder.Services.AddScoped<GmaoService>();
 builder.Services.AddScoped<SupervisionService>();
 builder.Services.AddScoped<ImmobilisationService>();
 builder.Services.AddScoped<ParcService>();
+builder.Services.AddScoped<ExcelGestion>();
 builder.Services.AddHostedService<SupervisionJob>();
 builder.Services.AddHostedService<SupervisionMqttJob>();
 builder.Services.AddHostedService<SupervisionSyslogJob>();

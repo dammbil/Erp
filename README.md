@@ -386,6 +386,8 @@ Maintenance des équipements selon **EN 13306** (types de maintenance), **ISO 14
   Voir [docs/GMAO_SUPERVISION.md](docs/GMAO_SUPERVISION.md).
 - **Lien avec les immobilisations** : la fiche équipement affiche l'immobilisation liée ; un ordre amélioratif peut être immobilisé ;
   réformer un équipement sort l'immobilisation.
+- **Import / export Excel** (Équipements) : export de la liste des équipements avec les ordres de travail et les plans préventifs ;
+  import des équipements depuis le modèle ou un export modifié (voir [Import / export Excel des listes](#import-export-excel-des-listes)).
 
 ### 5.8 Immobilisations (activable)
 
@@ -405,6 +407,8 @@ Gestion des immobilisations selon **NCT 5 / IAS 16** (corporelles), **NCT 6 / IA
 - **Sortie** : cession, mise au rebut, perte ; dotation complémentaire, plus ou moins-value, écriture de sortie ; annulation possible.
 - **Inventaire physique** par scan d'**étiquettes** (code-barres et QR), réaffectation des biens trouvés ailleurs à la clôture.
 - **Tableau des immobilisations et des amortissements** de l'exercice (brut, amortissements, dépréciations, VNC, résultat des sorties).
+- **Import / export Excel** du registre (Registre) : export avec cumuls et VNC ; import de nouveaux biens (achat ou reprise de l'existant
+  avec amortissements antérieurs, mise en service optionnelle) et mise à jour des fiches existantes.
 
 ### 5.9 Parc automobile (activable)
 
@@ -435,6 +439,24 @@ par les demandes d'intervention et les ordres de travail, et l'immobilisation se
   sinistres nets et amortissement ; coût au kilomètre et consommation.
 - **Tableau de bord** : disponibilité, coût du mois, consommation moyenne, alertes (assurance, vignette, visite, permis, fin de location,
   kilométrage contractuel, entretien échu), sinistres et réservations ; points d'attention dans l'assistant IA.
+- **Import / export Excel** (Véhicules) : export de la flotte avec les pleins, échéances, assurances, dépenses et sinistres ;
+  import des véhicules (l'équipement GMAO est créé avec chaque véhicule ; un kilométrage supérieur crée un relevé).
+
+#### Import / export Excel des listes
+
+Sur les listes **Registre des immobilisations**, **Équipements (GMAO)** et **Véhicules**, les boutons *Exporter (Excel)* et
+*Importer (Excel)* travaillent sur le même classeur `.xlsx` : un export modifié dans Excel se réimporte tel quel.
+
+1. *Importer (Excel)* › **Télécharger le modèle** : une feuille de données et une feuille **Notice** (colonnes, valeurs acceptées,
+   colonnes obligatoires marquées `*`).
+2. Remplir une ligne par fiche. Les références se donnent par **code ou libellé** (site, catégorie, famille, service, fournisseur)
+   ou par **matricule** (responsable, gestionnaire). Une fiche existante est reconnue par son **code** (immobilisation, équipement)
+   ou son **immatriculation** (véhicule) ; une cellule vide garde la valeur existante.
+3. **Vérifier le fichier** : bilan à créer / à mettre à jour / ignorées et anomalies ligne par ligne, **sans rien enregistrer**.
+4. **Importer** : chaque ligne passe par les mêmes contrôles qu'une saisie à l'écran ; une ligne refusée n'empêche pas les autres.
+
+Droits : l'export demande la lecture du module, l'import la création (et la modification pour mettre à jour l'existant).
+Les colonnes d'état de l'export (cumuls, VNC, statut, affectation…) et les feuilles d'historique ne sont pas importées.
 
 ### 5.10 Ressources humaines (activable)
 
@@ -517,6 +539,13 @@ Voir [docs/BTP.md](docs/BTP.md).
     pour choisir un outil et ne reçoit jamais les données de l'ERP.
   - Outils agrégés côté serveur (ventes, impayés, stock, trésorerie, RH, GMAO, immobilisations…), **points d'attention du jour**,
     questions de suite, bulle flottante sur tous les écrans.
+  - **Immobilisations** : registre (valeur brute, amortissements, VNC par catégorie, biens non mis en service, totalement amortis),
+    fiche d'un bien, dotations aux amortissements de la période.
+  - **Parc automobile** : état de la flotte et fiche d'un véhicule par son immatriculation (kilométrage, conducteur, échéances,
+    consommation), échéances à renouveler (assurances, vignettes, visites, fins de location, permis), carburant et anomalies,
+    coût de possession et coût au km, sinistres, réservations à traiter.
+  - Exemples : « Quelle est la valeur nette des immobilisations ? », « fiche du véhicule 215 TU 4587 »,
+    « Quelles assurances et vignettes sont à renouveler ? », « Consommation de carburant de ce mois », « تكلفة الأسطول ».
   - Fournisseurs : aucun (local seul), Anthropic, API compatible OpenAI, Ollama ; quotas, budget mensuel et statistiques.
 
 ### 5.20 Administration

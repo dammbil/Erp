@@ -5,10 +5,10 @@ import { usePeut } from "../App";
 import { EnvoiMessage, InitMessage, compterSms } from "../components/EnvoiMessage";
 import TierPicker from "../components/TierPicker";
 import { BADGE_MESSAGE, LANGUES_MESSAGE, OBJETS_MESSAGE, STATUTS_MESSAGE, date, money } from "../format";
-import { langue as langueInterface } from "../i18n";
+import { langue as langueInterface, locale } from "../i18n";
 import { Badge, Erreur, Field, Info, Modal, PageHeader, Pagination, action, bind, useListes, useLoad } from "../ui";
 
-const dateHeure = (v?: string | null) => (v ? new Date(v).toLocaleString(undefined, { dateStyle: "short", timeStyle: "short" }) : "");
+const dateHeure = (v?: string | null) => (v ? new Date(v).toLocaleString(locale, { dateStyle: "short", timeStyle: "short" }) : "");
 const LIEN_SOURCE: Record<string, (id: number) => string> = {
   Document: (id) => `/documents/voir/${id}`, BonCommande: (id) => `/achats/commandes/${id}`, BonStock: (id) => `/stock/bons/voir/${id}`, ContratCommercial: (id) => `/contrats/${id}`,
 };

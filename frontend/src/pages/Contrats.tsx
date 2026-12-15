@@ -8,6 +8,7 @@ import PiecesJointes from "../components/PiecesJointes";
 import TierPicker from "../components/TierPicker";
 import { ECHEANCES_CONTRAT, NATURES_CONTRAT, PERIODICITES_CONTRAT, STATUTS_CONTRAT, STATUTS_DOC, date, money, today } from "../format";
 import { Badge, Erreur, Field, Info, Modal, Options, PageHeader, action, bind, useListes, useLoad } from "../ui";
+import { locale } from "../i18n";
 
 const typeTiers = (nature: string) => (nature === "Fournisseur" ? "fournisseur" : nature === "Client" ? "client" : "tous");
 
@@ -400,9 +401,9 @@ export function ContratCommercialView() {
           <table className="table">
             <thead><tr><th>Date</th><th>Version</th><th>Événement</th><th>Par</th><th></th></tr></thead>
             <tbody>{data.versions.map((v: any) => (
-              <tr key={v.id}><td>{new Date(v.date).toLocaleString()}</td><td>{v.version}</td><td>{v.motif}</td><td>{v.utilisateur}</td>
+              <tr key={v.id}><td>{new Date(v.date).toLocaleString(locale)}</td><td>{v.version}</td><td>{v.motif}</td><td>{v.utilisateur}</td>
                 <td><button className="btn petit" onClick={async () => setVersion(await api.get(`/contrats/${c.id}/versions/${v.id}`))}>Texte</button></td></tr>))}
-              <tr><td>{new Date(c.creeLe).toLocaleString()}</td><td>1</td><td>Création</td><td>{c.creePar}</td><td /></tr></tbody>
+              <tr><td>{new Date(c.creeLe).toLocaleString(locale)}</td><td>1</td><td>Création</td><td>{c.creePar}</td><td /></tr></tbody>
           </table>
         </div>
       )}

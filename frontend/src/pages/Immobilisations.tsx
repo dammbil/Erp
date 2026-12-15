@@ -10,6 +10,7 @@ import ChoixStock, { type ChoixStockValeur } from "../components/ChoixStock";
 import { STATUTS_EQ } from "./Gmao";
 import "./gmao.css";
 import "./immobilisations.css";
+import ExcelListe from "../components/ExcelListe";
 
 /*
  * Immobilisations — NCT 5 / IAS 16 (corporelles), NCT 6 / IAS 38 (incorporelles), IAS 36 (dépréciation) :
@@ -113,7 +114,7 @@ export function ImmoRegistre() {
   const [f, setF] = useState<any>({ q: "", categorieId: "", statut: sp.get("statut") ?? "", depotId: "", serviceId: "", totalementAmorties: sp.get("amorties") === "1" });
   const [page, setPage] = useState(1);
   const [choix, setChoix] = useState<number[]>([]);
-  const { data, error } = useLoad<any>(`/immobilisations${qs({ q: f.q || null, categorieId: f.categorieId || null, statut: f.statut || null, depotId: f.depotId || null,
+  const { data, error, reload } = useLoad<any>(`/immobilisations${qs({ q: f.q || null, categorieId: f.categorieId || null, statut: f.statut || null, depotId: f.depotId || null,
     serviceId: f.serviceId || null, totalementAmorties: f.totalementAmorties || null, page })}`, [f, page]);
   const nav = useNavigate();
   const peut = usePeut();
@@ -122,6 +123,7 @@ export function ImmoRegistre() {
     <>
       <PageHeader titre="Registre des immobilisations">
         {choix.length > 0 && <a className="btn" href={`/impression/immobilisations/etiquettes?ids=${choix.join(",")}`} target="_blank" rel="noreferrer">{`Étiquettes (${choix.length})`}</a>}
+        <ExcelListe base="/immobilisations" objet="immobilisations" peutImporter={peut("immobilisations", "creer")} parametres={{ sorties: f.statut === "Sortie" }} onImporte={reload} />
         {peut("immobilisations", "creer") && <Link className="btn primaire" to="/immobilisations/nouveau">+ Nouvelle immobilisation</Link>}
       </PageHeader>
       <ImmoNav />

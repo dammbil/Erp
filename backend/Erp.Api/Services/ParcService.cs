@@ -16,6 +16,7 @@ public record VehiculeSaisie(string? Immatriculation, string? Vin, string? Marqu
     int? GestionnaireId = null, string? Notes = null, int? EquipementId = null, int Version = 0);
 public record AffectationVehiculeSaisie(TypeAffectationVehicule Type, int? EmployeId, int? ServiceId, DateTime? Debut, decimal? Km, string? Etat, string? Motif, int Version);
 public record FinAffectationSaisie(DateTime? Date, decimal? Km, string? Etat, int Version);
+public record CoutVehiculeResume(int Id, string Immatriculation, string Libelle, decimal Carburant, decimal Entretien, decimal Autres, decimal Total, decimal Km, decimal? CoutKm);
 public record KmSaisie(decimal Km, DateTime? Date, string? Notes);
 public record PleinSaisie(int VehiculeId, DateTime Date, decimal Kilometrage, decimal Litres, decimal? PrixLitre, decimal? Montant, bool PleinComplet = true,
     string? Station = null, ModePaiementCarburant Mode = ModePaiementCarburant.Carte, int? CarteId = null, string? Reference = null, int? ConducteurId = null);
@@ -1248,6 +1249,27 @@ public class ParcService(ErpDbContext db, Droits droits, AccesDepots acces, Sequ
         c.Carburant, c.Litres, c.Entretien, c.Depenses, c.Assurance, c.Taxes, c.Location, c.Sinistres, c.Amortissement, c.Total, c.Km, c.Consommation,
         CoutKm = ParcCalculs.CoutKm(c.Total, c.Km),
     };
+
+    /// <summary>Coûts de possession par véhicule sur la période, pour l'assistant (carburant, entretien, autres postes, total, coût au km).</summary>
+    public async Task<List<CoutVehiculeResume>> CoutsResume(DateOnly du, DateOnly au, string? recherche)
+    {
+        await Autoriser(ActionDroit.Lire);
+        var q = (await Visibles()).AsNoTracking().Include(v => v.Equipement).Where(v => v.Statut == StatutVehicule.EnService || v.DateReforme >= du);
+        if (!string.IsNullOrWhiteSpace(recherche))
+        {
+            var r = recherche.Trim().ToLower(); var immat = ParcCalculs.NormaliserImmatriculation(recherche);
+            var f = q.Where(v => v.Immatriculation == immat || v.Immatriculation.ToLower().Contains(r) || (v.Equipement!.Fabricant ?? "").ToLower().Contains(r) || (v.Equipement!.Modele ?? "").ToLower().Contains(r));
+            if (await f.AnyAsync()) q = f;
+        }
+        var res = new List<CoutVehiculeResume>();
+        foreach (var v in await q.OrderBy(v => v.Immatriculation).ToListAsync())
+        {
+            var c = await CoutsVehicule(v, du, au);
+            res.Add(new(v.Id, v.Immatriculation, $"{v.Equipement!.Fabricant} {v.Equipement.Modele}", c.Carburant, c.Entretien,
+                c.Depenses + c.Assurance + c.Taxes + c.Location + c.Sinistres + c.Amortissement, c.Total, c.Km, ParcCalculs.CoutKm(c.Total, c.Km)));
+        }
+        return res;
+    }
 
     public async Task<object> CoutsParc(DateOnly du, DateOnly au, int? depotId, CategorieVehicule? categorie)
     {
