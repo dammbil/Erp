@@ -7,6 +7,7 @@ import { Badge, Erreur, Field, Info, Modal, Options, PageHeader, action, bind, u
 import { ChoixEmploye, ChoixMois, ChoixService, TYPES_CONTRAT, telecharger } from "./Rh";
 import { CessionsSalaire, EcheancierPret } from "./RhRetenues";
 import { locale } from "../i18n";
+import { DocumentsWord } from "./RhModeles";
 
 export const MOIS = ["", "janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
 const STATUTS_BULLETIN: Record<string, string> = { Brouillon: "Brouillon", Valide: "Validé" };
@@ -164,6 +165,7 @@ export function BulletinModal({ id, onClose, onChange }: { id: number; onClose: 
       )}
       <div className="modal-actions">
         <a className="btn" href={`/impression/rh/bulletin/${b.id}`} target="_blank" rel="noreferrer">Imprimer</a>
+        <DocumentsWord types={["Bulletin"]} chemin={`bulletin/${b.id}`} />
         <Link className="btn" to={`/rh/employes/${b.employeId}`}>Fiche employé</Link>
         {brouillon && <button className="btn d-supprimer" onClick={() => action(() => api.del(`/rh/paie/bulletins/${b.id}`), setErr, "Supprimer ce bulletin ?").then((r) => { if (r !== undefined) { onChange(); onClose(); } })}>Supprimer</button>}
         {brouillon && <button className="btn d-creer" onClick={() => setAjout({ employeId: b.employeId, annee: b.annee, mois: b.mois, rubriqueId: null, montant: 0, quantite: null, note: "" })}>+ Élément variable</button>}
@@ -720,7 +722,8 @@ export function EtatsPaie() {
           <thead><tr><th>Salarié</th><th>CIN</th><th>Période</th><th className="num">Brut</th><th className="num">CNSS</th><th className="num">Net imposable</th><th className="num">IRPP</th><th className="num">CSS</th><th className="num">Net</th><th></th></tr></thead>
           <tbody>{data.map((e: any) => <tr key={e.employeId}><td>{e.nomComplet} <span className="aide">{e.matricule}</span></td><td>{e.cin}</td><td>{MOIS[e.duMois]} – {MOIS[e.auMois]}</td>
             <td className="num">{m3(e.brut)}</td><td className="num">{m3(e.cnss)}</td><td className="num">{m3(e.netImposable)}</td><td className="num">{m3(e.irpp)}</td><td className="num">{m3(e.css)}</td><td className="num">{m3(e.net)}</td>
-            <td><a href={`/impression/rh/retenue/${e.employeId}?annee=${annee}`} target="_blank" rel="noreferrer">Certificat</a></td></tr>)}</tbody>
+            <td className="actions-ligne"><a href={`/impression/rh/retenue/${e.employeId}?annee=${annee}`} target="_blank" rel="noreferrer">Certificat</a>{" "}
+              <DocumentsWord types={["CertificatRetenue"]} chemin={`retenue/${e.employeId}?annee=${annee}`} compact /></td></tr>)}</tbody>
         </table>
       </>}
       {Array.isArray(data) && (data.length === 0 || data[0]?.netAPayer != null) && onglet === "virements" && <>

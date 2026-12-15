@@ -138,6 +138,7 @@ public class ErpDbContext(DbContextOptions<ErpDbContext> options) : DbContext(op
     public DbSet<TempsOf> TempsOf => Set<TempsOf>();
     public DbSet<FraisOf> FraisOf => Set<FraisOf>();
     public DbSet<ParametresRh> ParametresRh => Set<ParametresRh>();
+    public DbSet<ModeleDocumentRh> ModelesDocumentsRh => Set<ModeleDocumentRh>();
     public DbSet<ServiceRh> ServicesRh => Set<ServiceRh>();
     public DbSet<FonctionRh> FonctionsRh => Set<FonctionRh>();
     public DbSet<Employe> Employes => Set<Employe>();
@@ -386,6 +387,7 @@ public class ErpDbContext(DbContextOptions<ErpDbContext> options) : DbContext(op
             e.HasOne<ServiceRh>().WithMany().HasForeignKey(x => x.ServiceId); });
         m.Entity<PermisConduire>(e => { e.HasIndex(x => x.EmployeId).IsUnique(); e.Property(x => x.Numero).HasMaxLength(40); e.Property(x => x.Categories).HasMaxLength(60);
             e.HasOne(x => x.Employe).WithMany().HasForeignKey(x => x.EmployeId); });
+        m.Entity<ModeleDocumentRh>(e => { e.Property(x => x.Libelle).HasMaxLength(120); e.Property(x => x.NomFichier).HasMaxLength(200); e.HasIndex(x => x.Type); });
         m.Entity<CarteCarburant>(e => { e.HasIndex(x => x.Numero).IsUnique(); e.Property(x => x.Numero).HasMaxLength(40); e.Property(x => x.Fournisseur).HasMaxLength(80);
             e.HasOne(x => x.Vehicule).WithMany().HasForeignKey(x => x.VehiculeId); e.HasOne<Employe>().WithMany().HasForeignKey(x => x.EmployeId); });
         m.Entity<PleinCarburant>(e => { e.HasIndex(x => new { x.VehiculeId, x.Date }); e.HasIndex(x => x.Reference);

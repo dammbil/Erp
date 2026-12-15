@@ -4,6 +4,7 @@ import { api, qs } from "../api";
 import { date, money, today } from "../format";
 import { Badge, Erreur, Field, Info, Modal, PageHeader, action, bind, useLoad } from "../ui";
 import { ChoixEmploye, ChoixMois, telecharger } from "./Rh";
+import { DocumentsWord } from "./RhModeles";
 
 const m3 = (v: any) => money(v ?? 0);
 const MOIS = ["", "janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
@@ -365,6 +366,7 @@ export function Sanctions({ employeId }: { employeId?: number }) {
           <div className="modal-actions">
             {s.id && s.dateConvocation && <a className="btn" href={`/impression/rh/sanction/${s.id}?doc=convocation`} target="_blank" rel="noreferrer">Convocation</a>}
             {s.id && <a className="btn" href={`/impression/rh/sanction/${s.id}`} target="_blank" rel="noreferrer">Lettre de notification</a>}
+            {s.id && <DocumentsWord types={["Sanction"]} chemin={`sanction/${s.id}`} />}
             {s.id && s.statut === "Brouillon" && <button className="btn d-supprimer" onClick={() => action(() => api.del(`/rh/sanctions/${s.id}`), setErr, "Supprimer ce brouillon ?").then(() => { setS(null); reload(); })}>Supprimer</button>}
             {s.id && s.statut !== "Annulee" && <button className="btn d-modifier" onClick={annuler}>Annuler la sanction</button>}
             <span style={{ flex: 1 }} />

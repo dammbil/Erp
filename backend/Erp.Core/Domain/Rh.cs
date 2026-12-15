@@ -492,3 +492,22 @@ public class DemandeEmploye : Entity
     public string? CreePar { get; set; }
     public DateTime CreeLe { get; set; } = DateTime.UtcNow;
 }
+
+/// <summary>Nature d'un modèle de document RH : décide des données disponibles (employé, contrat, bulletin, sanction, année).</summary>
+public enum TypeDocumentRh { Attestation, Certificat, FicheIndividuelle, Contrat, Bulletin, Sanction, CertificatRetenue, Autre }
+
+/// <summary>Modèle Word (.docx) importé dans les paramètres RH, rempli avec les données de l'employé à l'édition.</summary>
+public class ModeleDocumentRh : Entity
+{
+    public TypeDocumentRh Type { get; set; }
+    public string Libelle { get; set; } = "";
+    public string NomFichier { get; set; } = "";
+    public byte[] Contenu { get; set; } = [];
+    public int Taille { get; set; }
+    /// <summary>Modèle proposé en premier pour son type.</summary>
+    public bool ParDefaut { get; set; }
+    public bool Actif { get; set; } = true;
+    public string? Notes { get; set; }
+    public string? Utilisateur { get; set; }
+    public DateTime ModifieLe { get; set; } = DateTime.UtcNow;
+}

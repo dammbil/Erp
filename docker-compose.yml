@@ -14,7 +14,10 @@ services:
       retries: 10
 
   app:
-    build: .
+    build:
+      context: .
+      args:
+        ERP_PDF: ${ERP_PDF:-false}   # true : LibreOffice dans l'image (documents RH en PDF)
     restart: unless-stopped
     depends_on:
       db:
