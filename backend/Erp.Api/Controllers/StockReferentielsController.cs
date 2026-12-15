@@ -226,6 +226,8 @@ public class UtilisateursController(ErpDbContext db, Droits droits) : Controller
         {
             if (s.MotDePasse.Length < 8) throw new ErreurMetier("Mot de passe : 8 caractères minimum.");
             u.PasswordHash = Hasher.HashPassword(u, s.MotDePasse);
+            // Mot de passe fixé par un autre (connu de lui) : l'utilisateur le change à sa prochaine connexion
+            u.MotDePasseAChanger = u.Id.ToString() != User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
         }
         else if (u.Id == 0) throw new ErreurMetier("Mot de passe obligatoire.");
     }
@@ -248,9 +250,12 @@ public class UtilisateursController(ErpDbContext db, Droits droits) : Controller
         if (u == null) return NotFound();
         if (u.Login == User.Identity?.Name && u.Role == RoleUtilisateur.Admin && (s.Role != RoleUtilisateur.Admin || !s.Actif))
             throw new ErreurMetier("Vous ne pouvez pas retirer vos propres droits d'administrateur.");
+        var moi = u.Login == User.Identity?.Name;
         await Appliquer(u, s);
         await db.SaveChangesAsync();
         await AffecterCaisses(u.Id, s.Caisses);
+        // Son propre mot de passe changé ici : les autres sessions sont fermées, celle-ci est renouvelée
+        if (moi && !string.IsNullOrEmpty(s.MotDePasse)) await SessionConnexion.Ouvrir(HttpContext, u, false);
         return NoContent();
     }
 }

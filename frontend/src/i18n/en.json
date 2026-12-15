@@ -7532,5 +7532,15 @@
   "« {0} » est un compte administrateur : il ne peut pas servir d'accès à l'espace employé. Choisissez un autre identifiant.": "“{0}” is an administrator account: it cannot be used for employee space access. Choose another login.",
   "Un compte « {0} » existe déjà : choisissez un autre identifiant, ou demandez à un administrateur de le relier.": "An account “{0}” already exists: choose another login, or ask an administrator to link it.",
   "Le compte « {0} » a des droits sur l'ERP : réactivez-le ou changez son mot de passe depuis Paramétrage › Utilisateurs.": "Account “{0}” has ERP rights: reactivate it or change its password from Settings › Users.",
-  "Le compte « {0} » a des droits sur l'ERP : changez son mot de passe depuis Paramétrage › Utilisateurs.": "Account “{0}” has ERP rights: change its password from Settings › Users."
+  "Le compte « {0} » a des droits sur l'ERP : changez son mot de passe depuis Paramétrage › Utilisateurs.": "Account “{0}” has ERP rights: change its password from Settings › Users.",
+  "Votre mot de passe est provisoire : choisissez un mot de passe personnel pour continuer.": "Your password is temporary: choose a personal password to continue.",
+  "Nouveau mot de passe (8 caractères minimum)": "New password (at least 8 characters)",
+  "Confirmation": "Confirmation",
+  "Changer le mot de passe": "Change password",
+  "Se déconnecter": "Sign out",
+  "Le changement a échoué. Veuillez réessayer.": "The change failed. Please try again.",
+  "Changez votre mot de passe avant de continuer.": "Change your password before continuing.",
+  "Choisissez un nouveau mot de passe, différent de l'actuel et du mot de passe initial.": "Choose a new password, different from the current one and from the initial password.",
+  "Trop de tentatives de connexion : réessayez dans {0} min.": "Too many sign-in attempts: try again in {0} min.",
+  "Trop de tentatives : réessayez dans {0} min.": "Too many attempts: try again in {0} min."
 }
