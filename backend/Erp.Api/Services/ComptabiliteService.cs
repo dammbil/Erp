@@ -270,7 +270,7 @@ public class ComptabiliteService(ErpDbContext db, Droits droits, AccesDepots acc
     }
 
     // ------------------------------------------------------------------ Comptabilisation automatique
-    public static readonly string[] SourcesAuto = ["ventes", "achats", "reglements", "paiements", "paie", "pos", "bordereaux"];
+    public static readonly string[] SourcesAuto = ["ventes", "achats", "reglements", "paiements", "paie", "pos", "bordereaux", "ordres"];
 
     /// <summary>Pièces de la période pas encore comptabilisées, par source.</summary>
     public async Task<object> AComptabiliser(DateOnly du, DateOnly au)
@@ -291,6 +291,8 @@ public class ComptabiliteService(ErpDbContext db, Droits droits, AccesDepots acc
             Reglements = rg.Count(id => !set.Contains($"RG:{id}")), Paiements = pf.Count(id => !set.Contains($"PF:{id}")),
             Paie = mois.Count(m => !set.Contains($"PAIE:{m.Annee}-{m.Mois:00}")), Pos = pos.Count(x => !set.Contains($"POS:{x.Date:yyyyMMdd}:{x.DepotId}")),
             Bordereaux = (await PiecesBordereaux(du, au)).Count(c => !set.Contains(c.Cle)),
+            Ordres = (await db.OrdresPaiement.AsNoTracking().Where(o => o.Statut == StatutOrdrePaiement.Paye && o.PayeLe >= du && o.PayeLe <= au).Select(o => o.Id).ToListAsync())
+                .Count(id => !set.Contains($"OP:{id}")),
             Brouillards = await db.Ecritures.CountAsync(e => e.Statut == StatutEcriture.Brouillard),
         };
     }
@@ -364,7 +366,32 @@ public class ComptabiliteService(ErpDbContext db, Droits droits, AccesDepots acc
                     "IMP" => ImpayeCheque(x.Id, false, k),
                     _ => ImpayeCheque(x.Id, true, k),
                 });
+        if (sources.Contains("ordres"))
+        {
+            var os = await db.OrdresPaiement.AsNoTracking().Include(o => o.Caisse).Include(o => o.CompteBanque)
+                .Where(o => o.Statut == StatutOrdrePaiement.Paye && o.PayeLe >= s.Du && o.PayeLe <= s.Au).OrderBy(o => o.PayeLe).ThenBy(o => o.Id).ToListAsync();
+            foreach (var o in os) await Generer($"OP:{o.Id}", () => Ordre(o, k));
+        }
         return new { Creees = creees, Erreurs = erreurs.Distinct().Take(50).ToList() };
+    }
+
+    /// <summary>Ordre de paiement exécuté : débit selon l'origine (avances au personnel, rémunérations dues, compte de l'ordre), crédit caisse ou banque.</summary>
+    async Task<EcritureComptable?> Ordre(OrdrePaiement o, ParametresComptables k)
+    {
+        var debit = Renseigne(o.CompteComptable) ?? o.Origine switch
+        {
+            OrigineOrdrePaiement.Avance or OrigineOrdrePaiement.Pret => k.PersonnelAvances,
+            OrigineOrdrePaiement.Salaire or OrigineOrdrePaiement.DemandeEmploye => k.PersonnelRemunerations,
+            _ => throw new ErreurMetier($"Ordre de paiement {o.Numero} : indiquez le compte à débiter (ordre divers sans compte comptable)."),
+        };
+        var especes = o.Mode == ModeOrdrePaiement.Especes;
+        var credit = especes ? Renseigne(o.Caisse?.CompteComptable) ?? k.Caisse : Renseigne(o.CompteBanque?.CompteComptable) ?? k.Banque;
+        var lib = $"{o.Numero} — {o.Beneficiaire} — {o.Motif}";
+        if (lib.Length > 200) lib = lib[..200];
+        var lignes = new List<LigneEcriture>();
+        ComptaCalculs.Ajouter(lignes, debit, o.Montant, lib);
+        ComptaCalculs.Ajouter(lignes, credit, -o.Montant, lib);
+        return await Construire(especes ? "CA" : "BQ", o.PayeLe!.Value, lib, o.Reference ?? o.Numero, lignes, "OrdrePaiement", o.Id, $"OP:{o.Id}");
     }
 
     // ---- Bordereaux de remise : crédit en banque, chèques impayés, représentations

@@ -28,6 +28,8 @@ import { ImmoTableauDeBord, ImmoRegistre, ImmoFiche, ImmoForm, ImmoAchats, ImmoS
 import PrintEtiquettesImmo from "./print/PrintEtiquettesImmo";
 import { ParcTableauDeBord, ParcVehicules, ParcVehicule, ParcVehiculeForm, ParcCarburant, ParcEcheances, ParcSinistres, ParcSinistre, ParcDepenses, ParcReservations, ParcConducteurs, ParcCouts } from "./pages/Parc";
 import PrintOrdreTravail from "./print/PrintOrdreTravail";
+import PrintOrdrePaiement from "./print/PrintOrdrePaiement";
+import OrdresPaiement from "./pages/OrdresPaiement";
 import Assistant, { BulleAssistant } from "./pages/Assistant";
 import SelectRecherche from "./components/SelectRecherche";
 import { ComptaTableau, ComptaEcritures, ComptaGrandLivre, ComptaBalance, ComptaEtats, ComptaTva, ComptaPlan, ComptaAuxiliaires, ComptaAffectations } from "./pages/Comptabilite";
@@ -146,6 +148,7 @@ const MENU: ModuleMenu[] = [
   { id: "tresorerie", titre: "Encaissement & décaissement", icone: "encaissements", sections: [
     { titre: "Encaissements clients", liens: [["/reglements", "Règlements"], ["/traites", "Traites"], ["/bordereaux/cheques", "Bordereaux de chèques"], ["/bordereaux/traites", "Bordereaux de traites"], ["/bordereaux/cheques/impayes", "Chèques impayés"], ["/bordereaux/traites/impayes", "Traites impayées"]] },
     { titre: "Décaissements fournisseurs", liens: [["/achats/paiements", "Paiements fournisseurs"], ["/achats/echeancier", "Échéancier fournisseurs"], ["/achats/releve", "Relevé fournisseur"], ["/achats/dettes", "Dettes fournisseurs"]] },
+    { titre: "Ordres de paiement", liens: [["/tresorerie/ordres-paiement", "Ordres de paiement (avances, salaires, divers)"]] },
     { titre: "Caisse", liens: [["/caisse", "Caisses et soldes"], ["/caisse/sessions-pos", "Sessions POS à réceptionner"], ["/caisse/journal", "Journal de caisse"], ["/caisse/transferts", "Transferts caisse / banque"], ["/caisse/clotures", "Clôtures de caisse"]] },
     { titre: "Banque", liens: [["/banque", "Comptes bancaires et soldes"], ["/banque/releve", "Relevé bancaire"]] },
     { titre: "Retenues à la source", liens: [["/reglements/retenues", "Retenues subies (clients)"], ["/achats/certificats", "Certificats de retenue"], ["/achats/tej", "Dépôts TEJ"], ["/achats/declaration-retenues", "Déclaration des retenues"]] }] },
@@ -432,6 +435,7 @@ export default function App() {
         <Route path="/impression/rh/retenue/:id" element={<PrintPaie />} />
         <Route path="/impression/rh/sanction/:id" element={<PrintSanction />} />
         <Route path="/impression/gmao/ordre/:id" element={<PrintOrdreTravail />} />
+        <Route path="/impression/ordre-paiement/:id" element={<PrintOrdrePaiement />} />
         <Route path="/impression/immobilisations/etiquettes" element={<PrintEtiquettesImmo />} />
         <Route path="/impression/rh/:type/:id" element={<PrintRh />} />
         <Route path="/impression/etiquettes" element={<PrintEtiquettes />} />
@@ -606,6 +610,7 @@ export default function App() {
                 <Route path="/pos/sessions" element={<SessionsPos />} />
                 <Route path="/caisse/sessions-pos" element={<Navigate to="/pos/sessions?vue=a-recevoir" replace />} />
                 <Route path="/caisse" element={<Caisses />} />
+                <Route path="/tresorerie/ordres-paiement" element={<OrdresPaiement />} />
                 <Route path="/banque" element={<ComptesBancaires />} />
                 <Route path="/fabrication/ordres" element={<OrdresFabrication />} />
                 <Route path="/fabrication/ordres/nouveau" element={<NouvelOrdre />} />

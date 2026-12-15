@@ -54,6 +54,7 @@ public class SequenceService(ErpDbContext db)
         "INI" => n => db.InventairesImmobilisations.AnyAsync(x => x.Numero == n),
         "SIN" => n => db.SinistresVehicule.AnyAsync(x => x.Numero == n),
         "RSV" => n => db.ReservationsVehicule.AnyAsync(x => x.Numero == n),
+        "OPA" => n => db.OrdresPaiement.AnyAsync(x => x.Numero == n),
         "OTM" => n => db.OrdresTravail.AnyAsync(x => x.Numero == n),
         _ => null,
     };

@@ -251,6 +251,7 @@ public static class Seed
             new Sequence { Code = "INI", Libelle = "Inventaires physiques des immobilisations", Prefixe = "II" },
             new Sequence { Code = "SIN", Libelle = "Sinistres du parc automobile", Prefixe = "SN" },
             new Sequence { Code = "RSV", Libelle = "Réservations de véhicules", Prefixe = "RV" },
+            new Sequence { Code = "OPA", Libelle = "Ordres de paiement", Prefixe = "OP" },
             Code("TIE", "Tiers (code unique client / fournisseur / prospect)", "T", "{P}{N:5}"),
             Code("CLI", "Clients", "C", "{P}{N:5}"),
             Code("PRO", "Prospects", "P", "{P}{N:5}"),
@@ -428,14 +429,14 @@ public static class Seed
         {
             Modules.RhPaie => "L",
             Modules.Utilisateurs or Modules.Reprise => "",
-            Modules.Reglements or Modules.FacturesFournisseurs or Modules.PaiementsFournisseurs or Modules.Caisse or Modules.Banque
+            Modules.Reglements or Modules.FacturesFournisseurs or Modules.PaiementsFournisseurs or Modules.Caisse or Modules.Banque or Modules.OrdresPaiement
                 or Modules.BordereauxCheques or Modules.BordereauxTraites or Modules.Comptabilite or Modules.Immobilisations => "LCMS",
             Modules.Tej => "LCM", Modules.Efacture => "LM", Modules.Communication => "LC", _ => "L",
         },
         "Consultation" => m.Groupe == "Administration" || m.Code == Modules.RhPaie ? "" : "L",
         "Responsable RH" => m.Code switch
         {
-            Modules.Rh or Modules.RhPresence or Modules.RhConges or Modules.RhPaie => "LCMS", Modules.TableauDeBord => "L", _ => "",
+            Modules.Rh or Modules.RhPresence or Modules.RhConges or Modules.RhPaie => "LCMS", Modules.TableauDeBord or Modules.OrdresPaiement => "L", _ => "",
         },
         "Chef d'équipe (présence)" => m.Code switch
         {
@@ -462,7 +463,7 @@ public static class Seed
         },
         "Trésorier" => m.Code switch
         {
-            Modules.Banque or Modules.Caisse or Modules.Reglements or Modules.BordereauxCheques or Modules.BordereauxTraites or Modules.PaiementsFournisseurs => "LCMS",
+            Modules.Banque or Modules.Caisse or Modules.Reglements or Modules.BordereauxCheques or Modules.BordereauxTraites or Modules.PaiementsFournisseurs or Modules.OrdresPaiement => "LCMS",
             Modules.TableauDeBord or Modules.Tiers or Modules.Factures or Modules.FacturesFournisseurs => "L", _ => "",
         },
         "Responsable des immobilisations" => m.Code switch

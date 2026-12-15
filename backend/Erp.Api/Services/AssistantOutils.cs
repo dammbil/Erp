@@ -909,6 +909,20 @@ public class AssistantOutils(ErpDbContext db, AccesDepots acces, Droits droits, 
         if (await db.Parametres.AsNoTracking().Select(p => p.CaisseActive).FirstAsync())
             await Si(Modules.Caisse, T("Caisses au-delà de leur plafond"), async () =>
                 (await db.Caisses.AsNoTracking().CountAsync(c => c.Actif && c.Plafond > 0 && c.SoldeOuverture + (db.MouvementsCaisse.Where(m => m.CaisseId == c.Id).Sum(m => (decimal?)m.Montant) ?? 0) > c.Plafond), null));
+        if (await droits.Peut(Modules.OrdresPaiement, ActionDroit.Modifier))
+        {
+            var login = acces.Login;
+            var uid = await db.Utilisateurs.AsNoTracking().Where(u => u.Login == login).Select(u => u.Id).FirstOrDefaultAsync();
+            var mesCaisses = await db.Caisses.AsNoTracking().Where(c => c.ResponsableId == uid || db.CaissesUtilisateurs.Any(u => u.CaisseId == c.Id && u.UtilisateurId == uid))
+                .Select(c => c.Id).ToListAsync();
+            var tout = await droits.EstAdmin();
+            await Si(Modules.OrdresPaiement, T("Ordres de paiement à régler (avances, salaires, divers)"), async () =>
+            {
+                var q = db.OrdresPaiement.AsNoTracking().Where(o => o.Statut == StatutOrdrePaiement.APayer
+                    && (tout || o.Mode != ModeOrdrePaiement.Especes || (o.CaisseId != null && mesCaisses.Contains(o.CaisseId.Value))));
+                return (await q.CountAsync(), await q.SumAsync(o => (decimal?)o.Montant));
+            });
+        }
         if (await db.Parametres.AsNoTracking().Select(p => p.ParcActive).FirstAsync())
         {
             var limite = auj.AddDays(await db.Parametres.AsNoTracking().Select(p => p.ParcAlerteJours).FirstAsync());

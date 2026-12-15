@@ -5,8 +5,12 @@ import { BadgeRecto, BadgeVerso } from "../components/BadgeEmploye";
 import { date, money } from "../format";
 import { Badge, Erreur, Field, Info, Modal, PageHeader, action, bind, useLoad } from "../ui";
 import { STATUTS_DEMANDE, TYPES_DEMANDE } from "./EspaceEmploye";
+import { ChoixDestination, EtatOrdre, TransmettrePaiement, contexteOrdres, modeSalaire } from "../components/OrdrePaiement";
 
 const ceMois = () => { const d = new Date(); d.setMonth(d.getMonth() + 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`; };
+
+/** Pas d'ordre de paiement en cours ou payé (aucun, rejeté ou annulé) : un nouvel ordre peut être transmis. */
+const sansOrdre = (d: any) => !d.ordre || d.ordre.statut === "Rejete" || d.ordre.statut === "Annule";
 
 // ====================================================================== Demandes des employés (traitement RH)
 export function DemandesEmployes() {
@@ -15,6 +19,7 @@ export function DemandesEmployes() {
   const compteur = useLoad<any>("/rh/demandes-employes/compteur", [data]).data;
   const [d, setD] = useState<any>(null);
   const [pret, setPret] = useState<any>(null);
+  const [paiement, setPaiement] = useState<any>(null);
   const [err, setErr] = useState<string | null>(null);
   const traiter = (statut: string) => action(() => api.post(`/rh/demandes-employes/${d.id}/traiter`, { statut, reponse: d.reponse }), setErr)
     .then((r) => { if (r) { setD(null); reload(); } });
@@ -40,7 +45,7 @@ export function DemandesEmployes() {
               <td><Link to={`/rh/employes/${x.employeId}`} onClick={(e) => e.stopPropagation()}>{x.employe}</Link> <small className="aide">{x.matricule}</small></td>
               <td>{TYPES_DEMANDE[x.type]}</td><td>{x.objet}{x.details && <div className="aide tronque" style={{ maxWidth: 320 }}>{x.details}</div>}</td>
               <td className="num">{x.montant != null ? money(x.montant) : ""}</td>
-              <td><Badge statut={STATUTS_DEMANDE[x.statut][0]} libelle={STATUTS_DEMANDE[x.statut][1]} /></td><td>{x.reponse}</td>
+              <td><Badge statut={STATUTS_DEMANDE[x.statut][0]} libelle={STATUTS_DEMANDE[x.statut][1]} />{x.ordre && <div><EtatOrdre o={x.ordre} court /></div>}</td><td>{x.reponse}</td>
             </tr>
           ))}
           {data?.length === 0 && <tr><td colSpan={8} className="vide">Aucune demande à traiter.</td></tr>}
@@ -57,9 +62,15 @@ export function DemandesEmployes() {
             {(d.type === "AttestationSalaire" || d.type === "CopieBulletin") && <Link className="btn" to={`/rh/employes/${d.employeId}`}>Fiche employé › Paie</Link>}
             {d.type === "ModificationDonnees" && <Link className="btn" to={`/rh/employes/${d.employeId}`}>Modifier la fiche employé</Link>}
             {(d.type === "Avance" || d.type === "Pret") && !d.pretSalarieId && d.statut !== "Refusee" &&
-              <button className="btn d-modifier" onClick={() => setPret({ montant: d.montant, mensualite: d.mensualites ? Math.ceil((d.montant / d.mensualites) * 1000) / 1000 : d.montant, debut: ceMois(), motif: `Demande ${d.numero}` })}>Accorder (créer l'avance)</button>}
+              <button className="btn d-modifier" onClick={() => setPret({ montant: d.montant, mensualite: d.mensualites ? Math.ceil((d.montant / d.mensualites) * 1000) / 1000 : d.montant, debut: ceMois(), motif: `Demande ${d.numero}`,
+                transmettre: true, destination: { mode: modeSalaire(d.modeSalaire), dateSouhaitee: new Date().toISOString().slice(0, 10) } })}>Accorder (créer l'avance)</button>}
             {d.pretSalarieId && <Link className="btn" to="/paie/prets">Voir l'avance / le prêt créé</Link>}
+            {sansOrdre(d) && d.pretSalarieId && <button className="btn primaire d-modifier" onClick={() => setPaiement({ pretSalarieId: d.pretSalarieId, montant: d.pretMontant ?? d.montant })}>Transmettre le paiement</button>}
+            {sansOrdre(d) && !d.pretSalarieId && d.type !== "Avance" && d.type !== "Pret" && d.montant > 0 && d.statut !== "Refusee" &&
+              <button className="btn d-modifier" onClick={() => setPaiement({ demandeEmployeId: d.id, montant: d.montant })}>Ordre de paiement</button>}
           </div>
+          {d.ordre && <div className="carte" style={{ marginTop: 6 }}><b>Paiement : </b><EtatOrdre o={d.ordre} />
+            {d.ordre.statut === "APayer" && <span className="aide"> — en attente d'exécution par la caisse / la banque</span>}</div>}
           <Field label="Réponse à l'employé" large><textarea rows={3} value={d.reponse ?? ""} onChange={(e) => setD({ ...d, reponse: e.target.value })}
             placeholder="Ex. : attestation disponible au bureau RH à partir de demain" /></Field>
           {d.traitePar && <p className="aide">Traité par {d.traitePar} le {date(d.traiteLe?.slice(0, 10))}</p>}
@@ -70,6 +81,9 @@ export function DemandesEmployes() {
           </div>}
         </Modal>
       )}
+      {paiement && d && <TransmettrePaiement origine={paiement.demandeEmployeId ? { demandeEmployeId: paiement.demandeEmployeId } : { pretSalarieId: paiement.pretSalarieId }}
+        montant={paiement.montant} beneficiaire={d.employe} mode={d.modeSalaire} montantModifiable={!!paiement.demandeEmployeId}
+        onClose={() => setPaiement(null)} onOk={() => { setPaiement(null); setD(null); reload(); }} />}
       {pret && (
         <Modal titre="Accorder l'avance / le prêt" onClose={() => setPret(null)}>
           <Erreur msg={err} />
@@ -79,9 +93,12 @@ export function DemandesEmployes() {
             <Field label="Première retenue"><input type="month" value={pret.debut} onChange={(e) => setPret({ ...pret, debut: e.target.value })} /></Field>
             <Field label="Motif"><input {...bind(pret, setPret).text("motif")} /></Field>
           </div>
+          <p className="case-ligne"><label><input type="checkbox" checked={pret.transmettre} onChange={(e) => setPret({ ...pret, transmettre: e.target.checked })} /> <b>Transmettre l'ordre de paiement à la caisse / la banque</b></label></p>
+          {pret.transmettre && <ChoixDestination v={pret.destination} onChange={(x) => setPret({ ...pret, destination: x })} />}
           <div className="modal-actions"><button className="btn primaire" onClick={() =>
-            action(() => api.post(`/rh/demandes-employes/${d.id}/pret`, { ...pret, debutRetenue: Number(pret.debut.replace("-", "")) }), setErr)
-              .then((r) => { if (r) { setPret(null); setD(null); reload(); } })}>Créer l'avance et clore la demande</button></div>
+            action(() => api.post(`/rh/demandes-employes/${d.id}/pret`, { montant: pret.montant, mensualite: pret.mensualite, motif: pret.motif,
+              debutRetenue: Number(pret.debut.replace("-", "")), paiement: pret.transmettre ? pret.destination : null }), setErr)
+              .then((r) => { if (r) { contexteOrdres(true); setPret(null); setD(null); reload(); } })}>{pret.transmettre ? "Créer l'avance et transmettre le paiement" : "Créer l'avance et clore la demande"}</button></div>
         </Modal>
       )}
     </>

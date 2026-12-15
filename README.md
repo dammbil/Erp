@@ -353,6 +353,12 @@ validation en mouvements d'écart.
 - **Caisse** (activable) : caisses avec titulaire et utilisateurs, plafond, entrées / sorties diverses, transferts caisse ↔ banque ↔ caisse,
   **clôture** avec billetage et écart, verrouillage des mouvements arrêtés.
 - **Comptes bancaires** : solde initial, découvert, écritures automatiques (versements, remises créditées), relevé avec **pointage**.
+- **Ordres de paiement** (avances, prêts, salaires, demandes des employés, divers) : le service demandeur (paie, RH) transmet une
+  demande de règlement à **une caisse précise** (espèces) ou à **un compte bancaire** (virement, chèque), avec date souhaitée et note.
+  Le caissier ou le trésorier l'**exécute** (sortie de caisse contrôlée par le solde, ou écriture bancaire avec n° de chèque / référence),
+  à l'unité ou en lot, ou la **rejette** avec un motif renvoyé au demandeur. Le paiement met à jour l'origine (avance versée, bulletin payé,
+  demande traitée) ; un paiement erroné s'annule tant qu'il n'est pas comptabilisé. Impression du **bon de décaissement** ou de l'ordre
+  de paiement (montant en lettres, signatures) ; comptabilisation automatique (421 / 425 ou compte de l'ordre, au crédit caisse ou banque).
 - **TEJ** (activable, Tunisie) : certificats ventilés par opération, fichier XML mensuel `DeclarationsRS` contrôlé par `teif/TEJ.xsd`,
   suivi du dépôt. Chaque taux de retenue porte son **code d'opération TEJ** ; validez avec le XSD officiel avant le premier dépôt.
 
@@ -488,6 +494,9 @@ Les colonnes d'état de l'export (cumuls, VNC, statut, affectation…) et les fe
   ordre de virement, exports.
 - **Historique des salaires** avec rappels automatiques ; **cessions et saisies** (quotité cessible, net protégé) ;
   **prêts et avances** avec échéancier ; mises à pied ; **simulateur net ↔ brut**.
+- **Paiement des avances et des salaires par ordre de paiement** : à l'accord d'une avance (demande de l'employé ou saisie en paie),
+  choix du mode (espèces, virement, chèque) et de la caisse ou du compte ; « Transmettre le paiement des salaires » crée les ordres des
+  bulletins validés (salariés payés en espèces → caisse, virement / chèque → compte). Le bulletin passe payé à l'exécution par la trésorerie.
 
 ### 5.12 Comptabilité générale (activable)
 
