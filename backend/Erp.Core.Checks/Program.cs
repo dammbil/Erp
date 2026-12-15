@@ -1055,5 +1055,34 @@ Eq(75m, StockCalculs.NouveauCmup(1, 100, 2, 62.5m), "CMUP exact : 1 × 100 + 2 �
     Eq("333.333,333.333,333.334", string.Join(",", ImmoCalculs.Repartir(1000, 3).Select(x => x.ToString(System.Globalization.CultureInfo.InvariantCulture))), "Immo : répartition d'une facture en 3 biens");
     Eq(1000m, ImmoCalculs.Dotation(lin, new DateOnly(2026, 12, 31), ImmoCalculs.Cumul(lin, new DateOnly(2026, 12, 31)) - 1000), "Immo : dotation = cumul théorique − déjà comptabilisé");
 }
+// ---- Modèles Word (documents RH)
+{
+    var modele = ModeleWord.Creer([
+        new("ATTESTATION DE TRAVAIL", Titre: true),
+        new("Nous attestons que {{Employé.Nom complet}} ({{employe.matricule}}) est employé depuis le {{employe.date_embauche}}.\nFait à {{societe.ville}}."),
+        new("", Tableau: [["Rubrique", "Gain"], ["{{ligne.libelle}}", "{{ligne.gain}}"], ["Net", "{{bulletin.net}}"]]),
+        new("Champ inconnu : {{inconnu}}"),
+    ]);
+    Eq("employe_nom_complet,employe_matricule,employe_date_embauche,societe_ville,ligne_libelle,ligne_gain,bulletin_net,inconnu",
+        string.Join(",", ModeleWord.Champs(modele)), "Word : champs du modèle");
+    var vals = new Dictionary<string, string?> { ["employe_nom_complet"] = "Sonia Ben Ali", ["employe_matricule"] = "E0002", ["employe_date_embauche"] = "01/02/2020",
+        ["societe_ville"] = "Tunis\nLac 2", ["bulletin_net"] = "1 250,000" };
+    var lignes = new Dictionary<string, List<Dictionary<string, string?>>> { ["ligne"] = [new() { ["ligne.libelle"] = "Salaire de base", ["ligne.gain"] = "1 400,000" }, new() { ["ligne.libelle"] = "Prime", ["ligne.gain"] = "100,000" }] };
+    var txt = ModeleWord.Texte(ModeleWord.Fusionner(modele, k => vals.TryGetValue(k, out var v) ? v : null, lignes));
+    Eq(true, txt.Contains("Nous attestons que Sonia Ben Ali (E0002) est employé depuis le 01/02/2020."), "Word : champs remplacés");
+    Eq(true, txt.Contains("Fait à Tunis\nLac 2."), "Word : valeur sur deux lignes");
+    Eq(true, txt.Contains("Salaire de base\n1 400,000\nPrime\n100,000\nNet\n1 250,000"), "Word : ligne de tableau répétée");
+    Eq(true, txt.Contains("{{inconnu}}"), "Word : champ inconnu laissé visible");
+    // Texte découpé par Word en plusieurs morceaux et champ de publipostage
+    var w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+    var corps = """<w:document xmlns:w="W_NS"><w:body><w:p><w:r><w:rPr><w:b/></w:rPr><w:t>Bonjour {{emp</w:t></w:r><w:r><w:t>loye.pre</w:t></w:r><w:r><w:t>nom}} !</w:t></w:r></w:p><w:p><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> MERGEFIELD employe_nom \* MERGEFORMAT </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>«employe_nom»</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r><w:r><w:t> / </w:t></w:r><w:fldSimple w:instr=" MERGEFIELD Matricule "><w:r><w:t>«Matricule»</w:t></w:r></w:fldSimple></w:p></w:body></w:document>""".Replace("W_NS", w);
+    var ms = new MemoryStream();
+    using (var z = new System.IO.Compression.ZipArchive(ms, System.IO.Compression.ZipArchiveMode.Create, true))
+    using (var sw = new StreamWriter(z.CreateEntry("word/document.xml").Open())) sw.Write(corps);
+    var v2 = new Dictionary<string, string?> { ["employe_prenom"] = "Sonia", ["employe_nom"] = "Ben Ali", ["matricule"] = "E0002" };
+    Eq("Bonjour Sonia !\nBen Ali / E0002", ModeleWord.Texte(ModeleWord.Fusionner(ms.ToArray(), k => v2.TryGetValue(k, out var v) ? v : null)), "Word : morceaux et publipostage");
+    try { ModeleWord.Champs([1, 2, 3]); Eq("erreur", "aucune", "Word : fichier non docx refusé"); }
+    catch (ErreurModeleWord) { Eq(1, 1, "Word : fichier non docx refusé"); }
+}
 Console.WriteLine(echecs == 0 ? "\nTous les contrôles passent." : $"\n{echecs} échec(s).");
 return echecs == 0 ? 0 : 1;

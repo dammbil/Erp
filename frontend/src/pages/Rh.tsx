@@ -9,6 +9,7 @@ import { AccesEspaceEmploye, ParamEspaceBadge } from "./RhEspace";
 import { addDays, date, duree, money, today } from "../format";
 import { Badge, Erreur, Field, Info, Modal, Options, PageHeader, action, bind, useListes, useLoad } from "../ui";
 import { locale } from "../i18n";
+import { DocumentsWord, ModelesDocumentsRh } from "./RhModeles";
 
 // ====================================================================== Libellés communs
 export const TYPES_CONTRAT: Record<string, string> = {
@@ -392,6 +393,7 @@ export function FicheEmploye() {
                 <a className="btn" href={`/impression/rh/attestation/${id}`} target="_blank" rel="noreferrer">Attestation de travail</a>
                 <a className="btn" href={`/impression/rh/certificat/${id}`} target="_blank" rel="noreferrer">Certificat de travail</a>
                 <a className="btn" href={`/impression/rh/fiche/${id}`} target="_blank" rel="noreferrer">Fiche individuelle</a>
+                <DocumentsWord types={["Attestation", "Certificat", "FicheIndividuelle", "Contrat", "Autre"]} chemin={`employe/${id}`} />
               </div>
               <PiecesJointes entite="Employe" id={Number(id)} />
               <div className="aide">CIN, diplômes, certificats médicaux, RIB, photos d'identité… (PDF ou images, 10 Mo par fichier).</div>
@@ -692,6 +694,7 @@ function ContratModal({ contrat, onClose, onOk, choisirEmploye }: { contrat: any
       {c.id && <PiecesJointes entite="ContratTravail" id={c.id} />}
       <div className="modal-actions">
         {c.id && <a className="btn" href={`/impression/rh/contrat/${c.id}`} target="_blank" rel="noreferrer">Imprimer</a>}
+        {c.id && <DocumentsWord types={["Contrat"]} chemin={`contrat/${c.id}`} />}
         {c.id && brouillon && <button className="btn d-supprimer" onClick={() => action(() => api.del(`/rh/contrats/${c.id}`), setErr, "Supprimer ce brouillon ?").then(onOk)}>Supprimer</button>}
         {c.statut === "Actif" && <button className="btn d-modifier" onClick={() => setRupture({ date: today(), motif: "", preavisJours: c.preavisJours, sortieEmploye: true })}>Rompre</button>}
         {c.statut === "Actif" && c.dateFin && <button className="btn d-modifier" onClick={() => action(() => api.post(`/rh/contrats/${c.id}/terminer`), setErr, "Marquer le contrat comme terminé (échu) ?").then((r) => r && onOk())}>Terminer</button>}
@@ -726,13 +729,14 @@ function ContratModal({ contrat, onClose, onOk, choisirEmploye }: { contrat: any
 // ====================================================================== Paramètres RH (fiche employeur et référentiels)
 export function ParametresRh() {
   const [onglet, setOnglet] = useState("employeur");
-  const onglets: [string, string][] = [["employeur", "Fiche employeur"], ["regles", "Règles de présence et congés"], ["services", "Services"], ["fonctions", "Fonctions"], ["absences", "Types d'absence"], ["espace", "Espace employé"], ["badge", "Badge"]];
+  const onglets: [string, string][] = [["employeur", "Fiche employeur"], ["regles", "Règles de présence et congés"], ["services", "Services"], ["fonctions", "Fonctions"], ["absences", "Types d'absence"], ["espace", "Espace employé"], ["badge", "Badge"], ["documents", "Modèles de documents"]];
   return (
     <>
       <PageHeader titre="Paramètres RH" />
       <div className="onglets">{onglets.map(([k, l]) => <button key={k} className={onglet === k ? "actif" : ""} onClick={() => setOnglet(k)}>{l}</button>)}</div>
       {(onglet === "employeur" || onglet === "regles") && <FicheEmployeur regles={onglet === "regles"} />}
       {(onglet === "espace" || onglet === "badge") && <ParamEspaceBadge key={onglet} onglet={onglet} />}
+      {onglet === "documents" && <ModelesDocumentsRh />}
       {onglet === "services" && <Referentiel url="/rh/services" titre="Services / départements" champs={[{ k: "code", l: "Code" }, { k: "libelle", l: "Libellé" }, { k: "lieu", l: "Lieu / site" }, { k: "actif", l: "Actif", t: "check" }]}
         avecResponsable />}
       {onglet === "fonctions" && <Referentiel url="/rh/fonctions" titre="Fonctions / postes" champs={[{ k: "code", l: "Code" }, { k: "libelle", l: "Libellé" }, { k: "categorie", l: "Catégorie" }, { k: "description", l: "Description (fiche de poste)", t: "area" }, { k: "actif", l: "Actif", t: "check" }]} />}

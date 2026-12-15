@@ -98,6 +98,7 @@ nano .env        # changer au minimum POSTGRES_PASSWORD et ERP_ADMIN_PASSWORD
 | `ERP_PORT` | Port d'accès à l'application | `8090` |
 | `ERP_SYSLOG_PORT` | Port UDP de réception syslog (supervision GMAO) | `5514` |
 | `EINVOICE_SIGN_COMMAND` | Outil externe de signature XAdES (El Fatoora), `{input}` `{output}` | vide |
+| `ERP_PDF` | `true` : installe LibreOffice dans l'image pour éditer les modèles de documents RH en PDF (`docker compose up -d --build`) | `false` |
 
 **Étape 3 — Démarrer**
 
@@ -469,6 +470,14 @@ Les colonnes d'état de l'export (cumuls, VNC, statut, affectation…) et les fe
 - **Présence** calculée (retards, heures sup., nuit, absences, congés, fériés), validation journalière, clôture mensuelle.
 - **Congés et absences** avec soldes ; **heures supplémentaires** approuvées ; **sanctions disciplinaires** avec convocation et notification.
 - **Badges** employés (CR80, photo, QR, recto-verso) ; **espace employé** (solde, présence, demandes, bulletins, badge).
+- **Modèles de documents Word** (Paramètres RH › Modèles de documents) : import de vos propres modèles `.docx` pour l'attestation
+  et le certificat de travail, la fiche individuelle, le contrat, le bulletin de paie, les lettres de sanction, le certificat de retenue
+  et tout autre document. Les champs s'écrivent entre doubles accolades (`{{employe.nom_complet}}`, `{{contrat.date_debut}}`,
+  `{{bulletin.net}}`…) ou en champs de publipostage Word (MERGEFIELD) ; une ligne de tableau contenant `{{ligne.…}}` (rubriques du
+  bulletin) ou `{{mois.…}}` (certificat de retenue) est répétée. Mise en page, logo, en-têtes et pieds du modèle sont conservés.
+  Un modèle d'exemple par document et la liste des champs (copie en un clic) sont fournis ; à l'import, les champs inconnus sont signalés.
+  Le document rempli se télécharge en Word depuis la fiche employé (onglet Documents), le contrat, le bulletin, la sanction ou le
+  récapitulatif annuel ; en **PDF** si LibreOffice est installé sur le serveur (chemin réglable par la variable `ERP_SOFFICE`).
 
 ### 5.11 Paie (activable, avec Ressources humaines)
 

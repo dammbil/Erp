@@ -18,6 +18,10 @@ RUN dotnet publish Erp.Api/Erp.Api.csproj -c Release -o /out --no-restore
 FROM mcr.microsoft.com/dotnet/aspnet:10.0
 # libgssapi : chargée par Npgsql (authentification Kerberos) — évite l'avertissement au démarrage
 RUN apt-get update && apt-get install -y --no-install-recommends libgssapi-krb5-2 && rm -rf /var/lib/apt/lists/*
+# Documents RH en PDF (modèles Word) : LibreOffice, ajouté seulement si ERP_PDF=true (image plus lourde d'environ 400 Mo)
+ARG ERP_PDF=false
+RUN if [ "$ERP_PDF" = "true" ]; then apt-get update && apt-get install -y --no-install-recommends libreoffice-writer-nogui fonts-dejavu fonts-liberation fonts-noto-core \
+    && rm -rf /var/lib/apt/lists/*; fi
 WORKDIR /app
 COPY --from=api /out ./
 COPY --from=web /web/dist ./wwwroot

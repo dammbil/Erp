@@ -589,3 +589,9 @@ tr.ligne-alerte td { background: #fff4f2; }
 .pave-touches button.efface { color: var(--danger, #c0392b); }
 .pos-timbre { display: flex; justify-content: space-between; font-size: .9rem; color: var(--doux); }
 .pos-pave { padding: 8px 12px; border-top: 1px solid var(--bord); background: var(--surface); }
+
+/* Documents Word depuis les modèles RH */
+.documents-word { display: inline-flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.documents-word select { max-width: 260px; }
+.champ-copie { cursor: pointer; padding: 1px 6px; border-radius: 4px; background: var(--primaire-clair); direction: ltr; unicode-bidi: isolate; }
+.champ-copie:hover { outline: 1px solid var(--primaire-bord); }
