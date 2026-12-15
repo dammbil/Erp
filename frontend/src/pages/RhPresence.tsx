@@ -4,6 +4,7 @@ import { api, qs } from "../api";
 import { addDays, date, duree, isoLocal, today } from "../format";
 import { Badge, Erreur, Field, Info, Modal, Options, PageHeader, Pagination, action, bind, useLoad } from "../ui";
 import { ChoixEmploye, ChoixMois, ChoixService, STATUTS_PRESENCE, TablePresence, hm, nomJour, telecharger } from "./Rh";
+import { locale } from "../i18n";
 
 const SENS: Record<string, string> = { Auto: "Auto", Entree: "Entrée", Sortie: "Sortie", DebutPause: "Début de pause", FinPause: "Fin de pause" };
 const SOURCES: Record<string, string> = { Pointeuse: "Pointeuse", Import: "Import", Manuel: "Manuel", Api: "API", Mobile: "Mobile" };
@@ -88,7 +89,7 @@ export function PlanningRh() {
               {data.jours.map((j: any) => {
                 const d = new Date(j.date + "T00:00:00");
                 return <th key={j.date} className={`${d.getDay() === 0 ? "p-dim" : ""}${j.ferie ? " p-ferie" : ""}${j.date === today() ? " p-auj" : ""}`} title={j.ferie ?? ""}>
-                  {d.toLocaleDateString([], { weekday: "short" })}<br />{d.getDate()}</th>;
+                  {d.toLocaleDateString(locale, { weekday: "short" })}<br />{d.getDate()}</th>;
               })}
               <th className="num">Heures</th>
             </tr></thead>
@@ -347,8 +348,8 @@ export function Pointeuses() {
               <h2>{x.libelle} {!x.actif && <Badge statut="Annule" libelle="inactive" />}</h2>
               <div className="aide">{TYPES_POINTEUSE[x.type]}{x.marque ? ` · ${x.marque}` : ""}{x.modele ? ` ${x.modele}` : ""}</div>
               <div className="aide">{x.numeroSerie && <>SN {x.numeroSerie} · </>}{x.adresseIp && <>{x.adresseIp}:{x.port} · </>}{x.firmware}</div>
-              <p className={enLigne ? "vert" : "aide"}>{x.dernierContact ? `${enLigne ? "● En ligne — " : "Dernier contact : "}${new Date(x.dernierContact).toLocaleString()}` : x.type === "Fichier" ? "Import de fichier" : "Jamais connectée"}</p>
-              <div className="aide">{x.nbPointages} pointage(s) reçu(s){x.dernierPointageRecu && <> · dernier {new Date(x.dernierPointageRecu).toLocaleString()}</>}{x.nbUtilisateurs ? ` · ${x.nbUtilisateurs} utilisateur(s)` : ""}
+              <p className={enLigne ? "vert" : "aide"}>{x.dernierContact ? `${enLigne ? "● En ligne — " : "Dernier contact : "}${new Date(x.dernierContact).toLocaleString(locale)}` : x.type === "Fichier" ? "Import de fichier" : "Jamais connectée"}</p>
+              <div className="aide">{x.nbPointages} pointage(s) reçu(s){x.dernierPointageRecu && <> · dernier {new Date(x.dernierPointageRecu).toLocaleString(locale)}</>}{x.nbUtilisateurs ? ` · ${x.nbUtilisateurs} utilisateur(s)` : ""}
                 {x.commandesEnAttente > 0 && <> · <a href="#" onClick={(e) => { e.preventDefault(); setCmd(x); }}>{x.commandesEnAttente} commande(s) en attente</a></>}</div>
               {x.dernierMessage && <div className="aide">{x.dernierMessage}</div>}
               <div className="filtres" style={{ marginTop: 10 }}>
@@ -467,7 +468,7 @@ function CommandesModal({ p, onClose }: { p: any; onClose: () => void }) {
         <thead><tr><th>#</th><th>Commande</th><th>Créée</th><th>Envoyée</th><th>Exécutée</th><th>Retour</th></tr></thead>
         <tbody>
           {data?.map((c) => <tr key={c.id}><td>{c.id}</td><td className="aide" style={{ maxWidth: 380, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={c.commande}>{c.commande}</td>
-            <td>{new Date(c.creeLe).toLocaleString()}</td><td>{c.envoyeeLe ? new Date(c.envoyeeLe).toLocaleTimeString() : ""}</td><td>{c.acquitteeLe ? new Date(c.acquitteeLe).toLocaleTimeString() : ""}</td>
+            <td>{new Date(c.creeLe).toLocaleString(locale)}</td><td>{c.envoyeeLe ? new Date(c.envoyeeLe).toLocaleTimeString(locale) : ""}</td><td>{c.acquitteeLe ? new Date(c.acquitteeLe).toLocaleTimeString(locale) : ""}</td>
             <td className={c.retour && c.retour !== "OK" ? "rouge" : ""}>{c.retour}</td></tr>)}
           {data?.length === 0 && <tr><td colSpan={6} className="vide">Aucune commande.</td></tr>}
         </tbody>
@@ -515,7 +516,7 @@ export function Pointages() {
             <thead><tr><th>Code</th><th className="num">Pointages</th><th>Du</th><th>Au</th><th>Employé</th><th></th></tr></thead>
             <tbody>
               {nonRec.data!.map((n) => (
-                <tr key={n.code}><td><b>{n.code}</b></td><td className="num">{n.nb}</td><td>{new Date(n.premier).toLocaleString()}</td><td>{new Date(n.dernier).toLocaleString()}</td>
+                <tr key={n.code}><td><b>{n.code}</b></td><td className="num">{n.nb}</td><td>{new Date(n.premier).toLocaleString(locale)}</td><td>{new Date(n.dernier).toLocaleString(locale)}</td>
                   <td><ChoixEmploye value={rattache[n.code] ?? null} onChange={(v) => setRattache({ ...rattache, [n.code]: v })} /></td>
                   <td><button className="btn petit d-creer" disabled={!rattache[n.code]} onClick={() => action(() => api.post("/rh/pointeuses/pointages/rattacher", { code: n.code, employeId: rattache[n.code] }), setErr).then((r) => { if (r) { setMsg(`${r.n} pointage(s) rattaché(s).`); recharger(); } })}>Rattacher</button></td></tr>
               ))}
@@ -534,7 +535,7 @@ export function Pointages() {
         <tbody>
           {data?.lignes.map((p: any) => (
             <tr key={p.id} className={p.ignore ? "barre-ligne" : ""}>
-              <td>{new Date(p.dateHeure).toLocaleString()}</td>
+              <td>{new Date(p.dateHeure).toLocaleString(locale)}</td>
               <td>{p.employeId ? <Link to={`/rh/employes/${p.employeId}`}>{p.employe}</Link> : <span className="rouge">non reconnu</span>}</td>
               <td>{p.code}</td><td>{SENS[p.sens]}</td><td>{SOURCES[p.source]}{p.pointeuse ? ` · ${p.pointeuse}` : ""}</td><td>{p.verification}</td>
               <td className="aide">{p.motif}{p.utilisateur ? ` (${p.utilisateur})` : ""}</td>
@@ -623,7 +624,7 @@ export function PresenceJour() {
       </div>
       <Erreur msg={err ?? error} />
       {msg && <Info>{msg}</Info>}
-      {cloture && <Info>Mois clôturé le {new Date(cloture.date).toLocaleDateString()} par {cloture.utilisateur} : la présence n'est plus modifiable.</Info>}
+      {cloture && <Info>Mois clôturé le {new Date(cloture.date).toLocaleDateString(locale)} par {cloture.utilisateur} : la présence n'est plus modifiable.</Info>}
       <div className="kpis petit">
         {Object.entries(STATUTS_PRESENCE).filter(([k]) => stats[k]).map(([k, v]) => (
           <div key={k} className={`kpi clic${f.statut === k ? " choisi" : ""}`} onClick={() => setF({ ...f, statut: f.statut === k ? "" : k })}><span>{v}</span><b>{stats[k]}</b></div>
@@ -657,7 +658,7 @@ function DetailPresence({ l, types, onClose, onOk }: { l: any; types: any[]; onC
       <table className="table">
         <thead><tr><th>Heure</th><th>Sens</th><th>Source</th><th>Vérification</th><th></th></tr></thead>
         <tbody>
-          {data?.map((p) => <tr key={p.id} className={p.ignore ? "barre-ligne" : ""}><td>{new Date(p.dateHeure).toLocaleString()}</td><td>{SENS[p.sens]}</td><td>{SOURCES[p.source]}{p.pointeuse ? ` · ${p.pointeuse}` : ""}</td><td>{p.verification}{p.motif ? ` — ${p.motif}` : ""}</td>
+          {data?.map((p) => <tr key={p.id} className={p.ignore ? "barre-ligne" : ""}><td>{new Date(p.dateHeure).toLocaleString(locale)}</td><td>{SENS[p.sens]}</td><td>{SOURCES[p.source]}{p.pointeuse ? ` · ${p.pointeuse}` : ""}</td><td>{p.verification}{p.motif ? ` — ${p.motif}` : ""}</td>
             <td>{!l.valide && <button className="btn petit lien d-modifier" onClick={() => action(() => api.put(`/rh/pointeuses/pointages/${p.id}/ignorer?ignore=${!p.ignore}`, {}), setErr).then(() => { reload(); })}>{p.ignore ? "Reprendre" : "Ignorer"}</button>}</td></tr>)}
           {data?.length === 0 && <tr><td colSpan={5} className="vide">Aucun pointage.</td></tr>}
         </tbody>
@@ -717,7 +718,7 @@ export function PresenceMois() {
       </PageHeader>
       <div className="filtres"><ChoixMois valeur={m} onChange={setM} /><ChoixService value={serviceId} onChange={setServiceId} /></div>
       <Erreur msg={err ?? error} />
-      {cloture && <Info>Mois clôturé {cloture.serviceId ? "pour ce service " : ""}le {new Date(cloture.date).toLocaleString()} par {cloture.utilisateur}{cloture.commentaire ? ` — ${cloture.commentaire}` : ""}.</Info>}
+      {cloture && <Info>Mois clôturé {cloture.serviceId ? "pour ce service " : ""}le {new Date(cloture.date).toLocaleString(locale)} par {cloture.utilisateur}{cloture.commentaire ? ` — ${cloture.commentaire}` : ""}.</Info>}
       <div className="defile-x">
         <table className="table">
           <thead><tr><th>Employé</th><th>Service</th><th className="num">Prévus</th><th className="num">Présents</th><th className="num">Absents</th><th className="num">Congés</th><th className="num">Abs. autorisées</th>

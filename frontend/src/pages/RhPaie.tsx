@@ -6,6 +6,7 @@ import { date, money, today } from "../format";
 import { Badge, Erreur, Field, Info, Modal, Options, PageHeader, action, bind, useLoad } from "../ui";
 import { ChoixEmploye, ChoixMois, ChoixService, TYPES_CONTRAT, telecharger } from "./Rh";
 import { CessionsSalaire, EcheancierPret } from "./RhRetenues";
+import { locale } from "../i18n";
 
 export const MOIS = ["", "janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
 const STATUTS_BULLETIN: Record<string, string> = { Brouillon: "Brouillon", Valide: "Validé" };
@@ -53,7 +54,7 @@ export function PaieMois() {
         <ChoixMois valeur={m} onChange={setM} />
         <ChoixService value={serviceId} onChange={setServiceId} />
         <input placeholder="Employé, matricule…" value={q} onChange={(e) => setQ(e.target.value)} style={{ maxWidth: 200 }} />
-        {data?.periode && <Badge statut={cloturee ? "Cloture" : "EnCours"} libelle={cloturee ? `Clôturée le ${new Date(data.periode.clotureLe).toLocaleDateString()}` : "Période ouverte"} />}
+        {data?.periode && <Badge statut={cloturee ? "Cloture" : "EnCours"} libelle={cloturee ? `Clôturée le ${new Date(data.periode.clotureLe).toLocaleDateString(locale)}` : "Période ouverte"} />}
       </div>
       <div className="onglets">
         <button className={onglet === "bulletins" ? "actif" : ""} onClick={() => setOnglet("bulletins")}>Bulletins ({lignes.length})</button>

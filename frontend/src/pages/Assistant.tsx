@@ -3,7 +3,7 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import { api } from "../api";
 import { useAuth, usePeut } from "../App";
 import { date, money } from "../format";
-import { langue } from "../i18n";
+import { langue, locale } from "../i18n";
 import { Erreur, Field, Info, PageHeader, useListes, useLoad } from "../ui";
 import { EnvoiMessage } from "../components/EnvoiMessage";
 import { OBJETS_MESSAGE } from "../format";
@@ -86,7 +86,7 @@ const SOURCES: Record<string, [string, string]> = {
 /** Les colonnes de montant portent la devise entre parenthèses : formatées en monnaie ; les autres nombres restent bruts. */
 function Cellule({ v, montant }: { v: unknown; montant: boolean }) {
   if (v === null || v === undefined) return <>—</>;
-  if (typeof v === "number") return <>{montant ? money(v) : Number.isInteger(v) ? v : v.toLocaleString(undefined, { maximumFractionDigits: 3 })}</>;
+  if (typeof v === "number") return <>{montant ? money(v) : Number.isInteger(v) ? v : v.toLocaleString(locale, { maximumFractionDigits: 3 })}</>;
   if (typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v)) return <>{date(v)}</>;
   return <>{String(v)}</>;
 }

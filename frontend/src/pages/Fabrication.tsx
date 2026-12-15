@@ -4,10 +4,11 @@ import { api, qs } from "../api";
 import ArticlePicker from "../components/ArticlePicker";
 import { STATUTS_OF, STATUTS_OPERATION, TYPES_MVT, date, duree, money, r3, today } from "../format";
 import { Badge, Erreur, Field, Info, Modal, Options, PageHeader, Pagination, action, bind, useListes, useLoad } from "../ui";
+import { locale } from "../i18n";
 
 const ETAPES = ["Brouillon", "Confirme", "EnCours", "Termine"];
 const cout = (a: any) => Number(a?.coutMoyen) || Number(a?.dernierPrixAchat) || Number(a?.prixAchatHt) || 0;
-const heure = (d: string) => new Date(d).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+const heure = (d: string) => new Date(d).toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" });
 
 // ====================================================================== Ordres de fabrication
 export function OrdresFabrication() {
@@ -177,7 +178,7 @@ export function OrdreFabrication() {
           <Field label="Dépôt des composants"><span>{o.depotComposants}</span></Field>
           <Field label="Dépôt du produit fini"><span>{o.depotProduit}</span></Field>
           <Field label="Date prévue"><span>{date(o.datePrevue)}</span></Field>
-          <Field label="Début / fin"><span>{o.dateDebut ? new Date(o.dateDebut).toLocaleString() : "—"} {o.dateFin && `→ ${new Date(o.dateFin).toLocaleString()}`}</span></Field>
+          <Field label="Début / fin"><span>{o.dateDebut ? new Date(o.dateDebut).toLocaleString(locale) : "—"} {o.dateFin && `→ ${new Date(o.dateFin).toLocaleString(locale)}`}</span></Field>
           <Field label="Responsable"><span>{o.responsable ?? "—"}</span></Field>
           <Field label="Origine"><span>{o.origine ?? "—"}</span></Field>
           {o.numeroLot && <Field label="Lot produit"><span>{o.numeroLot}{o.dateExpiration && ` · exp. ${date(o.dateExpiration)}`}</span></Field>}
@@ -300,7 +301,7 @@ export function OrdreFabrication() {
             <table className="table compacte">
               <thead><tr><th>Date</th><th>Type</th><th>Article</th><th>Lot / série</th><th className="num">Quantité</th><th className="num">Coût unitaire</th></tr></thead>
               <tbody>{o.mouvements.map((m: any) => (
-                <tr key={m.id}><td>{new Date(m.date).toLocaleString()}</td><td>{TYPES_MVT[m.type] ?? m.type}</td><td>{m.article}</td><td>{m.lot ?? m.serie ?? ""}</td>
+                <tr key={m.id}><td>{new Date(m.date).toLocaleString(locale)}</td><td>{TYPES_MVT[m.type] ?? m.type}</td><td>{m.article}</td><td>{m.lot ?? m.serie ?? ""}</td>
                   <td className={`num ${m.quantite < 0 ? "rouge" : ""}`}>{m.quantite}</td><td className="num">{money(m.coutUnitaire)}</td></tr>))}</tbody>
             </table>
           </div>

@@ -79,4 +79,22 @@ public class ParcController(ParcService service) : ControllerBase
 
     /// <summary>Lu par la fiche équipement GMAO : véhicule lié (vide sans le module).</summary>
     [LectureLibre, HttpGet("par-equipement/{equipementId:int}")] public Task<object> ParEquipement(int equipementId) => service.ParEquipement(equipementId);
+
+    // Import / export Excel (véhicules, pleins, échéances, assurances, dépenses et sinistres)
+    [Droit(ActionDroit.Lire), HttpGet("excel/modele")]
+    public IActionResult ModeleExcel([FromServices] ExcelGestion excel) =>
+        File(Erp.Core.Services.Xlsx.Ecrire(excel.ModeleVehicules()), ExcelGestion.TypeXlsx, "modele-vehicules.xlsx");
+    [Droit(ActionDroit.Lire), HttpGet("excel/export")]
+    public async Task<IActionResult> ExportExcel([FromServices] ExcelGestion excel, bool reformes = false, DateOnly? du = null, DateOnly? au = null) =>
+        File(await excel.ExporterParc(reformes, du, au), ExcelGestion.TypeXlsx, $"vehicules-{DateTime.Now:yyyyMMdd-HHmm}.xlsx");
+    /// <summary>Import d'un classeur : simulation = vérification sans rien enregistrer.</summary>
+    [Droit(ActionDroit.Creer), HttpPost("excel/import"), RequestSizeLimit(20_000_000)]
+    public async Task<ResultatImportExcel> ImportExcel([FromServices] ExcelGestion excel, IFormFile fichier, [FromForm] bool mettreAJour = true, [FromForm] bool simulation = true)
+    {
+        if (fichier == null || fichier.Length == 0) throw new ErreurMetier("Choisissez un fichier Excel (.xlsx).");
+        using var ms = new MemoryStream();
+        await fichier.CopyToAsync(ms);
+        ms.Position = 0;
+        return await excel.ImporterVehicules(ms, mettreAJour, simulation);
+    }
 }

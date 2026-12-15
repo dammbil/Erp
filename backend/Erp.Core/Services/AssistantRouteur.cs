@@ -135,6 +135,43 @@ public static class AssistantRouteur
              "connected equipment", "monitoring", "offline", "sensor", "sensors", "الإنذارات", "إنذار", "المراقبة", "المعدات المتصلة", "غير متصل", "الحساسات"], "aucune",
             "Quelles alarmes sont actives sur les équipements ?", "equipement"),
 
+        // ---- Immobilisations
+        new("immo_registre", "immobilisations", "Registre des immobilisations : nombre de biens, valeur brute, amortissements et valeur nette par catégorie ; fiche d'un bien",
+            ["immobilisation", "immobilisations", "registre des immobilisations", "valeur nette comptable", "vnc", "biens immobilises", "actifs immobilises", "fixed assets", "fixed asset",
+             "asset register", "net book value", "الأصول الثابتة", "سجل الأصول", "القيمة المحاسبية الصافية", "~الأصول"], "aucune",
+            "Quelle est la valeur nette des immobilisations ?", "immobilisation"),
+        new("immo_dotations", "immobilisations", "Dotations aux amortissements générées sur une période, dernière génération et biens non encore mis en service",
+            ["dotation", "dotations", "amortissement", "amortissements", "plan d amortissement", "depreciation", "amortization", "amortisation", "الإهلاك", "الاهتلاك", "اهتلاك", "مخصصات الإهلاك"], "annee",
+            "Dotations aux amortissements de cette année"),
+
+        // ---- Parc automobile
+        new("parc_vehicules", "parc", "Parc automobile : véhicules en service, disponibles, en panne, affectés, en pool ou loués ; fiche d'un véhicule (kilométrage, conducteur, échéances)",
+            ["vehicule", "vehicules", "parc automobile", "parc auto", "flotte", "voiture", "voitures", "camion", "camions", "immatriculation", "vehicle", "vehicles", "fleet", "cars",
+             "car fleet", "السيارات", "سيارة", "المركبات", "مركبة", "الأسطول", "أسطول السيارات"], "aucune",
+            "Quels véhicules sont disponibles ?", "vehicule"),
+        new("parc_echeances", "parc", "Échéances du parc : assurances, vignettes, visites techniques, fins de location et permis de conduire expirés ou à renouveler",
+            ["vignette", "vignettes", "visite technique", "visites techniques", "assurance auto", "assurance des vehicules", "assurances des vehicules", "assurance vehicule",
+             "echeances des vehicules", "echeances du parc", "echeance vehicule", "carte grise", "permis de conduire", "permis", "fin de location", "~assurance", "~assurances",
+             "vehicle insurance", "car insurance", "road tax", "technical inspection", "driving licence", "driving license", "تأمين السيارات", "تأمين السيارة", "الفحص الفني",
+             "رخصة السياقة", "رخصة القيادة", "معلوم الجولان"], "aucune",
+            "Quelles assurances et vignettes sont à renouveler ?", "vehicule"),
+        new("parc_carburant", "parc", "Carburant des véhicules sur une période : pleins, litres, montant, consommation moyenne et anomalies",
+            ["carburant", "gasoil", "gazole", "essence", "plein", "pleins", "consommation de carburant", "consommation", "fuel", "fuel consumption", "refuel", "refuelling",
+             "diesel", "الوقود", "المحروقات", "استهلاك الوقود", "البنزين", "المازوت"], "mois",
+            "Consommation de carburant de ce mois", "vehicule"),
+        new("parc_couts", "parc", "Coût de possession des véhicules : carburant, entretien, assurances, taxes, loyers, sinistres, amortissement et coût au km",
+            ["cout du parc", "couts du parc", "cout des vehicules", "couts des vehicules", "cout de possession", "cout au km", "cout par vehicule", "cout du vehicule", "tco",
+             "cout du parc automobile", "cout du parc auto", "cout au km des vehicules", "fleet cost", "fleet costs", "cost per km", "vehicle costs", "vehicle cost", "total cost of ownership", "تكلفة الأسطول", "تكلفة السيارات", "تكلفة الكيلومتر"], "annee",
+            "Coût du parc automobile cette année", "vehicule"),
+        new("parc_sinistres", "parc", "Sinistres des véhicules : en cours, accidents de la période, dégâts, indemnités et responsabilités",
+            ["sinistre", "sinistres", "accident", "accidents", "constat", "accrochage", "accident de voiture", "indemnite d assurance", "claims", "insurance claim", "car accident",
+             "accident report", "حادث", "حوادث", "الحوادث", "حوادث السيارات", "مطالبات التأمين"], "annee",
+            "Quels sinistres sont en cours ?", "vehicule"),
+        new("parc_reservations", "parc", "Réservations de véhicules : demandes à traiter, réservations du jour, véhicules sortis et retours en retard",
+            ["reservation de vehicule", "reservations de vehicules", "reservation", "reservations", "demande de vehicule", "demandes de vehicules", "vehicule de pool",
+             "vehicules de pool", "booking", "bookings", "vehicle booking", "car booking", "حجز سيارة", "حجوزات السيارات", "حجز", "الحجوزات"], "aucune",
+            "Quelles demandes de véhicules sont à traiter ?"),
+
         // ---- Listes et comptages (« ~ » : mot générique de poids 1)
         new("liste_clients", "tiers", "Clients : nombre, nouveaux clients du mois, liste",
             ["how many customers", "عملائنا", "عدد العملاء", "liste des clients", "nombre de clients", "nouveaux clients", "nos clients", "mes clients", "~clients", "customers", "العملاء", "الزبائن"], "aucune",
@@ -294,7 +331,7 @@ public static class AssistantRouteur
         var g = Regex.Match(question ?? "", "[\"«“']([^\"»”']{2,80})[\"»”']");
         if (g.Success) return g.Groups[1].Value.Trim();
         var n = Normaliser(question ?? "");
-        var m = Regex.Match(n, @" (?:client|fournisseur|article|produit|employe|salarie|chantier|equipement|machine|customer|supplier|item|product|equipment|tiers|stock de|stock du|banque|caisse|العميل|المورد|زبون|المعدة|الآلة) (.+)$");
+        var m = Regex.Match(n, @" (?:client|fournisseur|article|produit|employe|salarie|chantier|equipement|machine|customer|supplier|item|product|equipment|tiers|stock de|stock du|banque|caisse|vehicule|voiture|immatriculation|immobilisation|vehicle|العميل|المورد|زبون|المعدة|الآلة|السيارة) (.+)$");
         if (!m.Success) return null;
         var mots = m.Groups[1].Value.Split(' ', StringSplitOptions.RemoveEmptyEntries)
             .Where(x => !MotsVides.Contains(x) && !MoisFr.Contains(x) && !MoisEn.Contains(x) && !Regex.IsMatch(x, @"^(20\d\d|t[1-4])$")).Take(5).ToList();
@@ -340,6 +377,14 @@ public static class AssistantRouteur
         ["gmao_equipements"] = ["gmao_indicateurs", "gmao_ordres", "gmao_alarmes"],
         ["gmao_indicateurs"] = ["gmao_equipements", "gmao_preventif"],
         ["gmao_alarmes"] = ["gmao_demandes", "gmao_equipements"],
+        ["immo_registre"] = ["immo_dotations"],
+        ["immo_dotations"] = ["immo_registre"],
+        ["parc_vehicules"] = ["parc_echeances", "parc_carburant", "parc_couts"],
+        ["parc_echeances"] = ["parc_vehicules", "parc_sinistres"],
+        ["parc_carburant"] = ["parc_couts", "parc_vehicules"],
+        ["parc_couts"] = ["parc_carburant", "parc_sinistres"],
+        ["parc_sinistres"] = ["parc_couts", "parc_echeances"],
+        ["parc_reservations"] = ["parc_vehicules"],
     };
 
     /// <summary>

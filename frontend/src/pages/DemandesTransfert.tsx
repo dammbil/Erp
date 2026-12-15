@@ -4,6 +4,7 @@ import { api, qs } from "../api";
 import { date, qte, today } from "../format";
 import { Badge, Erreur, Field, Info, Options, PageHeader, action, useListes, useLoad } from "../ui";
 import ArticlePicker from "../components/ArticlePicker";
+import { locale } from "../i18n";
 
 export const STATUTS_DEMANDE: Record<string, [string, string]> = {
   Brouillon: ["Brouillon", "Brouillon"], Envoyee: ["Envoyée", "Valide"], Acceptee: ["Acceptée — à transférer", "Valide"],
@@ -103,8 +104,8 @@ export function DemandeTransfert() {
       {info && <div className="alerte avertissement">{info}</div>}
       {!nouveau && <div className="carte"><dl className="infos">
         <dt>Statut</dt><dd><Badge statut={STATUTS_DEMANDE[d.statut]?.[1]} libelle={STATUTS_DEMANDE[d.statut]?.[0]} /></dd>
-        <dt>Demandé par</dt><dd>{d.demandeur}{d.envoyeeLe && ` · envoyée le ${new Date(d.envoyeeLe).toLocaleString()}`}</dd>
-        {d.valideur && <><dt>Décision</dt><dd>{d.valideur} · {d.decideeLe && new Date(d.decideeLe).toLocaleString()}</dd></>}
+        <dt>Demandé par</dt><dd>{d.demandeur}{d.envoyeeLe && ` · envoyée le ${new Date(d.envoyeeLe).toLocaleString(locale)}`}</dd>
+        {d.valideur && <><dt>Décision</dt><dd>{d.valideur} · {d.decideeLe && new Date(d.decideeLe).toLocaleString(locale)}</dd></>}
         {d.motifRefus && <><dt>Motif du refus</dt><dd>{d.motifRefus}</dd></>}
         {d.bon && <><dt>Bon de transfert</dt><dd><Link to={`/stock/bons/voir/${d.bon.id}`}>{d.bon.numero}</Link> ({d.bon.statut === "Valide" ? "validé" : "brouillon : à compléter et valider"})</dd></>}
       </dl></div>}

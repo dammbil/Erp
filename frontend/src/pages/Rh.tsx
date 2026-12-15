@@ -7,6 +7,7 @@ import { Sanctions } from "./RhRetenues";
 import { AccesEspaceEmploye, ParamEspaceBadge } from "./RhEspace";
 import { addDays, date, duree, money, today } from "../format";
 import { Badge, Erreur, Field, Info, Modal, Options, PageHeader, action, bind, useListes, useLoad } from "../ui";
+import { locale } from "../i18n";
 
 // ====================================================================== Libellés communs
 export const TYPES_CONTRAT: Record<string, string> = {
@@ -23,7 +24,7 @@ const SITUATIONS: Record<string, string> = { Celibataire: "Célibataire", Marie:
 const TYPES_SALAIRE: [string, string][] = [["Mensuel", "Mensuel"], ["Horaire", "Horaire"], ["Journalier", "Journalier"], ["Piece", "À la pièce / rendement"], ["Commission", "Commission"]];
 const CDD = ["Cdd", "Sivp", "Karama", "Stage", "Saisonnier", "Interim", "Chantier"];
 export const nomJour = (i: number) => ["Dimanche", "Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi"][i];
-export const hm = (d?: string | null) => (d ? new Date(d).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "");
+export const hm = (d?: string | null) => (d ? new Date(d).toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" }) : "");
 export const anciennete = (d?: string | null) => {
   if (!d) return "";
   const a = new Date(d + "T00:00:00"); const n = new Date();
@@ -145,7 +146,7 @@ export function TableauBordRh() {
               <h2>Pointeuses</h2>
               {d.pointeuses.map((p: any) => {
                 const recent = p.dernierContact && Date.now() - new Date(p.dernierContact).getTime() < 15 * 60000;
-                return <div key={p.id} className="ligne-barre"><span>{p.libelle}</span><span className={recent ? "vert" : "aide"}>{p.dernierContact ? `${recent ? "● en ligne" : "dernier contact"} ${new Date(p.dernierContact).toLocaleString()}` : "jamais connectée"}</span></div>;
+                return <div key={p.id} className="ligne-barre"><span>{p.libelle}</span><span className={recent ? "vert" : "aide"}>{p.dernierContact ? `${recent ? "● en ligne" : "dernier contact"} ${new Date(p.dernierContact).toLocaleString(locale)}` : "jamais connectée"}</span></div>;
               })}
               {d.pointeuses.length === 0 && <Link to="/rh/presence/pointeuses">Configurer une pointeuse</Link>}
             </div>
@@ -453,7 +454,7 @@ function SalairesEmploye({ employeId, onChange }: { employeId: number; onChange:
               <td>{date(h.dateEffet)}{h.dateEffet > today() && <span className="aide"> (à venir)</span>}</td><td>{libType(h.typeSalaire ?? "Mensuel")}</td>
               <td className="num"><b>{money(h.salaireBase)}</b></td><td className="num">{h.tauxHoraire ? money(h.tauxHoraire) : ""}</td>
               <td className={`num${h.variation < 0 ? " rouge" : h.variation > 0 ? " vert" : ""}`}>{h.variation != null ? `${h.variation > 0 ? "+" : ""}${h.variation} %` : ""}</td>
-              <td>{h.motif}</td><td className="aide">{h.utilisateur}{h.creeLe ? ` · ${new Date(h.creeLe).toLocaleDateString()}` : ""}</td>
+              <td>{h.motif}</td><td className="aide">{h.utilisateur}{h.creeLe ? ` · ${new Date(h.creeLe).toLocaleDateString(locale)}` : ""}</td>
               <td>{h.id > 0 && i < data.length - 1 && <button className="btn petit lien d-modifier" onClick={() => action(() => api.del(`/rh/salaires/${h.id}`), setErr,
                 "Supprimer ce changement de salaire ? Les bulletins en brouillon seront recalculés.").then((r) => { if (r) { setMsg(r.paie?.message ?? "Changement supprimé."); reload(); onChange(); } })}>✕</button>}</td>
             </tr>
@@ -494,7 +495,7 @@ function PlanningEmploye({ employeId }: { employeId: number }) {
         {data.jours.map((j: any, i: number) => {
           const c = ligne.cases[i]; const h = horaires.find((x) => x.id === c.horaireId);
           return <div key={j.date} title={h?.libelle ?? "Repos"} style={{ borderTopColor: c.absence ? c.absenceCouleur : h?.couleur ?? "#ccc" }}>
-            <small>{new Date(j.date + "T00:00:00").toLocaleDateString([], { weekday: "short", day: "2-digit" })}</small>
+            <small>{new Date(j.date + "T00:00:00").toLocaleDateString(locale, { weekday: "short", day: "2-digit" })}</small>
             <b>{c.absence ?? (j.ferie ? "Férié" : h?.code ?? "—")}</b>{c.source === "dynamique" && <small>modifié</small>}</div>;
         })}
       </div>
@@ -559,7 +560,7 @@ export function ChoixMois({ valeur, onChange }: { valeur: { annee: number; mois:
   return (
     <span className="choix-mois">
       <button className="btn petit" onClick={() => decaler(-1)}>‹</button>
-      <b>{new Date(valeur.annee, valeur.mois - 1, 1).toLocaleDateString([], { month: "long", year: "numeric" })}</b>
+      <b>{new Date(valeur.annee, valeur.mois - 1, 1).toLocaleDateString(locale, { month: "long", year: "numeric" })}</b>
       <button className="btn petit" onClick={() => decaler(1)}>›</button>
     </span>
   );
@@ -578,7 +579,7 @@ export function TablePresence({ lignes, avecDate, onClic, selection, onSelection
         {lignes.map((l) => (
           <tr key={l.id} className={onClic ? "clic" : ""} onClick={() => onClic?.(l)}>
             {onSelection && <td onClick={(e) => e.stopPropagation()}><input type="checkbox" checked={!!selection?.has(l.id)} onChange={(e) => { const s = new Set(selection); if (e.target.checked) s.add(l.id); else s.delete(l.id); onSelection(s); }} /></td>}
-            {avecDate ? <td>{new Date(l.date + "T00:00:00").toLocaleDateString([], { weekday: "short", day: "2-digit", month: "2-digit" })}</td>
+            {avecDate ? <td>{new Date(l.date + "T00:00:00").toLocaleDateString(locale, { weekday: "short", day: "2-digit", month: "2-digit" })}</td>
               : <><td><Link to={`/rh/employes/${l.employeId}`} onClick={(e) => e.stopPropagation()}>{l.nom}</Link> <span className="aide">{l.matricule}</span></td><td>{l.service}</td></>}
             <td>{l.horaire ? <span className="pastille" style={{ background: l.couleur }}>{l.horaire}</span> : <span className="aide">—</span>}
               {l.debutPrevu && <div className="aide">{hm(l.debutPrevu)} – {hm(l.finPrevue)}</div>}</td>
@@ -588,7 +589,7 @@ export function TablePresence({ lignes, avecDate, onClic, selection, onSelection
             <td className={`num${l.departAnticipeMin ? " rouge" : ""}`}>{l.departAnticipeMin ? duree(l.departAnticipeMin) : ""}</td>
             <td className="num">{l.heuresSupMin ? duree(l.heuresSupMin) : ""}</td>
             <td><Badge statut={l.statut} libelle={STATUTS_PRESENCE[l.statut]} />{l.absence && <div className="aide">{l.absence}</div>}{l.corrige && <div className="aide" title={l.commentaire}>✎ corrigé</div>}</td>
-            <td>{l.valide ? <span className="vert" title={`${l.validePar} — ${new Date(l.valideLe).toLocaleString()}`}>✓</span> : ""}</td>
+            <td>{l.valide ? <span className="vert" title={`${l.validePar} — ${new Date(l.valideLe).toLocaleString(locale)}`}>✓</span> : ""}</td>
           </tr>
         ))}
         {lignes.length === 0 && <tr><td colSpan={13} className="vide">Aucune journée.</td></tr>}

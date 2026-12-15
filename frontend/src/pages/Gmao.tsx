@@ -12,6 +12,8 @@ import { ConnexionsEquipement } from "./GmaoSupervision";
 import { ImmoEquipement, ImmoOrdreAmelioratif } from "./Immobilisations";
 import { ParcEquipement } from "./Parc";
 import "./gmao.css";
+import ExcelListe from "../components/ExcelListe";
+import { locale } from "../i18n";
 
 /*
  * GMAO — maintenance des équipements selon EN 13306 (types de maintenance), ISO 14224 (codes de défaillance),
@@ -48,7 +50,7 @@ const versLocal = (iso?: string | null) => {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
 };
 const versIso = (v: string) => (v ? new Date(v).toISOString() : null);
-const dateHeure = (iso?: string | null) => (iso ? new Date(iso).toLocaleString(undefined, { dateStyle: "short", timeStyle: "short" }) : "");
+const dateHeure = (iso?: string | null) => (iso ? new Date(iso).toLocaleString(locale, { dateStyle: "short", timeStyle: "short" }) : "");
 
 function useContexte() {
   return useLoad<any>("/gmao/contexte").data;
@@ -110,7 +112,7 @@ export function GmaoTableauDeBord() {
         </div>
         <h3 className="gmao-titre">Indicateurs du parc — 12 derniers mois (EN 15341)</h3>
         <div className="kpis petit">
-          <div className="kpi"><span>Disponibilité</span><b>{d.indicateurs.disponibilite.toLocaleString(undefined, { maximumFractionDigits: 2 })} %</b></div>
+          <div className="kpi"><span>Disponibilité</span><b>{d.indicateurs.disponibilite.toLocaleString(locale, { maximumFractionDigits: 2 })} %</b></div>
           <div className="kpi"><span>MTBF (temps moyen entre pannes)</span><b>{heures(d.indicateurs.mtbf)}</b></div>
           <div className="kpi"><span>MTTR (temps moyen de réparation)</span><b>{heures(d.indicateurs.mttr)}</b></div>
           <div className="kpi"><span>Défaillances</span><b>{d.indicateurs.defaillances}</b></div>
@@ -162,12 +164,13 @@ export function GmaoTableauDeBord() {
 export function GmaoEquipements() {
   const ctx = useContexte();
   const [f, setF] = useState<any>({ q: "", statut: "", familleId: null, depotId: null, criticite: "", reformes: false });
-  const { data, error } = useLoad<any[]>(`/gmao/equipements${qs({ q: f.q, statut: f.statut || null, familleId: f.familleId, depotId: f.depotId, criticite: f.criticite || null, reformes: f.reformes || null })}`, [f]);
+  const { data, error, reload } = useLoad<any[]>(`/gmao/equipements${qs({ q: f.q, statut: f.statut || null, familleId: f.familleId, depotId: f.depotId, criticite: f.criticite || null, reformes: f.reformes || null })}`, [f]);
   const nav = useNavigate();
   const peut = usePeut();
   return (
     <>
       <PageHeader titre="Équipements">
+        <ExcelListe base="/gmao" objet="équipements" peutImporter={peut("gmao", "creer")} parametres={{ reformes: !!f.reformes }} onImporte={reload} />
         {peut("gmao", "creer") && <Link className="btn primaire" to="/gmao/equipements/nouveau">+ Équipement</Link>}
       </PageHeader>
       <GmaoNav />
@@ -237,7 +240,7 @@ export function GmaoEquipement() {
       <Erreur msg={err} />
       <div className="kpis petit">
         <div className="kpi"><span>Criticité</span><b><span className={`gmao-crit c-${e.criticite}`}>{e.criticite}</span></b></div>
-        <div className="kpi"><span>Disponibilité (12 mois)</span><b>{data.indicateurs ? `${data.indicateurs.disponibilite.toLocaleString(undefined, { maximumFractionDigits: 2 })} %` : "—"}</b></div>
+        <div className="kpi"><span>Disponibilité (12 mois)</span><b>{data.indicateurs ? `${data.indicateurs.disponibilite.toLocaleString(locale, { maximumFractionDigits: 2 })} %` : "—"}</b></div>
         <div className="kpi"><span>MTBF · MTTR</span><b>{heures(data.indicateurs?.mtbf)} · {heures(data.indicateurs?.mttr)}</b></div>
         <div className="kpi"><span>Défaillances (12 mois)</span><b>{data.indicateurs?.defaillances ?? 0}</b></div>
         <div className="kpi"><span>Coût de maintenance cumulé</span><b>{money(data.couts?.total ?? 0)}</b></div>
@@ -1128,7 +1131,7 @@ export function GmaoPlanning() {
           const c = charge(j);
           return (
             <div key={j} className={`gmao-jour${j === today() ? " aujourdhui" : ""}`}>
-              <div className="gmao-jour-titre">{new Date(j + "T00:00:00").toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" })}
+              <div className="gmao-jour-titre">{new Date(j + "T00:00:00").toLocaleDateString(locale, { weekday: "short", day: "numeric", month: "short" })}
                 {c > 0 && <small> · {qte(c)} h</small>}</div>
               {ordres.map((o: any) => (
                 <Link key={o.id} to={`/gmao/ordres/${o.id}`} className={`gmao-carte-ot p-${o.priorite} s-${o.statut}`} title={`${o.equipement}${o.technicien ? ` · ${o.technicien}` : ""}`}>
@@ -1155,7 +1158,7 @@ export function GmaoIndicateurs() {
   const [familleId, setFamilleId] = useState<number | null>(null);
   const [depotId, setDepotId] = useState<number | null>(null);
   const { data: d, error } = useLoad<any>(`/gmao/indicateurs${qs({ du, au, familleId, depotId })}`, [du, au, familleId, depotId]);
-  const pc = (v?: number | null) => (v == null ? "—" : `${v.toLocaleString(undefined, { maximumFractionDigits: 2 })} %`);
+  const pc = (v?: number | null) => (v == null ? "—" : `${v.toLocaleString(locale, { maximumFractionDigits: 2 })} %`);
   return (
     <>
       <PageHeader titre="Indicateurs de maintenance (EN 15341)" />

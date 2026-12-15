@@ -525,6 +525,14 @@ Eq(true, netOk, "TEJ net servi = TTC − RS");
         ("Quelle est la disponibilité des équipements cette année ?", "gmao_indicateurs"), ("MTBF et MTTR", "gmao_indicateurs"), ("coût de maintenance du mois", "gmao_indicateurs"), ("equipment availability", "gmao_indicateurs"), ("تكلفة الصيانة", "gmao_indicateurs"),
         ("Quelles alarmes sont actives sur les équipements ?", "gmao_alarmes"), ("équipements hors ligne", "gmao_alarmes"), ("active alarms", "gmao_alarmes"), ("الإنذارات النشطة", "gmao_alarmes"),
         ("ordres de fabrication en cours", "fabrication_of"), ("points d'attention aujourd'hui", "alertes"),
+        ("Quelle est la valeur nette des immobilisations ?", "immo_registre"), ("registre des immobilisations", "immo_registre"), ("fixed assets net book value", "immo_registre"), ("الأصول الثابتة", "immo_registre"),
+        ("Dotations aux amortissements de cette année", "immo_dotations"), ("amortissements du mois dernier", "immo_dotations"), ("depreciation this year", "immo_dotations"), ("مخصصات الإهلاك", "immo_dotations"),
+        ("Quels véhicules sont disponibles ?", "parc_vehicules"), ("Quels véhicules sont en panne ?", "parc_vehicules"), ("fiche du véhicule 215 TU 4587", "parc_vehicules"), ("fleet status", "parc_vehicules"), ("السيارات المتوفرة", "parc_vehicules"),
+        ("Quelles assurances et vignettes sont à renouveler ?", "parc_echeances"), ("visites techniques à faire", "parc_echeances"), ("permis de conduire expirés", "parc_echeances"), ("vehicle insurance renewals", "parc_echeances"), ("رخصة السياقة", "parc_echeances"),
+        ("Consommation de carburant de ce mois", "parc_carburant"), ("combien de gasoil ce mois", "parc_carburant"), ("fuel consumption last month", "parc_carburant"), ("استهلاك الوقود", "parc_carburant"),
+        ("Coût du parc automobile cette année", "parc_couts"), ("coût au km des véhicules", "parc_couts"), ("fleet costs this year", "parc_couts"), ("تكلفة الأسطول", "parc_couts"),
+        ("Quels sinistres sont en cours ?", "parc_sinistres"), ("accidents de voiture cette année", "parc_sinistres"), ("insurance claims", "parc_sinistres"), ("حوادث السيارات", "parc_sinistres"),
+        ("Quelles demandes de véhicules sont à traiter ?", "parc_reservations"), ("réservations de véhicules", "parc_reservations"), ("vehicle bookings", "parc_reservations"), ("حجوزات السيارات", "parc_reservations"),
     })
         Eq(outil, O(q), $"Assistant : « {q} »");
     // Économie de jetons : liste d'outils envoyée à l'IA réduite aux pistes locales, sinon descriptions courtes
@@ -545,6 +553,7 @@ Eq(true, netOk, "TEJ net servi = TTC − RS");
     Eq("biat", AssistantRouteur.Analyser("solde de la banque BIAT", auj).Recherche, "Assistant : banque recherchée");
     Eq("dupont", AssistantRouteur.Analyser("compte courant du client Dupont", auj).Recherche, "Assistant : client du compte courant");
     Eq("ciment", AssistantRouteur.Analyser("Quel est le stock de l'article ciment ?", auj).Recherche, "Assistant : article extrait");
+    Eq("215 tu 4587", AssistantRouteur.Analyser("fiche du véhicule 215 TU 4587", auj).Recherche, "Assistant : immatriculation extraite");
     Eq(null, AssistantRouteur.Analyser("raconte une blague", auj).Outil, "Assistant : question hors ERP non routée");
     Eq(true, AssistantRouteur.Suite(AssistantRouteur.Analyser("et le mois dernier ?", auj)), "Assistant : question de suite (période seule)");
     Eq(false, AssistantRouteur.Suite(AssistantRouteur.Analyser("raconte une blague", auj)), "Assistant : pas de suite sans période ni entité");

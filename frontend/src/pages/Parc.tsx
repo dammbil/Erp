@@ -10,6 +10,8 @@ import { STATUTS_DI, STATUTS_EQ, STATUTS_OT } from "./Gmao";
 import { ImmoEquipement } from "./Immobilisations";
 import "./gmao.css";
 import "./parc.css";
+import ExcelListe from "../components/ExcelListe";
+import { locale } from "../i18n";
 
 /*
  * Parc automobile, de l'acquisition à la réforme. Chaque véhicule est un équipement GMAO (compteur en km) : l'entretien préventif et
@@ -46,7 +48,7 @@ const BADGE: Record<string, string> = {
   Demandee: "Demandee", Acceptee: "Acceptee", Refusee: "Refusee", EnCours: "EnCours", Terminee: "Terminee", Annulee: "Annulee", EnService: "Termine", Reforme: "Cloture",
 };
 const badge = (s: string, l: Record<string, string>) => <Badge statut={BADGE[s] ?? s} libelle={l[s] ?? s} />;
-const dateHeure = (iso?: string | null) => (iso ? new Date(iso).toLocaleString(undefined, { dateStyle: "short", timeStyle: "short" }) : "");
+const dateHeure = (iso?: string | null) => (iso ? new Date(iso).toLocaleString(locale, { dateStyle: "short", timeStyle: "short" }) : "");
 const km = (v?: number | null) => (v == null ? "—" : `${qte(Math.round(v))} km`);
 const maintenantLocal = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); };
 const iso = (local: string) => (local ? new Date(local).toISOString() : null);
@@ -135,13 +137,14 @@ export function ParcVehicules() {
   const ctx = useContexte();
   const [sp] = useSearchParams();
   const [f, setF] = useState<any>({ q: "", categorie: "", depotId: "", disponibilite: sp.get("disponibilite") ?? "", statut: "" });
-  const { data, error } = useLoad<any[]>(`/parc/vehicules${qs({ q: f.q || null, categorie: f.categorie || null, depotId: f.depotId || null, disponibilite: f.disponibilite || null, statut: f.statut || null })}`, [f]);
+  const { data, error, reload } = useLoad<any[]>(`/parc/vehicules${qs({ q: f.q || null, categorie: f.categorie || null, depotId: f.depotId || null, disponibilite: f.disponibilite || null, statut: f.statut || null })}`, [f]);
   const nav = useNavigate();
   const peut = usePeut();
   const set = (k: string, v: any) => setF({ ...f, [k]: v });
   return (
     <>
-      <PageHeader titre="Véhicules">{peut("parc", "creer") && <Link className="btn primaire" to="/parc/vehicules/nouveau">+ Nouveau véhicule</Link>}</PageHeader>
+      <PageHeader titre="Véhicules"><ExcelListe base="/parc" objet="véhicules" peutImporter={peut("parc", "creer")} parametres={{ reformes: f.statut === "Reforme" }} onImporte={reload} />
+        {peut("parc", "creer") && <Link className="btn primaire" to="/parc/vehicules/nouveau">+ Nouveau véhicule</Link>}</PageHeader>
       <ParcNav />
       <div className="filtres">
         <input placeholder="Immatriculation, VIN, marque, modèle" value={f.q} onChange={(e) => set("q", e.target.value)} />
