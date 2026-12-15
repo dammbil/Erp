@@ -161,7 +161,7 @@ public class EspaceEmployeController(ErpDbContext db, RhService rh, SequenceServ
     public async Task<IActionResult> Piece(int pid, bool apercu = false)
     {
         var (p, _) = await MaPiece(pid, false);
-        return apercu ? File(p.Contenu, p.TypeMime) : File(p.Contenu, p.TypeMime, p.NomFichier);
+        return PiecesJointesController.Servir(this, p, apercu);
     }
 
     /// <summary>L'employé joint un justificatif (copie de CIN, RIB, certificat…) à sa demande tant qu'elle n'est pas traitée.</summary>
@@ -230,7 +230,7 @@ public class EspaceEmployeController(ErpDbContext db, RhService rh, SequenceServ
 [ApiController]
 [Route("api/rh")]
 [Module(Modules.Rh)]
-public class DemandesEmployeController(ErpDbContext db, PaieService paie, OrdresPaiementService ordres, DocumentsRh documents) : ControllerBase
+public class DemandesEmployeController(ErpDbContext db, PaieService paie, OrdresPaiementService ordres, DocumentsRh documents, Droits droits) : ControllerBase
 {
     static readonly PasswordHasher<Utilisateur> Hasher = new();
     string Login => User.Identity?.Name ?? "";
@@ -322,9 +322,20 @@ public class DemandesEmployeController(ErpDbContext db, PaieService paie, Ordres
         var login = (a.Login ?? "").Trim();
         if (login == "") login = !string.IsNullOrWhiteSpace(e.EmailPro) ? e.EmailPro.Trim().ToLowerInvariant() : e.Matricule.ToLowerInvariant();
         var u = e.UtilisateurId == null ? null : await db.Utilisateurs.FirstOrDefaultAsync(x => x.Id == e.UtilisateurId);
-        u ??= await db.Utilisateurs.FirstOrDefaultAsync(x => x.Login == login);
+        var admin = await droits.EstAdmin();
+        if (u == null && (u = await db.Utilisateurs.FirstOrDefaultAsync(x => x.Login.ToLower() == login.ToLower())) != null)
+        {
+            // Relier un compte existant (non créé ici) : réservé à l'administrateur, et jamais un compte administrateur.
+            // Sinon, un utilisateur RH pourrait s'approprier n'importe quel compte en le reliant à un employé et en fixant son mot de passe.
+            if (u.Role == RoleUtilisateur.Admin) throw new ErreurMetier($"« {u.Login} » est un compte administrateur : il ne peut pas servir d'accès à l'espace employé. Choisissez un autre identifiant.");
+            if (!admin) throw new ErreurMetier($"Un compte « {u.Login} » existe déjà : choisissez un autre identifiant, ou demandez à un administrateur de le relier.");
+        }
         if (u != null && await db.Employes.AnyAsync(x => x.UtilisateurId == u.Id && x.Id != id))
             throw new ErreurMetier($"Le compte « {u.Login} » est déjà relié à un autre employé.");
+        // Un compte qui a d'autres droits que l'espace employé (administrateur ou profil de droits) ne se réactive
+        // ni ne change de mot de passe depuis la fiche employé : Paramétrage › Utilisateurs.
+        if (u != null && (!u.Actif || !string.IsNullOrWhiteSpace(a.MotDePasse)) && await Privilegie(u) && !(admin && u.Role != RoleUtilisateur.Admin))
+            throw new ErreurMetier($"Le compte « {u.Login} » a des droits sur l'ERP : réactivez-le ou changez son mot de passe depuis Paramétrage › Utilisateurs.");
         string? mdp = null;
         if (u == null)
         {
@@ -356,6 +367,8 @@ public class DemandesEmployeController(ErpDbContext db, PaieService paie, Ordres
         var e = await db.Employes.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id) ?? throw new ErreurMetier("Employé introuvable.");
         var u = await db.Utilisateurs.FirstOrDefaultAsync(x => x.Id == e.UtilisateurId) ?? throw new ErreurMetier("Aucun compte relié.");
         if (u.Role == RoleUtilisateur.Admin) throw new ErreurMetier("Compte administrateur : changez son mot de passe depuis Paramétrage › Utilisateurs.");
+        if (await Privilegie(u) && !await droits.EstAdmin())
+            throw new ErreurMetier($"Le compte « {u.Login} » a des droits sur l'ERP : changez son mot de passe depuis Paramétrage › Utilisateurs.");
         var mdp = MotDePasseTemporaire();
         u.PasswordHash = Hasher.HashPassword(u, mdp);
         await db.SaveChangesAsync();
@@ -383,6 +396,10 @@ public class DemandesEmployeController(ErpDbContext db, PaieService paie, Ordres
             .Select(x => new { x.Id, x.Login, x.Actif, x.Role, AvecDroits = x.ProfilId != null || x.Role == RoleUtilisateur.Admin }).FirstOrDefaultAsync();
         return new { Compte = u, LoginPropose = !string.IsNullOrWhiteSpace(e.EmailPro) ? e.EmailPro.Trim().ToLowerInvariant() : e.Matricule.ToLowerInvariant() };
     }
+
+    /// <summary>Compte administrateur ou doté d'un profil de droits (principal ou supplémentaire).</summary>
+    async Task<bool> Privilegie(Utilisateur u) =>
+        u.Role == RoleUtilisateur.Admin || u.ProfilId != null || await db.UtilisateurProfils.AnyAsync(x => x.UtilisateurId == u.Id);
 
     static string MotDePasseTemporaire()
     {

@@ -166,6 +166,7 @@ public class RhController(ErpDbContext db, RhService rh, PresenceService presenc
     {
         await rh.VerifierActif();
         s.Id = 0; s.CreeLe = DateTime.UtcNow;
+        s.UtilisateurId = null; // compte d'accès : seulement par « Accès à l'espace employé » (contrôles des comptes protégés)
         if (string.IsNullOrWhiteSpace(s.Matricule)) s.Matricule = await rh.MatriculeSuivant();
         s.Matricule = s.Matricule.Trim();
         await Verifier(s, 0);
@@ -179,6 +180,7 @@ public class RhController(ErpDbContext db, RhService rh, PresenceService presenc
     {
         var e = await db.Employes.FirstOrDefaultAsync(x => x.Id == id) ?? throw new ErreurMetier("Employé introuvable.");
         s.Id = id; s.CreeLe = e.CreeLe;
+        s.UtilisateurId = e.UtilisateurId; // jamais depuis la fiche : un compte se relie par « Accès à l'espace employé »
         if (string.IsNullOrWhiteSpace(s.Matricule)) s.Matricule = e.Matricule;
         s.Matricule = s.Matricule.Trim();
         await Verifier(s, id);

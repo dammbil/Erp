@@ -7528,5 +7528,9 @@
   "Salaire net mensuel moyen": "Average monthly net salary",
   "Salaire net moyen en lettres": "Average net salary in words",
   "Total brut de la période": "Total gross for the period",
-  "Total net de la période": "Total net for the period"
+  "Total net de la période": "Total net for the period",
+  "« {0} » est un compte administrateur : il ne peut pas servir d'accès à l'espace employé. Choisissez un autre identifiant.": "“{0}” is an administrator account: it cannot be used for employee space access. Choose another login.",
+  "Un compte « {0} » existe déjà : choisissez un autre identifiant, ou demandez à un administrateur de le relier.": "An account “{0}” already exists: choose another login, or ask an administrator to link it.",
+  "Le compte « {0} » a des droits sur l'ERP : réactivez-le ou changez son mot de passe depuis Paramétrage › Utilisateurs.": "Account “{0}” has ERP rights: reactivate it or change its password from Settings › Users.",
+  "Le compte « {0} » a des droits sur l'ERP : changez son mot de passe depuis Paramétrage › Utilisateurs.": "Account “{0}” has ERP rights: change its password from Settings › Users."
 }

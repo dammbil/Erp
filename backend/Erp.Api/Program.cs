@@ -170,6 +170,8 @@ using (var scope = app.Services.CreateScope())
     await BanqueService.Rattraper(db);
 }
 
+// Le navigateur ne devine jamais le type d'une réponse (fichiers déposés, exports) : pas d'exécution d'un contenu déguisé
+app.Use(async (ctx, next) => { ctx.Response.Headers["X-Content-Type-Options"] = "nosniff"; await next(); });
 app.UseDefaultFiles();
 app.UseStaticFiles();
 app.UseAuthentication();

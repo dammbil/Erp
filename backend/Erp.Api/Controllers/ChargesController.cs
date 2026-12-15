@@ -175,7 +175,7 @@ public class PiecesJointesController(ErpDbContext db, Droits droits) : Controlle
         var p = await db.PiecesJointes.AsNoTracking().FirstOrDefaultAsync(x => x.Id == pid);
         if (p == null) return NotFound();
         await Exiger(p.Entite, ActionDroit.Lire);
-        return apercu ? File(p.Contenu, p.TypeMime) : File(p.Contenu, p.TypeMime, p.NomFichier);
+        return Servir(this, p, apercu);
     }
 
     [HttpPost, RequestSizeLimit(TailleMax + 1024 * 1024)]
@@ -198,6 +198,28 @@ public class PiecesJointesController(ErpDbContext db, Droits droits) : Controlle
         using var ms = new MemoryStream();
         await fichier.CopyToAsync(ms);
         return new PieceJointe { Entite = entite, EntiteId = id, NomFichier = Path.GetFileName(fichier.FileName), TypeMime = mime, Taille = ms.Length, Contenu = ms.ToArray(), AjoutePar = par };
+    }
+
+    /// <summary>Formats affichés dans le navigateur (aperçu) : tout le reste, XML compris, part en téléchargement.</summary>
+    static readonly HashSet<string> Affichables = ["application/pdf", "image/jpeg", "image/png"];
+
+    /// <summary>
+    /// Renvoie une pièce jointe déposée par un utilisateur sans jamais la laisser s'exécuter sur le domaine de l'ERP :
+    /// aperçu seulement pour PDF / JPG / PNG, téléchargement (Content-Disposition: attachment) pour le reste,
+    /// nosniff et Content-Security-Policy sandbox (le lecteur PDF du navigateur ne fonctionne pas en bac à sable : PDF exclu).
+    /// </summary>
+    public static IActionResult Servir(ControllerBase c, PieceJointe p, bool apercu)
+    {
+        var h = c.Response.Headers;
+        h["X-Content-Type-Options"] = "nosniff";
+        h["Cache-Control"] = "private, no-store";
+        if (apercu && Affichables.Contains(p.TypeMime))
+        {
+            if (p.TypeMime != "application/pdf") h["Content-Security-Policy"] = "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox";
+            return c.File(p.Contenu, p.TypeMime);
+        }
+        h["Content-Security-Policy"] = "default-src 'none'; sandbox";
+        return c.File(p.Contenu, Affichables.Contains(p.TypeMime) || Types.ContainsValue(p.TypeMime) ? p.TypeMime : "application/octet-stream", p.NomFichier);
     }
 
     static readonly Dictionary<string, string> Types = new()
