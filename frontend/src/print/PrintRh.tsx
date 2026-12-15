@@ -1,28 +1,37 @@
 import { useEffect, useState } from "react";
-import { useParams } from "react-router-dom";
+import { useParams, useSearchParams } from "react-router-dom";
 import { api } from "../api";
 import { date, money } from "../format";
+import { enLettres } from "../lettres";
 import { TYPES_CONTRAT } from "../pages/Rh";
 import "./print.css";
 
 const civ = (e: any) => (e.civilite ? `${e.civilite} ` : e.sexe === "Femme" ? "Mme " : "M. ");
 const ne = (e: any) => (e.sexe === "Femme" ? "née" : "né");
+const lettres = (n: number) => { const t = enLettres(n); return t[0].toLowerCase() + t.slice(1); };
+const MOIS = ["", "janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
 
-/** Documents RH : attestation de travail, certificat de travail, fiche individuelle, contrat de travail. */
+/** Documents RH : attestation de travail, attestation de salaire, certificat de travail, fiche individuelle, contrat de travail. */
 export default function PrintRh() {
   const { type, id } = useParams();
+  const [sp, setSp] = useSearchParams();
+  const nbMois = Number(sp.get("mois") ?? 3);
+  const detail = sp.get("detail") !== "0";
   const [d, setD] = useState<any>(null);
   const [err, setErr] = useState<string | null>(null);
   useEffect(() => {
+    // Attestation de salaire : derniers bulletins validés si l'utilisateur lit la paie, sinon le salaire de base de la fiche
     const charger = type === "contrat"
       ? api.get(`/rh/contrats/${id}`).then((c) => api.get(`/rh/employes/${c.contrat.employeId}/document`).then((x) => ({ ...x, contrat: c.contrat })))
-      : api.get(`/rh/employes/${id}/document`);
+      : type === "salaire"
+        ? api.get(`/rh/employes/${id}/document?salaires=${nbMois}`).catch(() => api.get(`/rh/employes/${id}/document`))
+        : api.get(`/rh/employes/${id}/document`);
     charger.then((x) => {
       setD(x);
       document.title = `${type} ${x.employe.matricule}`;
       setTimeout(() => window.print(), 400);
     }).catch((e) => setErr(e.message));
-  }, [type, id]);
+  }, [type, id, nbMois]);
   if (err) return <div className="print-chargement">{err}</div>;
   if (!d) return <div className="print-chargement">Chargement…</div>;
   const { employe: e, contrat: c, societe: s, parametres: p } = d;
@@ -50,6 +59,30 @@ export default function PrintRh() {
       <p>Cette attestation est délivrée à l'intéressé(e), sur sa demande, pour servir et valoir ce que de droit.</p>
     </>
   );
+  else if (type === "salaire") {
+    const bs: any[] = d.salaires ?? [];
+    const brut = bs.reduce((t, b) => t + b.brut, 0), net = bs.reduce((t, b) => t + b.netAPayer, 0);
+    const bm = bs.length ? Math.round((brut / bs.length) * 1000) / 1000 : 0, nm = bs.length ? Math.round((net / bs.length) * 1000) / 1000 : 0;
+    const mois = (b: any) => `${MOIS[b.mois]} ${b.annee}`;
+    const base = c?.salaireBase ?? e.salaireBase;
+    corps = (
+      <>
+        <h1 className="rh-titre">ATTESTATION DE SALAIRE</h1>
+        <p>Nous soussignés, <b>{soc.raisonSociale}</b>, représentée par {signataire}, attestons par la présente que :</p>
+        <p>{identite},</p>
+        <p>est employé(e) au sein de notre société depuis le <b>{date(e.dateAnciennete ?? e.dateEmbauche)}</b> en qualité de <b>{poste}</b>
+          {c ? <>, sous contrat <b>{TYPES_CONTRAT[c.type]}</b></> : ""}{bs.length > 0
+            ? <>, et perçoit un salaire mensuel brut moyen de <b>{money(bm)} dinars</b> ({lettres(bm)}), soit un salaire net moyen de <b>{money(nm)} dinars</b> ({lettres(nm)}),
+              calculé sur {bs.length === 1 ? `le mois de ${mois(bs[0])}` : `les ${bs.length} derniers mois (${mois(bs[0])} à ${mois(bs[bs.length - 1])})`}.</>
+            : <>, et perçoit un salaire de base {e.typeSalaire === "Horaire" ? "horaire" : "mensuel"} brut de <b>{money(base)} dinars</b> ({lettres(base)}).</>}</p>
+        {bs.length > 0 && detail && <table className="rh-fiche"><thead><tr><th>Mois</th><th className="num">Salaire brut</th><th className="num">Net à payer</th></tr></thead><tbody>
+          {bs.map((b) => <tr key={b.numero}><td>{mois(b)}</td><td className="num">{money(b.brut)}</td><td className="num">{money(b.netAPayer)}</td></tr>)}
+          <tr><th>Total</th><th className="num">{money(brut)}</th><th className="num">{money(net)}</th></tr>
+        </tbody></table>}
+        <p>Cette attestation est délivrée à l'intéressé(e), sur sa demande, pour servir et valoir ce que de droit.</p>
+      </>
+    );
+  }
   else if (type === "certificat") corps = (
     <>
       <h1 className="rh-titre">CERTIFICAT DE TRAVAIL</h1>
@@ -102,7 +135,13 @@ export default function PrintRh() {
   );
   return (
     <div className="print-page rh-doc">
-      <div className="no-print barre-print"><button onClick={() => window.print()}>Imprimer / PDF</button></div>
+      <div className={`no-print barre-print${type === "salaire" ? " avec-options" : ""}`}>
+        {type === "salaire" && <>
+          <select value={nbMois} onChange={(x) => { sp.set("mois", x.target.value); setSp(sp, { replace: true }); }}>
+            {[1, 3, 6, 12].map((n) => <option key={n} value={n}>{n === 1 ? "Dernier mois" : `${n} derniers mois`}</option>)}</select>
+          <label><input type="checkbox" checked={detail} onChange={(x) => { sp.set("detail", x.target.checked ? "1" : "0"); setSp(sp, { replace: true }); }} /> détail par mois</label>
+        </>}
+        <button onClick={() => window.print()}>Imprimer / PDF</button></div>
       {entete}
       <div className="rh-corps">{corps}</div>
       {type === "contrat"

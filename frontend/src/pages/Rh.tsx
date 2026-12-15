@@ -389,9 +389,10 @@ export function FicheEmploye() {
             <>
               <div className="filtres">
                 <a className="btn" href={`/impression/rh/attestation/${id}`} target="_blank" rel="noreferrer">Attestation de travail</a>
+                <a className="btn" href={`/impression/rh/salaire/${id}`} target="_blank" rel="noreferrer">Attestation de salaire</a>
                 <a className="btn" href={`/impression/rh/certificat/${id}`} target="_blank" rel="noreferrer">Certificat de travail</a>
                 <a className="btn" href={`/impression/rh/fiche/${id}`} target="_blank" rel="noreferrer">Fiche individuelle</a>
-                <DocumentsWord types={["Attestation", "Certificat", "FicheIndividuelle", "Contrat", "Autre"]} chemin={`employe/${id}`} />
+                <DocumentsWord types={["Attestation", "AttestationSalaire", "Certificat", "FicheIndividuelle", "Contrat", "Autre"]} chemin={`employe/${id}`} />
               </div>
               <PiecesJointes entite="Employe" id={Number(id)} />
               <div className="aide">CIN, diplômes, certificats médicaux, RIB, photos d'identité… (PDF ou images, 10 Mo par fichier).</div>

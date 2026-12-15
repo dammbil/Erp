@@ -7513,5 +7513,21 @@
   "+ Joindre un fichier": "+ إرفاق ملف",
   "Retirer {0} ?": "سحب {0}؟",
   "{0} : {1}": "{0}: {1}",
-  "Traité par {0} le {1}": "عالجه {0} في {1}"
+  "Traité par {0} le {1}": "عالجه {0} في {1}",
+  "Mois (ligne de tableau répétée)": "الأشهر (سطر جدول متكرر)",
+  "Brut du dernier mois": "الخام للشهر الأخير",
+  "Net du dernier mois": "الصافي للشهر الأخير",
+  "Dernier mois": "الشهر الأخير",
+  "Dernier mois payé": "آخر شهر مدفوع",
+  "{0} derniers mois": "آخر {0} أشهر",
+  "détail par mois": "التفصيل الشهري",
+  "Imprimer l'attestation de salaire": "طباعة شهادة الأجر",
+  "Nombre de mois (bulletins validés)": "عدد الأشهر (كشوف مصادق عليها)",
+  "Période couverte": "الفترة المشمولة",
+  "Salaire brut mensuel moyen": "معدل الأجر الشهري الخام",
+  "Salaire brut moyen en lettres": "معدل الأجر الخام بالأحرف",
+  "Salaire net mensuel moyen": "معدل الأجر الشهري الصافي",
+  "Salaire net moyen en lettres": "معدل الأجر الصافي بالأحرف",
+  "Total brut de la période": "مجموع الخام للفترة",
+  "Total net de la période": "مجموع الصافي للفترة"
 }

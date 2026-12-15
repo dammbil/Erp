@@ -7512,5 +7512,21 @@
   "+ Joindre un fichier": "+ Attach a file",
   "Retirer {0} ?": "Remove {0}?",
   "{0} : {1}": "{0}: {1}",
-  "Traité par {0} le {1}": "Processed by {0} on {1}"
+  "Traité par {0} le {1}": "Processed by {0} on {1}",
+  "Mois (ligne de tableau répétée)": "Months (repeated table row)",
+  "Brut du dernier mois": "Gross of the last month",
+  "Net du dernier mois": "Net of the last month",
+  "Dernier mois": "Last month",
+  "Dernier mois payé": "Last month paid",
+  "{0} derniers mois": "Last {0} months",
+  "détail par mois": "monthly breakdown",
+  "Imprimer l'attestation de salaire": "Print the salary certificate",
+  "Nombre de mois (bulletins validés)": "Number of months (validated payslips)",
+  "Période couverte": "Period covered",
+  "Salaire brut mensuel moyen": "Average monthly gross salary",
+  "Salaire brut moyen en lettres": "Average gross salary in words",
+  "Salaire net mensuel moyen": "Average monthly net salary",
+  "Salaire net moyen en lettres": "Average net salary in words",
+  "Total brut de la période": "Total gross for the period",
+  "Total net de la période": "Total net for the period"
 }
