@@ -42,9 +42,19 @@ export default function EspaceEmploye() {
       if (r) { setAbsence(null); setOk(`Demande ${r.numero} envoyée au service RH.`); reload(); }
     });
   };
-  const envoyerDemande = () => action(() => api.post("/espace/demandes", demande), setErr).then((r: any) => {
-    if (r) { setDemande(null); setOk(`Demande ${r.numero} envoyée au service RH.`); setOnglet("demandes"); reload(); }
+  const envoyerDemande = () => action(() => api.post("/espace/demandes", { ...demande, fichiers: undefined }), setErr).then(async (r: any) => {
+    if (!r) return;
+    const ko = await joindre(r.id, demande.fichiers);
+    setDemande(null); setOk(`Demande ${r.numero} envoyée au service RH.${ko ? " " + ko : ""}`); setOnglet("demandes"); reload();
   });
+  /** Envoie les justificatifs d'une demande ; rend le message d'erreur du premier fichier refusé. */
+  const joindre = async (id: number, fichiers?: File[] | FileList | null) => {
+    for (const f of Array.from(fichiers ?? [])) {
+      const fd = new FormData(); fd.append("fichier", f);
+      try { await api.envoyer(`/espace/demandes/${id}/pieces`, fd); } catch (e: any) { return `${f.name} : ${e?.message ?? e}`; }
+    }
+    return null;
+  };
   const nouvelleDemande = (type = "AttestationTravail", objet = "") => { setErr(null); setDemande({ type, objet: objet || TYPES_DEMANDE[type], details: "", montant: null, mensualites: null }); };
   const conge = data.typesAbsence.find((t: any) => t.decompteConges) ?? data.typesAbsence[0];
 
@@ -119,8 +129,15 @@ export default function EspaceEmploye() {
             {data.demandes.map((x: any) => (
               <tr key={x.id}><td>{x.numero}</td><td>{date(x.creeLe?.slice(0, 10))}</td><td>{TYPES_DEMANDE[x.type]}</td><td>{x.objet}{x.details && <div className="aide">{x.details}</div>}</td>
                 <td className="num">{x.montant != null ? money(x.montant) : ""}{x.mensualites ? <div className="aide">{x.mensualites} mois</div> : null}</td>
-                <td><Badge statut={STATUTS_DEMANDE[x.statut][0]} libelle={STATUTS_DEMANDE[x.statut][1]} /></td><td>{x.reponse}</td>
-                <td>{x.statut === "Envoyee" && <button className="btn petit lien" onClick={() => action(() => api.post(`/espace/demandes/${x.id}/retirer`), setErr, "Retirer cette demande ?").then(reload)}>Retirer</button>}</td></tr>
+                <td><Badge statut={STATUTS_DEMANDE[x.statut][0]} libelle={STATUTS_DEMANDE[x.statut][1]} /></td><td>{x.reponse}
+                  {x.pieces?.map((pj: any) => <div key={pj.id} className="nowrap">📎 <a href={`/api/espace/pieces/${pj.id}`} data-no-i18n>{pj.nomFichier}</a>
+                    {pj.deMoi ? <span className="aide"> (envoyé par vous)</span> : <a className="aide" href={`/api/espace/pieces/${pj.id}?apercu=true`} target="_blank" rel="noreferrer"> · ouvrir</a>}
+                    {pj.deMoi && x.statut === "Envoyee" && <button className="btn petit lien" onClick={() => action(() => api.del(`/espace/pieces/${pj.id}`).then(() => true), setErr, `Retirer ${pj.nomFichier} ?`).then(reload)}>✕</button>}</div>)}</td>
+                <td className="nowrap">{(x.statut === "Envoyee" || x.statut === "EnCours") && <label className="btn petit lien">+ Joindre un fichier
+                  <input type="file" multiple accept=".pdf,.jpg,.jpeg,.png,.docx,.xlsx" style={{ display: "none" }} onChange={async (ev) => {
+                    const ko = await joindre(x.id, ev.target.files); ev.target.value = ""; setErr(ko); reload();
+                  }} /></label>}
+                  {x.statut === "Envoyee" && <button className="btn petit lien" onClick={() => action(() => api.post(`/espace/demandes/${x.id}/retirer`), setErr, "Retirer cette demande ?").then(reload)}>Retirer</button>}</td></tr>
             ))}
             {data.demandes.length === 0 && <tr><td colSpan={8} className="vide">Aucune demande.</td></tr>}
           </tbody>
@@ -199,6 +216,8 @@ export default function EspaceEmploye() {
             <Field label={demande.type === "ModificationDonnees" ? "Nouvelles informations (ancienne et nouvelle valeur)" : "Précisions"} large>
               <textarea rows={4} value={demande.details ?? ""} onChange={(x) => setDemande({ ...demande, details: x.target.value })}
                 placeholder={demande.type === "AttestationSalaire" ? "Ex. : pour un dossier de crédit bancaire, 3 derniers mois" : demande.type === "ModificationDonnees" ? "Ex. : nouvelle adresse : …" : ""} /></Field>
+            <Field label="Pièces jointes (facultatif : copie de CIN, RIB, justificatif…)" large>
+              <input type="file" multiple accept=".pdf,.jpg,.jpeg,.png,.docx,.xlsx" onChange={(x) => setDemande({ ...demande, fichiers: x.target.files ? Array.from(x.target.files) : [] })} /></Field>
           </div>
           <div className="modal-actions"><button className="btn primaire" onClick={envoyerDemande}>Envoyer</button></div>
         </Modal>

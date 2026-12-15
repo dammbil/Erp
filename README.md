@@ -476,6 +476,9 @@ Les colonnes d'état de l'export (cumuls, VNC, statut, affectation…) et les fe
 - **Présence** calculée (retards, heures sup., nuit, absences, congés, fériés), validation journalière, clôture mensuelle.
 - **Congés et absences** avec soldes ; **heures supplémentaires** approuvées ; **sanctions disciplinaires** avec convocation et notification.
 - **Badges** employés (CR80, photo, QR, recto-verso) ; **espace employé** (solde, présence, demandes, bulletins, badge).
+- **Demandes des employés avec pièces jointes** : l'employé joint ses justificatifs (CIN, RIB, certificat…) à sa demande ; le service RH
+  répond en joignant des documents (PDF signé, scan…) ou en **générant d'un clic** l'attestation, le certificat ou la fiche depuis les
+  modèles Word (en Word ou en PDF). L'employé télécharge les documents de la réponse depuis son espace (Mes demandes).
 - **Modèles de documents Word** (Paramètres RH › Modèles de documents) : import de vos propres modèles `.docx` pour l'attestation
   et le certificat de travail, la fiche individuelle, le contrat, le bulletin de paie, les lettres de sanction, le certificat de retenue
   et tout autre document. Les champs s'écrivent entre doubles accolades (`{{employe.nom_complet}}`, `{{contrat.date_debut}}`,

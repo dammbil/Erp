@@ -145,13 +145,14 @@ public class ChargesController(ErpDbContext db, ChargeService charges) : Control
 [ModuleDynamique]
 public class PiecesJointesController(ErpDbContext db, Droits droits) : ControllerBase
 {
-    const long TailleMax = 10 * 1024 * 1024;
+    public const long TailleMax = 10 * 1024 * 1024;
     static readonly Dictionary<string, string> Entites = new()
     {
         ["FactureAchat"] = Modules.FacturesFournisseurs, ["Document"] = Modules.Factures, ["Tier"] = Modules.Tiers,
         ["ContratLocation"] = Modules.Location, ["ContratCommercial"] = Modules.Contrats, ["BonCommande"] = Modules.Commandes, ["Reception"] = Modules.Receptions,
         ["Employe"] = Modules.Rh, ["ContratTravail"] = Modules.Rh, ["DemandeAbsence"] = Modules.RhConges,
         ["Equipement"] = Modules.Gmao, ["OrdreTravail"] = Modules.Gmao, ["Immobilisation"] = Modules.Immobilisations, ["Vehicule"] = Modules.Parc, ["SinistreVehicule"] = Modules.Parc,
+        ["DemandeEmploye"] = Modules.Rh,
     };
 
     async Task Exiger(string entite, ActionDroit a)
@@ -181,19 +182,29 @@ public class PiecesJointesController(ErpDbContext db, Droits droits) : Controlle
     public async Task<object> Ajouter([FromForm] string entite, [FromForm] int id, IFormFile fichier)
     {
         await Exiger(entite, ActionDroit.Modifier);
-        if (fichier == null || fichier.Length == 0) throw new ErreurMetier("Fichier vide.");
-        if (fichier.Length > TailleMax) throw new ErreurMetier("Fichier trop volumineux (10 Mo maximum).");
-        var ext = Path.GetExtension(fichier.FileName).ToLowerInvariant();
-        var types = new Dictionary<string, string> { [".pdf"] = "application/pdf", [".jpg"] = "image/jpeg", [".jpeg"] = "image/jpeg", [".png"] = "image/png",
-            [".xml"] = "application/xml", [".xlsx"] = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", [".docx"] = "application/vnd.openxmlformats-officedocument.wordprocessingml.document" };
-        if (!types.TryGetValue(ext, out var mime)) throw new ErreurMetier("Format accepté : PDF, JPG, PNG, XML, XLSX, DOCX.");
-        using var ms = new MemoryStream();
-        await fichier.CopyToAsync(ms);
-        var p = new PieceJointe { Entite = entite, EntiteId = id, NomFichier = Path.GetFileName(fichier.FileName), TypeMime = mime, Taille = ms.Length, Contenu = ms.ToArray(), AjoutePar = User.Identity?.Name };
+        var p = await Lire(fichier, entite, id, User.Identity?.Name);
         db.PiecesJointes.Add(p);
         await db.SaveChangesAsync();
         return new { p.Id };
     }
+
+    /// <summary>Contrôle (taille, format) et lecture d'un fichier joint : partagé avec l'espace employé.</summary>
+    public static async Task<PieceJointe> Lire(IFormFile? fichier, string entite, int id, string? par)
+    {
+        if (fichier == null || fichier.Length == 0) throw new ErreurMetier("Fichier vide.");
+        if (fichier.Length > TailleMax) throw new ErreurMetier("Fichier trop volumineux (10 Mo maximum).");
+        var ext = Path.GetExtension(fichier.FileName).ToLowerInvariant();
+        if (!Types.TryGetValue(ext, out var mime)) throw new ErreurMetier("Format accepté : PDF, JPG, PNG, XML, XLSX, DOCX.");
+        using var ms = new MemoryStream();
+        await fichier.CopyToAsync(ms);
+        return new PieceJointe { Entite = entite, EntiteId = id, NomFichier = Path.GetFileName(fichier.FileName), TypeMime = mime, Taille = ms.Length, Contenu = ms.ToArray(), AjoutePar = par };
+    }
+
+    static readonly Dictionary<string, string> Types = new()
+    {
+        [".pdf"] = "application/pdf", [".jpg"] = "image/jpeg", [".jpeg"] = "image/jpeg", [".png"] = "image/png", [".xml"] = "application/xml",
+        [".xlsx"] = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", [".docx"] = "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    };
 
     [HttpDelete("{pid:int}")]
     public async Task<IActionResult> Supprimer(int pid)

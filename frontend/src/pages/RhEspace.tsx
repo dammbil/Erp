@@ -5,12 +5,53 @@ import { BadgeRecto, BadgeVerso } from "../components/BadgeEmploye";
 import { date, money } from "../format";
 import { Badge, Erreur, Field, Info, Modal, PageHeader, action, bind, useLoad } from "../ui";
 import { STATUTS_DEMANDE, TYPES_DEMANDE } from "./EspaceEmploye";
+import PiecesJointes from "../components/PiecesJointes";
+import { useModeles } from "./RhModeles";
 import { ChoixDestination, EtatOrdre, TransmettrePaiement, contexteOrdres, modeSalaire } from "../components/OrdrePaiement";
 
 const ceMois = () => { const d = new Date(); d.setMonth(d.getMonth() + 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`; };
 
 /** Pas d'ordre de paiement en cours ou payé (aucun, rejeté ou annulé) : un nouvel ordre peut être transmis. */
 const sansOrdre = (d: any) => !d.ordre || d.ordre.statut === "Rejete" || d.ordre.statut === "Annule";
+
+/** Modèle proposé d'office pour la demande : attestation de travail / de salaire selon le libellé, sinon le modèle par défaut. */
+function modelePropose(modeles: any[], type: string) {
+  const parType = (t: string) => modeles.filter((m) => m.type === t);
+  const att = parType("Attestation");
+  const cherche = (l: any[], re: RegExp) => l.find((m) => re.test(m.libelle));
+  const m = type === "AttestationTravail" ? cherche(att, /travail/i) ?? att.find((x) => x.parDefaut) ?? att[0]
+    : type === "AttestationSalaire" ? cherche(att, /salaire|r[ée]mun/i) ?? cherche(modeles, /salaire/i) ?? att[0]
+    : modeles.find((x) => x.parDefaut) ?? modeles[0];
+  return m?.id ?? "";
+}
+
+/** Génère un document à partir des modèles Word RH et le joint à la réponse (visible par l'employé dans son espace). */
+function JoindreDocument({ d, onOk }: { d: any; onOk: () => void }) {
+  const r = useModeles(["Attestation", "Certificat", "FicheIndividuelle", "Autre", "CertificatRetenue"]);
+  const [f, setF] = useState<any>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [envoi, setEnvoi] = useState(false);
+  useEffect(() => { if (r) setF({ modeleId: modelePropose(r.modeles, d.type), pdf: r.pdf, annee: new Date().getFullYear() - 1 }); }, [r, d.type]);
+  if (!r || !f) return null;
+  if (r.modeles.length === 0) return <p className="aide">Aucun modèle Word actif : importez vos modèles dans RH › Paramètres › Modèles de documents pour les joindre en un clic.</p>;
+  const m = r.modeles.find((x) => x.id === Number(f.modeleId));
+  return (
+    <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+      <select style={{ width: "auto", minWidth: 220 }} value={f.modeleId} onChange={(e) => setF({ ...f, modeleId: e.target.value })}>
+        {r.modeles.map((x) => <option key={x.id} value={x.id}>{x.libelle}</option>)}</select>
+      {m?.type === "CertificatRetenue" && <input type="number" style={{ width: 90 }} value={f.annee} onChange={(e) => setF({ ...f, annee: Number(e.target.value) })} />}
+      <select style={{ width: "auto" }} value={f.pdf ? "pdf" : "docx"} onChange={(e) => setF({ ...f, pdf: e.target.value === "pdf" })}>
+        <option value="docx">Word</option>{r.pdf && <option value="pdf">PDF</option>}</select>
+      <button className="btn d-modifier" disabled={envoi || !f.modeleId} onClick={async () => {
+        setEnvoi(true);
+        const ok = await action(() => api.post(`/rh/demandes-employes/${d.id}/document`, { modeleId: Number(f.modeleId), pdf: f.pdf, annee: f.annee }), setErr);
+        setEnvoi(false);
+        if (ok) onOk();
+      }}>{envoi ? "Génération…" : "Générer et joindre"}</button>
+      <Erreur msg={err} />
+    </div>
+  );
+}
 
 // ====================================================================== Demandes des employés (traitement RH)
 export function DemandesEmployes() {
@@ -20,6 +61,7 @@ export function DemandesEmployes() {
   const [d, setD] = useState<any>(null);
   const [pret, setPret] = useState<any>(null);
   const [paiement, setPaiement] = useState<any>(null);
+  const [pj, setPj] = useState(0);
   const [err, setErr] = useState<string | null>(null);
   const traiter = (statut: string) => action(() => api.post(`/rh/demandes-employes/${d.id}/traiter`, { statut, reponse: d.reponse }), setErr)
     .then((r) => { if (r) { setD(null); reload(); } });
@@ -45,7 +87,7 @@ export function DemandesEmployes() {
               <td><Link to={`/rh/employes/${x.employeId}`} onClick={(e) => e.stopPropagation()}>{x.employe}</Link> <small className="aide">{x.matricule}</small></td>
               <td>{TYPES_DEMANDE[x.type]}</td><td>{x.objet}{x.details && <div className="aide tronque" style={{ maxWidth: 320 }}>{x.details}</div>}</td>
               <td className="num">{x.montant != null ? money(x.montant) : ""}</td>
-              <td><Badge statut={STATUTS_DEMANDE[x.statut][0]} libelle={STATUTS_DEMANDE[x.statut][1]} />{x.ordre && <div><EtatOrdre o={x.ordre} court /></div>}</td><td>{x.reponse}</td>
+              <td><Badge statut={STATUTS_DEMANDE[x.statut][0]} libelle={STATUTS_DEMANDE[x.statut][1]} />{x.ordre && <div><EtatOrdre o={x.ordre} court /></div>}</td><td>{x.reponse}{x.nbPieces > 0 && <div className="aide">{`📎 ${x.nbPieces} pièce(s) jointe(s)`}</div>}</td>
             </tr>
           ))}
           {data?.length === 0 && <tr><td colSpan={8} className="vide">Aucune demande à traiter.</td></tr>}
@@ -73,7 +115,14 @@ export function DemandesEmployes() {
             {d.ordre.statut === "APayer" && <span className="aide"> — en attente d'exécution par la caisse / la banque</span>}</div>}
           <Field label="Réponse à l'employé" large><textarea rows={3} value={d.reponse ?? ""} onChange={(e) => setD({ ...d, reponse: e.target.value })}
             placeholder="Ex. : attestation disponible au bureau RH à partir de demain" /></Field>
-          {d.traitePar && <p className="aide">Traité par {d.traitePar} le {date(d.traiteLe?.slice(0, 10))}</p>}
+          <div className="carte" style={{ marginTop: 6 }}>
+            <h3>Documents joints à la réponse</h3>
+            <p className="aide">L'employé les télécharge depuis son espace (Mes demandes). Générez le document depuis vos modèles Word ou joignez un fichier
+              (PDF signé et scanné, image…) ; les justificatifs envoyés par l'employé apparaissent aussi ici.</p>
+            {d.statut !== "Annulee" && <JoindreDocument d={d} onOk={() => { setPj((v) => v + 1); reload(); }} />}
+          </div>
+          <PiecesJointes key={pj} entite="DemandeEmploye" id={d.id} lectureSeule={d.statut === "Annulee"} />
+          {d.traitePar && <p className="aide">{`Traité par ${d.traitePar} le ${date(d.traiteLe?.slice(0, 10))}`}</p>}
           {d.statut !== "Annulee" && <div className="modal-actions">
             <button className="btn d-modifier" onClick={() => traiter("Refusee")}>Refuser</button>
             {d.statut === "Envoyee" && <button className="btn d-modifier" onClick={() => traiter("EnCours")}>Prendre en charge</button>}
