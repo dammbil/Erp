@@ -81,7 +81,7 @@ export function ComptaTableau() {
   const [bilan, setBilan] = useState<{ creees: number; erreurs: string[] } | null>(null);
   const [encours, setEncours] = useState(false);
   const p = usePlan();
-  const total = data ? data.ventes + data.achats + data.reglements + data.paiements + data.paie + data.pos + (data.bordereaux ?? 0) : 0;
+  const total = data ? data.ventes + data.achats + data.reglements + data.paiements + data.paie + data.pos + (data.bordereaux ?? 0) + (data.ordres ?? 0) : 0;
   const comptabiliser = async () => {
     setEncours(true);
     const r = await action(() => api.post("/comptabilite/comptabiliser", { du: f.du, au: f.au }), setErr);
@@ -113,6 +113,7 @@ export function ComptaTableau() {
               <tr><td>Paie : mois aux bulletins validés (PA)</td><td className="num">{data.paie}</td></tr>
               <tr><td>Point de vente : journées par dépôt</td><td className="num">{data.pos}</td></tr>
               <tr><td>Bordereaux crédités, chèques impayés et représentés (BQ)</td><td className="num">{data.bordereaux ?? 0}</td></tr>
+              <tr><td>Ordres de paiement exécutés : avances, salaires, remboursements (CA / BQ)</td><td className="num">{data.ordres ?? 0}</td></tr>
             </tbody>
           </table>
         )}

@@ -11,7 +11,7 @@ namespace Erp.Api.Controllers;
 public record DemandeAbsenceEspace(int TypeAbsenceId, DateOnly Du, DateOnly Au, bool DebutApresMidi, bool FinMatin, decimal? Heures, string? Motif);
 public record DemandeEmployeSaisie(TypeDemandeEmploye Type, string Objet, string? Details, decimal? Montant, int? Mensualites);
 public record TraitementDemande(StatutDemandeEmploye Statut, string? Reponse);
-public record PretDepuisDemande(decimal Montant, decimal Mensualite, int DebutRetenue, string? Motif);
+public record PretDepuisDemande(decimal Montant, decimal Mensualite, int DebutRetenue, string? Motif, DestinationPaiement? Paiement = null);
 public record AccesEspace(string? Login, string? MotDePasse);
 
 /// <summary>
@@ -176,7 +176,7 @@ public class EspaceEmployeController(ErpDbContext db, RhService rh, SequenceServ
 [ApiController]
 [Route("api/rh")]
 [Module(Modules.Rh)]
-public class DemandesEmployeController(ErpDbContext db, PaieService paie) : ControllerBase
+public class DemandesEmployeController(ErpDbContext db, PaieService paie, OrdresPaiementService ordres) : ControllerBase
 {
     static readonly PasswordHasher<Utilisateur> Hasher = new();
     string Login => User.Identity?.Name ?? "";
@@ -188,7 +188,10 @@ public class DemandesEmployeController(ErpDbContext db, PaieService paie) : Cont
         .Select(d => new
         {
             d.Id, d.Numero, d.EmployeId, Employe = d.Employe!.Prenom + " " + d.Employe.Nom, d.Employe.Matricule, d.Type, d.Objet, d.Details, d.Montant, d.Mensualites,
-            d.Statut, d.Reponse, d.TraitePar, d.TraiteLe, d.PretSalarieId, d.CreeLe,
+            d.Statut, d.Reponse, d.TraitePar, d.TraiteLe, d.PretSalarieId, d.CreeLe, ModeSalaire = d.Employe.ModePaiementSalaire,
+            PretMontant = db.PretsSalaries.Where(p => p.Id == d.PretSalarieId).Select(p => (decimal?)p.Montant).FirstOrDefault(),
+            Ordre = db.OrdresPaiement.Where(o => (o.DemandeEmployeId == d.Id || (d.PretSalarieId != null && o.PretSalarieId == d.PretSalarieId)) && o.Statut != StatutOrdrePaiement.Annule)
+                .OrderByDescending(o => o.Id).Select(o => new { o.Id, o.Numero, o.Statut, o.Mode, o.MotifRejet, o.PayeLe }).FirstOrDefault(),
         }).ToListAsync();
 
     [HttpGet("demandes-employes/compteur")]
@@ -215,6 +218,8 @@ public class DemandesEmployeController(ErpDbContext db, PaieService paie) : Cont
     public async Task<object> CreerPret(int id, PretDepuisDemande s)
     {
         await paie.VerifierActif();
+        // Avance et ordre de paiement ensemble : un ordre refusé (caisse manquante…) n'enregistre pas l'avance
+        await using var tx = await db.Database.BeginTransactionAsync();
         var d = await db.DemandesEmploye.FindAsync(id) ?? throw new ErreurMetier("Demande introuvable.");
         if (d.PretSalarieId != null) throw new ErreurMetier("Le prêt de cette demande est déjà créé.");
         if (s.Montant <= 0 || s.Mensualite <= 0) throw new ErreurMetier("Montant et mensualité positifs.");
@@ -229,7 +234,11 @@ public class DemandesEmployeController(ErpDbContext db, PaieService paie) : Cont
         d.PretSalarieId = p.Id; d.Statut = StatutDemandeEmploye.Traitee; d.TraitePar = Login; d.TraiteLe = DateTime.UtcNow;
         d.Reponse ??= $"Accordé : {p.Montant:0.000}, retenue de {p.Mensualite:0.000} par mois à partir de {p.DebutRetenue % 100:00}/{p.DebutRetenue / 100}.";
         await db.SaveChangesAsync();
-        return new { p.Id };
+        // Ordre de paiement transmis à la caisse ou à la banque dans la foulée (sinon plus tard depuis la demande ou l'avance)
+        OrdrePaiement? o = null;
+        if (s.Paiement != null) o = await ordres.DepuisOrigine(new OrdreDepuisOrigine(p.Id, null, null, null, s.Paiement));
+        await tx.CommitAsync();
+        return new { p.Id, Ordre = o == null ? null : new { o.Id, o.Numero } };
     }
 
     /// <summary>Crée (ou réactive) le compte de l'employé pour l'espace employé, ou relie un compte existant.</summary>

@@ -6,6 +6,7 @@ import { addDays, date, money, today } from "../format";
 import { Badge, Erreur, Field, Info, Modal, Options, PageHeader, action, bind, invaliderListes, useListes, useLoad, useLigneCiblee } from "../ui";
 import TierPicker from "../components/TierPicker";
 import CompteSelect from "../components/CompteSelect";
+import { OrdresAPayer } from "../components/OrdrePaiement";
 
 export const TYPES_MVT_CAISSE: Record<string, string> = {
   Encaissement: "Encaissement client", Decaissement: "Paiement fournisseur", Entree: "Entrée diverse", Sortie: "Sortie diverse",
@@ -142,6 +143,7 @@ export function Caisses() {
   return (
     <>
       <PageHeader titre="Caisses">
+        <OrdresAPayer />
         <button className="btn d-creer" onClick={() => setModal({ k: "mvt-e" })}>+ Entrée</button>
         <button className="btn d-creer" onClick={() => setModal({ k: "mvt-s" })}>− Sortie</button>
         <button className="btn primaire d-creer" onClick={() => setModal({ k: "tr", type: "CaisseVersBanque" })}>Versement en banque</button>

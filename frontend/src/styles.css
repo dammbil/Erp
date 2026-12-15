@@ -595,3 +595,10 @@ tr.ligne-alerte td { background: #fff4f2; }
 .documents-word select { max-width: 260px; }
 .champ-copie { cursor: pointer; padding: 1px 6px; border-radius: 4px; background: var(--primaire-clair); direction: ltr; unicode-bidi: isolate; }
 .champ-copie:hover { outline: 1px solid var(--primaire-bord); }
+
+/* Ordres de paiement */
+.choix-mode { display: flex; gap: 14px; flex-wrap: wrap; align-items: center; min-height: 38px; }
+.choix-mode label { display: inline-flex; gap: 6px; align-items: center; white-space: nowrap; font-weight: 500; }
+.case-ligne { margin: 12px 0 4px; }
+.case-ligne label { display: inline-flex; gap: 8px; align-items: center; }
+.etat-ordre { white-space: nowrap; }

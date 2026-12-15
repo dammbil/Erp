@@ -382,7 +382,9 @@ public class PaieController(ErpDbContext db, PaieService paie, RhService rh) : C
     public async Task<object> Prets(int? employeId, bool tous = false) => await db.PretsSalaries.AsNoTracking().Include(x => x.Employe)
         .Where(x => (employeId == null || x.EmployeId == employeId) && (tous || !x.Solde)).OrderByDescending(x => x.Date)
         .Select(x => new { x.Id, x.EmployeId, Employe = x.Employe!.Prenom + " " + x.Employe.Nom, x.Employe.Matricule, x.Type, x.Date, x.Montant, x.Mensualite,
-            x.DebutRetenue, x.Rembourse, Reste = x.Montant - x.Rembourse, x.Motif, x.Solde, x.MoisReportes, x.Utilisateur }).ToListAsync();
+            x.DebutRetenue, x.Rembourse, Reste = x.Montant - x.Rembourse, x.Motif, x.Solde, x.MoisReportes, x.Utilisateur, x.VerseLe, x.ModeVersement,
+            Ordre = db.OrdresPaiement.Where(o => o.PretSalarieId == x.Id && o.Statut != StatutOrdrePaiement.Annule).OrderByDescending(o => o.Id)
+                .Select(o => new { o.Id, o.Numero, o.Statut, o.Mode, o.MotifRejet }).FirstOrDefault() }).ToListAsync();
 
     [HttpPost("prets"), Droit(ActionDroit.Creer)]
     public async Task<PretSalarie> AjouterPret(PretSalarie s)
@@ -414,6 +416,8 @@ public class PaieController(ErpDbContext db, PaieService paie, RhService rh) : C
     public async Task<IActionResult> SupprimerPret(int id)
     {
         if (await db.LignesBulletin.AnyAsync(l => l.PretSalarieId == id)) throw new ErreurMetier("Des retenues ont déjà été faites : soldez le prêt plutôt que de le supprimer.");
+        if (await db.OrdresPaiement.AnyAsync(o => o.PretSalarieId == id && (o.Statut == StatutOrdrePaiement.APayer || o.Statut == StatutOrdrePaiement.Paye)))
+            throw new ErreurMetier("Un ordre de paiement est lié à cette avance : annulez-le (ou son paiement) d'abord.");
         db.PretsSalaries.Remove(await db.PretsSalaries.FindAsync(id) ?? throw new ErreurMetier("Prêt introuvable."));
         await db.SaveChangesAsync();
         return NoContent();
@@ -438,6 +442,8 @@ public class PaieController(ErpDbContext db, PaieService paie, RhService rh) : C
             b.Id, b.Numero, b.EmployeId, b.Matricule, b.NomComplet, b.Service, b.Fonction, b.TypeContrat, b.Statut, b.JoursTravailles, b.JoursAbsence, b.HeuresSup,
             b.Brut, b.CnssSalarie, b.NetImposable, b.Irpp, b.Css, b.AutresRetenues, b.NetAPayer, b.CnssPatronal, b.AccidentTravail, b.Tfp, b.Foprolos, b.CoutEmployeur,
             b.Paye, b.PayeLe, b.ModePaiement, b.Note,
+            Ordre = db.OrdresPaiement.Where(o => o.BulletinPaieId == b.Id && o.Statut != StatutOrdrePaiement.Annule).OrderByDescending(o => o.Id)
+                .Select(o => new { o.Id, o.Numero, o.Statut, o.Mode, o.MotifRejet }).FirstOrDefault(),
         }).ToListAsync();
         // Employés actifs sans bulletin
         var du = new DateOnly(annee, mois, 1); var au = du.AddMonths(1).AddDays(-1);
@@ -480,6 +486,12 @@ public class PaieController(ErpDbContext db, PaieService paie, RhService rh) : C
     {
         var liste = await db.BulletinsPaie.Where(b => p.Ids.Contains(b.Id)).ToListAsync();
         if (p.Paye && liste.Any(b => b.Statut != StatutBulletin.Valide)) throw new ErreurMetier("Seuls les bulletins validés se paient.");
+        var ids = liste.Select(b => b.Id).ToList();
+        var ordre = await db.OrdresPaiement.AsNoTracking().Where(o => o.BulletinPaieId != null && ids.Contains(o.BulletinPaieId.Value)
+            && (o.Statut == StatutOrdrePaiement.APayer || o.Statut == StatutOrdrePaiement.Paye)).Select(o => new { o.Numero, o.Statut }).FirstOrDefaultAsync();
+        if (ordre != null) throw new ErreurMetier(ordre.Statut == StatutOrdrePaiement.APayer
+            ? $"L'ordre de paiement {ordre.Numero} est transmis à la trésorerie : le bulletin sera marqué payé à son exécution."
+            : $"Payé par l'ordre de paiement {ordre.Numero} : annulez ce paiement depuis la trésorerie.");
         foreach (var b in liste) { b.Paye = p.Paye; b.PayeLe = p.Paye ? p.Date : null; }
         await db.SaveChangesAsync();
         return new { n = liste.Count };

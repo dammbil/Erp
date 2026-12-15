@@ -56,7 +56,7 @@ public static class Modules
         Rh = "rh", RhPresence = "rh-presence", RhConges = "rh-conges", RhPaie = "rh-paie",
         Restauration = "restauration", Cuisine = "restauration-cuisine",
         Btp = "btp", BtpTerrain = "btp-terrain", Gmao = "gmao", GmaoDemandes = "gmao-demandes", GmaoCloture = "gmao-cloture", Immobilisations = "immobilisations", Parc = "parc", ParcReservations = "parc-reservations",
-        Analytique = "analytique", AnalytiqueParametrage = "analytique-parametrage", Assistant = "assistant", JoFotara = "jofotara", Comptabilite = "comptabilite";
+        Analytique = "analytique", AnalytiqueParametrage = "analytique-parametrage", Assistant = "assistant", JoFotara = "jofotara", Comptabilite = "comptabilite", OrdresPaiement = "ordres-paiement";
 
     /// <summary>Dans l'ordre et selon les groupes du menu principal.</summary>
     public static readonly ModuleErp[] Tous =
@@ -103,6 +103,7 @@ public static class Modules
         new(Banque, "Comptes bancaires : soldes, relevé, écritures diverses (modification = pointage)", "Encaissement & décaissement", Tout),
         new(PaiementsFournisseurs, "Paiements fournisseurs, certificats de retenue, dettes", "Encaissement & décaissement", Tout),
         new(Caisse, "Caisse : mouvements, transferts caisse / banque, clôtures", "Encaissement & décaissement", Tout, nameof(Parametres.CaisseActive)),
+        new(OrdresPaiement, "Ordres de paiement : demandes de règlement transmises aux caisses et aux banques (avances, salaires, remboursements) ; modification = payer ou rejeter", "Encaissement & décaissement", Tout),
         new(Tej, "Plateforme TEJ", "Encaissement & décaissement", [ActionDroit.Lire, ActionDroit.Creer, ActionDroit.Modifier], nameof(Parametres.TejActif)),
         new(Marges, "Analyse des marges", "Analyse", LectureSeule),
         new(Analytique, "Comptabilité analytique : journal, ventilations, budgets et rapports", "Analyse", Tout, nameof(Parametres.AnalytiqueActive)),
@@ -130,6 +131,7 @@ public static class Modules
         [Parc] = ["Véhicules, carnet de vie, carburant, échéances, sinistres, coûts et tableau de bord", "Créer véhicules, pleins, échéances, assurances, sinistres et dépenses",
             "Modifier, affecter, relever le kilométrage, suivre les sinistres, gérer permis et cartes carburant", "Réformer un véhicule, supprimer une saisie"],
         [ParcReservations] = ["Voir les réservations et la disponibilité des véhicules de pool", "Demander un véhicule", "Accepter ou refuser une demande, enregistrer la sortie et le retour", "Annuler une réservation acceptée"],
+        [OrdresPaiement] = ["Ordres de paiement reçus et transmis, leur état", "Émettre un ordre de paiement divers (hors RH)", "Payer (espèces depuis une caisse accessible, virement ou chèque) ou rejeter un ordre", "Annuler un ordre ou le paiement d'un ordre"],
         [GmaoCloture] = ["Voir les ordres terminés en attente de clôture", "", "Clôturer un ordre de travail terminé et validé", ""],
         [GmaoDemandes] = ["Consulter les demandes d'intervention", "Signaler une panne ou une anomalie", "Accepter (création de l'ordre de travail) ou rejeter une demande", ""],
         [Tiers] = ["Fiches clients, fournisseurs, prospects, relevés", "Créer un tiers", "Modifier un tiers, plafond, conditions", "Supprimer un tiers sans pièce"],

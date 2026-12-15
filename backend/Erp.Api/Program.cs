@@ -72,6 +72,7 @@ builder.Services.AddScoped<ImmobilisationService>();
 builder.Services.AddScoped<ParcService>();
 builder.Services.AddScoped<ExcelGestion>();
 builder.Services.AddScoped<DocumentsRh>();
+builder.Services.AddScoped<OrdresPaiementService>();
 builder.Services.AddHostedService<SupervisionJob>();
 builder.Services.AddHostedService<SupervisionMqttJob>();
 builder.Services.AddHostedService<SupervisionSyslogJob>();

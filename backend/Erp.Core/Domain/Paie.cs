@@ -192,6 +192,9 @@ public class PretSalarie : Entity
     public bool Solde { get; set; }
     /// <summary>Mois sans retenue (report d'échéance), « aaaamm » séparés par des virgules.</summary>
     public string? MoisReportes { get; set; }
+    /// <summary>Remise des fonds à l'employé (exécution de l'ordre de paiement).</summary>
+    public DateOnly? VerseLe { get; set; }
+    public string? ModeVersement { get; set; }
     public string? Utilisateur { get; set; }
     public DateTime CreeLe { get; set; } = DateTime.UtcNow;
 

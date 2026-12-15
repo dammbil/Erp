@@ -8,6 +8,7 @@ import { ChoixEmploye, ChoixMois, ChoixService, TYPES_CONTRAT, telecharger } fro
 import { CessionsSalaire, EcheancierPret } from "./RhRetenues";
 import { locale } from "../i18n";
 import { DocumentsWord } from "./RhModeles";
+import { ChoixDestination, Destination, EtatOrdre, TransmettrePaiement, contexteOrdres, modeSalaire } from "../components/OrdrePaiement";
 
 export const MOIS = ["", "janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
 const STATUTS_BULLETIN: Record<string, string> = { Brouillon: "Brouillon", Valide: "Validé" };
@@ -28,9 +29,13 @@ export function PaieMois() {
   const [err, setErr] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [ouvert, setOuvert] = useState<number | null>(null);
+  const [ordres, setOrdres] = useState<any[] | null>(null);
   const lignes: any[] = data?.lignes ?? [];
   const cloturee = data?.periode?.statut === "Cloturee";
   const ids = sel.size ? [...sel] : null;
+  // Bulletins validés, non payés, sans ordre de paiement en cours : à transmettre à la caisse ou à la banque
+  const aTransmettre = lignes.filter((l) => l.statut === "Valide" && !l.paye && l.netAPayer > 0 && (!l.ordre || l.ordre.statut === "Rejete" || l.ordre.statut === "Annule")
+    && (!ids || ids.includes(l.id)));
   useEffect(() => setSel(new Set()), [m.annee, m.mois]);
   const tot = (k: string) => lignes.reduce((s, l) => s + (l[k] ?? 0), 0);
   async function faire(url: string, corps: any, texte: string, confirmation?: string) {
@@ -83,6 +88,11 @@ export function PaieMois() {
           <span className="aide">Sans sélection, les actions portent sur tous les bulletins du mois.</span>
         </div>}
         {cloturee && <div className="filtres"><button className="btn d-modifier" onClick={() => faire("/rh/paie/rouvrir", m, "Période rouverte.", "Rouvrir la paie de ce mois ?")}>Rouvrir le mois</button></div>}
+        {aTransmettre.length > 0 && <div className="filtres">
+          <button className="btn primaire d-modifier" onClick={() => setOrdres(aTransmettre)}>{`Transmettre le paiement des salaires (${aTransmettre.length} · ${m3(aTransmettre.reduce((x, l) => x + l.netAPayer, 0))})`}</button>
+          <span className="aide">Ordres de paiement vers la caisse (salariés payés en espèces) et vers la banque (virement, chèque) ; les bulletins passent « payés » à leur exécution.</span>
+        </div>}
+        {ordres && <OrdresSalaires bulletins={ordres} onClose={() => setOrdres(null)} onOk={(r) => { setOrdres(null); setMsg(`${r.crees} ordre(s) de paiement transmis (${m3(r.total)}).${r.erreurs?.length ? " " + r.erreurs.join(" · ") : ""}`); reload(); }} />}
         <div className="defile-x">
           <table className="table">
             <thead><tr>
@@ -98,7 +108,8 @@ export function PaieMois() {
                   <td className="num">{m3(l.brut)}</td><td className="num">{m3(l.cnssSalarie)}</td><td className="num">{m3(l.netImposable)}</td><td className="num">{m3(l.irpp)}</td>
                   <td className="num">{m3(l.css)}</td><td className="num">{l.autresRetenues ? m3(l.autresRetenues) : ""}</td><td className={`num${l.netAPayer < 0 ? " rouge" : ""}`}><b>{m3(l.netAPayer)}</b></td>
                   <td className="num">{m3(l.coutEmployeur)}</td>
-                  <td><Badge statut={l.statut === "Valide" ? "Valide" : "Brouillon"} libelle={STATUTS_BULLETIN[l.statut]} />{l.paye && <div className="vert aide">payé {date(l.payeLe)}</div>}</td>
+                  <td><Badge statut={l.statut === "Valide" ? "Valide" : "Brouillon"} libelle={STATUTS_BULLETIN[l.statut]} />{l.paye && <div className="vert aide">payé {date(l.payeLe)}</div>}
+                    {l.ordre && !l.paye && <div onClick={(e) => e.stopPropagation()}><EtatOrdre o={l.ordre} court /></div>}</td>
                 </tr>
               ))}
               {lignes.length === 0 && <tr><td colSpan={13} className="vide">Aucun bulletin : cliquez sur « Calculer la paie ».</td></tr>}
@@ -323,6 +334,7 @@ export function PretsSalaries({ employeId }: { employeId?: number }) {
   const { data, reload } = useLoad<any[]>(`/rh/paie/prets${qs({ employeId, tous })}`, [employeId, tous]);
   const [p, setP] = useState<any>(null);
   const [ech, setEch] = useState<number | null>(null);
+  const [versement, setVersement] = useState<any>(null);
   const [err, setErr] = useState<string | null>(null);
   const d = new Date();
   const contenu = (
@@ -333,7 +345,7 @@ export function PretsSalaries({ employeId }: { employeId?: number }) {
       </div>
       <Erreur msg={err} />
       <table className="table">
-        <thead><tr>{!employeId && <th>Employé</th>}<th>Type</th><th>Date</th><th className="num">Montant</th><th className="num">Mensualité</th><th>Retenue dès</th><th className="num">Remboursé</th><th className="num">Reste</th><th>Motif</th><th></th></tr></thead>
+        <thead><tr>{!employeId && <th>Employé</th>}<th>Type</th><th>Date</th><th className="num">Montant</th><th className="num">Mensualité</th><th>Retenue dès</th><th className="num">Remboursé</th><th className="num">Reste</th><th>Motif</th><th>Versement</th><th></th></tr></thead>
         <tbody>
           {data?.map((x) => (
             <tr key={x.id} className="clic" onClick={() => setP({ ...x, debut: `${Math.floor(x.debutRetenue / 100)}-${String(x.debutRetenue % 100).padStart(2, "0")}` })}>
@@ -341,11 +353,15 @@ export function PretsSalaries({ employeId }: { employeId?: number }) {
               <td>{x.type === "Avance" ? "Avance sur salaire" : "Prêt"}</td><td>{date(x.date)}</td><td className="num">{m3(x.montant)}</td><td className="num">{m3(x.mensualite)}</td>
               <td>{MOIS[x.debutRetenue % 100]} {Math.floor(x.debutRetenue / 100)}</td><td className="num">{m3(x.rembourse)}</td><td className="num"><b>{m3(x.reste)}</b>{x.solde && <span className="vert"> soldé</span>}</td>
               <td>{x.motif}{x.moisReportes && <small className="aide" style={{ display: "block" }}>Reporté : {x.moisReportes.split(",").map((c: string) => `${MOIS[Number(c) % 100]} ${Math.floor(Number(c) / 100)}`).join(", ")}</small>}</td>
+              <td onClick={(e) => e.stopPropagation()}>{x.verseLe ? <span className="vert aide">{`Versé le ${date(x.verseLe)} (${x.modeVersement ?? ""})`}</span>
+                : <>{x.ordre && <EtatOrdre o={x.ordre} court />}
+                  {(!x.ordre || x.ordre.statut === "Rejete" || x.ordre.statut === "Annule") &&
+                    <button className="btn petit d-modifier" onClick={() => setVersement(x)}>Transmettre le paiement</button>}</>}</td>
               <td className="nowrap"><button className="btn petit lien" onClick={(e) => { e.stopPropagation(); setEch(x.id); }}>Échéancier</button>
                 <button className="btn petit lien d-supprimer" onClick={(e) => { e.stopPropagation(); action(() => api.del(`/rh/paie/prets/${x.id}`), setErr, "Supprimer ?").then(reload); }}>✕</button></td>
             </tr>
           ))}
-          {data?.length === 0 && <tr><td colSpan={10} className="vide">Aucune avance ni prêt en cours.</td></tr>}
+          {data?.length === 0 && <tr><td colSpan={11} className="vide">Aucune avance ni prêt en cours.</td></tr>}
         </tbody>
       </table>
       {p && (
@@ -368,6 +384,8 @@ export function PretsSalaries({ employeId }: { employeId?: number }) {
         </Modal>
       )}
       {ech && <EcheancierPret id={ech} onClose={() => setEch(null)} onChange={reload} />}
+      {versement && <TransmettrePaiement origine={{ pretSalarieId: versement.id }} montant={versement.montant} beneficiaire={versement.employe ?? ""}
+        onClose={() => setVersement(null)} onOk={() => { setVersement(null); reload(); }} />}
     </>
   );
   if (employeId) return contenu;
@@ -763,5 +781,35 @@ export function EtatsPaie() {
         </table>
       </>}
     </>
+  );
+}
+
+/** Ordres de paiement des salaires : espèces vers une caisse, virements et chèques vers un compte bancaire. */
+function OrdresSalaires({ bulletins, onClose, onOk }: { bulletins: any[]; onClose: () => void; onOk: (r: any) => void }) {
+  const especes = bulletins.filter((b) => modeSalaire(b.modePaiement) === "Especes");
+  const banque = bulletins.filter((b) => modeSalaire(b.modePaiement) !== "Especes");
+  const [cai, setCai] = useState<Destination>({ mode: "Especes", dateSouhaitee: today() });
+  const [bq, setBq] = useState<Destination>({ mode: "Virement", dateSouhaitee: today() });
+  const [err, setErr] = useState<string | null>(null);
+  const total = (l: any[]) => m3(l.reduce((x, b) => x + b.netAPayer, 0));
+  return (
+    <Modal titre="Transmettre le paiement des salaires" onClose={onClose}>
+      {especes.length > 0 && <>
+        <h3>{`Espèces : ${especes.length} salarié(s) · ${total(especes)}`}</h3>
+        <ChoixDestination v={cai} onChange={(d) => setCai({ ...d, mode: "Especes" })} modes={["Especes"]} />
+      </>}
+      {banque.length > 0 && <>
+        <h3>{`Virement / chèque : ${banque.length} salarié(s) · ${total(banque)}`}</h3>
+        <ChoixDestination v={bq} onChange={(d) => setBq({ ...d, mode: d.mode === "Especes" ? "Virement" : d.mode })} modes={["Virement"]} />
+        <p className="aide">Le mode de chaque salarié vient de sa fiche (virement, chèque) ; le compte choisi est débité.</p>
+      </>}
+      <Erreur msg={err} />
+      <div className="modal-actions">
+        <button className="btn" onClick={onClose}>Annuler</button>
+        <button className="btn primaire" onClick={() => action(() => api.post("/tresorerie/ordres-paiement/bulletins", {
+          ids: bulletins.map((b) => b.id), caisseId: cai.caisseId, compteBanqueId: bq.compteBanqueId, dateSouhaitee: bq.dateSouhaitee ?? cai.dateSouhaitee,
+        }), setErr).then((r) => { if (r) { contexteOrdres(true); onOk(r); } })}>Transmettre</button>
+      </div>
+    </Modal>
   );
 }

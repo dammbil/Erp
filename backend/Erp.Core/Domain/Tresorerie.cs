@@ -70,6 +70,8 @@ public enum TypeMouvementBanque
     PaiementFournisseur,
     /// <summary>Paiements par carte bancaire du point de vente, crédités à la réception de la session.</summary>
     EncaissementCarte,
+    /// <summary>Exécution d'un ordre de paiement (avance, salaire, remboursement…) par virement ou chèque.</summary>
+    OrdrePaiement,
 }
 
 /// <summary>
@@ -91,6 +93,7 @@ public class MouvementBanque : Entity
     public int? PaiementFournisseurId { get; set; }
     /// <summary>Session du point de vente dont les paiements par carte sont crédités.</summary>
     public int? SessionPosId { get; set; }
+    public int? OrdrePaiementId { get; set; }
     /// <summary>Pointée sur le relevé de la banque (rapprochement).</summary>
     public bool Pointe { get; set; }
     public string? Utilisateur { get; set; }
@@ -132,6 +135,7 @@ public class MouvementCaisse : Entity
     public int? TicketPosId { get; set; }
     public int? SessionPosId { get; set; }
     public int? TransfertId { get; set; }
+    public int? OrdrePaiementId { get; set; }
     /// <summary>Clôture qui a arrêté ce mouvement : il ne peut plus être modifié ni supprimé.</summary>
     public int? ClotureId { get; set; }
     public string? Utilisateur { get; set; }
@@ -233,4 +237,54 @@ public class LigneBordereau : Entity
     /// <summary>Date de la représentation ou de la régularisation de l'impayé.</summary>
     public DateOnly? DateSuite { get; set; }
     public string? NoteSuite { get; set; }
+}
+
+// ====================================================================== Ordres de paiement (demandes de règlement)
+public enum ModeOrdrePaiement { Especes, Virement, Cheque }
+public enum StatutOrdrePaiement { APayer, Paye, Rejete, Annule }
+public enum OrigineOrdrePaiement { Avance, Pret, Salaire, DemandeEmploye, Autre }
+
+/// <summary>
+/// Ordre de paiement : un service (paie, RH…) demande à une caisse (espèces) ou à un compte bancaire (virement, chèque) de régler
+/// un bénéficiaire. Le caissier ou le trésorier l'exécute (mouvement de caisse ou écriture bancaire) ou le rejette ;
+/// l'origine (avance, bulletin, demande) est mise à jour au paiement.
+/// </summary>
+public class OrdrePaiement : Entity
+{
+    public string Numero { get; set; } = "";
+    public DateOnly Date { get; set; } = DateOnly.FromDateTime(DateTime.Today);
+    /// <summary>Date à laquelle le paiement est attendu.</summary>
+    public DateOnly? DateSouhaitee { get; set; }
+    public OrigineOrdrePaiement Origine { get; set; }
+    public StatutOrdrePaiement Statut { get; set; }
+    public string Beneficiaire { get; set; } = "";
+    public int? EmployeId { get; set; }
+    public Employe? Employe { get; set; }
+    public int? TierId { get; set; }
+    public string? Rib { get; set; }
+    public decimal Montant { get; set; }
+    public ModeOrdrePaiement Mode { get; set; }
+    public int? CaisseId { get; set; }
+    public Caisse? Caisse { get; set; }
+    public int? CompteBanqueId { get; set; }
+    public CompteBanque? CompteBanque { get; set; }
+    public string Motif { get; set; } = "";
+    /// <summary>Compte débité en comptabilité (vide : selon l'origine — avances au personnel, rémunérations dues…).</summary>
+    public string? CompteComptable { get; set; }
+    public int? PretSalarieId { get; set; }
+    public int? BulletinPaieId { get; set; }
+    public int? DemandeEmployeId { get; set; }
+    public string? Demandeur { get; set; }
+    public DateTime CreeLe { get; set; } = DateTime.UtcNow;
+    // Exécution
+    public DateOnly? PayeLe { get; set; }
+    /// <summary>N° de chèque, référence du virement, n° de pièce de caisse…</summary>
+    public string? Reference { get; set; }
+    public int? MouvementCaisseId { get; set; }
+    public int? MouvementBanqueId { get; set; }
+    public string? PayePar { get; set; }
+    public DateTime? TraiteA { get; set; }
+    public string? MotifRejet { get; set; }
+    public string? TraitePar { get; set; }
+    public string? Notes { get; set; }
 }
