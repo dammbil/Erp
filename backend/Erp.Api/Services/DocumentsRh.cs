@@ -17,16 +17,18 @@ public class DocumentsRh(ErpDbContext db, Droits droits)
 
     public static readonly Dictionary<TypeDocumentRh, string> Libelles = new()
     {
-        [TypeDocumentRh.Attestation] = "Attestation de travail", [TypeDocumentRh.Certificat] = "Certificat de travail",
+        [TypeDocumentRh.Attestation] = "Attestation de travail", [TypeDocumentRh.AttestationSalaire] = "Attestation de salaire", [TypeDocumentRh.Certificat] = "Certificat de travail",
         [TypeDocumentRh.FicheIndividuelle] = "Fiche individuelle", [TypeDocumentRh.Contrat] = "Contrat de travail / avenant",
         [TypeDocumentRh.Bulletin] = "Bulletin de paie", [TypeDocumentRh.Sanction] = "Sanction disciplinaire (lettre, convocation)",
         [TypeDocumentRh.CertificatRetenue] = "Certificat de retenue d'impôt", [TypeDocumentRh.Autre] = "Autre document (employé)",
     };
 
-    static readonly TypeDocumentRh[] AvecContrat = [TypeDocumentRh.Attestation, TypeDocumentRh.Certificat, TypeDocumentRh.FicheIndividuelle, TypeDocumentRh.Contrat, TypeDocumentRh.Autre];
+    static readonly TypeDocumentRh[] AvecContrat = [TypeDocumentRh.Attestation, TypeDocumentRh.AttestationSalaire, TypeDocumentRh.Certificat, TypeDocumentRh.FicheIndividuelle, TypeDocumentRh.Contrat, TypeDocumentRh.Autre];
     static readonly TypeDocumentRh[] Bul = [TypeDocumentRh.Bulletin];
     static readonly TypeDocumentRh[] San = [TypeDocumentRh.Sanction];
     static readonly TypeDocumentRh[] Ret = [TypeDocumentRh.CertificatRetenue];
+    static readonly TypeDocumentRh[] Sal = [TypeDocumentRh.AttestationSalaire];
+    static readonly TypeDocumentRh[] RetSal = [TypeDocumentRh.CertificatRetenue, TypeDocumentRh.AttestationSalaire];
 
     static ChampDocumentRh F(string nom, string groupe, string libelle, string exemple, TypeDocumentRh[]? types = null) => new(nom, groupe, libelle, exemple, types);
 
@@ -110,9 +112,20 @@ public class DocumentsRh(ErpDbContext db, Droits droits)
         F("retenue.irpp", "Certificat de retenue", "IRPP retenu", "2 160,000", Ret), F("retenue.css", "Certificat de retenue", "CSS retenue", "82,764", Ret),
         F("retenue.total", "Certificat de retenue", "Total retenu (IRPP + CSS)", "2 242,764", Ret), F("retenue.net", "Certificat de retenue", "Net payé", "14 308,980", Ret),
         F("retenue.mois", "Certificat de retenue", "Nombre de bulletins", "12", Ret),
-        F("mois.periode", "Mois de l'année (ligne de tableau répétée)", "Mois", "janvier 2026", Ret), F("mois.brut", "Mois de l'année (ligne de tableau répétée)", "Brut", "1 520,000", Ret),
-        F("mois.imposable", "Mois de l'année (ligne de tableau répétée)", "Net imposable", "1 141,381", Ret), F("mois.irpp", "Mois de l'année (ligne de tableau répétée)", "IRPP", "180,000", Ret),
-        F("mois.css", "Mois de l'année (ligne de tableau répétée)", "CSS", "6,897", Ret), F("mois.net", "Mois de l'année (ligne de tableau répétée)", "Net payé", "1 192,415", Ret),
+        F("salaire.periode", "Attestation de salaire", "Période couverte", "septembre 2026 à novembre 2026", Sal),
+        F("salaire.nb_mois", "Attestation de salaire", "Nombre de mois (bulletins validés)", "3", Sal),
+        F("salaire.brut_moyen", "Attestation de salaire", "Salaire brut mensuel moyen", "1 520,000", Sal),
+        F("salaire.brut_moyen_lettres", "Attestation de salaire", "Salaire brut moyen en lettres", "mille cinq cent vingt dinars", Sal),
+        F("salaire.net_moyen", "Attestation de salaire", "Salaire net mensuel moyen", "1 192,415", Sal),
+        F("salaire.net_moyen_lettres", "Attestation de salaire", "Salaire net moyen en lettres", "mille cent quatre-vingt-douze dinars et quatre cent quinze millimes", Sal),
+        F("salaire.brut_total", "Attestation de salaire", "Total brut de la période", "4 560,000", Sal),
+        F("salaire.net_total", "Attestation de salaire", "Total net de la période", "3 577,245", Sal),
+        F("salaire.dernier_brut", "Attestation de salaire", "Brut du dernier mois", "1 520,000", Sal),
+        F("salaire.dernier_net", "Attestation de salaire", "Net du dernier mois", "1 192,415", Sal),
+        F("salaire.dernier_mois", "Attestation de salaire", "Dernier mois payé", "novembre 2026", Sal),
+        F("mois.periode", "Mois (ligne de tableau répétée)", "Mois", "janvier 2026", RetSal), F("mois.brut", "Mois (ligne de tableau répétée)", "Brut", "1 520,000", RetSal),
+        F("mois.imposable", "Mois (ligne de tableau répétée)", "Net imposable", "1 141,381", RetSal), F("mois.irpp", "Mois (ligne de tableau répétée)", "IRPP", "180,000", RetSal),
+        F("mois.css", "Mois (ligne de tableau répétée)", "CSS", "6,897", RetSal), F("mois.net", "Mois (ligne de tableau répétée)", "Net payé", "1 192,415", RetSal),
     ];
 
     static readonly HashSet<string> CatalogueCles = Catalogue.Select(c => ModeleWord.Cle(c.Nom)).ToHashSet();
@@ -236,9 +249,9 @@ public class DocumentsRh(ErpDbContext db, Droits droits)
         await db.Employes.AsNoTracking().Include(x => x.Service).Include(x => x.Fonction).FirstOrDefaultAsync(x => x.Id == id) ?? throw new ErreurMetier("Employé introuvable.");
 
     /// <summary>Attestation, certificat, fiche individuelle, autre document ou certificat de retenue d'un employé.</summary>
-    public async Task<(byte[], string)> PourEmploye(int modeleId, int employeId, int? annee)
+    public async Task<(byte[], string)> PourEmploye(int modeleId, int employeId, int? annee, int? nbMois = null)
     {
-        var m = await Modele(modeleId, TypeDocumentRh.Attestation, TypeDocumentRh.Certificat, TypeDocumentRh.FicheIndividuelle, TypeDocumentRh.Autre, TypeDocumentRh.CertificatRetenue, TypeDocumentRh.Contrat);
+        var m = await Modele(modeleId, TypeDocumentRh.Attestation, TypeDocumentRh.AttestationSalaire, TypeDocumentRh.Certificat, TypeDocumentRh.FicheIndividuelle, TypeDocumentRh.Autre, TypeDocumentRh.CertificatRetenue, TypeDocumentRh.Contrat);
         var e = await ChargerEmploye(employeId);
         var v = await Communs();
         Employe(v, e);
@@ -264,7 +277,42 @@ public class DocumentsRh(ErpDbContext db, Droits droits)
             };
             return Remplir(m, v, $"{e.Matricule} {an}", listes);
         }
+        if (m.Type == TypeDocumentRh.AttestationSalaire)
+        {
+            await droits.Exiger(Modules.RhPaie, ActionDroit.Lire);
+            var bs = await DerniersBulletins(employeId, nbMois ?? 3);
+            v["salaire.nb_mois"] = bs.Count.ToString();
+            if (bs.Count > 0)
+            {
+                decimal brut = bs.Sum(b => b.Brut), net = bs.Sum(b => b.NetAPayer), bm = Math.Round(brut / bs.Count, 3), nm = Math.Round(net / bs.Count, 3);
+                var der = bs[^1];
+                v["salaire.periode"] = bs.Count == 1 ? Mois(der.Annee, der.Mois) : $"{Mois(bs[0].Annee, bs[0].Mois)} à {Mois(der.Annee, der.Mois)}";
+                v["salaire.brut_moyen"] = M(bm); v["salaire.net_moyen"] = M(nm);
+                v["salaire.brut_moyen_lettres"] = MontantEnLettres.Convertir(bm); v["salaire.net_moyen_lettres"] = MontantEnLettres.Convertir(nm);
+                v["salaire.brut_total"] = M(brut); v["salaire.net_total"] = M(net);
+                v["salaire.dernier_brut"] = M(der.Brut); v["salaire.dernier_net"] = M(der.NetAPayer); v["salaire.dernier_mois"] = Mois(der.Annee, der.Mois);
+            }
+            var lignes = new Dictionary<string, List<Dictionary<string, string?>>>
+            {
+                ["mois"] = bs.Select(b => new Dictionary<string, string?>
+                {
+                    ["mois.periode"] = Mois(b.Annee, b.Mois), ["mois.brut"] = M(b.Brut), ["mois.imposable"] = M(b.NetImposable), ["mois.irpp"] = M(b.Irpp),
+                    ["mois.css"] = M(b.Css), ["mois.net"] = M(b.NetAPayer),
+                }).ToList(),
+            };
+            return Remplir(m, v, e.Matricule, lignes);
+        }
         return Remplir(m, v, e.Matricule);
+    }
+
+    /// <summary>Derniers bulletins validés de l'employé (du plus ancien au plus récent), pour l'attestation de salaire.</summary>
+    public async Task<List<BulletinPaie>> DerniersBulletins(int employeId, int nbMois)
+    {
+        nbMois = Math.Clamp(nbMois, 1, 24);
+        var bs = await db.BulletinsPaie.AsNoTracking().Where(b => b.EmployeId == employeId && b.Statut != StatutBulletin.Brouillon)
+            .OrderByDescending(b => b.Annee).ThenByDescending(b => b.Mois).Take(nbMois).ToListAsync();
+        bs.Reverse();
+        return bs;
     }
 
     public async Task<(byte[], string)> PourContrat(int modeleId, int contratId)
@@ -388,6 +436,14 @@ public class DocumentsRh(ErpDbContext db, Droits droits)
                 entete, new("ATTESTATION DE TRAVAIL", Titre: true),
                 P("Nous soussignés, {{societe.raison_sociale}}, représentée par {{signataire}}, attestons par la présente que :"), P(identite),
                 P("est employé{{employe.e}} au sein de notre société depuis le {{employe.date_anciennete}} en qualité de {{employe.fonction}}, au service {{employe.service}}, sous contrat {{contrat.type}}, et fait toujours partie de notre effectif à ce jour."),
+                P("Cette attestation est délivrée à l'intéressé{{employe.e}}, sur sa demande, pour servir et valoir ce que de droit."), signature,
+            ],
+            TypeDocumentRh.AttestationSalaire =>
+            [
+                entete, new("ATTESTATION DE SALAIRE", Titre: true),
+                P("Nous soussignés, {{societe.raison_sociale}}, représentée par {{signataire}}, attestons par la présente que :"), P(identite),
+                P("est employé{{employe.e}} au sein de notre société depuis le {{employe.date_anciennete}} en qualité de {{employe.fonction}}, sous contrat {{contrat.type}}, et perçoit un salaire mensuel brut moyen de {{salaire.brut_moyen}} ({{salaire.brut_moyen_lettres}}), soit un net moyen de {{salaire.net_moyen}} ({{salaire.net_moyen_lettres}}), calculé sur {{salaire.nb_mois}} mois ({{salaire.periode}})."),
+                new("", Tableau: [["Mois", "Salaire brut", "Net à payer"], ["{{mois.periode}}", "{{mois.brut}}", "{{mois.net}}"], ["Total", "{{salaire.brut_total}}", "{{salaire.net_total}}"]]),
                 P("Cette attestation est délivrée à l'intéressé{{employe.e}}, sur sa demande, pour servir et valoir ce que de droit."), signature,
             ],
             TypeDocumentRh.Certificat =>

@@ -13,7 +13,7 @@ public record DemandeEmployeSaisie(TypeDemandeEmploye Type, string Objet, string
 public record TraitementDemande(StatutDemandeEmploye Statut, string? Reponse);
 public record PretDepuisDemande(decimal Montant, decimal Mensualite, int DebutRetenue, string? Motif, DestinationPaiement? Paiement = null);
 public record AccesEspace(string? Login, string? MotDePasse);
-public record DocumentPourDemande(int ModeleId, bool Pdf, int? Annee);
+public record DocumentPourDemande(int ModeleId, bool Pdf, int? Annee, int? Mois = null);
 
 /// <summary>
 /// Espace employé (libre-service) : l'utilisateur connecté relié à une fiche employé consulte son profil, son solde de congés,
@@ -277,7 +277,7 @@ public class DemandesEmployeController(ErpDbContext db, PaieService paie, Ordres
     {
         var d = await db.DemandesEmploye.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id) ?? throw new ErreurMetier("Demande introuvable.");
         if (d.Statut == StatutDemandeEmploye.Annulee) throw new ErreurMetier("Demande retirée par l'employé.");
-        var (fichier, nom) = await documents.PourEmploye(s.ModeleId, d.EmployeId, s.Annee);
+        var (fichier, nom) = await documents.PourEmploye(s.ModeleId, d.EmployeId, s.Annee, s.Mois);
         var p = new PieceJointe { Entite = EspaceEmployeController.EntitePiece, EntiteId = id, NomFichier = nom, TypeMime = DocumentsRh.TypeDocx, AjoutePar = Login };
         if (s.Pdf) { fichier = await DocumentsRh.EnPdf(fichier); p.NomFichier = Path.ChangeExtension(nom, ".pdf"); p.TypeMime = "application/pdf"; }
         p.Contenu = fichier; p.Taille = fichier.Length;

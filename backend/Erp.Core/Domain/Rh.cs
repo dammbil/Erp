@@ -497,7 +497,7 @@ public class DemandeEmploye : Entity
 }
 
 /// <summary>Nature d'un modèle de document RH : décide des données disponibles (employé, contrat, bulletin, sanction, année).</summary>
-public enum TypeDocumentRh { Attestation, Certificat, FicheIndividuelle, Contrat, Bulletin, Sanction, CertificatRetenue, Autre }
+public enum TypeDocumentRh { Attestation, Certificat, FicheIndividuelle, Contrat, Bulletin, Sanction, CertificatRetenue, Autre, AttestationSalaire }
 
 /// <summary>Modèle Word (.docx) importé dans les paramètres RH, rempli avec les données de l'employé à l'édition.</summary>
 public class ModeleDocumentRh : Entity

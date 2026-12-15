@@ -119,7 +119,7 @@ public class ModelesDocumentsRhController(ErpDbContext db, DocumentsRh documents
     // ───────────── Édition d'un document rempli ─────────────
 
     [HttpGet("{id:int}/employe/{employeId:int}")]
-    public async Task<IActionResult> PourEmploye(int id, int employeId, int? annee) => await Docx(await documents.PourEmploye(id, employeId, annee));
+    public async Task<IActionResult> PourEmploye(int id, int employeId, int? annee, int? mois) => await Docx(await documents.PourEmploye(id, employeId, annee, mois));
 
     [HttpGet("{id:int}/contrat/{contratId:int}")]
     public async Task<IActionResult> PourContrat(int id, int contratId) => await Docx(await documents.PourContrat(id, contratId));

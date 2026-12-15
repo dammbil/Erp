@@ -20,18 +20,18 @@ function modelePropose(modeles: any[], type: string) {
   const att = parType("Attestation");
   const cherche = (l: any[], re: RegExp) => l.find((m) => re.test(m.libelle));
   const m = type === "AttestationTravail" ? cherche(att, /travail/i) ?? att.find((x) => x.parDefaut) ?? att[0]
-    : type === "AttestationSalaire" ? cherche(att, /salaire|r[ée]mun/i) ?? cherche(modeles, /salaire/i) ?? att[0]
+    : type === "AttestationSalaire" ? parType("AttestationSalaire").find((x) => x.parDefaut) ?? parType("AttestationSalaire")[0] ?? cherche(att, /salaire|r[ée]mun/i) ?? cherche(modeles, /salaire/i) ?? att[0]
     : modeles.find((x) => x.parDefaut) ?? modeles[0];
   return m?.id ?? "";
 }
 
 /** Génère un document à partir des modèles Word RH et le joint à la réponse (visible par l'employé dans son espace). */
 function JoindreDocument({ d, onOk }: { d: any; onOk: () => void }) {
-  const r = useModeles(["Attestation", "Certificat", "FicheIndividuelle", "Autre", "CertificatRetenue"]);
+  const r = useModeles(["Attestation", "AttestationSalaire", "Certificat", "FicheIndividuelle", "Autre", "CertificatRetenue"]);
   const [f, setF] = useState<any>(null);
   const [err, setErr] = useState<string | null>(null);
   const [envoi, setEnvoi] = useState(false);
-  useEffect(() => { if (r) setF({ modeleId: modelePropose(r.modeles, d.type), pdf: r.pdf, annee: new Date().getFullYear() - 1 }); }, [r, d.type]);
+  useEffect(() => { if (r) setF({ modeleId: modelePropose(r.modeles, d.type), pdf: r.pdf, annee: new Date().getFullYear() - 1, mois: 3 }); }, [r, d.type]);
   if (!r || !f) return null;
   if (r.modeles.length === 0) return <p className="aide">Aucun modèle Word actif : importez vos modèles dans RH › Paramètres › Modèles de documents pour les joindre en un clic.</p>;
   const m = r.modeles.find((x) => x.id === Number(f.modeleId));
@@ -39,12 +39,14 @@ function JoindreDocument({ d, onOk }: { d: any; onOk: () => void }) {
     <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
       <select style={{ width: "auto", minWidth: 220 }} value={f.modeleId} onChange={(e) => setF({ ...f, modeleId: e.target.value })}>
         {r.modeles.map((x) => <option key={x.id} value={x.id}>{x.libelle}</option>)}</select>
+      {m?.type === "AttestationSalaire" && <select style={{ width: "auto" }} value={f.mois} onChange={(e) => setF({ ...f, mois: Number(e.target.value) })}>
+        {[1, 3, 6, 12].map((n) => <option key={n} value={n}>{n === 1 ? "Dernier mois" : `${n} derniers mois`}</option>)}</select>}
       {m?.type === "CertificatRetenue" && <input type="number" style={{ width: 90 }} value={f.annee} onChange={(e) => setF({ ...f, annee: Number(e.target.value) })} />}
       <select style={{ width: "auto" }} value={f.pdf ? "pdf" : "docx"} onChange={(e) => setF({ ...f, pdf: e.target.value === "pdf" })}>
         <option value="docx">Word</option>{r.pdf && <option value="pdf">PDF</option>}</select>
       <button className="btn d-modifier" disabled={envoi || !f.modeleId} onClick={async () => {
         setEnvoi(true);
-        const ok = await action(() => api.post(`/rh/demandes-employes/${d.id}/document`, { modeleId: Number(f.modeleId), pdf: f.pdf, annee: f.annee }), setErr);
+        const ok = await action(() => api.post(`/rh/demandes-employes/${d.id}/document`, { modeleId: Number(f.modeleId), pdf: f.pdf, annee: f.annee, mois: f.mois }), setErr);
         setEnvoi(false);
         if (ok) onOk();
       }}>{envoi ? "Génération…" : "Générer et joindre"}</button>
@@ -101,6 +103,7 @@ export function DemandesEmployes() {
           {d.montant != null && <p>Montant demandé : <b>{money(d.montant)}</b>{d.mensualites ? ` sur ${d.mensualites} mois` : ""}</p>}
           <div className="filtres">
             {d.type === "AttestationTravail" && <a className="btn" href={`/impression/rh/attestation/${d.employeId}`} target="_blank" rel="noreferrer">Imprimer l'attestation de travail</a>}
+            {d.type === "AttestationSalaire" && <a className="btn" href={`/impression/rh/salaire/${d.employeId}`} target="_blank" rel="noreferrer">Imprimer l'attestation de salaire</a>}
             {(d.type === "AttestationSalaire" || d.type === "CopieBulletin") && <Link className="btn" to={`/rh/employes/${d.employeId}`}>Fiche employé › Paie</Link>}
             {d.type === "ModificationDonnees" && <Link className="btn" to={`/rh/employes/${d.employeId}`}>Modifier la fiche employé</Link>}
             {(d.type === "Avance" || d.type === "Pret") && !d.pretSalarieId && d.statut !== "Refusee" &&

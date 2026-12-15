@@ -208,3 +208,6 @@
 .immo-etq-texte { display: flex; flex-direction: column; gap: 0.5mm; flex: 1; min-width: 0; font-size: 7pt; line-height: 1.15; }
 .immo-etq-texte b { font-size: 10pt; }
 .immo-etq-texte span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.barre-print.avec-options { display: flex; gap: 10px; align-items: center; background: #fff; padding: 6px 8px; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,.15); font-size: 13px; }
+.barre-print.avec-options select { width: auto; padding: 6px 8px; font: inherit; }
+.barre-print.avec-options label { display: inline-flex; gap: 4px; align-items: center; white-space: nowrap; }

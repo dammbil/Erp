@@ -13,7 +13,7 @@ public record AjustementSaisie(int EmployeId, DateOnly Date, decimal Jours, stri
 [ApiController]
 [Route("api/rh")]
 [Module(Modules.Rh)]
-public class RhController(ErpDbContext db, RhService rh, PresenceService presence, PaieService paie) : ControllerBase
+public class RhController(ErpDbContext db, RhService rh, PresenceService presence, PaieService paie, Droits droits, DocumentsRh documents) : ControllerBase
 {
     string Login => User.Identity?.Name ?? "";
     static DateOnly Auj => DateOnly.FromDateTime(DateTime.Today);
@@ -416,13 +416,22 @@ public class RhController(ErpDbContext db, RhService rh, PresenceService presenc
     [HttpGet("alertes")]
     public async Task<object> Alertes(int? jours) => await rh.Alertes(jours);
 
-    /// <summary>Données d'une attestation ou d'un certificat de travail.</summary>
+    /// <summary>
+    /// Données d'une attestation ou d'un certificat de travail ; avec <paramref name="salaires"/>, les derniers bulletins validés
+    /// pour l'attestation de salaire (droit de lecture sur la paie exigé).
+    /// </summary>
     [HttpGet("employes/{id:int}/document")]
-    public async Task<object> Document(int id)
+    public async Task<object> Document(int id, int? salaires = null)
     {
+        object? lignes = null;
+        if (salaires is > 0)
+        {
+            await droits.Exiger(Modules.RhPaie, ActionDroit.Lire);
+            lignes = (await documents.DerniersBulletins(id, salaires.Value)).Select(b => new { b.Annee, b.Mois, b.Numero, b.SalaireBase, b.Brut, b.NetAPayer }).ToList();
+        }
         var e = await db.Employes.AsNoTracking().Include(x => x.Service).Include(x => x.Fonction).FirstOrDefaultAsync(x => x.Id == id) ?? throw new ErreurMetier("Employé introuvable.");
         var c = await db.ContratsTravail.AsNoTracking().Where(x => x.EmployeId == id && x.Statut != StatutContrat.Brouillon).OrderByDescending(x => x.DateDebut).FirstOrDefaultAsync();
-        return new { Employe = e, Contrat = c, Societe = await db.Societes.AsNoTracking().FirstOrDefaultAsync(), Parametres = await rh.Parametres() };
+        return new { Employe = e, Contrat = c, Societe = await db.Societes.AsNoTracking().FirstOrDefaultAsync(), Parametres = await rh.Parametres(), Salaires = lignes };
     }
 }
 
