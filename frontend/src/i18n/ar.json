@@ -7634,5 +7634,9 @@
   "Salaire net mensuel moyen": "معدل الأجر الشهري الصافي",
   "Salaire net moyen en lettres": "معدل الأجر الصافي بالأحرف",
   "Total brut de la période": "مجموع الخام للفترة",
-  "Total net de la période": "مجموع الصافي للفترة"
+  "Total net de la période": "مجموع الصافي للفترة",
+  "« {0} » est un compte administrateur : il ne peut pas servir d'accès à l'espace employé. Choisissez un autre identifiant.": "«{0}» حساب مسؤول: لا يمكن استعماله للدخول إلى فضاء الموظف. اختر معرّفا آخر.",
+  "Un compte « {0} » existe déjà : choisissez un autre identifiant, ou demandez à un administrateur de le relier.": "الحساب «{0}» موجود مسبقا: اختر معرّفا آخر أو اطلب من المسؤول ربطه.",
+  "Le compte « {0} » a des droits sur l'ERP : réactivez-le ou changez son mot de passe depuis Paramétrage › Utilisateurs.": "للحساب «{0}» صلاحيات على النظام: أعد تفعيله أو غيّر كلمة مروره من الإعدادات › المستخدمون.",
+  "Le compte « {0} » a des droits sur l'ERP : changez son mot de passe depuis Paramétrage › Utilisateurs.": "للحساب «{0}» صلاحيات على النظام: غيّر كلمة مروره من الإعدادات › المستخدمون."
 }
