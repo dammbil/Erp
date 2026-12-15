@@ -620,6 +620,8 @@ public class Utilisateur : Entity
     /// <summary>Profils supplémentaires : les droits s'additionnent à ceux du profil principal (ex. Vendeur + Caissier).</summary>
     public List<UtilisateurProfil> ProfilsSupplementaires { get; set; } = new();
     public bool Actif { get; set; } = true;
+    /// <summary>Mot de passe temporaire (attribué par le service RH ou réinitialisé) : à changer à la prochaine connexion.</summary>
+    public bool MotDePasseAChanger { get; set; }
 
     /// <summary>Tous les profils de l'utilisateur (principal puis supplémentaires), chargés.</summary>
     public IEnumerable<Profil> TousProfils() =>

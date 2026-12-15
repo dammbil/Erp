@@ -341,7 +341,7 @@ public class DemandesEmployeController(ErpDbContext db, PaieService paie, Ordres
         {
             mdp = string.IsNullOrWhiteSpace(a.MotDePasse) ? MotDePasseTemporaire() : a.MotDePasse;
             if (mdp.Length < 8) throw new ErreurMetier("Mot de passe : 8 caractères minimum.");
-            u = new Utilisateur { Login = login, NomComplet = e.NomComplet, Role = RoleUtilisateur.Utilisateur, Actif = true };
+            u = new Utilisateur { Login = login, NomComplet = e.NomComplet, Role = RoleUtilisateur.Utilisateur, Actif = true, MotDePasseAChanger = true };
             u.PasswordHash = Hasher.HashPassword(u, mdp);
             db.Utilisateurs.Add(u);
             await db.SaveChangesAsync();
@@ -352,7 +352,7 @@ public class DemandesEmployeController(ErpDbContext db, PaieService paie, Ordres
             if (!string.IsNullOrWhiteSpace(a.MotDePasse))
             {
                 if (a.MotDePasse.Length < 8) throw new ErreurMetier("Mot de passe : 8 caractères minimum.");
-                mdp = a.MotDePasse; u.PasswordHash = Hasher.HashPassword(u, mdp);
+                mdp = a.MotDePasse; u.PasswordHash = Hasher.HashPassword(u, mdp); u.MotDePasseAChanger = true;
             }
         }
         e.UtilisateurId = u.Id;
@@ -371,6 +371,7 @@ public class DemandesEmployeController(ErpDbContext db, PaieService paie, Ordres
             throw new ErreurMetier($"Le compte « {u.Login} » a des droits sur l'ERP : changez son mot de passe depuis Paramétrage › Utilisateurs.");
         var mdp = MotDePasseTemporaire();
         u.PasswordHash = Hasher.HashPassword(u, mdp);
+        u.MotDePasseAChanger = true;
         await db.SaveChangesAsync();
         return new { u.Login, MotDePasse = mdp };
     }

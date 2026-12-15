@@ -92,6 +92,7 @@ builder.Services.AddHostedService<CommunicationJob>();
 
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<Droits>();
+builder.Services.AddSingleton<LimiteConnexions>();
 builder.Services.AddControllers(o => { o.SuppressImplicitRequiredAttributeForNonNullableReferenceTypes = true; o.Filters.Add<DroitsFilter>(); })
     .AddJsonOptions(o =>
 {
@@ -110,6 +111,8 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
         o.SlidingExpiration = true;
         o.Events.OnRedirectToLogin = c => { c.Response.StatusCode = 401; return Task.CompletedTask; };
         o.Events.OnRedirectToAccessDenied = c => { c.Response.StatusCode = 403; return Task.CompletedTask; };
+        // Compte désactivé ou mot de passe changé depuis la connexion : la session est fermée
+        o.Events.OnValidatePrincipal = SessionConnexion.Valider;
     });
 builder.Services.AddAuthorization(o =>
     o.FallbackPolicy = new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build());
@@ -178,6 +181,7 @@ app.UseDefaultFiles();
 app.UseStaticFiles();
 app.UseAuthentication();
 app.UseAuthorization();
+app.Use(SessionConnexion.BloquerSiAChanger);
 app.MapControllers();
 app.MapGet("/api/sante", () => Results.Ok(new { statut = "ok" })).AllowAnonymous();
 // Application React (build copié dans wwwroot)

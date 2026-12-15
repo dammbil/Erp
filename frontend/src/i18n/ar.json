@@ -7638,5 +7638,15 @@
   "« {0} » est un compte administrateur : il ne peut pas servir d'accès à l'espace employé. Choisissez un autre identifiant.": "«{0}» حساب مسؤول: لا يمكن استعماله للدخول إلى فضاء الموظف. اختر معرّفا آخر.",
   "Un compte « {0} » existe déjà : choisissez un autre identifiant, ou demandez à un administrateur de le relier.": "الحساب «{0}» موجود مسبقا: اختر معرّفا آخر أو اطلب من المسؤول ربطه.",
   "Le compte « {0} » a des droits sur l'ERP : réactivez-le ou changez son mot de passe depuis Paramétrage › Utilisateurs.": "للحساب «{0}» صلاحيات على النظام: أعد تفعيله أو غيّر كلمة مروره من الإعدادات › المستخدمون.",
-  "Le compte « {0} » a des droits sur l'ERP : changez son mot de passe depuis Paramétrage › Utilisateurs.": "للحساب «{0}» صلاحيات على النظام: غيّر كلمة مروره من الإعدادات › المستخدمون."
+  "Le compte « {0} » a des droits sur l'ERP : changez son mot de passe depuis Paramétrage › Utilisateurs.": "للحساب «{0}» صلاحيات على النظام: غيّر كلمة مروره من الإعدادات › المستخدمون.",
+  "Votre mot de passe est provisoire : choisissez un mot de passe personnel pour continuer.": "كلمة المرور الحالية مؤقتة: اختر كلمة مرور شخصية للمتابعة.",
+  "Nouveau mot de passe (8 caractères minimum)": "كلمة المرور الجديدة (8 أحرف على الأقل)",
+  "Confirmation": "التأكيد",
+  "Changer le mot de passe": "تغيير كلمة المرور",
+  "Se déconnecter": "تسجيل الخروج",
+  "Le changement a échoué. Veuillez réessayer.": "تعذّر التغيير. يرجى إعادة المحاولة.",
+  "Changez votre mot de passe avant de continuer.": "غيّر كلمة المرور قبل المتابعة.",
+  "Choisissez un nouveau mot de passe, différent de l'actuel et du mot de passe initial.": "اختر كلمة مرور جديدة تختلف عن الحالية وعن كلمة المرور الأولية.",
+  "Trop de tentatives de connexion : réessayez dans {0} min.": "محاولات دخول كثيرة: أعد المحاولة بعد {0} دقيقة.",
+  "Trop de tentatives : réessayez dans {0} min.": "محاولات كثيرة: أعد المحاولة بعد {0} دقيقة."
 }

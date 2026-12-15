@@ -16,7 +16,7 @@ public record ChangementMotDePasse(string Actuel, string Nouveau);
 
 [ApiController]
 [Route("api/auth")]
-public class AuthController(ErpDbContext db) : ControllerBase
+public class AuthController(ErpDbContext db, LimiteConnexions limite) : ControllerBase
 {
     static readonly PasswordHasher<Utilisateur> Hasher = new();
 
@@ -48,21 +48,22 @@ public class AuthController(ErpDbContext db) : ControllerBase
     [AllowAnonymous, HttpPost("login")]
     public async Task<IActionResult> Login(Connexion c)
     {
+        var login = (c.Login ?? "").Trim();
+        var ip = HttpContext.Connection.RemoteIpAddress?.ToString();
+        if (limite.Attente(login, ip) is { } attente)
+            return StatusCode(429, new { message = $"Trop de tentatives de connexion : réessayez dans {Math.Max(1, (int)Math.Ceiling(attente.TotalMinutes))} min." });
         var u = await db.Utilisateurs.Include(x => x.Profil).ThenInclude(p => p!.Droits)
             .Include(x => x.ProfilsSupplementaires).ThenInclude(x => x.Profil).ThenInclude(p => p!.Droits)
-            .FirstOrDefaultAsync(x => x.Login == c.Login && x.Actif);
-        if (u == null || Hasher.VerifyHashedPassword(u, u.PasswordHash, c.MotDePasse) == PasswordVerificationResult.Failed)
-            return Unauthorized(new { message = "Identifiant ou mot de passe incorrect." });
-        var id = new ClaimsIdentity(new[]
+            .FirstOrDefaultAsync(x => x.Login == login && x.Actif);
+        if (u == null || Hasher.VerifyHashedPassword(u, u.PasswordHash, c.MotDePasse ?? "") == PasswordVerificationResult.Failed)
         {
-            new Claim(ClaimTypes.NameIdentifier, u.Id.ToString()),
-            new Claim(ClaimTypes.Name, u.Login),
-            new Claim("nom", u.NomComplet),
-            new Claim(ClaimTypes.Role, u.Role.ToString())
-        }, CookieAuthenticationDefaults.AuthenticationScheme);
-        await HttpContext.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, new ClaimsPrincipal(id),
-            new AuthenticationProperties { IsPersistent = true, ExpiresUtc = DateTimeOffset.UtcNow.AddHours(12) });
-        return Ok(await Infos(u));
+            limite.Echec(login, ip);
+            return Unauthorized(new { message = "Identifiant ou mot de passe incorrect." });
+        }
+        limite.Reussite(login);
+        var aChanger = SessionConnexion.AChanger(u, c.MotDePasse ?? "");
+        await SessionConnexion.Ouvrir(HttpContext, u, aChanger);
+        return Ok(await Infos(u, aChanger));
     }
 
     [HttpPost("logout")]
@@ -72,7 +73,7 @@ public class AuthController(ErpDbContext db) : ControllerBase
         return NoContent();
     }
 
-    async Task<object> Infos(Utilisateur u)
+    async Task<object> Infos(Utilisateur u, bool aChanger)
     {
         // Espace employé : fiche reliée au compte, si le module RH et l'espace sont actifs
         int? employeId = null;
@@ -85,6 +86,7 @@ public class AuthController(ErpDbContext db) : ControllerBase
             login = u.Login, nom = u.NomComplet, role = u.Role.ToString(), profil = string.Join(" + ", u.TousProfils().Select(p => p.Nom)),
             droits = Droits.Calculer(u.Role == RoleUtilisateur.Admin, ProfilDroit.Cumuler(u.TousProfils())),
             employeId,
+            motDePasseAChanger = aChanger,
         };
     }
 
@@ -96,18 +98,33 @@ public class AuthController(ErpDbContext db) : ControllerBase
             .Include(x => x.ProfilsSupplementaires).ThenInclude(x => x.Profil).ThenInclude(p => p!.Droits)
             .FirstOrDefaultAsync(x => x.Login == User.Identity!.Name && x.Actif);
         if (u == null) { await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme); return Unauthorized(); }
-        return Ok(await Infos(u));
+        return Ok(await Infos(u, User.HasClaim(SessionConnexion.ClaimAChanger, "1")));
     }
 
+    /// <summary>
+    /// Changement de son mot de passe : les autres sessions ouvertes sont fermées (empreinte du mot de passe dans le cookie),
+    /// la session courante est renouvelée et le changement obligatoire est levé.
+    /// </summary>
     [HttpPost("mot-de-passe")]
     public async Task<IActionResult> ChangerMotDePasse(ChangementMotDePasse c)
     {
         var u = await db.Utilisateurs.FirstAsync(x => x.Login == User.Identity!.Name);
-        if (Hasher.VerifyHashedPassword(u, u.PasswordHash, c.Actuel) == PasswordVerificationResult.Failed)
+        var ip = HttpContext.Connection.RemoteIpAddress?.ToString();
+        if (limite.Attente(u.Login, ip) is { } attente)
+            return StatusCode(429, new { message = $"Trop de tentatives : réessayez dans {Math.Max(1, (int)Math.Ceiling(attente.TotalMinutes))} min." });
+        if (Hasher.VerifyHashedPassword(u, u.PasswordHash, c.Actuel ?? "") == PasswordVerificationResult.Failed)
+        {
+            limite.Echec(u.Login, ip);
             return BadRequest(new { message = "Mot de passe actuel incorrect." });
-        if (c.Nouveau.Length < 8) return BadRequest(new { message = "8 caractères minimum." });
-        u.PasswordHash = Hasher.HashPassword(u, c.Nouveau);
+        }
+        var nouveau = c.Nouveau ?? "";
+        if (nouveau.Length < 8) return BadRequest(new { message = "8 caractères minimum." });
+        if (nouveau == c.Actuel || nouveau == SessionConnexion.MotDePasseParDefaut)
+            return BadRequest(new { message = "Choisissez un nouveau mot de passe, différent de l'actuel et du mot de passe initial." });
+        u.PasswordHash = Hasher.HashPassword(u, nouveau);
+        u.MotDePasseAChanger = false;
         await db.SaveChangesAsync();
+        await SessionConnexion.Ouvrir(HttpContext, u, false);
         return NoContent();
     }
 }

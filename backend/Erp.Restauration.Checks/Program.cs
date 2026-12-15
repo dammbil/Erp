@@ -28,6 +28,7 @@ try
             if (baseline != null) await postgres.LoadBaseline(baseline);
             await using var api = await LocalApi.Start(postgres);
             await IntegrationChecks.Run(suite, api, upgraded: baseline != null);
+            if (baseline == null) await SecuriteChecks.Run(suite, api);
         }
     }
 }
