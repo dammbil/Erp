@@ -16,7 +16,7 @@ function charger() {
 }
 const oublier = () => { cache = null; };
 
-function useModeles(types: string[]) {
+export function useModeles(types: string[]) {
   const [res, setRes] = useState<{ modeles: Modele[]; pdf: boolean } | null>(null);
   const cle = types.join(",");
   useEffect(() => {

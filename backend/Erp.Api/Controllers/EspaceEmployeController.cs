@@ -13,6 +13,7 @@ public record DemandeEmployeSaisie(TypeDemandeEmploye Type, string Objet, string
 public record TraitementDemande(StatutDemandeEmploye Statut, string? Reponse);
 public record PretDepuisDemande(decimal Montant, decimal Mensualite, int DebutRetenue, string? Motif, DestinationPaiement? Paiement = null);
 public record AccesEspace(string? Login, string? MotDePasse);
+public record DocumentPourDemande(int ModeleId, bool Pdf, int? Annee);
 
 /// <summary>
 /// Espace employé (libre-service) : l'utilisateur connecté relié à une fiche employé consulte son profil, son solde de congés,
@@ -51,8 +52,14 @@ public class EspaceEmployeController(ErpDbContext db, RhService rh, SequenceServ
         var absences = await db.DemandesAbsence.AsNoTracking().Include(d => d.TypeAbsence).Where(d => d.EmployeId == e.Id)
             .OrderByDescending(d => d.Du).Take(30)
             .Select(d => new { d.Id, d.Numero, Type = d.TypeAbsence!.Libelle, d.TypeAbsence.Couleur, d.Du, d.Au, d.Heures, d.NbJours, d.Statut, d.Motif, d.Reponse, d.CreeLe }).ToListAsync();
+        var login = Login;
         var demandes = await db.DemandesEmploye.AsNoTracking().Where(d => d.EmployeId == e.Id).OrderByDescending(d => d.CreeLe).Take(30)
-            .Select(d => new { d.Id, d.Numero, d.Type, d.Objet, d.Details, d.Montant, d.Mensualites, d.Statut, d.Reponse, d.CreeLe, d.TraiteLe }).ToListAsync();
+            .Select(d => new
+            {
+                d.Id, d.Numero, d.Type, d.Objet, d.Details, d.Montant, d.Mensualites, d.Statut, d.Reponse, d.CreeLe, d.TraiteLe,
+                Pieces = db.PiecesJointes.Where(p => p.Entite == EntitePiece && p.EntiteId == d.Id).OrderBy(p => p.AjouteLe)
+                    .Select(p => new { p.Id, p.NomFichier, p.Taille, p.AjouteLe, DeMoi = p.AjoutePar == login }).ToList(),
+            }).ToListAsync();
         var paieActive = await db.Parametres.AsNoTracking().AnyAsync(x => x.PaieActive);
         var prets = paieActive
             ? await db.PretsSalaries.AsNoTracking().Where(x => x.EmployeId == e.Id && !x.Solde).OrderBy(x => x.Date)
@@ -137,6 +144,53 @@ public class EspaceEmployeController(ErpDbContext db, RhService rh, SequenceServ
         return NoContent();
     }
 
+    // ------------------------------------------------------------------ Pièces jointes des demandes
+    public const string EntitePiece = "DemandeEmploye";
+
+    async Task<(PieceJointe P, DemandeEmploye D)> MaPiece(int pid, bool suivi)
+    {
+        var (e, _) = await Moi();
+        var q = suivi ? db.PiecesJointes : db.PiecesJointes.AsNoTracking();
+        var p = await q.FirstOrDefaultAsync(x => x.Id == pid && x.Entite == EntitePiece) ?? throw new ErreurMetier("Pièce jointe introuvable.");
+        var d = await db.DemandesEmploye.AsNoTracking().FirstOrDefaultAsync(x => x.Id == p.EntiteId && x.EmployeId == e.Id) ?? throw new ErreurMetier("Pièce jointe introuvable.");
+        return (p, d);
+    }
+
+    /// <summary>Document joint à une demande (réponse du service RH ou justificatif de l'employé) : seulement pour ses propres demandes.</summary>
+    [HttpGet("pieces/{pid:int}")]
+    public async Task<IActionResult> Piece(int pid, bool apercu = false)
+    {
+        var (p, _) = await MaPiece(pid, false);
+        return apercu ? File(p.Contenu, p.TypeMime) : File(p.Contenu, p.TypeMime, p.NomFichier);
+    }
+
+    /// <summary>L'employé joint un justificatif (copie de CIN, RIB, certificat…) à sa demande tant qu'elle n'est pas traitée.</summary>
+    [HttpPost("demandes/{id:int}/pieces"), RequestSizeLimit(PiecesJointesController.TailleMax + 1024 * 1024)]
+    public async Task<object> JoindrePiece(int id, IFormFile? fichier)
+    {
+        var (e, _) = await Moi();
+        var d = await db.DemandesEmploye.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id && x.EmployeId == e.Id) ?? throw new ErreurMetier("Demande introuvable.");
+        if (d.Statut is not (StatutDemandeEmploye.Envoyee or StatutDemandeEmploye.EnCours))
+            throw new ErreurMetier("Demande déjà traitée : adressez-vous au service RH.");
+        if (await db.PiecesJointes.CountAsync(x => x.Entite == EntitePiece && x.EntiteId == id && x.AjoutePar == Login) >= 5)
+            throw new ErreurMetier("5 pièces jointes au plus par demande.");
+        var p = await PiecesJointesController.Lire(fichier, EntitePiece, id, Login);
+        db.PiecesJointes.Add(p);
+        await db.SaveChangesAsync();
+        return new { p.Id, p.NomFichier };
+    }
+
+    [HttpDelete("pieces/{pid:int}")]
+    public async Task<IActionResult> SupprimerPiece(int pid)
+    {
+        var (p, d) = await MaPiece(pid, true);
+        if (p.AjoutePar != Login) throw new ErreurMetier("Seuls vos propres fichiers peuvent être retirés.");
+        if (d.Statut != StatutDemandeEmploye.Envoyee) throw new ErreurMetier("Demande déjà prise en charge : adressez-vous au service RH.");
+        db.PiecesJointes.Remove(p);
+        await db.SaveChangesAsync();
+        return NoContent();
+    }
+
     // ------------------------------------------------------------------ Bulletins
     [HttpGet("bulletins")]
     public async Task<object> Bulletins()
@@ -176,7 +230,7 @@ public class EspaceEmployeController(ErpDbContext db, RhService rh, SequenceServ
 [ApiController]
 [Route("api/rh")]
 [Module(Modules.Rh)]
-public class DemandesEmployeController(ErpDbContext db, PaieService paie, OrdresPaiementService ordres) : ControllerBase
+public class DemandesEmployeController(ErpDbContext db, PaieService paie, OrdresPaiementService ordres, DocumentsRh documents) : ControllerBase
 {
     static readonly PasswordHasher<Utilisateur> Hasher = new();
     string Login => User.Identity?.Name ?? "";
@@ -189,6 +243,7 @@ public class DemandesEmployeController(ErpDbContext db, PaieService paie, Ordres
         {
             d.Id, d.Numero, d.EmployeId, Employe = d.Employe!.Prenom + " " + d.Employe.Nom, d.Employe.Matricule, d.Type, d.Objet, d.Details, d.Montant, d.Mensualites,
             d.Statut, d.Reponse, d.TraitePar, d.TraiteLe, d.PretSalarieId, d.CreeLe, ModeSalaire = d.Employe.ModePaiementSalaire,
+            NbPieces = db.PiecesJointes.Count(p => p.Entite == EspaceEmployeController.EntitePiece && p.EntiteId == d.Id),
             PretMontant = db.PretsSalaries.Where(p => p.Id == d.PretSalarieId).Select(p => (decimal?)p.Montant).FirstOrDefault(),
             Ordre = db.OrdresPaiement.Where(o => (o.DemandeEmployeId == d.Id || (d.PretSalarieId != null && o.PretSalarieId == d.PretSalarieId)) && o.Statut != StatutOrdrePaiement.Annule)
                 .OrderByDescending(o => o.Id).Select(o => new { o.Id, o.Numero, o.Statut, o.Mode, o.MotifRejet, o.PayeLe }).FirstOrDefault(),
@@ -211,6 +266,24 @@ public class DemandesEmployeController(ErpDbContext db, PaieService paie, Ordres
         d.Statut = t.Statut; d.Reponse = t.Reponse?.Trim(); d.TraitePar = Login; d.TraiteLe = DateTime.UtcNow;
         await db.SaveChangesAsync();
         return new { d.Id, d.Statut };
+    }
+
+    /// <summary>
+    /// Remplit un modèle Word des paramètres RH (attestation, certificat, fiche individuelle…) pour l'employé de la demande
+    /// et le joint à la réponse, en Word ou en PDF : l'employé le télécharge depuis son espace.
+    /// </summary>
+    [HttpPost("demandes-employes/{id:int}/document"), Droit(ActionDroit.Modifier)]
+    public async Task<object> JoindreDocument(int id, DocumentPourDemande s)
+    {
+        var d = await db.DemandesEmploye.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id) ?? throw new ErreurMetier("Demande introuvable.");
+        if (d.Statut == StatutDemandeEmploye.Annulee) throw new ErreurMetier("Demande retirée par l'employé.");
+        var (fichier, nom) = await documents.PourEmploye(s.ModeleId, d.EmployeId, s.Annee);
+        var p = new PieceJointe { Entite = EspaceEmployeController.EntitePiece, EntiteId = id, NomFichier = nom, TypeMime = DocumentsRh.TypeDocx, AjoutePar = Login };
+        if (s.Pdf) { fichier = await DocumentsRh.EnPdf(fichier); p.NomFichier = Path.ChangeExtension(nom, ".pdf"); p.TypeMime = "application/pdf"; }
+        p.Contenu = fichier; p.Taille = fichier.Length;
+        db.PiecesJointes.Add(p);
+        await db.SaveChangesAsync();
+        return new { p.Id, p.NomFichier };
     }
 
     /// <summary>Accorde l'avance ou le prêt demandé : crée la fiche de prêt (retenue automatique en paie) et clôt la demande.</summary>
