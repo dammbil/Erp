@@ -21,6 +21,7 @@ public class ImmobilisationsController(ImmobilisationService service) : Controll
     [HttpDelete("{id:int}")] public Task<object> Supprimer(int id) => service.Supprimer(id);
 
     [HttpPost("{id:int}/mise-en-service")] public Task<object> MiseEnService(int id, MiseEnServiceSaisie s) => service.MettreEnService(id, s);
+    [HttpPost("{id:int}/annuler-mise-en-service")] public Task<object> AnnulerMiseEnService(int id) => service.AnnulerMiseEnService(id);
     [HttpPost("{id:int}/affectation")] public Task<object> Affecter(int id, AffectationImmoSaisie s) => service.Affecter(id, s);
     [HttpPost("{id:int}/depreciation")] public Task<object> Deprecier(int id, DepreciationSaisie s) => service.Deprecier(id, s);
     [HttpPost("{id:int}/revision")] public Task<object> Reviser(int id, RevisionPlanSaisie s) => service.Reviser(id, s);

@@ -7661,5 +7661,12 @@
   "Valeur invalide pour : {0} (nombre entier, nombre, date ou choix attendu selon le champ).": "Invalid value for: {0} (whole number, number, date or choice expected depending on the field).",
   "Données invalides : vérifiez la saisie.": "Invalid data: check your input.",
   "La mise en service ({0}) ne peut pas précéder le début de la location ({1}).": "Commissioning ({0}) cannot be before the start of the lease ({1}).",
-  "La mise en service ({0}) ne peut pas précéder l'acquisition ({1}).": "Commissioning ({0}) cannot be before the acquisition ({1})."
+  "La mise en service ({0}) ne peut pas précéder l'acquisition ({1}).": "Commissioning ({0}) cannot be before the acquisition ({1}).",
+  "Annuler la mise en service": "Cancel commissioning",
+  "Annuler la mise en service ? L'immobilisation redevient « en cours » : coût d'entrée, catégorie et amortissement se corrigent dans « Modifier », puis remettez-la en service.": "Cancel commissioning? The asset returns to “in progress”: entry cost, category and depreciation can be corrected in “Edit”, then put it back into service.",
+  "Coût d'entrée figé depuis la mise en service du {0}. Pour corriger une erreur, utilisez « Annuler la mise en service » sur la fiche (tant qu'aucun amortissement n'est enregistré), modifiez puis remettez en service ; pour un coût supplémentaire, « Ajouter une dépense ».": "Entry cost locked since commissioning on {0}. To correct a mistake, use “Cancel commissioning” on the record (as long as no depreciation is recorded), edit, then put back into service; for an additional cost, use “Add an expense”.",
+  "Cette immobilisation n'est pas en service.": "This asset is not in service.",
+  "Des amortissements sont enregistrés (lot {0}, au {1}) : annulez d'abord ces lots (Dotations aux amortissements), ou corrigez la valeur par « Réviser le plan » / « Ajouter une dépense ».": "Depreciation is recorded (batch {0}, at {1}): cancel these batches first (Depreciation charges), or correct the value with “Revise the plan” / “Add an expense”.",
+  "Une dépréciation ou une révision du plan a été saisie sur ce bien : la mise en service ne peut plus être annulée.": "An impairment or plan revision has been recorded on this asset: commissioning can no longer be cancelled.",
+  "Annulation de mise en service": "Commissioning cancelled"
 }

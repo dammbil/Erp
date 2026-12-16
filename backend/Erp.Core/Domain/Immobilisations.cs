@@ -19,6 +19,7 @@ public enum OrigineCout { Saisie, FactureAchat, OrdreTravail, Reprise, Stock }
 public enum TypeEvenementImmobilisation
 {
     Creation, MiseEnService, Affectation, AjoutCout, Depreciation, RepriseDepreciation, RevisionPlan, Dotation, Sortie, Inventaire, AnnulationSortie,
+    AnnulationMiseEnService,
 }
 
 public enum ConstatInventaire { NonVerifie, Present, Deplace, Absent, Endommage }

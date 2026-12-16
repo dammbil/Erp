@@ -27,7 +27,7 @@ const SORTIES: Record<string, string> = { Cession: "Cession", MiseAuRebut: "Mise
 const CONSTATS: Record<string, string> = { NonVerifie: "Non vérifié", Present: "Présent", Deplace: "Trouvé ailleurs", Absent: "Absent", Endommage: "Endommagé" };
 const EVENEMENTS: Record<string, string> = {
   Creation: "Création", MiseEnService: "Mise en service", Affectation: "Affectation", AjoutCout: "Dépense capitalisée", Depreciation: "Dépréciation",
-  RepriseDepreciation: "Reprise de dépréciation", RevisionPlan: "Révision du plan", Dotation: "Dotation", Sortie: "Sortie", Inventaire: "Inventaire", AnnulationSortie: "Annulation de sortie",
+  RepriseDepreciation: "Reprise de dépréciation", RevisionPlan: "Révision du plan", Dotation: "Dotation", Sortie: "Sortie", Inventaire: "Inventaire", AnnulationSortie: "Annulation de sortie", AnnulationMiseEnService: "Annulation de mise en service",
 };
 const ORIGINES: Record<string, string> = { Saisie: "Saisie", FactureAchat: "Facture d'achat", OrdreTravail: "Ordre de travail", Reprise: "Reprise", Stock: "Stock du dépôt" };
 const BADGE: Record<string, string> = { EnCours: "EnCours", EnService: "Termine", Sortie: "Cloture", Present: "Termine", Deplace: "PayePartiel", Absent: "Annule", Endommage: "Annule", NonVerifie: "Brouillon" };
@@ -191,6 +191,10 @@ export function ImmoFiche() {
         {modif && <Link className="btn" to={`/immobilisations/${i.id}/modifier`}>Modifier</Link>}
         {modif && i.statut === "EnCours" && <button className="btn primaire" onClick={() => setModal("service")}>Mettre en service</button>}
         {modif && <button className="btn" onClick={() => setModal("affectation")}>Affecter / transférer</button>}
+        {modif && i.statut === "EnService" && data.dotations.length === 0 && <button className="btn" onClick={async () => {
+          if (await action(() => api.post(`/immobilisations/${i.id}/annuler-mise-en-service`, {}), setErr,
+            "Annuler la mise en service ? L'immobilisation redevient « en cours » : coût d'entrée, catégorie et amortissement se corrigent dans « Modifier », puis remettez-la en service.")) reload();
+        }}>Annuler la mise en service</button>}
         {modif && i.statut === "EnService" && <button className="btn" onClick={() => setModal("depreciation")}>Test de dépréciation</button>}
         {modif && i.statut === "EnService" && i.methode !== "NonAmortissable" && <button className="btn" onClick={() => setModal("revision")}>Réviser le plan</button>}
         {modif && <button className="btn" onClick={() => setModal("cout")}>Ajouter une dépense</button>}
@@ -578,6 +582,7 @@ export function ImmoForm() {
       <div className="carte">
         <h2>Coût d'entrée</h2>
         <p className="aide">Prix d'achat net de remises et de taxes récupérables, plus les frais directement attribuables : transport, installation, montage, honoraires (IAS 16.16-17).</p>
+        {verrouille && existant.statut === "EnService" && <Info>{`Coût d'entrée figé depuis la mise en service du ${date(existant.dateMiseEnService)}. Pour corriger une erreur, utilisez « Annuler la mise en service » sur la fiche (tant qu'aucun amortissement n'est enregistré), modifiez puis remettez en service ; pour un coût supplémentaire, « Ajouter une dépense ».`}</Info>}
         <table className="table">
           <thead><tr><th>Date</th><th>Élément</th><th className="num">Montant HT</th><th></th></tr></thead>
           <tbody>{(s.couts ?? []).map((c: any, n: number) => {
