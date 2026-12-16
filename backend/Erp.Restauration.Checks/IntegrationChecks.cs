@@ -225,6 +225,24 @@ public static class IntegrationChecks
             await f.NewOrder(mode: "SurPlace", table: f.TableB, depot: f.DepotB);
         });
 
+        await Check("restaurant checkout adds the POS stamp to the amount due", async () =>
+        {
+            await using (var db = api.Db()) { var p = await db.Parametres.FirstAsync(); p.PosTimbreActif = true; p.PosTimbreMontant = 0.1m; p.PosTimbreSeuil = 0; await db.SaveChangesAsync(); }
+            try
+            {
+                var order = await f.Ready(await f.NewOrder());
+                Status(HttpStatusCode.BadRequest, await ApiResponse.Send(api.Admin, HttpMethod.Post, $"/restauration/commandes/{Id(order)}/encaisser", f.Payment(Version(order), 23.8m)));
+                var ticket = await f.Post($"/restauration/commandes/{Id(order)}/encaisser", f.Payment(Version(order), 23.9m));
+                await using var db = api.Db();
+                var t = await db.TicketsPos.FindAsync(Id(ticket));
+                Equal(0.1m, t!.Timbre); Equal(23.9m, t.TotalTtc);
+            }
+            finally
+            {
+                await using var db = api.Db(); var p = await db.Parametres.FirstAsync(); p.PosTimbreActif = false; await db.SaveChangesAsync();
+            }
+        });
+
         await Check("session closure is preserved and a lost checkout response can still be replayed", async () =>
         {
             var expected = await f.Get($"/pos/sessions/{f.Session}/attendus");
