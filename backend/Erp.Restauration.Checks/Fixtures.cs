@@ -39,6 +39,8 @@ public sealed class Fixtures(LocalApi api)
             var parameters = await db.Parametres.FirstAsync();
             parameters.RestaurationActive = true; parameters.PosActive = true; parameters.FabricationActive = true;
             parameters.PosRemise = true;
+            // Montants des contrôles hors timbre ; le timbre a son propre contrôle (IntegrationChecks)
+            parameters.PosTimbreActif = false;
             Vat19 = await db.TauxTva.Where(x => x.Taux == 19).Select(x => x.Id).FirstAsync();
             Vat0 = await db.TauxTva.Where(x => x.Taux == 0).Select(x => x.Id).FirstAsync();
             CashMode = await db.ModesPaiement.Where(x => x.Actif && x.Especes).Select(x => x.Id).FirstAsync();
