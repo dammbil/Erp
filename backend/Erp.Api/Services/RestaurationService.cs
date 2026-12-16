@@ -420,7 +420,8 @@ public class RestaurationService(ErpDbContext db, AccesDepots acces, Droits droi
         var figees = c.Lignes.OrderBy(l => l.Ordre).Select(l => new LigneTicket { ArticleId = l.ArticleId, Ordre = l.Ordre, Code = l.Code,
             Designation = l.Designation, Quantite = l.Quantite, PrixUnitaireTtc = l.PrixUnitaireTtc, TauxTva = l.TauxTva }).ToList();
         var ticket = await pos.Valider(saisie, figees);
-        if (ticket.TotalTtc != c.TotalTtc || ticket.TotalTva != c.TotalTva || ticket.TotalHt != c.TotalHt)
+        // Le timbre du ticket s'ajoute au total de la commande (lignes) : comparaison hors timbre
+        if (ticket.TotalTtc - ticket.Timbre != c.TotalTtc || ticket.TotalTva != c.TotalTva || ticket.TotalHt != c.TotalHt)
             throw new ErreurMetier("Le total du ticket ne correspond pas à la commande. Aucun paiement n'a été enregistré.");
         if (!string.IsNullOrEmpty(c.ClientNom)) ticket.ClientNom = c.ClientNom;
         c.TicketPosId = ticket.Id; c.Statut = StatutCommandeRestauration.Encaissee; c.EncaisseeLe = DateTime.UtcNow; Toucher(c);
