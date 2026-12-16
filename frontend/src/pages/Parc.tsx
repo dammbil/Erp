@@ -683,12 +683,15 @@ export function ParcVehiculeForm() {
   if (!s) return <><ParcNav /><Erreur msg={err} /></>;
   const set = (k: string, v: any) => setS({ ...s, [k]: v });
   const n = (v: any) => (v === "" || v == null ? null : Number(v));
+  /** Entier (CV, places, kg) : arrondi ; cylindrée saisie en litres (1.6) convertie en cm³ (1600). */
+  const ent = (v: any) => (n(v) == null ? null : Math.round(Number(v)));
+  const cm3 = (v: any) => (n(v) == null ? null : Math.round(Number(v) < 20 ? Number(v) * 1000 : Number(v)));
   const loue = s.propriete !== "Propriete";
   const enregistrer = async () => {
     const corps = {
-      ...s, depotId: Number(s.depotId), puissanceFiscale: n(s.puissanceFiscale), cylindree: n(s.cylindree), places: n(s.places), ptac: n(s.ptac), reservoir: n(s.reservoir),
-      consommationReference: n(s.consommationReference), kmContractuel: n(s.kmContractuel), dureeVieAnnees: n(s.dureeVieAnnees), kmInitial: n(s.kmInitial),
-      gestionnaireId: n(s.gestionnaireId), datePremiereCirculation: s.datePremiereCirculation || null, carteGriseLe: s.carteGriseLe || null, debutLocation: s.debutLocation || null,
+      ...s, depotId: Number(s.depotId), puissanceFiscale: ent(s.puissanceFiscale), cylindree: cm3(s.cylindree), places: ent(s.places), ptac: ent(s.ptac), reservoir: n(s.reservoir),
+      consommationReference: n(s.consommationReference), kmContractuel: n(s.kmContractuel), dureeVieAnnees: ent(s.dureeVieAnnees), kmInitial: n(s.kmInitial),
+      gestionnaireId: ent(s.gestionnaireId), datePremiereCirculation: s.datePremiereCirculation || null, carteGriseLe: s.carteGriseLe || null, debutLocation: s.debutLocation || null,
       finLocation: s.finLocation || null, dateAcquisition: s.dateAcquisition || null, dateMiseEnService: s.dateMiseEnService || null, finGarantie: s.finGarantie || null,
       vin: s.vin || null, finition: s.finition || null,
     };
@@ -715,7 +718,7 @@ export function ParcVehiculeForm() {
           <Field label="Catégorie"><select value={s.categorie} onChange={(e) => set("categorie", e.target.value)}>{Object.entries(CATEGORIES).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></Field>
           <Field label="Énergie"><select value={s.energie} onChange={(e) => set("energie", e.target.value)}>{Object.entries(ENERGIES).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></Field>
           <Field label="Puissance fiscale (CV)"><input type="number" min={0} value={s.puissanceFiscale ?? ""} onChange={(e) => set("puissanceFiscale", e.target.value)} /></Field>
-          <Field label="Cylindrée (cm³)"><input type="number" min={0} value={s.cylindree ?? ""} onChange={(e) => set("cylindree", e.target.value)} /></Field>
+          <Field label="Cylindrée (cm³)" aide="Ex. 1600 (1.6 L est converti en 1600 cm³)"><input type="number" min={0} step="any" value={s.cylindree ?? ""} onChange={(e) => set("cylindree", e.target.value)} /></Field>
           <Field label="Places"><input type="number" min={0} value={s.places ?? ""} onChange={(e) => set("places", e.target.value)} /></Field>
           <Field label="PTAC (kg)"><input type="number" min={0} value={s.ptac ?? ""} onChange={(e) => set("ptac", e.target.value)} /></Field>
           <Field label="Couleur"><input value={s.couleur ?? ""} onChange={(e) => set("couleur", e.target.value)} /></Field>
