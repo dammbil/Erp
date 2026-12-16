@@ -1,75 +1,213 @@
-import { createContext, useContext, useEffect, useRef, useState } from "react";
+import { createContext, lazy, Suspense, useContext, useEffect, useRef, useState } from "react";
 import { Link, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { api } from "./api";
-import Login, { MotDePasseObligatoire } from "./pages/Login";
-import Dashboard from "./pages/Dashboard";
-import { TierForm, TiersList } from "./pages/Tiers";
-import ArticlesList, { ArticleForm } from "./pages/Articles";
-import { Attributs, Depots, Familles } from "./pages/StockReferentiels";
-import { Utilisateurs } from "./pages/Utilisateurs";
-import { EtatStock, Expirations, Marges, Mouvements } from "./pages/Stock";
-import { BonStockForm, BonStockView, BonsStockList } from "./pages/BonsStock";
-import PrintBonStock from "./print/PrintBonStock";
-import Numerotation from "./pages/Numerotation";
-import Reprise from "./pages/Reprise";
-import { DemandeTransfert, DemandesTransfertList } from "./pages/DemandesTransfert";
-import { BordereauForm, BordereauxImpayes, BordereauxList } from "./pages/Bordereaux";
-import PrintBordereau from "./print/PrintBordereau";
-import PointDeVente, { RapportPos, SessionsPos, TicketsPos } from "./pages/Pos";
-import PrintEtiquettes from "./print/PrintEtiquettes";
-import PrintTicket, { PrintRapportPos } from "./print/PrintTicket";
-import { ComptesBancaires, ReleveBanque } from "./pages/Banque";
-import { ChargePostes, Nomenclatures, NomenclatureForm, NouvelOrdre, OrdreFabrication, OrdresFabrication, PostesTravail } from "./pages/Fabrication";
-import { RestaurationSalle, RestaurationCommandes, RestaurationCommande, RestaurationCarte, RestaurationCuisine, RestaurationTraiteur, RestaurationBesoins } from "./pages/Restauration";
-import { BtpTableauDeBord, BtpChantiers, BtpChantier, BtpPlanning, BtpTerrain } from "./pages/Btp";
-import { GmaoTableauDeBord, GmaoEquipements, GmaoEquipement, GmaoDemandes, GmaoOrdres, GmaoOrdre, GmaoPlans, GmaoPlan, GmaoPlanning, GmaoIndicateurs, GmaoReferentiels } from "./pages/Gmao";
-import { GmaoSupervision } from "./pages/GmaoSupervision";
-import { ImmoTableauDeBord, ImmoRegistre, ImmoFiche, ImmoForm, ImmoAchats, ImmoStock, ImmoDotations, ImmoInventaires, ImmoInventaire, ImmoTableau, ImmoCategories } from "./pages/Immobilisations";
-import PrintEtiquettesImmo from "./print/PrintEtiquettesImmo";
-import { ParcTableauDeBord, ParcVehicules, ParcVehicule, ParcVehiculeForm, ParcCarburant, ParcEcheances, ParcSinistres, ParcSinistre, ParcDepenses, ParcReservations, ParcConducteurs, ParcCouts } from "./pages/Parc";
-import PrintOrdreTravail from "./print/PrintOrdreTravail";
-import PrintOrdrePaiement from "./print/PrintOrdrePaiement";
-import OrdresPaiement from "./pages/OrdresPaiement";
-import Assistant, { BulleAssistant } from "./pages/Assistant";
 import SelectRecherche from "./components/SelectRecherche";
-import { ComptaTableau, ComptaEcritures, ComptaGrandLivre, ComptaBalance, ComptaEtats, ComptaTva, ComptaPlan, ComptaAuxiliaires, ComptaAffectations } from "./pages/Comptabilite";
-import { AnalytiqueTableauDeBord, AnalytiqueConfiguration, AnalytiqueJournal, AnalytiqueBudgets, AnalytiqueRapports } from "./pages/Analytique";
 import { COULEUR_MENU_DEFAUT, useApparence } from "./apparence";
-import { Caisses, CloturesCaisse, JournalCaisse, ParamCaisses, TransfertsTresorerie } from "./pages/Caisse";
-import { AnalyseCharges, ChargeForm, ChargesRecurrentes, EcheancierFournisseurs, ReleveFournisseur } from "./pages/Charges";
 import ChoixLangue from "./components/ChoixLangue";
 import Icone from "./components/Icone";
 import NavigationSearch, { type NavigationItem } from "./components/NavigationSearch";
 import { moduleDeRoute, styleDroits, type Droits, type DroitsModule } from "./droits";
-import { ContratForm, ContratView, ContratsList, LocationsAFacturer, MaterielChezClients } from "./pages/Locations";
-import PrintContrat from "./print/PrintContrat";
-import PrintContratCommercial from "./print/PrintContratCommercial";
-import { ContratCommercialForm, ContratCommercialView, ContratsCommerciauxList, ContratsParametres } from "./pages/Contrats";
-import { CommunicationJournal, CommunicationModeles, CommunicationRelances } from "./pages/Communication";
-import { InventaireSaisie, InventairesList } from "./pages/Inventaires";
-import { CommandeForm, CommandeView, CommandesList, Proposition, ReceptionForm, ReceptionView, ReceptionsList } from "./pages/Achats";
-import { DocumentForm, DocumentView, DocumentsList } from "./pages/Documents";
-import { EtatRetenues, ReglementPage, ReglementsList } from "./pages/Reglements";
-import Traites from "./pages/Traites";
-import Efactures from "./pages/Efactures";
-import Tej from "./pages/Tej";
 import { invaliderListes, useListes } from "./ui";
-import { ParamGeneraux, ParamIndex, ParamModules, ParamApparence, ParamSociete, ParamTraites, ParamTable } from "./pages/Parametrage";
-import PrintDocument from "./print/PrintDocument";
-import PrintTraites from "./print/PrintTraites";
-import PrintCertificat from "./print/PrintCertificat";
-import PrintRh from "./print/PrintRh";
-import PrintPaie from "./print/PrintPaie";
-import { EtatsPaie, PaieMois, ParametresPaiePage, PretsSalaries, SimulateurPaie } from "./pages/RhPaie";
-import { CessionsSalaire, HeuresSup, Sanctions } from "./pages/RhRetenues";
-import PrintSanction from "./print/PrintSanction";
-import PrintBadges from "./print/PrintBadges";
-import EspaceEmploye from "./pages/EspaceEmploye";
-import { DemandesEmployes } from "./pages/RhEspace";
-import { Contrats, Employes, FicheEmploye, ParametresRh, TableauBordRh } from "./pages/Rh";
-import { HorairesRh, PlanningRh, Pointages, Pointeuses, PresenceJour, PresenceMois } from "./pages/RhPresence";
-import { Conges, SoldesConges } from "./pages/RhConges";
-import { Certificats, DeclarationRetenues, DettesFournisseurs, FactureAchatForm, FactureAchatView, FacturesAchatList, PaiementForm, PaiementsList, ReceptionsAFacturer } from "./pages/FacturesAchat";
+
+// Écrans chargés à la demande : chaque module (et ses dépendances) n'est téléchargé qu'à sa première ouverture
+const Attributs = lazy(() => import("./pages/StockReferentiels").then((m) => ({ default: m.Attributs })));
+const Familles = lazy(() => import("./pages/StockReferentiels").then((m) => ({ default: m.Familles })));
+const Utilisateurs = lazy(() => import("./pages/Utilisateurs").then((m) => ({ default: m.Utilisateurs })));
+const Marges = lazy(() => import("./pages/Stock").then((m) => ({ default: m.Marges })));
+const Mouvements = lazy(() => import("./pages/Stock").then((m) => ({ default: m.Mouvements })));
+const Nomenclatures = lazy(() => import("./pages/Fabrication").then((m) => ({ default: m.Nomenclatures })));
+const Assistant = lazy(() => import("./pages/Assistant"));
+const BulleAssistant = lazy(() => import("./pages/Assistant").then((m) => ({ default: m.BulleAssistant })));
+const Caisses = lazy(() => import("./pages/Caisse").then((m) => ({ default: m.Caisses })));
+const Traites = lazy(() => import("./pages/Traites"));
+const Sanctions = lazy(() => import("./pages/RhRetenues").then((m) => ({ default: m.Sanctions })));
+const Contrats = lazy(() => import("./pages/Rh").then((m) => ({ default: m.Contrats })));
+const Pointages = lazy(() => import("./pages/RhPresence").then((m) => ({ default: m.Pointages })));
+const Pointeuses = lazy(() => import("./pages/RhPresence").then((m) => ({ default: m.Pointeuses })));
+const Certificats = lazy(() => import("./pages/FacturesAchat").then((m) => ({ default: m.Certificats })));
+const Login = lazy(() => import("./pages/Login"));
+const Dashboard = lazy(() => import("./pages/Dashboard"));
+const TierForm = lazy(() => import("./pages/Tiers").then((m) => ({ default: m.TierForm })));
+const TiersList = lazy(() => import("./pages/Tiers").then((m) => ({ default: m.TiersList })));
+const ArticlesList = lazy(() => import("./pages/Articles"));
+const ArticleForm = lazy(() => import("./pages/Articles").then((m) => ({ default: m.ArticleForm })));
+const Depots = lazy(() => import("./pages/StockReferentiels").then((m) => ({ default: m.Depots })));
+const EtatStock = lazy(() => import("./pages/Stock").then((m) => ({ default: m.EtatStock })));
+const Expirations = lazy(() => import("./pages/Stock").then((m) => ({ default: m.Expirations })));
+const BonStockForm = lazy(() => import("./pages/BonsStock").then((m) => ({ default: m.BonStockForm })));
+const BonStockView = lazy(() => import("./pages/BonsStock").then((m) => ({ default: m.BonStockView })));
+const BonsStockList = lazy(() => import("./pages/BonsStock").then((m) => ({ default: m.BonsStockList })));
+const PrintBonStock = lazy(() => import("./print/PrintBonStock"));
+const Numerotation = lazy(() => import("./pages/Numerotation"));
+const Reprise = lazy(() => import("./pages/Reprise"));
+const DemandeTransfert = lazy(() => import("./pages/DemandesTransfert").then((m) => ({ default: m.DemandeTransfert })));
+const DemandesTransfertList = lazy(() => import("./pages/DemandesTransfert").then((m) => ({ default: m.DemandesTransfertList })));
+const BordereauForm = lazy(() => import("./pages/Bordereaux").then((m) => ({ default: m.BordereauForm })));
+const BordereauxImpayes = lazy(() => import("./pages/Bordereaux").then((m) => ({ default: m.BordereauxImpayes })));
+const BordereauxList = lazy(() => import("./pages/Bordereaux").then((m) => ({ default: m.BordereauxList })));
+const PrintBordereau = lazy(() => import("./print/PrintBordereau"));
+const PointDeVente = lazy(() => import("./pages/Pos"));
+const RapportPos = lazy(() => import("./pages/Pos").then((m) => ({ default: m.RapportPos })));
+const SessionsPos = lazy(() => import("./pages/Pos").then((m) => ({ default: m.SessionsPos })));
+const TicketsPos = lazy(() => import("./pages/Pos").then((m) => ({ default: m.TicketsPos })));
+const PrintEtiquettes = lazy(() => import("./print/PrintEtiquettes"));
+const PrintTicket = lazy(() => import("./print/PrintTicket"));
+const PrintRapportPos = lazy(() => import("./print/PrintTicket").then((m) => ({ default: m.PrintRapportPos })));
+const ComptesBancaires = lazy(() => import("./pages/Banque").then((m) => ({ default: m.ComptesBancaires })));
+const ReleveBanque = lazy(() => import("./pages/Banque").then((m) => ({ default: m.ReleveBanque })));
+const ChargePostes = lazy(() => import("./pages/Fabrication").then((m) => ({ default: m.ChargePostes })));
+const NomenclatureForm = lazy(() => import("./pages/Fabrication").then((m) => ({ default: m.NomenclatureForm })));
+const NouvelOrdre = lazy(() => import("./pages/Fabrication").then((m) => ({ default: m.NouvelOrdre })));
+const OrdreFabrication = lazy(() => import("./pages/Fabrication").then((m) => ({ default: m.OrdreFabrication })));
+const OrdresFabrication = lazy(() => import("./pages/Fabrication").then((m) => ({ default: m.OrdresFabrication })));
+const PostesTravail = lazy(() => import("./pages/Fabrication").then((m) => ({ default: m.PostesTravail })));
+const RestaurationSalle = lazy(() => import("./pages/Restauration").then((m) => ({ default: m.RestaurationSalle })));
+const RestaurationCommandes = lazy(() => import("./pages/Restauration").then((m) => ({ default: m.RestaurationCommandes })));
+const RestaurationCommande = lazy(() => import("./pages/Restauration").then((m) => ({ default: m.RestaurationCommande })));
+const RestaurationCarte = lazy(() => import("./pages/Restauration").then((m) => ({ default: m.RestaurationCarte })));
+const RestaurationCuisine = lazy(() => import("./pages/Restauration").then((m) => ({ default: m.RestaurationCuisine })));
+const RestaurationTraiteur = lazy(() => import("./pages/Restauration").then((m) => ({ default: m.RestaurationTraiteur })));
+const RestaurationBesoins = lazy(() => import("./pages/Restauration").then((m) => ({ default: m.RestaurationBesoins })));
+const BtpTableauDeBord = lazy(() => import("./pages/Btp").then((m) => ({ default: m.BtpTableauDeBord })));
+const BtpChantiers = lazy(() => import("./pages/Btp").then((m) => ({ default: m.BtpChantiers })));
+const BtpChantier = lazy(() => import("./pages/Btp").then((m) => ({ default: m.BtpChantier })));
+const BtpPlanning = lazy(() => import("./pages/Btp").then((m) => ({ default: m.BtpPlanning })));
+const BtpTerrain = lazy(() => import("./pages/Btp").then((m) => ({ default: m.BtpTerrain })));
+const ComptaTableau = lazy(() => import("./pages/Comptabilite").then((m) => ({ default: m.ComptaTableau })));
+const ComptaEcritures = lazy(() => import("./pages/Comptabilite").then((m) => ({ default: m.ComptaEcritures })));
+const ComptaGrandLivre = lazy(() => import("./pages/Comptabilite").then((m) => ({ default: m.ComptaGrandLivre })));
+const ComptaBalance = lazy(() => import("./pages/Comptabilite").then((m) => ({ default: m.ComptaBalance })));
+const ComptaEtats = lazy(() => import("./pages/Comptabilite").then((m) => ({ default: m.ComptaEtats })));
+const ComptaTva = lazy(() => import("./pages/Comptabilite").then((m) => ({ default: m.ComptaTva })));
+const ComptaPlan = lazy(() => import("./pages/Comptabilite").then((m) => ({ default: m.ComptaPlan })));
+const ComptaAuxiliaires = lazy(() => import("./pages/Comptabilite").then((m) => ({ default: m.ComptaAuxiliaires })));
+const ComptaAffectations = lazy(() => import("./pages/Comptabilite").then((m) => ({ default: m.ComptaAffectations })));
+const AnalytiqueTableauDeBord = lazy(() => import("./pages/Analytique").then((m) => ({ default: m.AnalytiqueTableauDeBord })));
+const AnalytiqueConfiguration = lazy(() => import("./pages/Analytique").then((m) => ({ default: m.AnalytiqueConfiguration })));
+const AnalytiqueJournal = lazy(() => import("./pages/Analytique").then((m) => ({ default: m.AnalytiqueJournal })));
+const AnalytiqueBudgets = lazy(() => import("./pages/Analytique").then((m) => ({ default: m.AnalytiqueBudgets })));
+const AnalytiqueRapports = lazy(() => import("./pages/Analytique").then((m) => ({ default: m.AnalytiqueRapports })));
+const CloturesCaisse = lazy(() => import("./pages/Caisse").then((m) => ({ default: m.CloturesCaisse })));
+const JournalCaisse = lazy(() => import("./pages/Caisse").then((m) => ({ default: m.JournalCaisse })));
+const ParamCaisses = lazy(() => import("./pages/Caisse").then((m) => ({ default: m.ParamCaisses })));
+const TransfertsTresorerie = lazy(() => import("./pages/Caisse").then((m) => ({ default: m.TransfertsTresorerie })));
+const AnalyseCharges = lazy(() => import("./pages/Charges").then((m) => ({ default: m.AnalyseCharges })));
+const ChargeForm = lazy(() => import("./pages/Charges").then((m) => ({ default: m.ChargeForm })));
+const ChargesRecurrentes = lazy(() => import("./pages/Charges").then((m) => ({ default: m.ChargesRecurrentes })));
+const EcheancierFournisseurs = lazy(() => import("./pages/Charges").then((m) => ({ default: m.EcheancierFournisseurs })));
+const ReleveFournisseur = lazy(() => import("./pages/Charges").then((m) => ({ default: m.ReleveFournisseur })));
+const ContratForm = lazy(() => import("./pages/Locations").then((m) => ({ default: m.ContratForm })));
+const ContratView = lazy(() => import("./pages/Locations").then((m) => ({ default: m.ContratView })));
+const ContratsList = lazy(() => import("./pages/Locations").then((m) => ({ default: m.ContratsList })));
+const LocationsAFacturer = lazy(() => import("./pages/Locations").then((m) => ({ default: m.LocationsAFacturer })));
+const MaterielChezClients = lazy(() => import("./pages/Locations").then((m) => ({ default: m.MaterielChezClients })));
+const PrintContrat = lazy(() => import("./print/PrintContrat"));
+const PrintContratCommercial = lazy(() => import("./print/PrintContratCommercial"));
+const ContratCommercialForm = lazy(() => import("./pages/Contrats").then((m) => ({ default: m.ContratCommercialForm })));
+const ContratCommercialView = lazy(() => import("./pages/Contrats").then((m) => ({ default: m.ContratCommercialView })));
+const ContratsCommerciauxList = lazy(() => import("./pages/Contrats").then((m) => ({ default: m.ContratsCommerciauxList })));
+const ContratsParametres = lazy(() => import("./pages/Contrats").then((m) => ({ default: m.ContratsParametres })));
+const CommunicationJournal = lazy(() => import("./pages/Communication").then((m) => ({ default: m.CommunicationJournal })));
+const CommunicationModeles = lazy(() => import("./pages/Communication").then((m) => ({ default: m.CommunicationModeles })));
+const CommunicationRelances = lazy(() => import("./pages/Communication").then((m) => ({ default: m.CommunicationRelances })));
+const InventaireSaisie = lazy(() => import("./pages/Inventaires").then((m) => ({ default: m.InventaireSaisie })));
+const InventairesList = lazy(() => import("./pages/Inventaires").then((m) => ({ default: m.InventairesList })));
+const CommandeForm = lazy(() => import("./pages/Achats").then((m) => ({ default: m.CommandeForm })));
+const CommandeView = lazy(() => import("./pages/Achats").then((m) => ({ default: m.CommandeView })));
+const CommandesList = lazy(() => import("./pages/Achats").then((m) => ({ default: m.CommandesList })));
+const Proposition = lazy(() => import("./pages/Achats").then((m) => ({ default: m.Proposition })));
+const ReceptionForm = lazy(() => import("./pages/Achats").then((m) => ({ default: m.ReceptionForm })));
+const ReceptionView = lazy(() => import("./pages/Achats").then((m) => ({ default: m.ReceptionView })));
+const ReceptionsList = lazy(() => import("./pages/Achats").then((m) => ({ default: m.ReceptionsList })));
+const DocumentForm = lazy(() => import("./pages/Documents").then((m) => ({ default: m.DocumentForm })));
+const DocumentView = lazy(() => import("./pages/Documents").then((m) => ({ default: m.DocumentView })));
+const DocumentsList = lazy(() => import("./pages/Documents").then((m) => ({ default: m.DocumentsList })));
+const EtatRetenues = lazy(() => import("./pages/Reglements").then((m) => ({ default: m.EtatRetenues })));
+const ReglementPage = lazy(() => import("./pages/Reglements").then((m) => ({ default: m.ReglementPage })));
+const ReglementsList = lazy(() => import("./pages/Reglements").then((m) => ({ default: m.ReglementsList })));
+const Efactures = lazy(() => import("./pages/Efactures"));
+const Tej = lazy(() => import("./pages/Tej"));
+const ParamGeneraux = lazy(() => import("./pages/Parametrage").then((m) => ({ default: m.ParamGeneraux })));
+const ParamIndex = lazy(() => import("./pages/Parametrage").then((m) => ({ default: m.ParamIndex })));
+const ParamModules = lazy(() => import("./pages/Parametrage").then((m) => ({ default: m.ParamModules })));
+const ParamApparence = lazy(() => import("./pages/Parametrage").then((m) => ({ default: m.ParamApparence })));
+const ParamSociete = lazy(() => import("./pages/Parametrage").then((m) => ({ default: m.ParamSociete })));
+const ParamTraites = lazy(() => import("./pages/Parametrage").then((m) => ({ default: m.ParamTraites })));
+const ParamTable = lazy(() => import("./pages/Parametrage").then((m) => ({ default: m.ParamTable })));
+const PrintDocument = lazy(() => import("./print/PrintDocument"));
+const PrintTraites = lazy(() => import("./print/PrintTraites"));
+const PrintCertificat = lazy(() => import("./print/PrintCertificat"));
+const PrintRh = lazy(() => import("./print/PrintRh"));
+const PrintPaie = lazy(() => import("./print/PrintPaie"));
+const EtatsPaie = lazy(() => import("./pages/RhPaie").then((m) => ({ default: m.EtatsPaie })));
+const PaieMois = lazy(() => import("./pages/RhPaie").then((m) => ({ default: m.PaieMois })));
+const ParametresPaiePage = lazy(() => import("./pages/RhPaie").then((m) => ({ default: m.ParametresPaiePage })));
+const PretsSalaries = lazy(() => import("./pages/RhPaie").then((m) => ({ default: m.PretsSalaries })));
+const SimulateurPaie = lazy(() => import("./pages/RhPaie").then((m) => ({ default: m.SimulateurPaie })));
+const CessionsSalaire = lazy(() => import("./pages/RhRetenues").then((m) => ({ default: m.CessionsSalaire })));
+const HeuresSup = lazy(() => import("./pages/RhRetenues").then((m) => ({ default: m.HeuresSup })));
+const PrintSanction = lazy(() => import("./print/PrintSanction"));
+const PrintBadges = lazy(() => import("./print/PrintBadges"));
+const EspaceEmploye = lazy(() => import("./pages/EspaceEmploye"));
+const DemandesEmployes = lazy(() => import("./pages/RhEspace").then((m) => ({ default: m.DemandesEmployes })));
+const Employes = lazy(() => import("./pages/Rh").then((m) => ({ default: m.Employes })));
+const FicheEmploye = lazy(() => import("./pages/Rh").then((m) => ({ default: m.FicheEmploye })));
+const ParametresRh = lazy(() => import("./pages/Rh").then((m) => ({ default: m.ParametresRh })));
+const TableauBordRh = lazy(() => import("./pages/Rh").then((m) => ({ default: m.TableauBordRh })));
+const HorairesRh = lazy(() => import("./pages/RhPresence").then((m) => ({ default: m.HorairesRh })));
+const PlanningRh = lazy(() => import("./pages/RhPresence").then((m) => ({ default: m.PlanningRh })));
+const PresenceJour = lazy(() => import("./pages/RhPresence").then((m) => ({ default: m.PresenceJour })));
+const PresenceMois = lazy(() => import("./pages/RhPresence").then((m) => ({ default: m.PresenceMois })));
+const Conges = lazy(() => import("./pages/RhConges").then((m) => ({ default: m.Conges })));
+const SoldesConges = lazy(() => import("./pages/RhConges").then((m) => ({ default: m.SoldesConges })));
+const DeclarationRetenues = lazy(() => import("./pages/FacturesAchat").then((m) => ({ default: m.DeclarationRetenues })));
+const DettesFournisseurs = lazy(() => import("./pages/FacturesAchat").then((m) => ({ default: m.DettesFournisseurs })));
+const FactureAchatForm = lazy(() => import("./pages/FacturesAchat").then((m) => ({ default: m.FactureAchatForm })));
+const FactureAchatView = lazy(() => import("./pages/FacturesAchat").then((m) => ({ default: m.FactureAchatView })));
+const FacturesAchatList = lazy(() => import("./pages/FacturesAchat").then((m) => ({ default: m.FacturesAchatList })));
+const PaiementForm = lazy(() => import("./pages/FacturesAchat").then((m) => ({ default: m.PaiementForm })));
+const PaiementsList = lazy(() => import("./pages/FacturesAchat").then((m) => ({ default: m.PaiementsList })));
+const ReceptionsAFacturer = lazy(() => import("./pages/FacturesAchat").then((m) => ({ default: m.ReceptionsAFacturer })));
+const MotDePasseObligatoire = lazy(() => import("./pages/Login").then((m) => ({ default: m.MotDePasseObligatoire })));
+const GmaoTableauDeBord = lazy(() => import("./pages/Gmao").then((m) => ({ default: m.GmaoTableauDeBord })));
+const GmaoEquipements = lazy(() => import("./pages/Gmao").then((m) => ({ default: m.GmaoEquipements })));
+const GmaoEquipement = lazy(() => import("./pages/Gmao").then((m) => ({ default: m.GmaoEquipement })));
+const GmaoDemandes = lazy(() => import("./pages/Gmao").then((m) => ({ default: m.GmaoDemandes })));
+const GmaoOrdres = lazy(() => import("./pages/Gmao").then((m) => ({ default: m.GmaoOrdres })));
+const GmaoOrdre = lazy(() => import("./pages/Gmao").then((m) => ({ default: m.GmaoOrdre })));
+const GmaoPlans = lazy(() => import("./pages/Gmao").then((m) => ({ default: m.GmaoPlans })));
+const GmaoPlan = lazy(() => import("./pages/Gmao").then((m) => ({ default: m.GmaoPlan })));
+const GmaoPlanning = lazy(() => import("./pages/Gmao").then((m) => ({ default: m.GmaoPlanning })));
+const GmaoIndicateurs = lazy(() => import("./pages/Gmao").then((m) => ({ default: m.GmaoIndicateurs })));
+const GmaoReferentiels = lazy(() => import("./pages/Gmao").then((m) => ({ default: m.GmaoReferentiels })));
+const GmaoSupervision = lazy(() => import("./pages/GmaoSupervision").then((m) => ({ default: m.GmaoSupervision })));
+const ImmoTableauDeBord = lazy(() => import("./pages/Immobilisations").then((m) => ({ default: m.ImmoTableauDeBord })));
+const ImmoRegistre = lazy(() => import("./pages/Immobilisations").then((m) => ({ default: m.ImmoRegistre })));
+const ImmoFiche = lazy(() => import("./pages/Immobilisations").then((m) => ({ default: m.ImmoFiche })));
+const ImmoForm = lazy(() => import("./pages/Immobilisations").then((m) => ({ default: m.ImmoForm })));
+const ImmoAchats = lazy(() => import("./pages/Immobilisations").then((m) => ({ default: m.ImmoAchats })));
+const ImmoStock = lazy(() => import("./pages/Immobilisations").then((m) => ({ default: m.ImmoStock })));
+const ImmoDotations = lazy(() => import("./pages/Immobilisations").then((m) => ({ default: m.ImmoDotations })));
+const ImmoInventaires = lazy(() => import("./pages/Immobilisations").then((m) => ({ default: m.ImmoInventaires })));
+const ImmoInventaire = lazy(() => import("./pages/Immobilisations").then((m) => ({ default: m.ImmoInventaire })));
+const ImmoTableau = lazy(() => import("./pages/Immobilisations").then((m) => ({ default: m.ImmoTableau })));
+const ImmoCategories = lazy(() => import("./pages/Immobilisations").then((m) => ({ default: m.ImmoCategories })));
+const PrintEtiquettesImmo = lazy(() => import("./print/PrintEtiquettesImmo"));
+const ParcTableauDeBord = lazy(() => import("./pages/Parc").then((m) => ({ default: m.ParcTableauDeBord })));
+const ParcVehicules = lazy(() => import("./pages/Parc").then((m) => ({ default: m.ParcVehicules })));
+const ParcVehicule = lazy(() => import("./pages/Parc").then((m) => ({ default: m.ParcVehicule })));
+const ParcVehiculeForm = lazy(() => import("./pages/Parc").then((m) => ({ default: m.ParcVehiculeForm })));
+const ParcCarburant = lazy(() => import("./pages/Parc").then((m) => ({ default: m.ParcCarburant })));
+const ParcEcheances = lazy(() => import("./pages/Parc").then((m) => ({ default: m.ParcEcheances })));
+const ParcSinistres = lazy(() => import("./pages/Parc").then((m) => ({ default: m.ParcSinistres })));
+const ParcSinistre = lazy(() => import("./pages/Parc").then((m) => ({ default: m.ParcSinistre })));
+const ParcDepenses = lazy(() => import("./pages/Parc").then((m) => ({ default: m.ParcDepenses })));
+const ParcReservations = lazy(() => import("./pages/Parc").then((m) => ({ default: m.ParcReservations })));
+const ParcConducteurs = lazy(() => import("./pages/Parc").then((m) => ({ default: m.ParcConducteurs })));
+const ParcCouts = lazy(() => import("./pages/Parc").then((m) => ({ default: m.ParcCouts })));
+const PrintOrdreTravail = lazy(() => import("./print/PrintOrdreTravail"));
+const PrintOrdrePaiement = lazy(() => import("./print/PrintOrdrePaiement"));
+const OrdresPaiement = lazy(() => import("./pages/OrdresPaiement"));
 
 type Utilisateur = { login: string; nom: string; role: string; profil?: string | null; droits?: Droits; employeId?: number | null; motDePasseAChanger?: boolean };
 /** Compte d'employé sans droit sur les modules : seul « Mon espace » est proposé. */
@@ -338,7 +476,7 @@ function Layout({ children }: { children: React.ReactNode }) {
           </main>
         </div>
         {recherche && <NavigationSearch items={entrees} onClose={() => setRecherche(false)} />}
-        <BulleAssistant />
+        <Suspense fallback={null}><BulleAssistant /></Suspense>
         <SelectRecherche />
       </div>
     );
@@ -398,7 +536,7 @@ function Layout({ children }: { children: React.ReactNode }) {
         </main>
       </div>
       {recherche && <NavigationSearch items={entrees} onClose={() => setRecherche(false)} />}
-      <BulleAssistant />
+      <Suspense fallback={null}><BulleAssistant /></Suspense>
       <SelectRecherche />
     </div>
   );
@@ -419,10 +557,11 @@ export default function App() {
   if (!pret) return <div className="app-loading" role="status"><span className="app-loading-mark"><Icone nom="grille" /></span><span className="app-spinner" aria-hidden="true" /><span>Chargement de votre espace…</span></div>;
   if (!user && loc.pathname !== "/connexion") return <AuthCtx.Provider value={{ user, setUser }}><Navigate to="/connexion" replace /></AuthCtx.Provider>;
   // Mot de passe initial ou temporaire : rien d'autre n'est accessible avant de l'avoir changé
-  if (user?.motDePasseAChanger) return <AuthCtx.Provider value={{ user, setUser }}><MotDePasseObligatoire /></AuthCtx.Provider>;
+  if (user?.motDePasseAChanger) return <AuthCtx.Provider value={{ user, setUser }}><Suspense fallback={<div className="chargement-ecran" aria-busy="true">Chargement…</div>}><MotDePasseObligatoire /></Suspense></AuthCtx.Provider>;
 
   return (
     <AuthCtx.Provider value={{ user, setUser }}>
+      <Suspense fallback={<div className="chargement-ecran" aria-busy="true">Chargement…</div>}>
       <Routes>
         <Route path="/connexion" element={<Login />} />
         <Route path="/impression/document/:id" element={<PrintDocument />} />
@@ -449,6 +588,7 @@ export default function App() {
           path="*"
           element={
             <Layout>
+              <Suspense fallback={<div className="chargement-page" aria-busy="true">Chargement…</div>}>
               <Routes>
                 <Route path="/" element={espaceSeul(user) ? <Navigate to="/espace" replace /> : <Dashboard />} />
                 <Route path="/espace" element={<EspaceEmploye />} />
@@ -653,10 +793,12 @@ export default function App() {
                 <Route path="/parametrage/:table" element={<ParamTable />} />
                 <Route path="*" element={<Navigate to="/" />} />
               </Routes>
+              </Suspense>
             </Layout>
           }
         />
       </Routes>
+      </Suspense>
     </AuthCtx.Provider>
   );
 }
