@@ -714,6 +714,7 @@ public class ErpDbContext(DbContextOptions<ErpDbContext> options) : DbContext(op
             e.HasIndex(x => x.TransfertId);
             e.HasIndex(x => x.BordereauId);
             e.HasIndex(x => x.PaiementFournisseurId);
+            e.HasIndex(x => x.ReglementId);
         });
         m.Entity<Caisse>(e =>
         {
@@ -864,6 +865,7 @@ public class ErpDbContext(DbContextOptions<ErpDbContext> options) : DbContext(op
         {
             e.HasIndex(x => x.Numero).IsUnique();
             e.HasMany(x => x.Imputations).WithOne().HasForeignKey(x => x.ReglementId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.CompteBanque).WithMany().HasForeignKey(x => x.CompteBanqueId).OnDelete(DeleteBehavior.Restrict);
         });
         m.Entity<Imputation>(e =>
         {

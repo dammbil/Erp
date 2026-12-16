@@ -124,3 +124,69 @@ export default function Login() {
     </PageConnexion>
   );
 }
+
+/** Changement obligatoire du mot de passe (mot de passe initial ou temporaire) avant tout accès à l'application. */
+export function MotDePasseObligatoire() {
+  const [actuel, setActuel] = useState("");
+  const [nouveau, setNouveau] = useState("");
+  const [confirmation, setConfirmation] = useState("");
+  const [enCours, setEnCours] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const { user, setUser } = useAuth();
+  const nav = useNavigate();
+  const apparence = useApparence();
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    if (enCours) return;
+    if (nouveau !== confirmation) { setErr("Les deux mots de passe ne correspondent pas."); return; }
+    setEnCours(true);
+    setErr(null);
+    try {
+      await api.post("/auth/mot-de-passe", { actuel, nouveau });
+      setUser(await api.get("/auth/moi"));
+      nav("/", { replace: true });
+    } catch (ex: unknown) {
+      setErr(ex instanceof Error ? ex.message : "Le changement a échoué. Veuillez réessayer.");
+    } finally {
+      setEnCours(false);
+    }
+  }
+
+  async function deconnecter() {
+    try { await api.post("/auth/logout"); } finally { setUser(null); nav("/connexion", { replace: true }); }
+  }
+
+  return (
+    <PageConnexion a={apparence}>
+      <form onSubmit={submit} className="login-form" aria-busy={enCours}>
+        <p className="login-help">Votre mot de passe est provisoire : choisissez un mot de passe personnel pour continuer.</p>
+        <div role="alert" className="login-error"><Erreur msg={err} /></div>
+        <input type="text" name="username" autoComplete="username" value={user?.login ?? ""} readOnly hidden />
+        <div className="field">
+          <label className="login-field-label" htmlFor="mdp-actuel">Mot de passe actuel</label>
+          <div className="login-input-wrap"><ConnexionIcone nom="cle" />
+            <input id="mdp-actuel" type="password" value={actuel} onChange={(e) => setActuel(e.target.value)} autoComplete="current-password" required autoFocus disabled={enCours} />
+          </div>
+        </div>
+        <div className="field">
+          <label className="login-field-label" htmlFor="mdp-nouveau">Nouveau mot de passe (8 caractères minimum)</label>
+          <div className="login-input-wrap"><ConnexionIcone nom="cle" />
+            <input id="mdp-nouveau" type="password" value={nouveau} onChange={(e) => setNouveau(e.target.value)} autoComplete="new-password" minLength={8} required disabled={enCours} />
+          </div>
+        </div>
+        <div className="field">
+          <label className="login-field-label" htmlFor="mdp-confirmation">Confirmation</label>
+          <div className="login-input-wrap"><ConnexionIcone nom="cle" />
+            <input id="mdp-confirmation" type="password" value={confirmation} onChange={(e) => setConfirmation(e.target.value)} autoComplete="new-password" minLength={8} required disabled={enCours} />
+          </div>
+        </div>
+        <button className="btn primaire plein login-submit" type="submit" disabled={enCours}>
+          {enCours && <span className="login-spinner" aria-hidden="true" />}
+          <span>{enCours ? "Enregistrement…" : "Changer le mot de passe"}</span>
+        </button>
+        <button className="btn plein" type="button" onClick={deconnecter} disabled={enCours}>Se déconnecter</button>
+      </form>
+    </PageConnexion>
+  );
+}

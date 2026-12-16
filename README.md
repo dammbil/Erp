@@ -344,6 +344,9 @@ validation en mouvements d'écart.
 
 - **Règlements clients** multi-factures (répartition automatique ou manuelle), **retenue à la source subie** (taux, seuil, base, certificat) ;
   chaque pièce est modifiable ou supprimable tant qu'elle n'est pas remise sur un bordereau.
+- **Virement reçu** : banque émettrice du client et **compte de la société crédité** ; le virement est écrit automatiquement
+  sur ce compte (« Virement client reçu », lien vers le règlement) et comptabilisé sur son compte comptable ; modifier ou supprimer
+  le règlement refait ou retire l'écriture, tant qu'elle n'est pas pointée sur le relevé.
 - **Traites** : échéancier libre, suivi émise → acceptée → remise → payée / impayée ; **impression sur la lettre de change normalisée**
   (gabarit réglable champ par champ sur le scan de la formule, décalages par imprimante) ou sur papier blanc.
 - **Bordereaux de remise** de chèques et de traites (activables) : préparé → remis → crédité ; non crédités = **impayés** suivis

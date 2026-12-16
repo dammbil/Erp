@@ -10,7 +10,7 @@ public record ImputationSaisie(int FactureId, decimal Montant, decimal MontantRe
 
 public record ReglementSaisie(int TierId, DateOnly Date, int ModePaiementId, decimal Montant, int? TauxRetenueId,
     decimal MontantRetenue, string? NumeroCertificat, string? Reference, int? BanqueId, DateOnly? DateEcheance,
-    string? Notes, List<ImputationSaisie>? Imputations, int? CaisseId = null);
+    string? Notes, List<ImputationSaisie>? Imputations, int? CaisseId = null, int? CompteBanqueId = null);
 
 public record EcheanceTraite(int? FactureId, DateOnly DateEcheance, decimal Montant);
 public record EmissionTraites(int TierId, string? LieuCreation, int? BanqueId, string? Agence, string? RibTire, string? Notes,
@@ -19,7 +19,7 @@ public record EncaissementTraites(ReglementSaisie? Retenue, EmissionTraites Emis
 public record TraiteSaisie(decimal Montant, DateOnly DateEcheance, string? LieuCreation, int? BanqueId, string? Agence, string? RibTire,
     string? NomTire, string? AdresseTire, string? Notes);
 
-public class ReglementService(ErpDbContext db, SequenceService sequences, CaisseService caisses)
+public class ReglementService(ErpDbContext db, SequenceService sequences, CaisseService caisses, BanqueService banque)
 {
     static readonly StatutDocument[] Ouverts = { StatutDocument.Valide, StatutDocument.PayePartiel };
 
@@ -143,7 +143,18 @@ public class ReglementService(ErpDbContext db, SequenceService sequences, Caisse
         db.Imputations.RemoveRange(reg.Imputations);
         reg.Imputations.Clear();
         await caisses.AnnulerPaiement(reg.Id, null, reg.Numero);
+        // Virement reçu : son écriture bancaire est retirée (refaite à la modification), sauf si elle est déjà rapprochée du relevé
+        var ecritures = await db.MouvementsBanque.Where(m => m.ReglementId == reg.Id).ToListAsync();
+        if (ecritures.Any(m => m.Pointe))
+            throw new ErreurMetier($"Le virement du règlement {reg.Numero} est pointé sur le relevé bancaire : dépointez son écriture d'abord (Trésorerie › Banque).");
+        db.MouvementsBanque.RemoveRange(ecritures);
     }
+
+    /// <summary>
+    /// Virement, versement direct ou prélèvement : encaissé directement sur un compte de la société
+    /// (ni espèces → caisse, ni chèque / traite → bordereau de remise, ni carte → terminal).
+    /// </summary>
+    public static bool Virement(ModePaiement m) => !m.Especes && !m.Cheque && !m.Carte && !m.GenereTraite;
 
     /// <summary>Renseigne le règlement, l'impute sur les factures (choisies ou les plus anciennes) et encaisse les espèces en caisse.</summary>
     async Task Appliquer(Reglement reg, ReglementSaisie s)
@@ -154,6 +165,19 @@ public class ReglementService(ErpDbContext db, SequenceService sequences, Caisse
         if (mode.NecessiteReference && s.Montant > 0 && string.IsNullOrWhiteSpace(s.Reference))
             throw new ErreurMetier($"La référence est obligatoire pour le mode « {mode.Libelle} ».");
         var caisse = s.Montant > 0 ? await caisses.PourPaiement(mode, s.CaisseId) : null;
+        // Virement : compte de la société crédité (obligatoire dès qu'un compte est déclaré) ; la banque du client est la banque émettrice
+        CompteBanque? compte = null;
+        if (s.Montant > 0 && Virement(mode))
+        {
+            if (s.CompteBanqueId != null)
+            {
+                compte = await db.ComptesBanque.AsNoTracking().FirstOrDefaultAsync(c => c.Id == s.CompteBanqueId && c.Actif)
+                         ?? throw new ErreurMetier("Compte bancaire introuvable ou inactif.");
+                if (s.Date < compte.DateOuverture) throw new ErreurMetier($"Date antérieure à l'ouverture du compte ({compte.DateOuverture:dd/MM/yyyy}).");
+            }
+            else if (await db.ComptesBanque.AnyAsync(c => c.Actif))
+                throw new ErreurMetier($"Choisissez le compte bancaire de la société qui reçoit ce règlement ({mode.Libelle}).");
+        }
 
         var factures = await db.Documents
             .Where(d => d.TierId == s.TierId && d.Type == TypeDocument.Facture && Ouverts.Contains(d.Statut))
@@ -178,7 +202,7 @@ public class ReglementService(ErpDbContext db, SequenceService sequences, Caisse
 
         reg.TierId = s.TierId; reg.Date = s.Date; reg.ModePaiementId = mode.Id; reg.Montant = Montant.A3(s.Montant);
         reg.MontantRetenue = Montant.A3(s.MontantRetenue); reg.TauxRetenueId = s.TauxRetenueId; reg.NumeroCertificat = s.NumeroCertificat;
-        reg.Reference = s.Reference; reg.BanqueId = s.BanqueId; reg.DateEcheance = s.DateEcheance; reg.Notes = s.Notes;
+        reg.Reference = s.Reference; reg.BanqueId = s.BanqueId; reg.CompteBanqueId = compte?.Id; reg.DateEcheance = s.DateEcheance; reg.Notes = s.Notes;
         foreach (var i in imputations)
         {
             var f = factures.FirstOrDefault(x => x.Id == i.FactureId)
@@ -192,8 +216,16 @@ public class ReglementService(ErpDbContext db, SequenceService sequences, Caisse
         }
         if (reg.Id == 0) db.Reglements.Add(reg);
         await db.SaveChangesAsync();
-        if (caisse != null)
-            await caisses.EncaisserReglement(caisse, reg, await db.Tiers.AsNoTracking().Where(t => t.Id == s.TierId).Select(t => t.RaisonSociale).FirstOrDefaultAsync() ?? "");
+        var client = await db.Tiers.AsNoTracking().Where(t => t.Id == s.TierId).Select(t => t.RaisonSociale).FirstOrDefaultAsync() ?? "";
+        if (caisse != null) await caisses.EncaisserReglement(caisse, reg, client);
+        if (compte != null)
+        {
+            var source = s.BanqueId == null ? null : await db.Banques.AsNoTracking().Where(x => x.Id == s.BanqueId).Select(x => x.Nom).FirstOrDefaultAsync();
+            var m = banque.Ecrire(compte.Id, s.Date, TypeMouvementBanque.VirementRecu, reg.Montant, reg.Numero,
+                $"{mode.Libelle} {reg.Numero} — {client}" + (source != null ? $" (de {source})" : ""), s.Reference);
+            m.ReglementId = reg.Id;
+            await db.SaveChangesAsync();
+        }
     }
 
     // ------------------------------------------------------------------ Traites

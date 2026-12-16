@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { Link, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { api } from "./api";
-import Login from "./pages/Login";
+import Login, { MotDePasseObligatoire } from "./pages/Login";
 import Dashboard from "./pages/Dashboard";
 import { TierForm, TiersList } from "./pages/Tiers";
 import ArticlesList, { ArticleForm } from "./pages/Articles";
@@ -72,7 +72,7 @@ import { HorairesRh, PlanningRh, Pointages, Pointeuses, PresenceJour, PresenceMo
 import { Conges, SoldesConges } from "./pages/RhConges";
 import { Certificats, DeclarationRetenues, DettesFournisseurs, FactureAchatForm, FactureAchatView, FacturesAchatList, PaiementForm, PaiementsList, ReceptionsAFacturer } from "./pages/FacturesAchat";
 
-type Utilisateur = { login: string; nom: string; role: string; profil?: string | null; droits?: Droits; employeId?: number | null };
+type Utilisateur = { login: string; nom: string; role: string; profil?: string | null; droits?: Droits; employeId?: number | null; motDePasseAChanger?: boolean };
 /** Compte d'employé sans droit sur les modules : seul « Mon espace » est proposé. */
 export const espaceSeul = (u: Utilisateur | null) => !!u?.employeId && u.role !== "Admin" && !Object.values(u.droits ?? {}).some((d: any) => d?.lire);
 const AuthCtx = createContext<{ user: Utilisateur | null; setUser: (u: Utilisateur | null) => void }>({ user: null, setUser: () => {} });
@@ -420,6 +420,8 @@ export default function App() {
 
   if (!pret) return <div className="app-loading" role="status"><span className="app-loading-mark"><Icone nom="grille" /></span><span className="app-spinner" aria-hidden="true" /><span>Chargement de votre espace…</span></div>;
   if (!user && loc.pathname !== "/connexion") return <AuthCtx.Provider value={{ user, setUser }}><Navigate to="/connexion" replace /></AuthCtx.Provider>;
+  // Mot de passe initial ou temporaire : rien d'autre n'est accessible avant de l'avoir changé
+  if (user?.motDePasseAChanger) return <AuthCtx.Provider value={{ user, setUser }}><MotDePasseObligatoire /></AuthCtx.Provider>;
 
   return (
     <AuthCtx.Provider value={{ user, setUser }}>
