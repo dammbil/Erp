@@ -53,7 +53,7 @@ public class DocumentsController(ErpDbContext db, DocumentService service, Efact
         }
         var total = await r.CountAsync();
         var totaux = new { ht = await r.SumAsync(d => d.TotalHt), ttc = await r.SumAsync(d => d.TotalTtc) };
-        var items = await r.OrderByDescending(d => d.Date).ThenByDescending(d => d.Id).Skip((Math.Max(1, page) - 1) * Math.Clamp(taille, 1, 2000)).Take(Math.Clamp(taille, 1, 2000))
+        var items = await r.OrderByDescending(d => d.Date).ThenByDescending(d => d.Id).Skip((page - 1) * taille).Take(taille)
             .Select(d => new
             {
                 d.Id, d.Type, d.Numero, d.Statut, d.Date, d.DateEcheance, d.TierId,

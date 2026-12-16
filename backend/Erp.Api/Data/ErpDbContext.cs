@@ -782,7 +782,6 @@ public class ErpDbContext(DbContextOptions<ErpDbContext> options) : DbContext(op
         m.Entity<PaiementFournisseur>(e =>
         {
             e.HasIndex(x => x.Numero).IsUnique();
-            e.HasIndex(x => x.Date);
             e.HasMany(x => x.Imputations).WithOne().HasForeignKey(x => x.PaiementId);
         });
         m.Entity<ImputationAchat>(e =>
@@ -859,17 +858,12 @@ public class ErpDbContext(DbContextOptions<ErpDbContext> options) : DbContext(op
         {
             e.HasIndex(x => new { x.Type, x.Numero }).IsUnique();
             e.HasIndex(x => new { x.TierId, x.Statut });
-            // Listes et états par type de pièce et par période (factures du mois, commandes en cours…)
-            e.HasIndex(x => new { x.Type, x.Date });
-            e.HasIndex(x => new { x.Type, x.Statut });
             e.HasOne(x => x.DocumentOrigine).WithMany().HasForeignKey(x => x.DocumentOrigineId);
             e.HasMany(x => x.Lignes).WithOne().HasForeignKey(x => x.DocumentId).OnDelete(DeleteBehavior.Cascade);
         });
         m.Entity<Reglement>(e =>
         {
             e.HasIndex(x => x.Numero).IsUnique();
-            e.HasIndex(x => x.Date);
-            e.HasIndex(x => new { x.TierId, x.Date });
             e.HasMany(x => x.Imputations).WithOne().HasForeignKey(x => x.ReglementId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne(x => x.CompteBanque).WithMany().HasForeignKey(x => x.CompteBanqueId).OnDelete(DeleteBehavior.Restrict);
         });

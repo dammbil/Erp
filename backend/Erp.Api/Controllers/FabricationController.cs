@@ -123,7 +123,7 @@ public class FabricationController(ErpDbContext db, FabricationService service) 
         }
         var total = await r.CountAsync();
         var items = await r.OrderBy(o => o.Statut == StatutOrdreFabrication.Termine || o.Statut == StatutOrdreFabrication.Annule).ThenBy(o => o.DatePrevue)
-            .ThenByDescending(o => o.Priorite).ThenByDescending(o => o.Id).Skip((Math.Max(1, page) - 1) * Math.Clamp(taille, 1, 2000)).Take(Math.Clamp(taille, 1, 2000))
+            .ThenByDescending(o => o.Priorite).ThenByDescending(o => o.Id).Skip((page - 1) * taille).Take(taille)
             .Select(o => new
             {
                 o.Id, o.Numero, o.Statut, o.DatePrevue, o.Priorite, o.ArticleId, Article = o.Article!.Code + " — " + o.Article.Designation, o.Quantite, o.QuantiteProduite,
