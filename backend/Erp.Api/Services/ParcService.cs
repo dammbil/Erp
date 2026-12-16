@@ -371,7 +371,13 @@ public class ParcService(ErpDbContext db, Droits droits, AccesDepots acces, Sequ
         if (s.FactureAchatId != null && !await db.FacturesAchat.AnyAsync(f => f.Id == s.FactureAchatId)) throw new ErreurMetier("Facture fournisseur introuvable.");
         if (s.GestionnaireId != null && !await db.Employes.AnyAsync(x => x.Id == s.GestionnaireId)) throw new ErreurMetier("Gestionnaire introuvable.");
         if (s.DebutLocation != null && s.FinLocation != null && s.FinLocation < s.DebutLocation) throw new ErreurMetier("La fin de location précède son début.");
-        if (s.DateMiseEnService != null && s.DateAcquisition != null && s.DateMiseEnService < s.DateAcquisition) throw new ErreurMetier("La mise en service ne peut pas précéder l'acquisition.");
+        // Véhicule loué (crédit-bail, location…) : pas de date d'acquisition propre, c'est le début du contrat qui compte
+        var enLocation = s.Propriete != ProprieteVehicule.Propriete;
+        var acquisition = enLocation ? s.DebutLocation : s.DateAcquisition;
+        if (s.DateMiseEnService != null && acquisition != null && s.DateMiseEnService < acquisition)
+            throw new ErreurMetier(enLocation
+                ? $"La mise en service ({s.DateMiseEnService:dd/MM/yyyy}) ne peut pas précéder le début de la location ({acquisition:dd/MM/yyyy})."
+                : $"La mise en service ({s.DateMiseEnService:dd/MM/yyyy}) ne peut pas précéder l'acquisition ({acquisition:dd/MM/yyyy}).");
         foreach (var (val, champ) in new[] { (s.LoyerMensuel, "Le loyer"), (s.CoutAcquisition, "Le coût d'acquisition"), (s.Reservoir ?? 0, "Le réservoir"),
                      (s.ConsommationReference ?? 0, "La consommation de référence"), (s.KmContractuel ?? 0, "Le kilométrage contractuel"), (s.KmInitial ?? 0, "Le kilométrage") })
             Positif(val, champ);
@@ -391,7 +397,7 @@ public class ParcService(ErpDbContext db, Droits droits, AccesDepots acces, Sequ
         e.FamilleId ??= await FamilleVehicules();
         e.DepotId = s.DepotId; e.Localisation = Texte(s.Localisation, 200, "L'emplacement"); e.Fabricant = marque; e.Modele = modele; e.NumeroSerie = vin;
         e.AnneeFabrication = s.DatePremiereCirculation?.Year ?? e.AnneeFabrication; e.UniteCompteur = "km";
-        e.DateAcquisition = s.DateAcquisition; e.FournisseurId = s.FournisseurId; e.FactureAchatId = s.FactureAchatId; e.CoutAcquisition = A3(s.CoutAcquisition);
+        e.DateAcquisition = acquisition; e.FournisseurId = s.FournisseurId; e.FactureAchatId = s.FactureAchatId; e.CoutAcquisition = A3(s.CoutAcquisition);
         e.DateMiseEnService = s.DateMiseEnService; e.FinGarantie = s.FinGarantie; e.DureeVieAnnees = s.DureeVieAnnees; e.ResponsableId = s.GestionnaireId;
         e.ReferenceAcquisition = Texte(loue ? s.ContratLocation : e.ReferenceAcquisition, 120, "La référence");
         e.ModifieLe = DateTime.UtcNow; e.ModifiePar = acces.Login;

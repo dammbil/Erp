@@ -7660,5 +7660,7 @@
   "{0} en attente": "{0} قيد الانتظار",
   "Ex. 1600 (1.6 L est converti en 1600 cm³)": "مثال 1600 (يُحوَّل 1.6 لتر إلى 1600 سم³)",
   "Valeur invalide pour : {0} (nombre entier, nombre, date ou choix attendu selon le champ).": "قيمة غير صالحة لـ: {0} (عدد صحيح أو عدد أو تاريخ أو اختيار حسب الحقل).",
-  "Données invalides : vérifiez la saisie.": "بيانات غير صالحة: تحقق من الإدخال."
+  "Données invalides : vérifiez la saisie.": "بيانات غير صالحة: تحقق من الإدخال.",
+  "La mise en service ({0}) ne peut pas précéder le début de la location ({1}).": "لا يمكن أن يسبق الدخول في الخدمة ({0}) بداية الإيجار ({1}).",
+  "La mise en service ({0}) ne peut pas précéder l'acquisition ({1}).": "لا يمكن أن يسبق الدخول في الخدمة ({0}) تاريخ الاقتناء ({1})."
 }

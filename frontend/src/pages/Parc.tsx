@@ -692,7 +692,7 @@ export function ParcVehiculeForm() {
       ...s, depotId: Number(s.depotId), puissanceFiscale: ent(s.puissanceFiscale), cylindree: cm3(s.cylindree), places: ent(s.places), ptac: ent(s.ptac), reservoir: n(s.reservoir),
       consommationReference: n(s.consommationReference), kmContractuel: n(s.kmContractuel), dureeVieAnnees: ent(s.dureeVieAnnees), kmInitial: n(s.kmInitial),
       gestionnaireId: ent(s.gestionnaireId), datePremiereCirculation: s.datePremiereCirculation || null, carteGriseLe: s.carteGriseLe || null, debutLocation: s.debutLocation || null,
-      finLocation: s.finLocation || null, dateAcquisition: s.dateAcquisition || null, dateMiseEnService: s.dateMiseEnService || null, finGarantie: s.finGarantie || null,
+      finLocation: s.finLocation || null, dateAcquisition: loue ? (s.debutLocation || null) : (s.dateAcquisition || null), dateMiseEnService: s.dateMiseEnService || null, finGarantie: s.finGarantie || null,
       vin: s.vin || null, finition: s.finition || null,
     };
     const r: any = await action(() => id ? api.put(`/parc/vehicules/${id}`, corps) : api.post("/parc/vehicules", corps), setErr);
