@@ -44,6 +44,12 @@ internal sealed class Fixtures(LocalApi api)
         await using (var db = api.Db())
         {
             (await db.Parametres.FirstAsync()).BtpActive = true;
+            // Montants des contrôles calculés à 19 % : taux de contrôle ajouté si le pays de l'édition n'en a pas (Jordanie : 16 %)
+            if (!await db.TauxTva.AnyAsync(x => x.Taux == 19))
+            {
+                db.TauxTva.Add(new TauxTva { Code = "QA19", Libelle = "TVA de contrôle 19 %", Taux = 19 });
+                await db.SaveChangesAsync();
+            }
             var vat = await db.TauxTva.Where(x => x.Taux == 19).Select(x => x.Id).FirstAsync();
             var a = new Depot { Code = "QA-BTP-A", Libelle = "Dépôt BTP autorisé", Actif = true };
             var b = new Depot { Code = "QA-BTP-B", Libelle = "Dépôt BTP hors périmètre", Actif = true };
