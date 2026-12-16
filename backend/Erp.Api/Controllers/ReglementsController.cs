@@ -27,7 +27,7 @@ public class ReglementsController(ErpDbContext db, ReglementService service) : C
             r = r.Where(x => x.Numero.ToLower().Contains(s) || x.Tier!.RaisonSociale.ToLower().Contains(s) || (x.Reference ?? "").ToLower().Contains(s));
         }
         var total = await r.CountAsync();
-        var items = await r.OrderByDescending(x => x.Date).ThenByDescending(x => x.Id).Skip((Math.Max(1, page) - 1) * Math.Clamp(taille, 1, 2000)).Take(Math.Clamp(taille, 1, 2000))
+        var items = await r.OrderByDescending(x => x.Date).ThenByDescending(x => x.Id).Skip((page - 1) * taille).Take(taille)
             .Select(x => new
             {
                 x.Id, x.Numero, x.Date, x.TierId, Tier = x.Tier!.RaisonSociale, Mode = x.ModePaiement!.Libelle,

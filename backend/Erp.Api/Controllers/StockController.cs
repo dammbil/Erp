@@ -112,7 +112,7 @@ public class StockController(ErpDbContext db, AccesDepots acces, Droits droits) 
             r = r.Where(m => m.Article!.Code.ToLower().Contains(s) || m.Article.Designation.ToLower().Contains(s) || (m.Reference ?? "").ToLower().Contains(s));
         }
         var total = await r.CountAsync();
-        var items = await r.OrderByDescending(m => m.Date).ThenByDescending(m => m.Id).Skip((Math.Max(1, page) - 1) * Math.Clamp(taille, 1, 2000)).Take(Math.Clamp(taille, 1, 2000)).Select(m => new
+        var items = await r.OrderByDescending(m => m.Date).ThenByDescending(m => m.Id).Skip((page - 1) * taille).Take(taille).Select(m => new
         {
             m.Id, m.Date, m.Type, m.ArticleId, Article = m.Article!.Code, Designation = m.Article.Designation, Depot = m.Depot!.Code,
             Zone = db.Zones.Where(z => z.Id == m.ZoneId).Select(z => z.Code).FirstOrDefault(),
