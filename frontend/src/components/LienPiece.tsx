@@ -19,6 +19,7 @@ export function cheminPiece(x: any): { to: string; onglet?: boolean; titre: stri
   if (x.ticketPosId) return { to: `/impression/ticket/${x.ticketPosId}`, onglet: true, titre: "Ticket de caisse" };
   if (x.bordereauId) return { to: `/impression/bordereau/${x.bordereauId}`, onglet: true, titre: "Bordereau de remise" };
   if (x.transfertId) return { to: `/caisse/transferts?id=${x.transfertId}`, titre: "Transfert de trésorerie" };
+  if (x.ordrePaiementId) return { to: `/tresorerie/ordres-paiement?statut=`, titre: "Ordre de paiement" };
   if (x.sessionPosId) return { to: `/pos/sessions?id=${x.sessionPosId}`, titre: "Session de caisse" };
   return null;
 }

@@ -588,7 +588,10 @@ public class ComptabiliteService(ErpDbContext db, Droits droits, AccesDepots acc
     {
         var lignes = new List<LigneEcriture>();
         var lib = $"Règlement {r.Numero}{Tiers(r.Tier)}" + (r.Reference != null ? $" ({r.ModePaiement?.Libelle} {r.Reference})" : "");
-        var compte = r.ModePaiement?.Especes == true && await CompteCaisse(x => x.ReglementId == r.Id) is { } cc ? cc : Tresorerie(r.ModePaiement, k);
+        // Virement : compte comptable du compte bancaire crédité, sinon celui du mode / banque
+        var compteBanque = r.CompteBanqueId == null ? null
+            : Renseigne(await db.ComptesBanque.AsNoTracking().Where(c => c.Id == r.CompteBanqueId).Select(c => c.CompteComptable).FirstOrDefaultAsync());
+        var compte = r.ModePaiement?.Especes == true && await CompteCaisse(x => x.ReglementId == r.Id) is { } cc ? cc : compteBanque ?? Tresorerie(r.ModePaiement, k);
         ComptaCalculs.Ajouter(lignes, compte, r.Montant, lib);
         ComptaCalculs.Ajouter(lignes, Renseigne(r.TauxRetenue?.CompteRetenueSubie) ?? k.RetenueSubie, r.MontantRetenue, lib);
         ComptaCalculs.Ajouter(lignes, Collectif(r.Tier, true, k), -(r.Montant + r.MontantRetenue), lib, r.TierId);

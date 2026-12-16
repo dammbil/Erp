@@ -72,6 +72,8 @@ public enum TypeMouvementBanque
     EncaissementCarte,
     /// <summary>Exécution d'un ordre de paiement (avance, salaire, remboursement…) par virement ou chèque.</summary>
     OrdrePaiement,
+    /// <summary>Virement (ou versement direct) d'un client crédité sur le compte de la société : règlement client.</summary>
+    VirementRecu,
 }
 
 /// <summary>
@@ -94,6 +96,8 @@ public class MouvementBanque : Entity
     /// <summary>Session du point de vente dont les paiements par carte sont crédités.</summary>
     public int? SessionPosId { get; set; }
     public int? OrdrePaiementId { get; set; }
+    /// <summary>Règlement client reçu par virement.</summary>
+    public int? ReglementId { get; set; }
     /// <summary>Pointée sur le relevé de la banque (rapprochement).</summary>
     public bool Pointe { get; set; }
     public string? Utilisateur { get; set; }

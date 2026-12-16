@@ -124,8 +124,12 @@ public class Reglement : Entity
     public TauxRetenue? TauxRetenue { get; set; }
     public string? NumeroCertificat { get; set; }
     public string? Reference { get; set; }
+    /// <summary>Banque du client (émettrice du virement, tirée du chèque…).</summary>
     public int? BanqueId { get; set; }
     public Banque? Banque { get; set; }
+    /// <summary>Compte bancaire de la société crédité par le virement (écriture bancaire automatique).</summary>
+    public int? CompteBanqueId { get; set; }
+    public CompteBanque? CompteBanque { get; set; }
     public DateOnly? DateEcheance { get; set; }
     public string? Notes { get; set; }
     /// <summary>Chèque revenu impayé : ses imputations sont retirées (les factures redeviennent dues) jusqu'à sa représentation.</summary>
