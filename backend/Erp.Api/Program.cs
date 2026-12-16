@@ -26,6 +26,7 @@ var cs = cfg.GetConnectionString("Erp")
          ?? $"Host={cfg["POSTGRES_HOST"] ?? "localhost"};Port={cfg["POSTGRES_PORT"] ?? "5432"};" +
             $"Database={cfg["POSTGRES_DB"] ?? "erp"};Username={cfg["POSTGRES_USER"] ?? "erp"};Password={cfg["POSTGRES_PASSWORD"] ?? "erp"}";
 builder.Services.AddDbContext<ErpDbContext>(o => o.UseNpgsql(cs)
+    .AddInterceptors(HeuresUtc.Instance) // dates locales converties en UTC pour les colonnes avec fuseau (sinon erreur Npgsql)
     .ConfigureWarnings(w => w.Log(Microsoft.EntityFrameworkCore.Diagnostics.RelationalEventId.PendingModelChangesWarning)));
 
 builder.Services.AddScoped<SequenceService>();
