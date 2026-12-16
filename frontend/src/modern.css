@@ -263,3 +263,12 @@ button svg, a svg { flex-shrink: 0; }
   .workspace-content .table { display: table; overflow: visible; box-shadow: none; }
   .workspace-content .carte, .workspace-content .kpi { box-shadow: none; break-inside: avoid; }
 }
+
+/* Bulles du menu : actions en attente */
+.menu-bulle { display: inline-flex; align-items: center; justify-content: center; min-width: 19px; height: 19px; padding: 0 6px; border-radius: 999px;
+  background: #e5484d; color: #fff; font-size: 10.5px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; flex: none; box-shadow: 0 0 0 2px rgba(0,0,0,.08); }
+.workspace-module > span.menu-bulle { flex: none; }
+.workspace-subnav a:has(.menu-bulle), .bandeau-section a:has(.menu-bulle) { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.is-collapsed .workspace-module > span.menu-bulle { display: inline-flex; position: absolute; top: 4px; inset-inline-end: 4px; min-width: 16px; height: 16px; padding: 0 4px; font-size: 9.5px; }
+.bandeau-modules a { position: relative; }
+.bandeau-modules a .menu-bulle { position: absolute; top: 2px; inset-inline-end: 2px; min-width: 16px; height: 16px; padding: 0 4px; font-size: 9.5px; }
