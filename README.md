@@ -415,6 +415,7 @@ Gestion des immobilisations selon **NCT 5 / IAS 16** (corporelles), **NCT 6 / IA
   - depuis un **équipement GMAO** ;
   - en saisie ou en **reprise de l'existant** (amortissements antérieurs) ; approche par **composants**.
 - **Mise en service** (début de l'amortissement, création de l'équipement GMAO) et **affectation** site / service / responsable / emplacement, historisée.
+  **Annulation de la mise en service** pour corriger le coût d'entrée, la catégorie ou l'amortissement, tant qu'aucun amortissement n'est enregistré.
 - **Amortissement** linéaire (prorata jours), dégressif (coefficients 1,5 / 2 / 2,5) ou **selon l'usage** (compteur GMAO) ;
   plan d'amortissement ; **dotations par lot** comptabilisées en écriture d'opérations diverses.
 - **Test de dépréciation** et reprise, **révision du plan** (prospective), **dépenses capitalisées** (facture, ordre amélioratif, pièce du stock).

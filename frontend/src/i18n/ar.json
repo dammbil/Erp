@@ -7557,5 +7557,12 @@
   "Valeur invalide pour : {0} (nombre entier, nombre, date ou choix attendu selon le champ).": "قيمة غير صالحة لـ: {0} (عدد صحيح أو عدد أو تاريخ أو اختيار حسب الحقل).",
   "Données invalides : vérifiez la saisie.": "بيانات غير صالحة: تحقق من الإدخال.",
   "La mise en service ({0}) ne peut pas précéder le début de la location ({1}).": "لا يمكن أن يسبق الدخول في الخدمة ({0}) بداية الإيجار ({1}).",
-  "La mise en service ({0}) ne peut pas précéder l'acquisition ({1}).": "لا يمكن أن يسبق الدخول في الخدمة ({0}) تاريخ الاقتناء ({1})."
+  "La mise en service ({0}) ne peut pas précéder l'acquisition ({1}).": "لا يمكن أن يسبق الدخول في الخدمة ({0}) تاريخ الاقتناء ({1}).",
+  "Annuler la mise en service": "إلغاء الدخول في الخدمة",
+  "Annuler la mise en service ? L'immobilisation redevient « en cours » : coût d'entrée, catégorie et amortissement se corrigent dans « Modifier », puis remettez-la en service.": "إلغاء الدخول في الخدمة؟ تعود الأصول «قيد الإنجاز»: تُصحَّح كلفة الدخول والصنف والاستهلاك في «تعديل»، ثم أعدها إلى الخدمة.",
+  "Coût d'entrée figé depuis la mise en service du {0}. Pour corriger une erreur, utilisez « Annuler la mise en service » sur la fiche (tant qu'aucun amortissement n'est enregistré), modifiez puis remettez en service ; pour un coût supplémentaire, « Ajouter une dépense ».": "كلفة الدخول مجمّدة منذ الدخول في الخدمة في {0}. لتصحيح خطأ، استعمل «إلغاء الدخول في الخدمة» في البطاقة (ما دام لم يُسجَّل أي استهلاك)، عدّل ثم أعد إلى الخدمة؛ ولكلفة إضافية «إضافة مصروف».",
+  "Cette immobilisation n'est pas en service.": "هذه الأصول ليست في الخدمة.",
+  "Des amortissements sont enregistrés (lot {0}, au {1}) : annulez d'abord ces lots (Dotations aux amortissements), ou corrigez la valeur par « Réviser le plan » / « Ajouter une dépense ».": "توجد استهلاكات مسجلة (الدفعة {0}، بتاريخ {1}): ألغِ هذه الدفعات أولا (مخصصات الاستهلاك)، أو صحّح القيمة عبر «مراجعة الخطة» / «إضافة مصروف».",
+  "Une dépréciation ou une révision du plan a été saisie sur ce bien : la mise en service ne peut plus être annulée.": "سُجّل انخفاض قيمة أو مراجعة للخطة على هذا الأصل: لم يعد ممكنا إلغاء الدخول في الخدمة.",
+  "Annulation de mise en service": "إلغاء الدخول في الخدمة"
 }

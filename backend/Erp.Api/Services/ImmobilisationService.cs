@@ -672,6 +672,35 @@ public class ImmobilisationService(ErpDbContext db, Droits droits, AccesDepots a
             i.ValeurBrute, depot: i.DepotId, service: i.ServiceId, responsable: i.ResponsableId, localisation: i.Localisation);
     }
 
+    /// <summary>
+    /// Annule la mise en service pour corriger une erreur de saisie (coût d'entrée, catégorie, durée, mode d'amortissement) :
+    /// possible tant qu'aucun amortissement n'est enregistré et qu'aucune dépréciation ni révision du plan n'a été saisie.
+    /// L'immobilisation redevient « en cours » et sa fiche se modifie librement ; l'équipement GMAO rattaché est conservé.
+    /// </summary>
+    public async Task<object> AnnulerMiseEnService(int id)
+    {
+        await Autoriser(ActionDroit.Modifier);
+        var i = await Fiche(id);
+        if (i.Statut != StatutImmobilisation.EnService) throw new ErreurMetier("Cette immobilisation n'est pas en service.");
+        var dotation = await db.DotationsImmobilisation.AsNoTracking().Where(d => d.ImmobilisationId == id).OrderByDescending(d => d.Au)
+            .Select(d => new { d.Au, Lot = db.LotsDotations.Where(l => l.Id == d.LotDotationsId).Select(l => l.Numero).FirstOrDefault() }).FirstOrDefaultAsync();
+        if (dotation != null)
+            throw new ErreurMetier($"Des amortissements sont enregistrés (lot {dotation.Lot}, au {dotation.Au:dd/MM/yyyy}) : annulez d'abord ces lots (Dotations aux amortissements), "
+                + "ou corrigez la valeur par « Réviser le plan » / « Ajouter une dépense ».");
+        if (await db.EvenementsImmobilisation.AnyAsync(e => e.ImmobilisationId == id && (e.Type == TypeEvenementImmobilisation.Depreciation
+                || e.Type == TypeEvenementImmobilisation.RepriseDepreciation || e.Type == TypeEvenementImmobilisation.RevisionPlan)))
+            throw new ErreurMetier("Une dépréciation ou une révision du plan a été saisie sur ce bien : la mise en service ne peut plus être annulée.");
+        await using var tx = await db.Database.BeginTransactionAsync();
+        var date = i.DateMiseEnService!.Value;
+        i.Statut = StatutImmobilisation.EnCours; i.DateMiseEnService = null; i.CompteurInitial = null;
+        i.CumulAmortissements = i.AmortissementsAnterieurs;
+        i.Version++; i.ModifieLe = DateTime.UtcNow; i.ModifiePar = acces.Login;
+        await db.SaveChangesAsync();
+        await Evenement(i, date, TypeEvenementImmobilisation.AnnulationMiseEnService, $"Annulation de la mise en service du {date:dd/MM/yyyy} (correction de la fiche)");
+        await tx.CommitAsync();
+        return new { i.Id, i.Version };
+    }
+
     /// <summary>Affectation ou transfert : site, service, responsable, emplacement (historisés ; l'équipement GMAO suit).</summary>
     public async Task<object> Affecter(int id, AffectationImmoSaisie s)
     {
