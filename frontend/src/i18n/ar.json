@@ -7552,5 +7552,8 @@
   "Supprimer le règlement {0} ? Les factures redeviennent dues et l'encaissement est retiré de la caisse ou du compte bancaire.": "حذف التسديد {0}؟ تعود الفواتير مستحقة ويُسحب القبض من الخزينة أو الحساب البنكي.",
   "Choisissez le compte bancaire de la société qui reçoit ce règlement ({0}).": "اختر الحساب البنكي للشركة الذي يستلم هذا التسديد ({0}).",
   "Le virement du règlement {0} est pointé sur le relevé bancaire : dépointez son écriture d'abord (Trésorerie › Banque).": "تحويل التسديد {0} مُطابَق على الكشف البنكي: ألغِ مطابقة قيده أولا (الخزينة › البنك).",
-  "{0} en attente": "{0} قيد الانتظار"
+  "{0} en attente": "{0} قيد الانتظار",
+  "Ex. 1600 (1.6 L est converti en 1600 cm³)": "مثال 1600 (يُحوَّل 1.6 لتر إلى 1600 سم³)",
+  "Valeur invalide pour : {0} (nombre entier, nombre, date ou choix attendu selon le champ).": "قيمة غير صالحة لـ: {0} (عدد صحيح أو عدد أو تاريخ أو اختيار حسب الحقل).",
+  "Données invalides : vérifiez la saisie.": "بيانات غير صالحة: تحقق من الإدخال."
 }

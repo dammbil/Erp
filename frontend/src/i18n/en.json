@@ -7551,5 +7551,8 @@
   "Supprimer le règlement {0} ? Les factures redeviennent dues et l'encaissement est retiré de la caisse ou du compte bancaire.": "Delete payment {0}? The invoices become due again and the receipt is removed from the cash register or bank account.",
   "Choisissez le compte bancaire de la société qui reçoit ce règlement ({0}).": "Choose the company bank account receiving this payment ({0}).",
   "Le virement du règlement {0} est pointé sur le relevé bancaire : dépointez son écriture d'abord (Trésorerie › Banque).": "The transfer of payment {0} is reconciled on the bank statement: unreconcile its entry first (Treasury › Bank).",
-  "{0} en attente": "{0} pending"
+  "{0} en attente": "{0} pending",
+  "Ex. 1600 (1.6 L est converti en 1600 cm³)": "E.g. 1600 (1.6 L is converted to 1600 cm³)",
+  "Valeur invalide pour : {0} (nombre entier, nombre, date ou choix attendu selon le champ).": "Invalid value for: {0} (whole number, number, date or choice expected depending on the field).",
+  "Données invalides : vérifiez la saisie.": "Invalid data: check your input."
 }

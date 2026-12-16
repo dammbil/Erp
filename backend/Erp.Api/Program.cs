@@ -93,6 +93,15 @@ builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<Droits>();
 builder.Services.AddSingleton<LimiteConnexions>();
 builder.Services.AddControllers(o => { o.SuppressImplicitRequiredAttributeForNonNullableReferenceTypes = true; o.Filters.Add<DroitsFilter>(); })
+    // Saisie illisible (texte dans un nombre, décimal dans un entier, date mal formée…) : message en clair avec le champ en cause
+    .ConfigureApiBehaviorOptions(o => o.InvalidModelStateResponseFactory = ctx =>
+    {
+        var champs = ctx.ModelState.Where(e => e.Value?.Errors.Count > 0)
+            .Select(e => e.Key.TrimStart('$', '.').Split('.').Last()).Where(k => k.Length > 0 && k != "s").Distinct().ToList();
+        var msg = champs.Count == 0 ? "Données invalides : vérifiez la saisie."
+            : $"Valeur invalide pour : {string.Join(", ", champs)} (nombre entier, nombre, date ou choix attendu selon le champ).";
+        return new Microsoft.AspNetCore.Mvc.BadRequestObjectResult(new { message = msg });
+    })
     .AddJsonOptions(o =>
 {
     o.JsonSerializerOptions.ReferenceHandler = ReferenceHandler.IgnoreCycles;
