@@ -356,6 +356,10 @@ validation en mouvements d'écart.
 - **Caisse** (activable) : caisses avec titulaire et utilisateurs, plafond, entrées / sorties diverses, transferts caisse ↔ banque ↔ caisse,
   **clôture** avec billetage et écart, verrouillage des mouvements arrêtés.
 - **Comptes bancaires** : solde initial, découvert, écritures automatiques (versements, remises créditées), relevé avec **pointage**.
+- **Bulles du menu** : chaque page du menu affiche le nombre d'actions en attente que l'utilisateur peut traiter (demandes des
+  employés, congés à approuver, ordres de paiement à régler, sessions POS à réceptionner, chèques impayés, demandes de transfert,
+  demandes d'intervention et ordres de travail à clôturer, demandes de véhicules), total par module ; mise à jour après chaque action,
+  à chaque page et chaque minute, limitée aux caisses et dépôts de l'utilisateur.
 - **Ordres de paiement** (avances, prêts, salaires, demandes des employés, divers) : le service demandeur (paie, RH) transmet une
   demande de règlement à **une caisse précise** (espèces) ou à **un compte bancaire** (virement, chèque), avec date souhaitée et note.
   Le caissier ou le trésorier l'**exécute** (sortie de caisse contrôlée par le solde, ou écriture bancaire avec n° de chèque / référence),

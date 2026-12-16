@@ -180,6 +180,32 @@ function moduleMenuDe(chemin: string): string | null {
 
 function lireReplie() { try { return localStorage.getItem("erp.menu.replie") === "1"; } catch { return false; } }
 
+/**
+ * Bulles du menu : actions en attente d'exécution par l'utilisateur (demandes RH, congés, ordres de paiement…),
+ * rechargées à chaque changement de page, au retour sur l'onglet et chaque minute.
+ * Un écran qui traite une demande peut forcer la mise à jour : window.dispatchEvent(new Event("erp:compteurs")).
+ */
+function useCompteurs(cle: string, actif: boolean) {
+  const [c, setC] = useState<Record<string, number>>({});
+  useEffect(() => {
+    if (!actif) return;
+    let vivant = true;
+    const charger = () => { if (document.visibilityState !== "hidden") api.get<Record<string, number>>("/compteurs").then((x) => { if (vivant) setC(x ?? {}); }).catch(() => {}); };
+    const t = setTimeout(charger, 400);
+    const i = setInterval(charger, 60_000);
+    window.addEventListener("erp:compteurs", charger);
+    document.addEventListener("visibilitychange", charger);
+    return () => { vivant = false; clearTimeout(t); clearInterval(i); window.removeEventListener("erp:compteurs", charger); document.removeEventListener("visibilitychange", charger); };
+  }, [cle, actif]);
+  return c;
+}
+
+/** Pastille du nombre d'actions en attente (99+ au-delà). */
+function Bulle({ n, titre }: { n?: number; titre?: string }) {
+  if (!n) return null;
+  return <span className="menu-bulle" title={titre ?? `${n} en attente`} aria-label={`${n} en attente`} data-no-i18n>{n > 99 ? "99+" : n}</span>;
+}
+
 function Layout({ children }: { children: React.ReactNode }) {
   const { user, setUser } = useAuth();
   const listes = useListes();
@@ -198,6 +224,7 @@ function Layout({ children }: { children: React.ReactNode }) {
   const [erreur, setErreur] = useState<string | null>(null);
   const navRef = useRef<HTMLElement>(null);
   const menuRef = useRef<HTMLButtonElement>(null);
+  const compteurs = useCompteurs(loc.pathname + loc.search, !!user && !espaceSeul(user));
   const masque = (to: string) => (to === "/espace" && !user?.employeId) || (to === "/" && espaceSeul(user))
     || (to === "/efactures" && listes && !listes.parametres.efactureActive)
     || (to === "/achats/tej" && listes && !listes.parametres.tejActif)
@@ -225,6 +252,7 @@ function Layout({ children }: { children: React.ReactNode }) {
     return (!module || (peut(module, "lire") && (!to.endsWith("/nouveau") || peut(module, "creer")))) && !masque(to);
   };
   const modules = MENU.map((m) => ({ ...m, sections: m.sections.map((section) => ({ ...section, liens: section.liens.filter(([to]) => visible(to)) })).filter((section) => section.liens.length) })).filter((m) => m.sections.length);
+  const totalModule = (m: ModuleMenu) => m.sections.reduce((t, section) => t + section.liens.reduce((u, [to]) => u + (compteurs[to] ?? 0), 0), 0);
   const entrees: NavigationItem[] = modules.flatMap((m) => m.sections.flatMap((section) => section.liens.map(([to, label]) => ({ to, label, module: m.titre, icon: m.icone }))));
   // Un seul lien actif, y compris les vues distinguées par ?type= ou ?avoirs=.
   const pageActive = entrees.map((item) => {
@@ -308,7 +336,7 @@ function Layout({ children }: { children: React.ReactNode }) {
               const premier = m.sections[0].liens[0][0];
               const titre = m.id === "tresorerie" ? "Trésorerie" : m.titre;
               return <Link key={m.id} to={premier} title={titre} className={m.id === actif?.id ? "actif" : ""} aria-current={m.id === deRoute ? "page" : undefined}
-                onClick={() => setChoisi(m.id)}><Icone nom={m.icone} /><span>{titre}</span></Link>;
+                onClick={() => setChoisi(m.id)}><Icone nom={m.icone} /><span>{titre}</span><Bulle n={totalModule(m)} /></Link>;
             })}
           </nav>
           <div className="bandeau-actions">
@@ -327,7 +355,7 @@ function Layout({ children }: { children: React.ReactNode }) {
             {actif && actif.sections.map((section, i) => (
               <div key={section.titre ?? i} className="bandeau-section">
                 <div className="bandeau-section-titre"><Icone nom={actif.icone} /><span>{section.titre ?? (actif.id === "tresorerie" ? "Trésorerie" : actif.titre)}</span></div>
-                {section.liens.map(([to, label]) => <Link key={to} to={to} onClick={() => setMobileOuvert(false)} className={pageActive?.to === to ? "active" : ""} aria-current={pageActive?.to === to ? "page" : undefined}>{label}</Link>)}
+                {section.liens.map(([to, label]) => <Link key={to} to={to} onClick={() => setMobileOuvert(false)} className={pageActive?.to === to ? "active" : ""} aria-current={pageActive?.to === to ? "page" : undefined}>{compteurs[to] ? <><span>{label}</span><Bulle n={compteurs[to]} /></> : label}</Link>)}
               </div>
             ))}
           </aside>
@@ -362,14 +390,14 @@ function Layout({ children }: { children: React.ReactNode }) {
             const expanded = ouvert === m.id;
             return <div key={m.id} className={`workspace-nav-group${m.id === "admin" ? " workspace-nav-admin" : ""}`}>
               {single ? <Link to={m.sections[0].liens[0][0]} onClick={() => setMobileOuvert(false)} className={`workspace-module${selected ? " current" : ""}`} aria-label={m.titre} title={replie ? m.titre : undefined} aria-current={selected ? "page" : undefined}>
-                <Icone nom={m.icone} /><span>{m.titre}</span>
+                <Icone nom={m.icone} /><span>{m.titre}</span><Bulle n={totalModule(m)} />
               </Link> : <button type="button" className={`workspace-module${selected ? " current" : ""}${expanded ? " expanded" : ""}`} onClick={() => ouvrirModule(m)} aria-expanded={expanded && (!replie || mobileOuvert)} aria-controls={`module-${m.id}`} title={replie ? m.titre : undefined} aria-label={m.titre}>
-                <Icone nom={m.icone} /><span>{m.id === "tresorerie" ? "Trésorerie" : m.titre}</span><span className="workspace-chevron"><Icone nom="chevron" /></span>
+                <Icone nom={m.icone} /><span>{m.id === "tresorerie" ? "Trésorerie" : m.titre}</span><Bulle n={totalModule(m)} /><span className="workspace-chevron"><Icone nom="chevron" /></span>
               </button>}
               {!single && expanded && (!replie || mobileOuvert) && <div id={`module-${m.id}`} className="workspace-subnav">
                 {m.sections.map((section, index) => <div key={section.titre ?? index}>
                   {section.titre && <div className="workspace-section-label">{section.titre}</div>}
-                  {section.liens.map(([to, label]) => <Link key={to} to={to} onClick={() => setMobileOuvert(false)} className={pageActive?.to === to ? "active" : ""} aria-current={pageActive?.to === to ? "page" : undefined}>{label}</Link>)}
+                  {section.liens.map(([to, label]) => <Link key={to} to={to} onClick={() => setMobileOuvert(false)} className={pageActive?.to === to ? "active" : ""} aria-current={pageActive?.to === to ? "page" : undefined}>{compteurs[to] ? <><span>{label}</span><Bulle n={compteurs[to]} /></> : label}</Link>)}
                 </div>)}
               </div>}
             </div>;

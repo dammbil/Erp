@@ -4,6 +4,12 @@ export class ApiError extends Error {
   }
 }
 
+let minuteur: ReturnType<typeof setTimeout> | undefined;
+function signalerAction() {
+  clearTimeout(minuteur);
+  minuteur = setTimeout(() => window.dispatchEvent(new Event("erp:compteurs")), 1500);
+}
+
 async function request<T>(method: string, url: string, body?: unknown): Promise<T> {
   const form = body instanceof FormData;
   const res = await fetch(`/api${url}`, {
@@ -24,6 +30,8 @@ async function request<T>(method: string, url: string, body?: unknown): Promise<
     } catch { /* corps vide */ }
     throw new ApiError(res.status, msg);
   }
+  // Une action a peut-être traité une demande : les bulles du menu se mettent à jour (regroupé sur 1,5 s)
+  if (method !== "GET" && !url.startsWith("/auth/")) signalerAction();
   if (res.status === 204) return undefined as T;
   const text = await res.text();
   return (text ? JSON.parse(text) : undefined) as T;

@@ -7551,5 +7551,6 @@
   "Virement client reçu": "تحويل حريف مستلم",
   "Supprimer le règlement {0} ? Les factures redeviennent dues et l'encaissement est retiré de la caisse ou du compte bancaire.": "حذف التسديد {0}؟ تعود الفواتير مستحقة ويُسحب القبض من الخزينة أو الحساب البنكي.",
   "Choisissez le compte bancaire de la société qui reçoit ce règlement ({0}).": "اختر الحساب البنكي للشركة الذي يستلم هذا التسديد ({0}).",
-  "Le virement du règlement {0} est pointé sur le relevé bancaire : dépointez son écriture d'abord (Trésorerie › Banque).": "تحويل التسديد {0} مُطابَق على الكشف البنكي: ألغِ مطابقة قيده أولا (الخزينة › البنك)."
+  "Le virement du règlement {0} est pointé sur le relevé bancaire : dépointez son écriture d'abord (Trésorerie › Banque).": "تحويل التسديد {0} مُطابَق على الكشف البنكي: ألغِ مطابقة قيده أولا (الخزينة › البنك).",
+  "{0} en attente": "{0} قيد الانتظار"
 }

@@ -7550,5 +7550,6 @@
   "Virement client reçu": "Customer transfer received",
   "Supprimer le règlement {0} ? Les factures redeviennent dues et l'encaissement est retiré de la caisse ou du compte bancaire.": "Delete payment {0}? The invoices become due again and the receipt is removed from the cash register or bank account.",
   "Choisissez le compte bancaire de la société qui reçoit ce règlement ({0}).": "Choose the company bank account receiving this payment ({0}).",
-  "Le virement du règlement {0} est pointé sur le relevé bancaire : dépointez son écriture d'abord (Trésorerie › Banque).": "The transfer of payment {0} is reconciled on the bank statement: unreconcile its entry first (Treasury › Bank)."
+  "Le virement du règlement {0} est pointé sur le relevé bancaire : dépointez son écriture d'abord (Trésorerie › Banque).": "The transfer of payment {0} is reconciled on the bank statement: unreconcile its entry first (Treasury › Bank).",
+  "{0} en attente": "{0} pending"
 }
