@@ -41,6 +41,12 @@ public sealed class Fixtures(LocalApi api)
             parameters.PosRemise = true;
             // Montants des contrôles hors timbre ; le timbre a son propre contrôle (IntegrationChecks)
             parameters.PosTimbreActif = false;
+            // Montants des contrôles calculés à 19 % : taux de contrôle ajouté si le pays de l'édition n'en a pas (Jordanie : 16 %)
+            if (!await db.TauxTva.AnyAsync(x => x.Taux == 19))
+            {
+                db.TauxTva.Add(new TauxTva { Code = "QA19", Libelle = "TVA de contrôle 19 %", Taux = 19 });
+                await db.SaveChangesAsync();
+            }
             Vat19 = await db.TauxTva.Where(x => x.Taux == 19).Select(x => x.Id).FirstAsync();
             Vat0 = await db.TauxTva.Where(x => x.Taux == 0).Select(x => x.Id).FirstAsync();
             CashMode = await db.ModesPaiement.Where(x => x.Actif && x.Especes).Select(x => x.Id).FirstAsync();
