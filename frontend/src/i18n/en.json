@@ -7554,5 +7554,7 @@
   "{0} en attente": "{0} pending",
   "Ex. 1600 (1.6 L est converti en 1600 cm³)": "E.g. 1600 (1.6 L is converted to 1600 cm³)",
   "Valeur invalide pour : {0} (nombre entier, nombre, date ou choix attendu selon le champ).": "Invalid value for: {0} (whole number, number, date or choice expected depending on the field).",
-  "Données invalides : vérifiez la saisie.": "Invalid data: check your input."
+  "Données invalides : vérifiez la saisie.": "Invalid data: check your input.",
+  "La mise en service ({0}) ne peut pas précéder le début de la location ({1}).": "Commissioning ({0}) cannot be before the start of the lease ({1}).",
+  "La mise en service ({0}) ne peut pas précéder l'acquisition ({1}).": "Commissioning ({0}) cannot be before the acquisition ({1})."
 }
