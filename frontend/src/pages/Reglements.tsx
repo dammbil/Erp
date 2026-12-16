@@ -94,7 +94,7 @@ export function ReglementForm() {
         setExistant(reg);
         setR({ tierId: reg.tierId, date: reg.date, modePaiementId: reg.modePaiementId, montant: reg.montant, tauxRetenueId: reg.tauxRetenueId,
           montantRetenue: reg.montantRetenue, numeroCertificat: reg.numeroCertificat ?? "", reference: reg.reference ?? "", banqueId: reg.banqueId,
-          dateEcheance: reg.dateEcheance, notes: reg.notes ?? "", caisseId: reg.caisseId });
+          dateEcheance: reg.dateEcheance, notes: reg.notes ?? "", caisseId: reg.caisseId, compteBanqueId: reg.compteBanqueId ?? null });
         choisirTier({ id: reg.tierId }, reg);
       }).catch((e) => setErr(e.message));
       return;
@@ -152,6 +152,14 @@ export function ReglementForm() {
   }
 
   const mode = l?.modesPaiement.find((m: any) => m.id === r.modePaiementId);
+  // Virement (ou versement direct) : banque émettrice du client et compte de la société crédité, écrit sur la banque
+  const virement = !!mode && !mode.especes && !mode.cheque && !mode.carte && !mode.genereTraite;
+  const comptes: any[] = l?.comptesBanque ?? [];
+  useEffect(() => {
+    if (virement && r.compteBanqueId == null && comptes.length === 1) setR((x: any) => ({ ...x, compteBanqueId: comptes[0].id }));
+    if (!virement && r.compteBanqueId != null) setR((x: any) => ({ ...x, compteBanqueId: null }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [virement, comptes.length]);
   const totalImpute = Object.values(imp).reduce((s, x) => s + x.montant + x.retenue, 0);
   // Mode « traite » (nouveau règlement) : l'encaissement se fait par un échéancier de traites
   const parTraites = !edition && !!mode?.genereTraite;
@@ -189,7 +197,7 @@ export function ReglementForm() {
   }
   async function supprimer() {
     if (await action(() => api.del(`/reglements/${edition}`).then(() => true), setErr,
-      `Supprimer le règlement ${existant.numero} ? Les factures redeviennent dues et l'encaissement est retiré de la caisse.`)) nav(retour);
+      `Supprimer le règlement ${existant.numero} ? Les factures redeviennent dues et l'encaissement est retiré de la caisse ou du compte bancaire.`)) nav(retour);
   }
 
   return (
@@ -209,8 +217,14 @@ export function ReglementForm() {
         {parTraites ? <Field label="Lieu de création des traites"><input value={lieu} onChange={(e) => setLieu(e.target.value)} /></Field> : <>
           <Field label={mode?.code === "CHQ" ? "N° de chèque" : "Référence"}><input {...b.text("reference")} /></Field>
           <ChoixCaisse modeId={r.modePaiementId} value={r.caisseId ?? null} onChange={(id) => setR((x: any) => ({ ...x, caisseId: id }))} />
-          <Field label="Banque"><select {...b.select("banqueId")}><Options items={l?.banques} label="nom" /></select></Field>
-          <Field label="Date d'échéance (chèque)"><input {...b.date("dateEcheance")} /></Field>
+          <Field label={virement ? "Banque émettrice (client)" : mode?.cheque ? "Banque du chèque" : "Banque"}>
+            <select {...b.select("banqueId")}><Options items={l?.banques} label="nom" /></select></Field>
+          {virement ? <Field label="Compte de la société crédité *" aide={comptes.length === 0 ? "Aucun compte déclaré : Paramétrage › Comptes bancaires de la société" : "Le virement est écrit sur ce compte (Trésorerie › Banque)."}>
+            <select value={r.compteBanqueId ?? ""} onChange={(e) => setR({ ...r, compteBanqueId: e.target.value ? Number(e.target.value) : null })}>
+              <option value="">Choisir…</option>
+              {comptes.map((c) => <option key={c.id} value={c.id}>{c.libelle}{c.banque ? ` — ${c.banque}` : ""}{c.rib ? ` · ${c.rib}` : ""}</option>)}
+            </select></Field>
+            : <Field label="Date d'échéance (chèque)"><input {...b.date("dateEcheance")} /></Field>}
         </>}
         <Field label={parTraites ? "Montant couvert par traites" : "Montant encaissé"}>{Object.keys(imp).length === 1
           // Une seule facture cochée : le montant saisi est l'encaissement de cette facture (retenue recalculée dessus)

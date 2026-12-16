@@ -36,7 +36,7 @@ public class TiersController(ErpDbContext db, TierService service) : ControllerB
         };
         if (actif != null) r = r.Where(t => t.Actif == actif);
         var total = await r.CountAsync();
-        var items = await r.OrderBy(t => t.RaisonSociale).Skip((page - 1) * taille).Take(taille)
+        var items = await r.OrderBy(t => t.RaisonSociale).Skip((Math.Max(1, page) - 1) * Math.Clamp(taille, 1, 2000)).Take(Math.Clamp(taille, 1, 2000))
             .Select(t => new
             {
                 t.Id, t.Code, t.RaisonSociale, t.Prenom, t.EstClient, t.EstFournisseur, t.EstProspect,

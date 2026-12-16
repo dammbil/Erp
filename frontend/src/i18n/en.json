@@ -7647,5 +7647,13 @@
   "Changez votre mot de passe avant de continuer.": "Change your password before continuing.",
   "Choisissez un nouveau mot de passe, différent de l'actuel et du mot de passe initial.": "Choose a new password, different from the current one and from the initial password.",
   "Trop de tentatives de connexion : réessayez dans {0} min.": "Too many sign-in attempts: try again in {0} min.",
-  "Trop de tentatives : réessayez dans {0} min.": "Too many attempts: try again in {0} min."
+  "Trop de tentatives : réessayez dans {0} min.": "Too many attempts: try again in {0} min.",
+  "Banque émettrice (client)": "Sending bank (customer)",
+  "Banque du chèque": "Cheque bank",
+  "Compte de la société crédité *": "Company account credited *",
+  "Le virement est écrit sur ce compte (Trésorerie › Banque).": "The transfer is recorded on this account (Treasury › Bank).",
+  "Virement client reçu": "Customer transfer received",
+  "Supprimer le règlement {0} ? Les factures redeviennent dues et l'encaissement est retiré de la caisse ou du compte bancaire.": "Delete payment {0}? The invoices become due again and the receipt is removed from the cash register or bank account.",
+  "Choisissez le compte bancaire de la société qui reçoit ce règlement ({0}).": "Choose the company bank account receiving this payment ({0}).",
+  "Le virement du règlement {0} est pointé sur le relevé bancaire : dépointez son écriture d'abord (Trésorerie › Banque).": "The transfer of payment {0} is reconciled on the bank statement: unreconcile its entry first (Treasury › Bank)."
 }

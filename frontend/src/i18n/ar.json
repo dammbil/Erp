@@ -7648,5 +7648,13 @@
   "Changez votre mot de passe avant de continuer.": "غيّر كلمة المرور قبل المتابعة.",
   "Choisissez un nouveau mot de passe, différent de l'actuel et du mot de passe initial.": "اختر كلمة مرور جديدة تختلف عن الحالية وعن كلمة المرور الأولية.",
   "Trop de tentatives de connexion : réessayez dans {0} min.": "محاولات دخول كثيرة: أعد المحاولة بعد {0} دقيقة.",
-  "Trop de tentatives : réessayez dans {0} min.": "محاولات كثيرة: أعد المحاولة بعد {0} دقيقة."
+  "Trop de tentatives : réessayez dans {0} min.": "محاولات كثيرة: أعد المحاولة بعد {0} دقيقة.",
+  "Banque émettrice (client)": "البنك المصدر (الحريف)",
+  "Banque du chèque": "بنك الصك",
+  "Compte de la société crédité *": "حساب الشركة المقيّد له *",
+  "Le virement est écrit sur ce compte (Trésorerie › Banque).": "يُسجَّل التحويل على هذا الحساب (الخزينة › البنك).",
+  "Virement client reçu": "تحويل حريف مستلم",
+  "Supprimer le règlement {0} ? Les factures redeviennent dues et l'encaissement est retiré de la caisse ou du compte bancaire.": "حذف التسديد {0}؟ تعود الفواتير مستحقة ويُسحب القبض من الخزينة أو الحساب البنكي.",
+  "Choisissez le compte bancaire de la société qui reçoit ce règlement ({0}).": "اختر الحساب البنكي للشركة الذي يستلم هذا التسديد ({0}).",
+  "Le virement du règlement {0} est pointé sur le relevé bancaire : dépointez son écriture d'abord (Trésorerie › Banque).": "تحويل التسديد {0} مُطابَق على الكشف البنكي: ألغِ مطابقة قيده أولا (الخزينة › البنك)."
 }

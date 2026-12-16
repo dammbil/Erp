@@ -327,7 +327,7 @@ public class PointeusesController(ErpDbContext db, PointeuseService service, Sec
         if (nonReconnus) q = q.Where(p => p.EmployeId == null);
         taille = Math.Clamp(taille, 10, 500);
         var total = await q.CountAsync();
-        var lignes = await q.OrderByDescending(p => p.DateHeure).Skip((Math.Max(1, page) - 1) * taille).Take(taille).Select(p => new
+        var lignes = await q.OrderByDescending(p => p.DateHeure).Skip((Math.Max(1, page) - 1) * Math.Clamp(taille, 1, 2000)).Take(Math.Clamp(taille, 1, 2000)).Select(p => new
         {
             p.Id, p.EmployeId, Employe = db.Employes.Where(e => e.Id == p.EmployeId).Select(e => e.Prenom + " " + e.Nom).FirstOrDefault(),
             p.Code, p.DateHeure, p.Sens, p.Source, p.PointeuseId, Pointeuse = db.Pointeuses.Where(x => x.Id == p.PointeuseId).Select(x => x.Libelle).FirstOrDefault(),

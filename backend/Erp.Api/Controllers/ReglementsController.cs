@@ -27,7 +27,7 @@ public class ReglementsController(ErpDbContext db, ReglementService service) : C
             r = r.Where(x => x.Numero.ToLower().Contains(s) || x.Tier!.RaisonSociale.ToLower().Contains(s) || (x.Reference ?? "").ToLower().Contains(s));
         }
         var total = await r.CountAsync();
-        var items = await r.OrderByDescending(x => x.Date).ThenByDescending(x => x.Id).Skip((page - 1) * taille).Take(taille)
+        var items = await r.OrderByDescending(x => x.Date).ThenByDescending(x => x.Id).Skip((Math.Max(1, page) - 1) * Math.Clamp(taille, 1, 2000)).Take(Math.Clamp(taille, 1, 2000))
             .Select(x => new
             {
                 x.Id, x.Numero, x.Date, x.TierId, Tier = x.Tier!.RaisonSociale, Mode = x.ModePaiement!.Libelle,
@@ -51,7 +51,7 @@ public class ReglementsController(ErpDbContext db, ReglementService service) : C
         var caisse = await db.MouvementsCaisse.AsNoTracking().Where(m => m.ReglementId == id).Select(m => (int?)m.CaisseId).FirstOrDefaultAsync();
         return new
         {
-            r.Id, r.Numero, r.TierId, r.Date, r.ModePaiementId, r.Montant, r.MontantRetenue, r.TauxRetenueId, r.NumeroCertificat, r.Reference, r.BanqueId,
+            r.Id, r.Numero, r.TierId, r.Date, r.ModePaiementId, r.Montant, r.MontantRetenue, r.TauxRetenueId, r.NumeroCertificat, r.Reference, r.BanqueId, r.CompteBanqueId,
             r.DateEcheance, r.Notes, CaisseId = caisse, Tier = new { r.Tier!.Id, r.Tier.Code, r.Tier.RaisonSociale }, Mode = r.ModePaiement?.Libelle,
             Imputations = r.Imputations.Select(i => new { i.FactureId, i.Montant, i.MontantRetenue, Facture = i.Facture!.Numero, i.Facture.Date, i.Facture.DateEcheance,
                 i.Facture.TotalTtc, i.Facture.MontantRegle }),

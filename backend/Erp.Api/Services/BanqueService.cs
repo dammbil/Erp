@@ -27,6 +27,7 @@ public class BanqueService(ErpDbContext db, SequenceService sequences, IHttpCont
         TypeMouvementBanque.PaiementFournisseur => "Paiement fournisseur",
         TypeMouvementBanque.EncaissementCarte => "Encaissement carte (POS)",
         TypeMouvementBanque.OrdrePaiement => "Ordre de paiement",
+        TypeMouvementBanque.VirementRecu => "Virement client reçu",
         _ => "Débit divers",
     };
 
