@@ -30,6 +30,22 @@ public class Chantier : Entity
     public DateTime? AnnuleLe { get; set; }
     public string? AnnulePar { get; set; }
     public string? MotifAnnulation { get; set; }
+    // Conditions financières du marché
+    /// <summary>TVA facturée sur les situations (taux du paramétrage).</summary>
+    public int? TauxTvaId { get; set; }
+    /// <summary>Retenue de garantie (% du TTC de chaque situation), restituée à la réception définitive.</summary>
+    public decimal RetenueGarantiePct { get; set; } = 10;
+    /// <summary>Avance forfaitaire de démarrage (% du marché), remboursée au prorata des situations.</summary>
+    public decimal AvancePct { get; set; }
+    public decimal AvanceMontantHt { get; set; }
+    public int? AvanceDocumentId { get; set; }
+    /// <summary>Pénalité de retard HT par jour calendaire au-delà de la fin prévue, plafonnée (% du marché).</summary>
+    public decimal PenaliteJourHt { get; set; }
+    public decimal PenalitePlafondPct { get; set; } = 10;
+    // Réception des travaux
+    public DateOnly? DateReceptionProvisoire { get; set; }
+    public bool ReceptionAvecReserves { get; set; }
+    public DateOnly? DateReceptionDefinitive { get; set; }
 }
 
 public class LotChantier : Entity
@@ -148,4 +164,117 @@ public class PieceChantier : Entity
     public int Version { get; set; } = 1;
     public DateTime CreeLe { get; set; } = DateTime.UtcNow;
     public string? CreePar { get; set; }
+}
+
+public enum StatutSituation { Brouillon, Validee, Annulee }
+public enum TypeCautionChantier { Soumission, Definitive, RestitutionAvance, RetenueGarantie, Autre }
+
+/// <summary>
+/// Poste du bordereau des prix (BPU / DQE) : quantité du marché × prix unitaire HT. Les postes d'un avenant
+/// (travaux supplémentaires) portent l'avenant ; le montant du marché du chantier est la somme des postes.
+/// </summary>
+public class PosteMarche : Entity
+{
+    public int ChantierId { get; set; }
+    public int? LotId { get; set; }
+    public int? AvenantId { get; set; }
+    public int Ordre { get; set; }
+    public string Numero { get; set; } = "";
+    public string Designation { get; set; } = "";
+    public string Unite { get; set; } = "";
+    public decimal QuantiteMarche { get; set; }
+    public decimal PrixUnitaireHt { get; set; }
+    public decimal MontantHt { get; set; }
+    public int Version { get; set; } = 1;
+}
+
+/// <summary>Avenant au marché : travaux supplémentaires ou modificatifs (ses postes s'ajoutent au bordereau).</summary>
+public class AvenantChantier : Entity
+{
+    public int ChantierId { get; set; }
+    public int Numero { get; set; }
+    public DateOnly Date { get; set; }
+    public string Objet { get; set; } = "";
+    public string? Notes { get; set; }
+    public int Version { get; set; } = 1;
+    public DateTime CreeLe { get; set; } = DateTime.UtcNow;
+    public string? CreePar { get; set; }
+}
+
+/// <summary>
+/// Situation de travaux (décompte) : quantités cumulées exécutées par poste, montant du mois par différence avec la
+/// situation précédente, remboursement de l'avance, pénalités, TVA et retenue de garantie. Figée à la validation ;
+/// la facture client se crée depuis la situation validée.
+/// </summary>
+public class SituationTravaux : Entity
+{
+    public int ChantierId { get; set; }
+    public int Numero { get; set; }
+    public DateOnly Date { get; set; }
+    public DateOnly Au { get; set; }
+    public StatutSituation Statut { get; set; }
+    public decimal CumulHt { get; set; }
+    public decimal PrecedentHt { get; set; }
+    public decimal TravauxHt { get; set; }
+    public decimal RemboursementAvanceHt { get; set; }
+    public decimal PenalitesHt { get; set; }
+    public decimal NetHt { get; set; }
+    public decimal TauxTva { get; set; }
+    public decimal TvaMontant { get; set; }
+    public decimal Ttc { get; set; }
+    public decimal RetenueGarantiePct { get; set; }
+    public decimal RetenueGarantie { get; set; }
+    public decimal NetAPayer { get; set; }
+    public int? DocumentId { get; set; }
+    public string? Notes { get; set; }
+    public int Version { get; set; } = 1;
+    public DateTime CreeLe { get; set; } = DateTime.UtcNow;
+    public string? CreePar { get; set; }
+    public DateTime? ValideeLe { get; set; }
+    public string? ValideePar { get; set; }
+    public string? MotifAnnulation { get; set; }
+    public List<LigneSituation> Lignes { get; set; } = new();
+}
+
+public class LigneSituation : Entity
+{
+    public int SituationId { get; set; }
+    public int PosteId { get; set; }
+    public decimal QuantiteCumulee { get; set; }
+    public decimal QuantitePrecedente { get; set; }
+    public decimal PrixUnitaireHt { get; set; }
+    public decimal MontantCumuleHt { get; set; }
+    public decimal MontantPrecedentHt { get; set; }
+    public decimal MontantMoisHt { get; set; }
+}
+
+/// <summary>Réserve formulée à la réception : levée par l'entreprise ou le sous-traitant concerné.</summary>
+public class ReserveChantier : Entity
+{
+    public int ChantierId { get; set; }
+    public int? LotId { get; set; }
+    public string Description { get; set; } = "";
+    public string? Localisation { get; set; }
+    public string? Intervenant { get; set; }
+    public DateOnly ConstateeLe { get; set; }
+    public DateOnly? Echeance { get; set; }
+    public DateOnly? LeveeLe { get; set; }
+    public string? LeveePar { get; set; }
+    public string? Notes { get; set; }
+    public int Version { get; set; } = 1;
+}
+
+/// <summary>Caution bancaire du marché (provisoire, définitive, restitution d'avance, retenue de garantie).</summary>
+public class CautionChantier : Entity
+{
+    public int ChantierId { get; set; }
+    public TypeCautionChantier Type { get; set; }
+    public string Banque { get; set; } = "";
+    public string? Numero { get; set; }
+    public decimal Montant { get; set; }
+    public DateOnly DateEmission { get; set; }
+    public DateOnly? DateEcheance { get; set; }
+    public DateOnly? RestitueeLe { get; set; }
+    public string? Notes { get; set; }
+    public int Version { get; set; } = 1;
 }

@@ -27,7 +27,7 @@ public record PieceChantierSaisie(TypePieceChantier Type, int PieceId);
 
 /// <summary>Gestion analytique des chantiers. Chaque écriture est sérialisée par le verrou du chantier.
 /// Les DTO terrain sont construits explicitement et ne contiennent aucune propriété financière.</summary>
-public class BtpService(ErpDbContext db, AccesDepots acces, Droits droits, SequenceService sequences, StockService stock)
+public partial class BtpService(ErpDbContext db, AccesDepots acces, Droits droits, SequenceService sequences, StockService stock, DocumentService documents)
 {
     static DateOnly AujourdHui => DateOnly.FromDateTime(DateTime.Today);
     public async Task VerifierActif()

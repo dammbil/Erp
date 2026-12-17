@@ -187,3 +187,8 @@
   .btp .btp-material-line { padding: 10px; }
   .btp-empty { padding: 32px 18px; }
 }
+
+/* Marché, situations, réception */
+.btp tr.attenue td { opacity: .55; }
+.btp tr.ligne-erreur td { background: rgba(229, 72, 77, .08); }
+.btp .btp-inline-heading .btn.lien { margin-inline-start: 8px; }

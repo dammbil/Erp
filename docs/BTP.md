@@ -127,17 +127,55 @@ Deux séquences sont ajoutées sans modifier les séquences existantes : **CHN**
 
 Pour une installation utilisant déjà ses propres migrations EF, générer et relire une migration correspondant au nouveau modèle avant déploiement. Utiliser la procédure habituelle de sauvegarde et de mise à jour du projet. Désactiver BTP masque le menu et bloque les opérations métier, tout en gardant ses données.
 
+## Marché, situations de travaux et réception
+
+Fonctions inspirées des logiciels de gestion BTP (facturation à l'avancement, décomptes, retenue de garantie).
+
+### Marché et avenants (onglet « Marché et avenants »)
+
+- **Bordereau des prix (BPU / DQE)** : postes numérotés (n°, désignation, unité, quantité du marché, prix unitaire HT, lot). Le
+  **montant du marché** devient la somme des postes. Saisie poste par poste ou **collage depuis Excel** (n° ; désignation ; unité ;
+  quantité ; prix unitaire ; code du lot facultatif), un n° existant non encore situé étant mis à jour.
+- **Avenants** : numérotés, datés, avec objet ; leurs postes (travaux supplémentaires) s'ajoutent au marché.
+- Un poste déjà situé garde son prix unitaire et sa quantité ne descend pas sous la quantité exécutée ; il ne se supprime plus.
+- **Conditions du marché** : TVA des situations, **retenue de garantie** (% du TTC, 10 % par défaut), **avance de démarrage** (% du
+  marché), **pénalités de retard** (montant HT par jour au-delà de la fin prévue, plafond en % du marché).
+- **Avance** : « Facturer l'avance » crée la facture client (brouillon) de l'avance forfaitaire.
+
+### Situations de travaux (onglet « Situations de travaux »)
+
+1. **Nouvelle situation** : période arrêtée, quantités **cumulées** exécutées par poste (ou % cumulé), reprises de la situation précédente.
+2. Le **décompte** est calculé : cumul HT − situations précédentes = travaux de la période ; **remboursement de l'avance** au prorata
+   (avance × cumul / marché, moins le déjà remboursé) ; **pénalités** (proposées d'après le retard) ; TVA ; **retenue de garantie** sur le
+   TTC ; **net à payer**.
+3. **Valider** fige le décompte ; l'avancement des lots qui ont des postes suit le montant exécuté.
+4. **Facturer** crée la facture client (brouillon) : une ligne par poste (quantité du mois × prix), lignes négatives pour l'avance et les
+   pénalités, mention de la retenue de garantie et du net à payer. Elle se valide ensuite dans Ventes › Factures.
+5. **Décompte** imprimable (détail par poste, récapitulatif, montant en lettres, signatures).
+
+Une quantité cumulée ne dépasse pas la quantité du marché (passer un avenant). Seule la dernière situation validée s'annule, après
+annulation de sa facture. La retenue de garantie reste due sur les factures des situations jusqu'à la réception définitive.
+
+### Réception, réserves et cautions
+
+- **Réception provisoire** (avec ou sans réserves) puis **réception définitive**, qui exige toutes les réserves levées et rend la retenue
+  de garantie exigible.
+- **Réserves** : description, localisation, lot, intervenant, échéance ; levée datée (ou réouverture) ; photos et procès-verbaux joints.
+- **Cautions bancaires** : provisoire, définitive, restitution d'avance, retenue de garantie ; banque, n°, montant, échéance, **mainlevée**.
+- **Photos et documents du chantier** (plans, PV, photos d'avancement) sous le journal.
+
 ## Périmètre de cette version
 
-La version initiale couvre la gestion opérationnelle, les budgets, les coûts validés et le suivi de matériaux. Elle n'automatise pas les situations de travaux, les décomptes, les retenues de garantie, la facturation à l'avancement, les acomptes contractuels, les pointages salariés, les engins, les pièces jointes de chantier, la planification de dépendances entre tâches ou le fonctionnement hors connexion.
-
-Les devis, factures, règlements, salaires et locations continuent à être gérés avec leurs fonctions ERP existantes. Ces extensions pourront être ajoutées au-dessus des liens et des coûts de cette première version.
+Ne sont pas encore automatisés : la révision de prix (formules d'actualisation), les pointages salariés par chantier, les contrats et
+situations de sous-traitance, l'affectation des engins, les dépendances entre tâches et le fonctionnement hors connexion.
 
 ## Structure technique et vérification
 
 - `backend/Erp.Core/Domain/Btp.cs` : chantiers, lots, tâches, journal, dépenses, consommations et liens.
 - `backend/Erp.Core/Services/BtpCalculs.cs` : règles d'état, avancement et synthèse financière.
 - `backend/Erp.Api/Services/BtpService.cs` : permissions, dépôts, transactions et intégration stock.
+- `backend/Erp.Api/Services/BtpMarche.cs` : marché, avenants, situations et facturation, réception, réserves, cautions.
+- `frontend/src/pages/BtpMarche.tsx` et `frontend/src/print/PrintSituation.tsx` : écrans du marché et décompte imprimable.
 - `backend/Erp.Api/Controllers/BtpController.cs` : routes API de gestion et de terrain.
 - `frontend/src/pages/Btp.tsx` et `btp.css` : interface du module.
 - `backend/Erp.Btp.Checks` : contrôles métier et intégration HTTP/PostgreSQL.

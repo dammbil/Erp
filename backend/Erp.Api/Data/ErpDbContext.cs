@@ -68,6 +68,12 @@ public class ErpDbContext(DbContextOptions<ErpDbContext> options) : DbContext(op
     public DbSet<ConsommationChantier> ConsommationsChantier => Set<ConsommationChantier>();
     public DbSet<LigneConsommationChantier> LignesConsommationChantier => Set<LigneConsommationChantier>();
     public DbSet<PieceChantier> PiecesChantier => Set<PieceChantier>();
+    public DbSet<PosteMarche> PostesMarche => Set<PosteMarche>();
+    public DbSet<AvenantChantier> AvenantsChantier => Set<AvenantChantier>();
+    public DbSet<SituationTravaux> SituationsTravaux => Set<SituationTravaux>();
+    public DbSet<LigneSituation> LignesSituation => Set<LigneSituation>();
+    public DbSet<ReserveChantier> ReservesChantier => Set<ReserveChantier>();
+    public DbSet<CautionChantier> CautionsChantier => Set<CautionChantier>();
     public DbSet<FamilleEquipement> FamillesEquipement => Set<FamilleEquipement>();
     public DbSet<Equipement> Equipements => Set<Equipement>();
     public DbSet<PieceRechangeEquipement> PiecesRechangeEquipement => Set<PieceRechangeEquipement>();
@@ -522,6 +528,46 @@ public class ErpDbContext(DbContextOptions<ErpDbContext> options) : DbContext(op
             e.HasOne<Zone>().WithMany().HasForeignKey(x => x.ZoneId);
         });
         m.Entity<MouvementStock>().HasOne<ConsommationChantier>().WithMany().HasForeignKey(x => x.ConsommationChantierId);
+        m.Entity<PosteMarche>(e =>
+        {
+            e.HasIndex(x => new { x.ChantierId, x.Numero }).IsUnique();
+            e.HasOne<Chantier>().WithMany().HasForeignKey(x => x.ChantierId);
+            e.HasOne<LotChantier>().WithMany().HasForeignKey(x => x.LotId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<AvenantChantier>().WithMany().HasForeignKey(x => x.AvenantId).OnDelete(DeleteBehavior.Restrict);
+            e.Property(x => x.Version).IsConcurrencyToken();
+        });
+        m.Entity<AvenantChantier>(e =>
+        {
+            e.HasIndex(x => new { x.ChantierId, x.Numero }).IsUnique();
+            e.HasOne<Chantier>().WithMany().HasForeignKey(x => x.ChantierId);
+            e.Property(x => x.Version).IsConcurrencyToken();
+        });
+        m.Entity<SituationTravaux>(e =>
+        {
+            e.HasIndex(x => new { x.ChantierId, x.Numero }).IsUnique();
+            e.HasOne<Chantier>().WithMany().HasForeignKey(x => x.ChantierId);
+            e.HasOne<Document>().WithMany().HasForeignKey(x => x.DocumentId).OnDelete(DeleteBehavior.SetNull);
+            e.HasMany(x => x.Lignes).WithOne().HasForeignKey(x => x.SituationId).OnDelete(DeleteBehavior.Cascade);
+            e.Property(x => x.Version).IsConcurrencyToken();
+        });
+        m.Entity<LigneSituation>(e =>
+        {
+            e.HasIndex(x => new { x.SituationId, x.PosteId }).IsUnique();
+            e.HasOne<PosteMarche>().WithMany().HasForeignKey(x => x.PosteId).OnDelete(DeleteBehavior.Restrict);
+        });
+        m.Entity<ReserveChantier>(e =>
+        {
+            e.HasIndex(x => x.ChantierId);
+            e.HasOne<Chantier>().WithMany().HasForeignKey(x => x.ChantierId);
+            e.HasOne<LotChantier>().WithMany().HasForeignKey(x => x.LotId).OnDelete(DeleteBehavior.Restrict);
+            e.Property(x => x.Version).IsConcurrencyToken();
+        });
+        m.Entity<CautionChantier>(e =>
+        {
+            e.HasIndex(x => x.ChantierId);
+            e.HasOne<Chantier>().WithMany().HasForeignKey(x => x.ChantierId);
+            e.Property(x => x.Version).IsConcurrencyToken();
+        });
         m.Entity<PieceChantier>(e =>
         {
             e.HasIndex(x => x.DocumentId).IsUnique(); e.HasIndex(x => x.FactureAchatId).IsUnique(); e.HasIndex(x => x.BonCommandeId).IsUnique();

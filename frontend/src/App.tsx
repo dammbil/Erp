@@ -58,6 +58,7 @@ import { ParamGeneraux, ParamIndex, ParamModules, ParamApparence, ParamSociete, 
 import PrintDocument from "./print/PrintDocument";
 import PrintTraites from "./print/PrintTraites";
 import PrintCertificat from "./print/PrintCertificat";
+import PrintSituation from "./print/PrintSituation";
 import PrintRh from "./print/PrintRh";
 import PrintPaie from "./print/PrintPaie";
 import { EtatsPaie, PaieMois, ParametresPaiePage, PretsSalaries, SimulateurPaie } from "./pages/RhPaie";
@@ -454,6 +455,7 @@ export default function App() {
       <Routes>
         <Route path="/connexion" element={<Login />} />
         <Route path="/impression/document/:id" element={<PrintDocument />} />
+        <Route path="/impression/btp/situation/:chantierId/:id" element={<PrintSituation />} />
         <Route path="/impression/traites" element={<PrintTraites />} />
         <Route path="/impression/bon-stock/:id" element={<PrintBonStock />} />
         <Route path="/impression/contrat-location/:id" element={<PrintContrat />} />

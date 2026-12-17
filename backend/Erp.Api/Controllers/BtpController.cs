@@ -71,6 +71,62 @@ public class BtpController(BtpService service) : ControllerBase
     [HttpDelete("chantiers/{id:int}/pieces/{pieceId:int}")]
     public Task<object> DelierPiece(int id, int pieceId, int version) => service.DelierPiece(id, pieceId, version);
 
+    // Marché, situations, réception, réserves et cautions
+    [HttpGet("chantiers/{id:int}/marche")]
+    public Task<object> Marche(int id) => service.Marche(id);
+    [Droit(ActionDroit.Modifier), HttpPut("chantiers/{id:int}/conditions")]
+    public Task<object> Conditions(int id, ConditionsMarcheSaisie s) => service.Conditions(id, s);
+    [Droit(ActionDroit.Creer), HttpPost("chantiers/{id:int}/postes")]
+    public Task<object> CreerPoste(int id, PosteMarcheSaisie s) => service.EnregistrerPoste(id, null, s);
+    [Droit(ActionDroit.Creer), HttpPost("chantiers/{id:int}/postes/import")]
+    public Task<object> ImporterPostes(int id, List<PosteMarcheSaisie> s) => service.ImporterPostes(id, s);
+    [HttpPut("chantiers/{id:int}/postes/{posteId:int}")]
+    public Task<object> ModifierPoste(int id, int posteId, PosteMarcheSaisie s) => service.EnregistrerPoste(id, posteId, s);
+    [HttpDelete("chantiers/{id:int}/postes/{posteId:int}")]
+    public Task<object> SupprimerPoste(int id, int posteId, int version) => service.SupprimerPoste(id, posteId, version);
+    [Droit(ActionDroit.Creer), HttpPost("chantiers/{id:int}/avenants")]
+    public Task<object> CreerAvenant(int id, AvenantSaisie s) => service.EnregistrerAvenant(id, null, s);
+    [HttpPut("chantiers/{id:int}/avenants/{avenantId:int}")]
+    public Task<object> ModifierAvenant(int id, int avenantId, AvenantSaisie s) => service.EnregistrerAvenant(id, avenantId, s);
+    [HttpDelete("chantiers/{id:int}/avenants/{avenantId:int}")]
+    public Task<object> SupprimerAvenant(int id, int avenantId, int version) => service.SupprimerAvenant(id, avenantId, version);
+    [Droit(ActionDroit.Modifier), HttpPost("chantiers/{id:int}/avance/facturer")]
+    public Task<object> FacturerAvance(int id) => service.FacturerAvance(id);
+    [Droit(ActionDroit.Creer), HttpPost("chantiers/{id:int}/situations")]
+    public Task<object> CreerSituation(int id, SituationSaisie s) => service.CreerSituation(id, s);
+    [HttpPut("chantiers/{id:int}/situations/{situationId:int}")]
+    public Task<object> ModifierSituation(int id, int situationId, SituationSaisie s) => service.ModifierSituation(id, situationId, s);
+    [HttpDelete("chantiers/{id:int}/situations/{situationId:int}")]
+    public Task<object> SupprimerSituation(int id, int situationId, int version) => service.SupprimerSituation(id, situationId, version);
+    [Droit(ActionDroit.Modifier), HttpPost("chantiers/{id:int}/situations/{situationId:int}/valider")]
+    public Task<object> ValiderSituation(int id, int situationId, VersionBtp s) => service.ValiderSituation(id, situationId, s);
+    [Droit(ActionDroit.Modifier), HttpPost("chantiers/{id:int}/situations/{situationId:int}/facturer")]
+    public Task<object> FacturerSituation(int id, int situationId) => service.FacturerSituation(id, situationId);
+    [Droit(ActionDroit.Supprimer), HttpPost("chantiers/{id:int}/situations/{situationId:int}/annuler")]
+    public Task<object> AnnulerSituation(int id, int situationId, AnnulationBtp s) => service.AnnulerSituation(id, situationId, s);
+    [HttpGet("chantiers/{id:int}/situations/{situationId:int}/decompte")]
+    public Task<object> Decompte(int id, int situationId) => service.Decompte(id, situationId);
+    [Droit(ActionDroit.Modifier), HttpPost("chantiers/{id:int}/reception-provisoire")]
+    public Task<object> ReceptionProvisoire(int id, ReceptionChantierSaisie s) => service.ReceptionProvisoire(id, s);
+    [Droit(ActionDroit.Modifier), HttpPost("chantiers/{id:int}/reception-definitive")]
+    public Task<object> ReceptionDefinitive(int id, ReceptionChantierSaisie s) => service.ReceptionDefinitive(id, s);
+    [Droit(ActionDroit.Creer), HttpPost("chantiers/{id:int}/reserves")]
+    public Task<object> CreerReserve(int id, ReserveSaisie s) => service.EnregistrerReserve(id, null, s);
+    [HttpPut("chantiers/{id:int}/reserves/{reserveId:int}")]
+    public Task<object> ModifierReserve(int id, int reserveId, ReserveSaisie s) => service.EnregistrerReserve(id, reserveId, s);
+    [Droit(ActionDroit.Modifier), HttpPost("chantiers/{id:int}/reserves/{reserveId:int}/lever")]
+    public Task<object> LeverReserve(int id, int reserveId, LeveeReserveSaisie s) => service.LeverReserve(id, reserveId, s);
+    [HttpDelete("chantiers/{id:int}/reserves/{reserveId:int}")]
+    public Task<object> SupprimerReserve(int id, int reserveId, int version) => service.SupprimerReserve(id, reserveId, version);
+    [Droit(ActionDroit.Creer), HttpPost("chantiers/{id:int}/cautions")]
+    public Task<object> CreerCaution(int id, CautionSaisie s) => service.EnregistrerCaution(id, null, s);
+    [HttpPut("chantiers/{id:int}/cautions/{cautionId:int}")]
+    public Task<object> ModifierCaution(int id, int cautionId, CautionSaisie s) => service.EnregistrerCaution(id, cautionId, s);
+    [Droit(ActionDroit.Modifier), HttpPost("chantiers/{id:int}/cautions/{cautionId:int}/restituer")]
+    public Task<object> RestituerCaution(int id, int cautionId, RestitutionCautionSaisie s) => service.RestituerCaution(id, cautionId, s);
+    [HttpDelete("chantiers/{id:int}/cautions/{cautionId:int}")]
+    public Task<object> SupprimerCaution(int id, int cautionId, int version) => service.SupprimerCaution(id, cautionId, version);
+
     [Module(Modules.BtpTerrain), HttpGet("terrain/chantiers")]
     public Task<object> Terrain(int? depotId, StatutChantier? statut, string? q) => service.Chantiers(depotId, statut, q, true);
     [Module(Modules.BtpTerrain), HttpGet("terrain/chantiers/{id:int}")]
