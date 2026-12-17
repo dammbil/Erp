@@ -1,3 +1,4 @@
+import { DEVISE } from "./pays";
 // Montant en toutes lettres (même algorithme que le serveur).
 const U = ["zéro", "un", "deux", "trois", "quatre", "cinq", "six", "sept", "huit", "neuf", "dix", "onze", "douze", "treize",
   "quatorze", "quinze", "seize", "dix-sept", "dix-huit", "dix-neuf"];
@@ -30,11 +31,13 @@ export function nombre(n: number): string {
   if (n) p.push(m1000(n, true));
   return p.join(" ");
 }
-export function enLettres(montant: number) {
+/** Montant en lettres (français) : dinars jordaniens et fils (édition Jordanie), ou dinars et millimes si devise = « TND ». */
+export function enLettres(montant: number, devise: string = DEVISE) {
   const e = Math.floor(montant + 1e-9);
   const f = Math.round((montant - e) * 1000);
-  let t = `${nombre(e)} dinar${e > 1 ? "s" : ""}`;
-  if (f) t += ` et ${nombre(f)} millime${f > 1 ? "s" : ""}`;
+  const jo = devise !== "TND";
+  let t = jo ? `${nombre(e)} ${e > 1 ? "dinars jordaniens" : "dinar jordanien"}` : `${nombre(e)} dinar${e > 1 ? "s" : ""}`;
+  if (f) t += jo ? ` et ${nombre(f)} fils` : ` et ${nombre(f)} millime${f > 1 ? "s" : ""}`;
   return t[0].toUpperCase() + t.slice(1);
 }
 
@@ -87,19 +90,20 @@ export function nombreAr(n: number): string {
   return p.join(" و");
 }
 
-/** Montant en toutes lettres dans la langue de l'interface (dinars et millimes). */
-export function montantEnLettres(montant: number, langue: string): string {
+/** Montant en toutes lettres dans la langue de l'interface (dinars jordaniens et fils). */
+export function montantEnLettres(montant: number, langue: string, devise: string = DEVISE): string {
   const e = Math.floor(montant + 1e-9);
   const f = Math.round((montant - e) * 1000);
+  const jo = devise !== "TND";
   if (langue === "en") {
-    let t = `${nombreEn(e)} dinar${e > 1 ? "s" : ""}`;
-    if (f) t += ` and ${nombreEn(f)} millime${f > 1 ? "s" : ""}`;
+    let t = jo ? `${nombreEn(e)} Jordanian dinar${e > 1 ? "s" : ""}` : `${nombreEn(e)} dinar${e > 1 ? "s" : ""}`;
+    if (f) t += jo ? ` and ${nombreEn(f)} fils` : ` and ${nombreEn(f)} millime${f > 1 ? "s" : ""}`;
     return t[0].toUpperCase() + t.slice(1);
   }
   if (langue === "ar") {
-    let t = `${nombreAr(e)} دينار`;
-    if (f) t += ` و${nombreAr(f)} مليم`;
-    return t;
+    let t = jo ? `${nombreAr(e)} دينار أردني` : `${nombreAr(e)} دينار`;
+    if (f) t += jo ? ` و${nombreAr(f)} فلس` : ` و${nombreAr(f)} مليم`;
+    return t + (jo ? " فقط لا غير" : "");
   }
-  return enLettres(montant);
+  return enLettres(montant, devise);
 }
