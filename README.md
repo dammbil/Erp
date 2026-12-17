@@ -558,7 +558,9 @@ Voir [docs/RESTAURATION.md](docs/RESTAURATION.md).
 ### 5.18 BTP et chantiers (activable)
 
 Dossiers de chantier par client et dépôt, lots et budgets HT, planning, avancement, journal de terrain, dépenses et consommations
-de matériaux par le moteur de stock ; profil terrain sans données financières.
+de matériaux par le moteur de stock ; profil terrain sans données financières. **Marché** (bordereau des prix BPU / DQE, avenants,
+collage depuis Excel), **situations de travaux** facturées au client (avance de démarrage, pénalités, TVA, retenue de garantie,
+décompte imprimable), **réception** provisoire / définitive avec **réserves**, **cautions bancaires**, photos et documents du chantier.
 Voir [docs/BTP.md](docs/BTP.md).
 
 ### 5.19 Analyse

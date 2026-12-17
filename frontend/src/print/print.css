@@ -211,3 +211,10 @@
 .barre-print.avec-options { display: flex; gap: 10px; align-items: center; background: #fff; padding: 6px 8px; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,.15); font-size: 13px; }
 .barre-print.avec-options select { width: auto; padding: 6px 8px; font: inherit; }
 .barre-print.avec-options label { display: inline-flex; gap: 4px; align-items: center; white-space: nowrap; }
+
+/* Décompte de situation BTP */
+.print-table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 10px; }
+.print-table th, .print-table td { border: 1px solid #bbb; padding: 3px 5px; vertical-align: top; }
+.print-table thead th { background: #eef2f1; }
+.print-table .num { text-align: end; white-space: nowrap; }
+.print-entete { border-bottom: 2px solid #333; padding-bottom: 6px; margin-bottom: 10px; }

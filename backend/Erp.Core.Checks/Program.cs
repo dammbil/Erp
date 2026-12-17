@@ -1084,5 +1084,25 @@ Eq(75m, StockCalculs.NouveauCmup(1, 100, 2, 62.5m), "CMUP exact : 1 × 100 + 2 �
     try { ModeleWord.Champs([1, 2, 3]); Eq("erreur", "aucune", "Word : fichier non docx refusé"); }
     catch (ErreurModeleWord) { Eq(1, 1, "Word : fichier non docx refusé"); }
 }
+// BTP : décompte d'une situation de travaux
+{
+    var postes = new List<PosteCumul> { new(1, "1.1", 100, 50, 40, 10), new(2, "1.2", 20, 1000, 5, 0) };
+    // marché 100×50 + 20×1000 = 25 000 ; avance 10 % = 2 500 ; cumul 40×50 + 5×1000 = 7 000 ; précédent 500
+    var d = BtpCalculs.Decompte(postes, 25000, 2500, 50, 0, 19, 10);
+    Eq(7000m, d.CumulHt, "BTP : cumul HT");
+    Eq(6500m, d.TravauxHt, "BTP : travaux du mois");
+    Eq(650m, d.RemboursementAvanceHt, "BTP : remboursement d'avance au prorata (700 − 50 déjà)");
+    Eq(5850m, d.NetHt, "BTP : net HT");
+    Eq(6961.5m, d.Ttc, "BTP : TTC (TVA 19 %)");
+    Eq(696.15m, d.RetenueGarantie, "BTP : retenue de garantie 10 % du TTC");
+    Eq(6265.35m, d.NetAPayer, "BTP : net à payer");
+    var fin = BtpCalculs.Decompte([new(1, "1.1", 100, 50, 100, 40), new(2, "1.2", 20, 1000, 20, 5)], 25000, 2500, 700, 0, 0, 0);
+    Eq(1800m, fin.RemboursementAvanceHt, "BTP : solde de l'avance à 100 % du marché");
+    try { BtpCalculs.Decompte([new(1, "1.1", 10, 5, 11, 0)], 50, 0, 0, 0, 0, 0); Eq("erreur", "aucune", "BTP : dépassement de quantité refusé"); }
+    catch (ErreurBtp) { Eq(1, 1, "BTP : dépassement de quantité refusé"); }
+    Eq(0m, BtpCalculs.PenalitesCumulees(new DateOnly(2026, 6, 30), new DateOnly(2026, 6, 30), 100, 10, 25000), "BTP : pas de pénalité dans le délai");
+    Eq(1000m, BtpCalculs.PenalitesCumulees(new DateOnly(2026, 6, 30), new DateOnly(2026, 7, 10), 100, 10, 25000), "BTP : 10 jours de retard");
+    Eq(2500m, BtpCalculs.PenalitesCumulees(new DateOnly(2026, 6, 30), new DateOnly(2026, 12, 31), 100, 10, 25000), "BTP : pénalités plafonnées à 10 %");
+}
 Console.WriteLine(echecs == 0 ? "\nTous les contrôles passent." : $"\n{echecs} échec(s).");
 return echecs == 0 ? 0 : 1;
