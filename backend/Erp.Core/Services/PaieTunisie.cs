@@ -11,7 +11,7 @@ public record EnfantCalcul(bool EtudiantNonBoursier = false, bool Handicape = fa
 
 /// <summary>Situation fiscale et sociale de l'employé pour le mois.</summary>
 public record SituationPaie(bool ChefDeFamille, IReadOnlyList<EnfantCalcul> Enfants, int ParentsACharge = 0, string? TypeContrat = null,
-    decimal TauxAccidentTravail = 0m, bool ExonereIrpp = false);
+    decimal TauxAccidentTravail = 0m, bool ExonereIrpp = false, decimal ExonerationsSupplementaires = 0m);
 
 public record ResultatPaie(decimal Brut, decimal BaseCnss, decimal CnssSalarie, decimal BrutImposable, decimal FraisProfessionnels, decimal Deductions,
     decimal NetImposable, decimal NetImposableAnnuel, decimal Irpp, decimal Css, decimal AutresRetenues, decimal NetAPayer, decimal CnssPatronal,
@@ -139,7 +139,7 @@ public static class PaieTunisie
     /// </summary>
     public static (decimal Base, ResultatPaie Resultat) BrutPourNet(ParametresPaie p, SituationPaie s, decimal netCible, IReadOnlyList<ElementCalcul> autres)
     {
-        ResultatPaie R(decimal b) => Calculer(p, s, [new("SB", "Salaire de base", TypeRubrique.Gain, A3(b), true, true), .. autres]);
+        ResultatPaie R(decimal b) => MoteurPaie.Calculer(p, s, [new("SB", "Salaire de base", TypeRubrique.Gain, A3(b), true, true), .. autres]);
         decimal bas = 0, haut = Math.Max(1000m, netCible * 3m);
         while (R(haut).NetAPayer < netCible && haut < 100_000_000m) haut *= 2;
         for (var i = 0; i < 80 && haut - bas > 0.0005m; i++)

@@ -56,7 +56,7 @@ public static class Modules
         Rh = "rh", RhPresence = "rh-presence", RhConges = "rh-conges", RhPaie = "rh-paie",
         Restauration = "restauration", Cuisine = "restauration-cuisine",
         Btp = "btp", BtpTerrain = "btp-terrain", Gmao = "gmao", GmaoDemandes = "gmao-demandes", GmaoCloture = "gmao-cloture", Immobilisations = "immobilisations", Parc = "parc", ParcReservations = "parc-reservations",
-        Analytique = "analytique", AnalytiqueParametrage = "analytique-parametrage", Assistant = "assistant", Comptabilite = "comptabilite", OrdresPaiement = "ordres-paiement";
+        Analytique = "analytique", AnalytiqueParametrage = "analytique-parametrage", Assistant = "assistant", JoFotara = "jofotara", Comptabilite = "comptabilite", OrdresPaiement = "ordres-paiement";
 
     /// <summary>Dans l'ordre et selon les groupes du menu principal.</summary>
     public static readonly ModuleErp[] Tous =
@@ -93,6 +93,7 @@ public static class Modules
         new(ParcReservations, "Parc automobile : réservations de véhicules (création = demander un véhicule ; modification = accepter, refuser, remettre les clés)", "Parc automobile", Tout, nameof(Parametres.ParcActive)),
         new(Immobilisations, "Immobilisations : registre, mise en service, affectation, amortissements, dépréciations, inventaire physique (suppression = sortie, annulation de dotations)", "Immobilisations", Tout, nameof(Parametres.ImmoActive)),
         new(Efacture, "Facture électronique (El Fatoora)", "Ventes", [ActionDroit.Lire, ActionDroit.Modifier], nameof(Parametres.EfactureActive)),
+        new(JoFotara, "Facture électronique JoFotara (Jordanie)", "Ventes", [ActionDroit.Lire, ActionDroit.Modifier], nameof(Parametres.JoFotaraActive)),
         new(Location, "Location : contrats, bons, facturation", "Location", Tout, nameof(Parametres.LocationActive)),
         new(Contrats, "Contrats : rédaction, approbation (modification), signature, échéances, renouvellements, facturation", "Contrats", Tout, nameof(Parametres.ContratsActive)),
         new(Communication, "Communication : emails et SMS aux tiers (création = envoyer ; modification = modèles et relances groupées)", "Communication", Tout, nameof(Parametres.CommunicationActive)),
@@ -107,7 +108,7 @@ public static class Modules
         new(Marges, "Analyse des marges", "Analyse", LectureSeule),
         new(Analytique, "Comptabilité analytique : journal, ventilations, budgets et rapports", "Analyse", Tout, nameof(Parametres.AnalytiqueActive)),
         new(AnalytiqueParametrage, "Analytique : axes, centres, comptes, clés et périodes", "Analyse", [ActionDroit.Lire, ActionDroit.Creer, ActionDroit.Modifier], nameof(Parametres.AnalytiqueActive)),
-        new(Comptabilite, "Comptabilité générale : plan comptable, écritures, grand livre, balance, états financiers, TVA", "Comptabilité", Tout, nameof(Parametres.ComptabiliteActive)),
+        new(Comptabilite, "Comptabilité générale : plan comptable, écritures, grand livre, balance, états financiers, taxe générale sur les ventes", "Comptabilité", Tout, nameof(Parametres.ComptabiliteActive)),
         new(Assistant, "Assistant IA : questions sur les données (limitées aux modules autorisés du profil)", "Analyse", LectureSeule, nameof(Parametres.AssistantActive)),
         new(Parametrage, "Paramétrage", "Administration", Tout),
         new(Utilisateurs, "Utilisateurs et profils de droits", "Administration", Tout),
@@ -120,7 +121,7 @@ public static class Modules
     public static readonly Dictionary<string, string[]> Aide = new()
     {
         [Analytique] = ["Journal, sources autorisées, budgets et rapports des dépôts affectés", "Saisir ou importer une pièce, créer un budget", "Modifier les brouillons et budgets, valider les pièces", "Supprimer les brouillons et budgets, extourner les pièces validées"],
-        [Comptabilite] = ["Plan comptable, journaux, écritures, grand livre, balance, bilan, état de résultat, TVA", "Saisir des écritures, comptabiliser les pièces de l'ERP, créer des comptes et exercices", "Modifier les brouillards, valider, lettrer, contre-passer, clôturer", "Supprimer des écritures en brouillard"],
+        [Comptabilite] = ["Plan comptable, journaux, écritures, grand livre, balance, bilan, état de résultat, taxe générale sur les ventes", "Saisir des écritures, comptabiliser les pièces de l'ERP, créer des comptes et exercices", "Modifier les brouillards, valider, lettrer, contre-passer, clôturer", "Supprimer des écritures en brouillard"],
         [Assistant] = ["Poser des questions sur les données des modules autorisés (lecture seule)", "", "", ""],
         [AnalytiqueParametrage] = ["Consulter axes, centres, comptes, clés et périodes", "Créer les référentiels et périodes (tous dépôts)", "Modifier ou désactiver les référentiels, clôturer les périodes (tous dépôts)", ""],
         [TableauDeBord] = ["Indicateurs et alertes du tableau de bord", "", "", ""],
@@ -163,6 +164,7 @@ public static class Modules
         [Btp] = ["Chantiers, budgets, coûts validés, consommations et pièces autorisées", "Créer chantiers, lots, tâches, dépenses et consommations", "Modifier, valider les dépenses et consommations, suivre les états du chantier", "Annuler les pièces et supprimer les éléments sans historique"],
         [BtpTerrain] = ["Planning et journal des chantiers autorisés, sans données financières", "Rédiger le journal de chantier", "Mettre à jour l'avancement et le journal de terrain", ""],
         [Efacture] = ["Factures électroniques El Fatoora", "", "Générer, signer, déposer sur TTN", ""],
+        [JoFotara] = ["Factures électroniques JoFotara, XML UBL et QR codes", "", "Générer le XML, envoyer à JoFotara, constater une acceptation", ""],
         [Location] = ["Contrats et bons de location", "Créer contrat / bon", "Modifier, facturer, restituer", "Annuler"],
         [Reglements] = ["Règlements, traites, retenues subies", "Encaisser (espèces, chèque, virement, traite et échéances)", "Modifier un règlement, une traite ; émettre, encaisser, rejeter", "Supprimer un règlement, une traite"],
         [BordereauxCheques] = ["Bordereaux de chèques", "Créer un bordereau", "Remettre en banque, créditer", "Supprimer un bordereau"],

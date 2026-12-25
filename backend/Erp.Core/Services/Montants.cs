@@ -2,7 +2,7 @@ namespace Erp.Core.Services;
 
 public static class Montant
 {
-    /// <summary>Arrondi au millime (dinar tunisien : 3 décimales).</summary>
+    /// <summary>Arrondi au millième (dinar jordanien : 1 000 fils ; dinar tunisien : 1 000 millimes).</summary>
     public static decimal A3(decimal v) => Math.Round(v, 3, MidpointRounding.AwayFromZero);
 
     /// <summary>Décimales des coûts unitaires stockés (CMUP, coûts de lot, de série, de mouvement).</summary>
@@ -75,6 +75,20 @@ public static class MontantEnLettres
         if (m > 0) parts.Add(m == 1 ? "mille" : MoinsDe1000((int)m, false) + " mille");
         if (n > 0) parts.Add(MoinsDe1000((int)n, true));
         return string.Join(" ", parts);
+    }
+
+    /// <summary>
+    /// Montant en lettres selon la devise : JOD « Mille dinars jordaniens et cinq cents fils », TND « … dinars et … millimes ».
+    /// </summary>
+    public static string EnLettres(decimal montant, string? codeDevise)
+    {
+        if (!string.Equals(codeDevise, "JOD", StringComparison.OrdinalIgnoreCase)) return Convertir(montant);
+        var m = Montant.A3(montant);
+        var entier = (long)Math.Truncate(m);
+        var frac = (int)Math.Round((m - entier) * 1000);
+        var txt = $"{Nombre(entier)} {(entier > 1 ? "dinars jordaniens" : "dinar jordanien")}";
+        if (frac > 0) txt += $" et {Nombre(frac)} fils";
+        return char.ToUpper(txt[0]) + txt[1..];
     }
 
     public static string Convertir(decimal montant, string devise = "dinar", string sousUnite = "millime")

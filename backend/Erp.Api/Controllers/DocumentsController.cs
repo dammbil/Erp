@@ -12,7 +12,7 @@ public record ImputationAvoir(int FactureId, decimal Montant);
 [ApiController]
 [Route("api/documents")]
 [ModuleDynamique]
-public class DocumentsController(ErpDbContext db, DocumentService service, EfactureService efacture, Droits droits) : ControllerBase
+public class DocumentsController(ErpDbContext db, DocumentService service, EfactureService efacture, JoFotaraService jofotara, Droits droits) : ControllerBase
 {
     static string ModuleDe(TypeDocument t) => t switch { TypeDocument.Devis => Modules.Devis, TypeDocument.Commande => Modules.CommandesClients, _ => Modules.Factures };
 
@@ -74,14 +74,14 @@ public class DocumentsController(ErpDbContext db, DocumentService service, Efact
         {
             document = d,
             recapTva = CalculDocument.RecapTva(d),
-            montantEnLettres = MontantEnLettres.Convertir(d.TotalTtc),
+            montantEnLettres = MontantEnLettres.EnLettres(d.TotalTtc, await db.Societes.Select(x => x.Devise).FirstOrDefaultAsync()),
             imputations = await db.Imputations.AsNoTracking().Where(i => i.FactureId == id || i.AvoirId == id)
                 .Select(i => new { i.Id, i.Date, i.Montant, i.MontantRetenue, i.ReglementId, i.AvoirId, i.FactureId,
                     Reglement = db.Reglements.Where(r => r.Id == i.ReglementId).Select(r => r.Numero + " · " + r.ModePaiement!.Libelle).FirstOrDefault(),
                     Facture = i.Facture!.Numero, Avoir = i.Avoir!.Numero }).ToListAsync(),
             traites = await db.Traites.AsNoTracking().Where(t => t.DocumentId == id).OrderBy(t => t.DateEcheance).ToListAsync(),
             efacture = await db.FacturesElectroniques.AsNoTracking().Where(e => e.DocumentId == id)
-                .Select(e => new { e.Id, e.Statut, e.ReferenceTtn, e.Message, e.GenereLe, e.EnvoyeLe, e.SigneLe, e.Empreinte, e.NumeroDepot, e.QrContenu,
+                .Select(e => new { e.Id, e.Statut, e.Plateforme, e.Uuid, e.Icv, e.DerniereReponse, e.ReferenceTtn, e.Message, e.GenereLe, e.EnvoyeLe, e.SigneLe, e.Empreinte, e.NumeroDepot, e.QrContenu,
                     e.DerniereConsultation, e.Signataire, e.TtnRetour, e.TtnDate, Signe = e.XmlSigne != null, RetourTtn = e.XmlTtn != null })
                 .FirstOrDefaultAsync(),
             derives = await db.Documents.AsNoTracking().Where(x => x.DocumentOrigineId == id)
@@ -109,7 +109,7 @@ public class DocumentsController(ErpDbContext db, DocumentService service, Efact
         await Exiger(id, ActionDroit.Modifier);
         var d = await service.Valider(id);
         // Facture électronique automatique (si activée) : l'échec n'annule pas la validation, il est signalé.
-        var efactureMessage = await efacture.TraiterAutomatiquement(id);
+        var efactureMessage = await efacture.TraiterAutomatiquement(id) ?? await jofotara.TraiterAutomatiquement(id);
         return new { d.Id, d.Numero, d.Statut, efactureMessage };
     }
 
