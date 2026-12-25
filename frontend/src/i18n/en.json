@@ -7877,5 +7877,7 @@
   "La banque": "The bank",
   "Le n° de caution": "The guarantee no.",
   "La mainlevée se date entre l'émission et aujourd'hui.": "The release is dated between the issue date and today.",
-  "brouillon": "draft"
+  "brouillon": "draft",
+  "Un inventaire validé ne peut pas être supprimé : ses écarts sont passés en mouvements de stock.": "A validated inventory cannot be deleted: its differences have been posted as stock movements.",
+  "Supprimer l'inventaire {0} et ses {1} lignes de comptage ? Cette action est définitive.": "Delete inventory {0} and its {1} count lines? This cannot be undone."
 }

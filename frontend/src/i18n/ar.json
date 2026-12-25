@@ -7878,5 +7878,7 @@
   "La banque": "البنك",
   "Le n° de caution": "رقم الضمان",
   "La mainlevée se date entre l'émission et aujourd'hui.": "يؤرَّخ رفع اليد بين الإصدار واليوم.",
-  "brouillon": "مسودة"
+  "brouillon": "مسودة",
+  "Un inventaire validé ne peut pas être supprimé : ses écarts sont passés en mouvements de stock.": "لا يمكن حذف جرد تم اعتماده: تم ترحيل فروقاته كحركات مخزون.",
+  "Supprimer l'inventaire {0} et ses {1} lignes de comptage ? Cette action est définitive.": "حذف الجرد {0} وأسطر العدّ الخاصة به ({1})؟ هذا الإجراء نهائي."
 }
