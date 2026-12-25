@@ -7,6 +7,14 @@ namespace Erp.Restauration.Checks;
 /// <summary>Fiche article › Approvisionnement : enregistrement des fournisseurs, comme l'écran l'envoie.</summary>
 public static class ArticlesChecks
 {
+
+    static byte[] Gz(string t)
+    {
+        using var ms = new MemoryStream();
+        using (var gz = new System.IO.Compression.GZipStream(ms, System.IO.Compression.CompressionLevel.Optimal)) gz.Write(System.Text.Encoding.UTF8.GetBytes(t));
+        return ms.ToArray();
+    }
+
     public static async Task Run(CheckSuite suite, LocalApi api)
     {
         await suite.Check("Articles / les fournisseurs de la fiche article sont enregistrés", async () =>
@@ -19,6 +27,12 @@ public static class ArticlesChecks
                 db.Tiers.Add(t);
                 await db.SaveChangesAsync();
                 fournisseurId = t.Id;
+            }
+            // Réponses réelles pour reproduire l'écran dans un navigateur (temporaire)
+            foreach (var route in new[] { "/auth/moi", "/param/listes", $"/articles/{articleId}", "/tiers?q=&actif=true&taille=30&type=fournisseur", "/param/apparence", "/auth/apparence" })
+            {
+                var d = await ApiResponse.Send(api.Admin, HttpMethod.Get, route);
+                Console.WriteLine($"DUMP {route} {(int)d.Status} {Convert.ToBase64String(Gz(d.Raw))}");
             }
             var avant = await ApiResponse.Send(api.Admin, HttpMethod.Get, $"/articles/{articleId}/fournisseurs");
             Console.WriteLine($"     GET avant : {(int)avant.Status} {avant.Raw}");
