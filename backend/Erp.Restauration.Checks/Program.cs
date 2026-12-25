@@ -29,6 +29,7 @@ try
             await using var api = await LocalApi.Start(postgres);
             await IntegrationChecks.Run(suite, api, upgraded: baseline != null);
             if (baseline == null) await SecuriteChecks.Run(suite, api);
+            if (baseline == null) await ArticlesChecks.Run(suite, api);
         }
     }
 }
