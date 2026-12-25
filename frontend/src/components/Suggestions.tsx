@@ -4,6 +4,8 @@ import { createPortal } from "react-dom";
 /**
  * Liste de suggestions affichée au-dessus de la page (portail, position fixe) : elle n'est plus coupée par les tableaux
  * et cartes qui masquent leur débordement. Placée sous le champ, ou au-dessus s'il manque de place ; largeur min. 380 px.
+ * top, bottom et right toujours fixés ici : sinon la règle .suggestions (top: 100 %, right: 0) s'applique, et la liste ouverte
+ * au-dessus du champ est plaquée en bas de l'écran (hors de vue), le choix devient impossible.
  */
 export default function Suggestions({ ancre, children }: { ancre: RefObject<HTMLElement | null>; children: ReactNode }) {
   const [pos, setPos] = useState<{ left: number; top?: number; bottom?: number; width: number; maxHeight: number } | null>(null);
@@ -28,7 +30,7 @@ export default function Suggestions({ ancre, children }: { ancre: RefObject<HTML
   }, [ancre]);
   if (!pos) return null;
   return createPortal(
-    <ul className="suggestions flottantes" style={{ position: "fixed", left: pos.left, top: pos.top, bottom: pos.bottom, width: pos.width, maxHeight: pos.maxHeight }}
+    <ul className="suggestions flottantes" style={{ position: "fixed", left: pos.left, right: "auto", top: pos.top ?? "auto", bottom: pos.bottom ?? "auto", width: pos.width, maxHeight: pos.maxHeight }}
       onMouseDown={(e) => e.preventDefault()}>
       {children}
     </ul>,
