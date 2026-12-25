@@ -64,6 +64,22 @@ public class InventairesController(ErpDbContext db, InventaireService service, A
         await db.SaveChangesAsync();
         return NoContent();
     }
+
+    /// <summary>
+    /// Suppression d'un inventaire non validé (en comptage ou annulé) avec ses lignes de comptage. Un inventaire validé a passé
+    /// ses écarts en mouvements de stock : il est conservé (traçabilité du stock).
+    /// </summary>
+    [HttpDelete("{id:int}")]
+    public async Task<IActionResult> Supprimer(int id)
+    {
+        var i = await db.Inventaires.FindAsync(id) ?? throw new ErreurMetier("Inventaire introuvable.");
+        await acces.Verifier(i.DepotId);
+        if (i.Statut == StatutInventaire.Valide || await db.Mouvements.AnyAsync(m => m.InventaireId == id))
+            throw new ErreurMetier("Un inventaire validé ne peut pas être supprimé : ses écarts sont passés en mouvements de stock.");
+        db.Inventaires.Remove(i);
+        await db.SaveChangesAsync();
+        return NoContent();
+    }
 }
 
 public record StatutBcSaisie(StatutBonCommande Statut);

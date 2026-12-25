@@ -5,6 +5,7 @@ import ArticlePicker from "../components/ArticlePicker";
 import { STATUTS_INV, date, money, qte, today } from "../format";
 import { Badge, Erreur, Field, Info, Modal, Options, PageHeader, action, bind, useListes, useLoad } from "../ui";
 import { arbreFamilles } from "./Articles";
+import { usePeut } from "../App";
 
 export function InventairesList() {
   const l = useListes();
@@ -61,6 +62,8 @@ export function InventaireSaisie() {
   const [ajout, setAjout] = useState<any>(null);
   const [modifie, setModifie] = useState(false);
   useEffect(() => { if (data) { setLignes(data.lignes); setModifie(false); } }, [data]);
+  const peut = usePeut();
+  const nav = useNavigate();
   const inv = data?.inventaire;
   const ouvert = inv?.statut === "EnComptage";
   const visibles = useMemo(() => lignes.filter((x) =>
@@ -82,6 +85,12 @@ export function InventaireSaisie() {
       <PageHeader titre={<>{inv.numero} — {inv.depot?.libelle}{inv.zone ? ` / zone ${inv.zone.code}` : ""} <Badge statut={inv.statut} libelle={STATUTS_INV[inv.statut]} /></>}>
         <Link className="btn" to="/stock/inventaires">← Liste</Link>
         <button className="btn" onClick={() => window.print()}>Imprimer la feuille de comptage</button>
+        {inv.statut !== "Valide" && peut("inventaires", "supprimer") && (
+          <button className="btn danger" onClick={async () => {
+            if (await action(() => api.del(`/inventaires/${id}`).then(() => true), setErr,
+              `Supprimer l'inventaire ${inv.numero} et ses ${lignes.length} lignes de comptage ? Cette action est définitive.`)) nav("/stock/inventaires");
+          }}>Supprimer</button>
+        )}
         {ouvert && <>
           <button className="btn" onClick={() => setAjout({ article: null, zoneId: inv.zoneId, lotId: null, nouveauLot: "", nouveauLotExpiration: null, nouvelleSerie: "", quantiteComptee: 1 })}>+ Article trouvé</button>
           <button className="btn danger" onClick={async () => { if (await action(() => api.post(`/inventaires/${id}/annuler`).then(() => true), setErr, "Annuler cet inventaire ?")) reload(); }}>Annuler</button>
