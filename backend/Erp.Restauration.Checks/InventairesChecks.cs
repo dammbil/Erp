@@ -35,6 +35,11 @@ public static class InventairesChecks
             (await ApiResponse.Send(api.Admin, HttpMethod.Delete, $"/inventaires/{annule}")).RequireSuccess();
 
             var valide = await Creer();
+            var ligne = (await ApiResponse.Send(api.Admin, HttpMethod.Get, $"/inventaires/{valide}")).RequireSuccess().GetProperty("lignes")[0];
+            (await ApiResponse.Send(api.Admin, HttpMethod.Put, $"/inventaires/{valide}/comptage", new[]
+            {
+                new { id = ligne.GetProperty("id").GetInt32(), articleId = ligne.GetProperty("articleId").GetInt32(), quantiteComptee = ligne.GetProperty("quantiteTheorique").GetDecimal() },
+            })).RequireSuccess();
             (await ApiResponse.Send(api.Admin, HttpMethod.Post, $"/inventaires/{valide}/valider", new { nonComptesAZero = false })).RequireSuccess();
             var refus = await ApiResponse.Send(api.Admin, HttpMethod.Delete, $"/inventaires/{valide}");
             CheckSuite.Equal(HttpStatusCode.BadRequest, refus.Status, $"Suppression d'un inventaire validé : {refus.Raw}");
