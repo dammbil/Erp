@@ -86,7 +86,7 @@ public class ArticlesController(ErpDbContext db, ArticleService service, AccesDe
         return File(r.Octets, r.Type, entityTag: new Microsoft.Net.Http.Headers.EntityTagHeaderValue("\"" + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(r.Octets), 0, 8) + "\""), lastModified: null);
     }
 
-
+    [HttpGet("{id:int}")]
     public async Task<ActionResult<object>> Lire(int id, string? vue = null)
     {
         // Achats (réceptions) : tout le catalogue, comme la recherche ; sinon les articles des dépôts de l'utilisateur
