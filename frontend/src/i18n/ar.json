@@ -7775,5 +7775,22 @@
   "La mainlevée se date entre l'émission et aujourd'hui.": "يؤرَّخ رفع اليد بين الإصدار واليوم.",
   "brouillon": "مسودة",
   "Un inventaire validé ne peut pas être supprimé : ses écarts sont passés en mouvements de stock.": "لا يمكن حذف جرد تم اعتماده: تم ترحيل فروقاته كحركات مخزون.",
-  "Supprimer l'inventaire {0} et ses {1} lignes de comptage ? Cette action est définitive.": "حذف الجرد {0} وأسطر العدّ الخاصة به ({1})؟ هذا الإجراء نهائي."
+  "Supprimer l'inventaire {0} et ses {1} lignes de comptage ? Cette action est définitive.": "حذف الجرد {0} وأسطر العدّ الخاصة به ({1})؟ هذا الإجراء نهائي.",
+  "Achat et vente": "شراء وبيع",
+  "Vente seulement": "بيع فقط",
+  "Achat seulement": "شراء فقط",
+  "Absent des ventes, du point de vente et de la restauration": "غير متاح في المبيعات ونقطة البيع والمطعم",
+  "Absent des achats et des propositions de réapprovisionnement": "غير متاح في المشتريات ومقترحات إعادة التموين",
+  "Image": "الصورة",
+  "Aucune image": "لا توجد صورة",
+  "Choisir une image": "اختر صورة",
+  "Changer l'image": "تغيير الصورة",
+  "Image du modèle": "صورة النموذج",
+  "PNG, JPEG ou WebP, réduite à 600 px. Enregistrez la fiche pour la conserver.": "PNG أو JPEG أو WebP، تُصغَّر إلى 600 بكسل. احفظ البطاقة للاحتفاظ بها.",
+  "Ce fichier n'est pas une image lisible.": "هذا الملف ليس صورة قابلة للقراءة.",
+  "Usage de l'article inconnu.": "استخدام الصنف غير معروف.",
+  "Image invalide : choisissez un fichier PNG, JPEG ou WebP.": "صورة غير صالحة: اختر ملف PNG أو JPEG أو WebP.",
+  "Image trop volumineuse (1 Mo maximum).": "الصورة كبيرة جدًا (1 ميغابايت كحد أقصى).",
+  "{0} est un article d'achat seulement : il ne peut pas être vendu.": "{0} صنف للشراء فقط: لا يمكن بيعه.",
+  "{0} est un article de vente seulement : il ne peut pas être acheté.": "{0} صنف للبيع فقط: لا يمكن شراؤه."
 }

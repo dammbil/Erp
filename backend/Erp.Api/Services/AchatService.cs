@@ -36,6 +36,7 @@ public class AchatService(ErpDbContext db, AccesDepots acces, StockService stock
         {
             var a = arts.GetValueOrDefault(l.ArticleId) ?? throw new ErreurMetier("Article introuvable.");
             if (a.EstModele) throw new ErreurMetier($"{a.Code} est un modèle : commandez ses variantes.");
+            if (!a.Achetable) throw new ErreurMetier($"{a.Code} est un article de vente seulement : il ne peut pas être acheté.");
             var ht = Montant.A3(l.Quantite * l.PrixUnitaireHt * (1 - l.RemisePct / 100));
             return new LigneBonCommande
             {
@@ -223,7 +224,7 @@ public class AchatService(ErpDbContext db, AccesDepots acces, StockService stock
         var depots = await db.Depots.AsNoTracking().Where(d => d.Actif && (depotId == null || d.Id == depotId)
                                                              && (autorises == null || autorises.Contains(d.Id))).ToListAsync();
         var articles = await db.Articles.AsNoTracking().Include(a => a.FournisseurPrincipal)
-            .Where(a => a.Actif && a.GereStock && a.Type == TypeArticle.Article && !a.EstModele
+            .Where(a => a.Actif && a.GereStock && a.Type == TypeArticle.Article && !a.EstModele && a.Usage != UsageArticle.Vente
                         && (fournisseurId == null || a.FournisseurPrincipalId == fournisseurId)).ToListAsync();
         var seuils = await db.ArticleDepots.AsNoTracking().ToListAsync();
         var stocks = await db.Stocks.AsNoTracking().GroupBy(s => new { s.ArticleId, s.DepotId })
@@ -317,6 +318,10 @@ public class AchatService(ErpDbContext db, AccesDepots acces, StockService stock
                         : $"{lc.Designation} : {recu:0.###} reçu(s) pour un reliquat de {reste:0.###} (commandé {lc.Quantite:0.###}, déjà reçu {lc.QuantiteRecue:0.###}). Réduisez la quantité ; le reste peut faire l'objet d'une autre réception.");
             }
 
+        // Réception hors commande : article achetable seulement (une ligne de commande a déjà été contrôlée à la commande)
+        var horsCommande = s.Lignes.Where(x => x.Quantite > 0 && x.LigneBonCommandeId == null).Select(x => x.ArticleId).Distinct().ToList();
+        if (await db.Articles.Where(a => horsCommande.Contains(a.Id) && a.Usage == UsageArticle.Vente).Select(a => a.Code).FirstOrDefaultAsync() is { } venteSeule)
+            throw new ErreurMetier($"{venteSeule} est un article de vente seulement : il ne peut pas être acheté.");
         foreach (var l in s.Lignes.Where(x => x.Quantite > 0))
         {
             LigneBonCommande? lbc = null;

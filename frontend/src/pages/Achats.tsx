@@ -118,7 +118,7 @@ export function CommandeForm({ demandes = false }: { demandes?: boolean }) {
               </tr>
             ))}
             <tr className="ajout"><td colSpan={7}>
-              <ArticlePicker vue="achat" stockable label="" placeholder="+ Ajouter un article…" onChange={async (a) => {
+              <ArticlePicker vue="achat" usage="achat" stockable label="" placeholder="+ Ajouter un article…" onChange={async (a) => {
                 const p = await prixAchat(a.id, bc.fournisseurId);
                 setBc((x: any) => ({ ...x, lignes: [...x.lignes,
                   { articleId: a.id, code: a.code, designation: a.designation, quantite: 1, prixUnitaireHt: p.prixUnitaireHt, remisePct: p.remisePct, source: p.source }] }));
@@ -491,7 +491,7 @@ export function ReceptionForm() {
               </tr>
             ))}
             {(!r.bonCommandeId || r.remplaceId) && <tr className="ajout"><td colSpan={7}>
-              <ArticlePicker vue="achat" stockable label="" placeholder="+ Ajouter un article reçu…" onChange={async (a) => {
+              <ArticlePicker vue="achat" usage="achat" stockable label="" placeholder="+ Ajouter un article reçu…" onChange={async (a) => {
                 // Article jamais stocké dans les dépôts de l'utilisateur : lu quand même pour une réception (vue « achat »)
                 let full: any, p: any;
                 try { full = (await api.get(`/articles/${a.id}?vue=achat`)).article; p = await prixAchat(a.id, r.fournisseurId); setErr(null); }

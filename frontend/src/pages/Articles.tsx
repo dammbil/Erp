@@ -1,7 +1,7 @@
 import { locale } from "../i18n";
 import EtiquettesModal from "../components/EtiquettesModal";
 import { usePeut } from "../App";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import LienPiece from "../components/LienPiece";
 import { api, qs } from "../api";
@@ -61,7 +61,9 @@ export default function ArticlesList() {
             <tr key={a.id} className={a.actif ? "" : "inactif"}>
               {etiq && <td>{!a.estModele && <input type="checkbox" checked={!!choix[a.id]} onChange={(e) => { const n = { ...choix }; if (e.target.checked) n[a.id] = a; else delete n[a.id]; setChoix(n); }} />}</td>}
               <td><Link to={`/articles/${a.id}`}>{a.code}</Link></td>
-              <td>{a.designation} {a.estModele && <Badge statut="Valide" libelle={`${a.nbVariantes} variante(s)`} />}{a.type === "Prestation" && <Badge statut="Brouillon" libelle="Prestation" />}</td>
+              <td><span className="article-cellule">{a.aImage ? <img className="vignette-article" src={`/api/articles/${a.id}/image`} alt="" loading="lazy" /> : null}
+                <span>{a.designation} {a.estModele && <Badge statut="Valide" libelle={`${a.nbVariantes} variante(s)`} />}{a.type === "Prestation" && <Badge statut="Brouillon" libelle="Prestation" />}
+                {a.usage && a.usage !== "AchatVente" && <Badge statut="Brouillon" libelle={USAGES[a.usage as keyof typeof USAGES]} />}</span></span></td>
               <td>{a.famille}</td>
               <td>{a.suivi !== "Aucun" ? SUIVIS[a.suivi] : ""}{a.gereExpiration ? " + DLC" : ""}</td>
               <td className="num">{a.gereStock ? money(a.coutMoyen || a.prixAchatHt) : ""}</td>
@@ -78,7 +80,7 @@ export default function ArticlesList() {
 }
 
 const nouvelArticle = (l: any) => ({
-  id: 0, code: "", designation: "", type: "Article", actif: true, gereStock: true, suivi: "Aucun", gereExpiration: false,
+  id: 0, code: "", designation: "", type: "Article", usage: "AchatVente", image: null, actif: true, gereStock: true, suivi: "Aucun", gereExpiration: false,
   delaiAlerteExpirationJours: 30, valorisation: "Cmup", modePrix: "Fixe", prixVenteHt: 0, prixAchatHt: 0, tauxMarge: 0,
   prixVenteMinHt: 0, stockMin: 0, stockMax: 0, delaiApproJours: 0, quantiteMinCommande: 0, multipleCommande: 0,
   louable: false, uniteLocation: "Jour", prixLocationJour: 0, prixLocationSemaine: 0, prixLocationMois: 0, cautionLocation: 0,
@@ -168,6 +170,9 @@ export function ArticleForm() {
           <Field label="Type">
             <select {...b.select("type", false)}><option value="Article">Article</option><option value="Prestation">Prestation de service</option></select>
           </Field>
+          <Field label="Usage" aide={a.usage === "Achat" ? "Absent des ventes, du point de vente et de la restauration" : a.usage === "Vente" ? "Absent des achats et des propositions de réapprovisionnement" : undefined}>
+            <select {...b.select("usage", false)}>{Object.entries(USAGES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
+          </Field>
           <Field label="Code-barres (EAN)"><input {...b.text("codeBarre")} /></Field>
           <Field label="Marque"><input {...b.text("marque")} /></Field>
           <Field label="Désignation *" large><input {...b.text("designation")} /></Field>
@@ -180,6 +185,7 @@ export function ArticleForm() {
           <Field label="TVA"><select {...b.select("tauxTvaId")}><Options items={l.tva} vide={false} /></select></Field>
           <Field label="Référence fournisseur"><input {...b.text("referenceFournisseur")} /></Field>
           <Field label="Description" large><textarea {...b.text("description")} /></Field>
+          <ImageArticle image={a.image} modele={!a.image && a.modeleId ? a.modeleId : null} onChange={(image) => setA({ ...a, image })} onErreur={setErr} />
           <div className="field checks"><span>État</span><label><input {...b.check("actif")} /> Actif</label></div>
         </div>
       )}
@@ -558,6 +564,49 @@ export function MouvementsArticle({ articleId }: { articleId: number }) {
           ))}
         </tbody>
       </table>
+    </div>
+  );
+}
+
+const USAGES = { AchatVente: "Achat et vente", Vente: "Vente seulement", Achat: "Achat seulement" };
+
+/** Réduit l'image choisie (600 px au plus, WebP) avant de l'enregistrer dans la fiche. */
+function reduireImage(fichier: File): Promise<string> {
+  return new Promise((ok, ko) => {
+    const url = URL.createObjectURL(fichier);
+    const img = new Image();
+    img.onload = () => {
+      const k = Math.min(1, 600 / Math.max(img.width, img.height));
+      const c = document.createElement("canvas");
+      c.width = Math.max(1, Math.round(img.width * k)); c.height = Math.max(1, Math.round(img.height * k));
+      c.getContext("2d")!.drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url);
+      ok(c.toDataURL("image/webp", 0.85));
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); ko(new Error("Ce fichier n'est pas une image lisible.")); };
+    img.src = url;
+  });
+}
+
+function ImageArticle({ image, modele, onChange, onErreur }: { image: string | null; modele: number | null; onChange: (v: string | null) => void; onErreur: (m: string | null) => void }) {
+  const fichier = useRef<HTMLInputElement>(null);
+  const apercu = image ?? (modele ? `/api/articles/${modele}/image` : null);
+  return (
+    <div className="field large image-article">
+      <span>Image</span>
+      <div className="image-article-corps">
+        {apercu ? <img src={apercu} alt="" onError={(e) => { (e.target as HTMLImageElement).style.visibility = "hidden"; }} /> : <div className="image-article-vide">Aucune image</div>}
+        <div className="image-article-actions">
+          <input ref={fichier} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={async (e) => {
+            const f = e.target.files?.[0]; e.target.value = "";
+            if (!f) return;
+            try { onErreur(null); onChange(await reduireImage(f)); } catch (ex: any) { onErreur(ex.message); }
+          }} />
+          <button type="button" className="btn" onClick={() => fichier.current?.click()}>{image ? "Changer l'image" : "Choisir une image"}</button>
+          {image && <button type="button" className="btn lien" onClick={() => onChange(null)}>Retirer l'image</button>}
+          {!image && modele ? <span className="aide">Image du modèle</span> : <span className="aide">PNG, JPEG ou WebP, réduite à 600 px. Enregistrez la fiche pour la conserver.</span>}
+        </div>
+      </div>
     </div>
   );
 }

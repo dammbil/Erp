@@ -204,7 +204,7 @@ export function DocumentForm() {
             {doc.lignes.map((x: any, i: number) => (
               <tr key={i}>
                 <td>
-                  <ArticlePicker label={x.codeArticle ?? ""} placeholder="(ligne libre)" depotId={sansDepot(doc.type) ? undefined : doc.depotId} onChange={(a) => choisirArticle(i, a)} />
+                  <ArticlePicker usage={doc.type === "Avoir" ? undefined : "vente"} label={x.codeArticle ?? ""} placeholder="(ligne libre)" depotId={sansDepot(doc.type) ? undefined : doc.depotId} onChange={(a) => choisirArticle(i, a)} />
                   {x.coutEstime > 0 && <small className={x.margeEstimee < 0 ? "rouge" : "aide"}>coût {money(x.coutEstime)} · marge {x.margeEstimee} %</small>}
                 </td>
                 <td>

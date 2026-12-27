@@ -30,6 +30,7 @@ try
             await IntegrationChecks.Run(suite, api, upgraded: baseline != null);
             if (baseline == null) await SecuriteChecks.Run(suite, api);
             if (baseline == null) await InventairesChecks.Run(suite, api);
+            if (baseline == null) await ArticlesUsageChecks.Run(suite, api);
         }
     }
 }

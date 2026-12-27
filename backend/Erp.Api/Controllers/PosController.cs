@@ -35,7 +35,7 @@ public class PosController(ErpDbContext db, PosService service, CaisseService ca
                 .Select(m => new { m.Id, m.Code, m.Libelle, m.Especes, m.Cheque, m.Carte, m.NecessiteReference }).ToListAsync(),
             Banques = await db.Banques.AsNoTracking().OrderBy(b => b.Nom).Select(b => new { b.Id, b.Nom }).ToListAsync(),
             ComptesBanque = await db.ComptesBanque.AsNoTracking().Where(c => c.Actif).OrderBy(c => c.Code).Select(c => new { c.Id, c.Code, c.Libelle }).ToListAsync(),
-            Familles = await db.Familles.AsNoTracking().Where(f => f.Actif && db.Articles.Any(a => a.FamilleId == f.Id && a.Actif && !a.EstModele))
+            Familles = await db.Familles.AsNoTracking().Where(f => f.Actif && db.Articles.Any(a => a.FamilleId == f.Id && a.Actif && !a.EstModele && a.Usage != UsageArticle.Achat))
                 .OrderBy(f => f.Libelle).Select(f => new { f.Id, f.Libelle }).ToListAsync(),
         };
     }
@@ -46,7 +46,7 @@ public class PosController(ErpDbContext db, PosService service, CaisseService ca
     {
         var p = await service.VerifierActif();
         var depot = await service.Depot(p, depotId);
-        var r = db.Articles.AsNoTracking().Where(a => a.Actif && !a.EstModele);
+        var r = db.Articles.AsNoTracking().Where(a => a.Actif && !a.EstModele && a.Usage != UsageArticle.Achat);
         if (!string.IsNullOrWhiteSpace(code)) { var c = code.Trim(); r = r.Where(a => a.CodeBarre == c || a.Code == c); }
         else if (!string.IsNullOrWhiteSpace(q))
         {

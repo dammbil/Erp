@@ -5,8 +5,10 @@ import Suggestions from "./Suggestions";
 /** Recherche d'article (code, désignation, code-barres) — par défaut les articles vendables/stockables (variantes incluses, modèles exclus). */
 const TAILLE = 30;
 
-export default function ArticlePicker({ label, onChange, vue = "vente", depotId, stockable, placeholder, louable }: {
+export default function ArticlePicker({ label, onChange, vue = "vente", depotId, stockable, placeholder, louable, usage }: {
   label?: string; onChange: (a: any) => void; vue?: string; depotId?: number | null; stockable?: boolean; placeholder?: string; louable?: boolean;
+  /** Circuit : « vente » écarte les articles d'achat seulement, « achat » ceux de vente seulement. */
+  usage?: "vente" | "achat";
 }) {
   const [q, setQ] = useState(label ?? "");
   const [items, setItems] = useState<any[]>([]);
@@ -27,7 +29,7 @@ export default function ArticlePicker({ label, onChange, vue = "vente", depotId,
     window.clearTimeout(timer.current);
     timer.current = window.setTimeout(async () => {
       try {
-        const r = await api.get(`/articles${qs({ q: v, vue, actif: true, taille: TAILLE, depotId, louable, stockable: stockable || undefined })}`);
+        const r = await api.get(`/articles${qs({ q: v, vue, actif: true, taille: TAILLE, depotId, louable, stockable: stockable || undefined, usage })}`);
         // Filtre « stockable » appliqué par le serveur (avant la pagination) ; contrôle conservé si le serveur est plus ancien
         setItems(r.items.filter((a: any) => !stockable || (a.gereStock && a.type === "Article")));
         setTotal(r.total ?? r.items.length); setEtat("");

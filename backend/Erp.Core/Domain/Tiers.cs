@@ -99,6 +99,9 @@ public class CompteBancaire : Entity
 
 public enum TypeArticle { Article, Prestation }
 
+/// <summary>Circuits où l'article peut être utilisé.</summary>
+public enum UsageArticle { AchatVente, Vente, Achat }
+
 public class Article : Entity
 {
     public string Code { get; set; } = "";
@@ -138,6 +141,12 @@ public class Article : Entity
     public ModeValorisation Valorisation { get; set; } = ModeValorisation.Cmup;
     public ModePrixVente ModePrix { get; set; } = ModePrixVente.Fixe;
     public decimal PrixVenteHt { get; set; }
+    /// <summary>Usage : acheté et vendu (défaut), vendu seulement (pas dans les achats) ou acheté seulement (pas dans les ventes, le POS ni la restauration).</summary>
+    public UsageArticle Usage { get; set; } = UsageArticle.AchatVente;
+    public bool Vendable => Usage != UsageArticle.Achat;
+    public bool Achetable => Usage != UsageArticle.Vente;
+    /// <summary>Image de l'article (data URL PNG, JPEG ou WebP, réduite à l'envoi) ; une variante sans image affiche celle de son modèle.</summary>
+    public string? Image { get; set; }
     // Location
     public bool Louable { get; set; }
     public UniteLocation UniteLocation { get; set; } = UniteLocation.Jour;

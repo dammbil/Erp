@@ -115,7 +115,7 @@ export function ContratForm() {
         <tbody>
           {c.lignes.map((x: any, i: number) => (
             <tr key={i}>
-              <td><ArticlePicker label={x.codeArticle ?? ""} louable={x.nonRecuperable ? undefined : true} depotId={c.depotId} onChange={(a) => choisir(i, a)} /></td>
+              <td><ArticlePicker usage="vente" label={x.codeArticle ?? ""} louable={x.nonRecuperable ? undefined : true} depotId={c.depotId} onChange={(a) => choisir(i, a)} /></td>
               <td><textarea rows={1} value={x.designation} onChange={(e) => maj(i, { designation: e.target.value })} /></td>
               <td><input type="number" step="any" min={0} value={x.quantite} onChange={(e) => maj(i, { quantite: Number(e.target.value) })} /></td>
               <td>{x.nonRecuperable ? <small className="aide">vente</small> :
