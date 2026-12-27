@@ -223,7 +223,7 @@ export function ContratCommercialForm() {
             <Field label="Facturation"><select {...b.select("periodicite", false)}>{Object.entries(PERIODICITES_CONTRAT).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></Field>
             {c.periodicite !== "Aucune" && <Field label="Prochaine facturation" aide="Vide : date de prise d'effet"><input type="date" value={c.prochaineFacturation ?? ""} onChange={(e) => setC({ ...c, prochaineFacturation: e.target.value || null })} /></Field>}
             {c.periodicite !== "Aucune" && <Field label="Article facturé" aide="Vide : ligne libre reprenant l'objet">
-              <ArticlePicker label={article || (c.articleId ? `#${c.articleId}` : "")} placeholder="(ligne libre)" onChange={(a) => { setC({ ...c, articleId: a?.id ?? null }); setArticle(a ? `${a.code} — ${a.designation}` : ""); }} /></Field>}
+              <ArticlePicker usage="vente" label={article || (c.articleId ? `#${c.articleId}` : "")} placeholder="(ligne libre)" onChange={(a) => { setC({ ...c, articleId: a?.id ?? null }); setArticle(a ? `${a.code} — ${a.designation}` : ""); }} /></Field>}
           </>}
           <Field label="Délai de paiement (jours)"><input type="number" min={0} {...b.text("delaiPaiementJours")} /></Field>
         </div>

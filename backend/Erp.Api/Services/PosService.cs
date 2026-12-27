@@ -137,6 +137,7 @@ public class PosService(ErpDbContext db, SequenceService sequences, StockService
         foreach (var l in lignes)
         {
             if (!articles.TryGetValue(l.ArticleId, out var a) || !a.Actif || a.EstModele) throw new ErreurMetier("Article introuvable ou inactif.");
+            if (!a.Vendable) throw new ErreurMetier($"{a.Code} est un article d'achat seulement : il ne peut pas être vendu.");
             var figee = figees?[ordre];
             if (figee != null && (figee.ArticleId != l.ArticleId || figee.Quantite != l.Quantite || figee.PrixUnitaireTtc != l.PrixUnitaireTtc || l.RemisePct != 0 || l.NumerosSerie != null))
                 throw new ErreurMetier("Les lignes de la commande sont figées.");

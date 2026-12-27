@@ -345,7 +345,7 @@ function PrixSpecifiques({ tierId }: { tierId: number }) {
             </tr>
           ))}
           <tr className="ajout">
-            <td><ArticlePicker key={cle} placeholder="Rechercher un article ou une prestation (code, désignation, code-barres)…"
+            <td><ArticlePicker usage="vente" key={cle} placeholder="Rechercher un article ou une prestation (code, désignation, code-barres)…"
               onChange={(a) => { setChoix(a); setN({ ...n, articleId: a.id }); setErr(null); }} /></td>
             <td className="num doux">{choix ? money(choix.prixVenteHt) : ""}</td>
             <td><input type="number" step="any" value={n.prixHt ?? ""} placeholder="catalogue" onChange={(e) => setN({ ...n, prixHt: e.target.value === "" ? null : Number(e.target.value) })} /></td>

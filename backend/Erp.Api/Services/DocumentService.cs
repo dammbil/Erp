@@ -67,6 +67,9 @@ public class DocumentService(ErpDbContext db, SequenceService sequences, TierSer
         var tvas = await db.TauxTva.ToDictionaryAsync(t => t.Id);
         var artIds = s.Lignes.Where(l => l.ArticleId != null).Select(l => l.ArticleId!.Value).Distinct().ToList();
         var arts = await db.Articles.AsNoTracking().Where(a => artIds.Contains(a.Id)).ToDictionaryAsync(a => a.Id);
+        // Avoir : retour d'un article déjà vendu, accepté même s'il est passé depuis en « achat seulement »
+        if (s.Type != TypeDocument.Avoir && arts.Values.FirstOrDefault(a => !a.Vendable) is { } achatSeul)
+            throw new ErreurMetier($"{achatSeul.Code} est un article d'achat seulement : il ne peut pas être vendu.");
         db.LignesDocument.RemoveRange(doc.Lignes);
         doc.Lignes = s.Lignes.Select((l, i) => new LigneDocument
         {

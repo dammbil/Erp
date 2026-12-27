@@ -62,6 +62,9 @@ public class FactureAchatService(ErpDbContext db, SequenceService sequences, Acc
         var tvas = await db.TauxTva.AsNoTracking().ToDictionaryAsync(t => t.Id);
         var artIds = s.Lignes.Where(l => l.ArticleId != null).Select(l => l.ArticleId!.Value).ToList();
         var arts = await db.Articles.AsNoTracking().Include(a => a.TauxTva).Where(a => artIds.Contains(a.Id)).ToDictionaryAsync(a => a.Id);
+        // Avoir fournisseur : retour d'un article déjà acheté, accepté même s'il est passé depuis en « vente seulement »
+        if (!s.EstAvoir && arts.Values.FirstOrDefault(a => !a.Achetable) is { } venteSeule)
+            throw new ErreurMetier($"{venteSeule.Code} est un article de vente seulement : il ne peut pas être acheté.");
 
         db.LignesFactureAchat.RemoveRange(f.Lignes);
         f.Lignes = s.Lignes.Where(l => !string.IsNullOrWhiteSpace(l.Designation) && l.Quantite != 0).Select((l, i) =>

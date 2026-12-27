@@ -7879,5 +7879,22 @@
   "La mainlevée se date entre l'émission et aujourd'hui.": "The release is dated between the issue date and today.",
   "brouillon": "draft",
   "Un inventaire validé ne peut pas être supprimé : ses écarts sont passés en mouvements de stock.": "A validated inventory cannot be deleted: its differences have been posted as stock movements.",
-  "Supprimer l'inventaire {0} et ses {1} lignes de comptage ? Cette action est définitive.": "Delete inventory {0} and its {1} count lines? This cannot be undone."
+  "Supprimer l'inventaire {0} et ses {1} lignes de comptage ? Cette action est définitive.": "Delete inventory {0} and its {1} count lines? This cannot be undone.",
+  "Achat et vente": "Purchase and sale",
+  "Vente seulement": "Sale only",
+  "Achat seulement": "Purchase only",
+  "Absent des ventes, du point de vente et de la restauration": "Not offered in sales, point of sale or restaurant",
+  "Absent des achats et des propositions de réapprovisionnement": "Not offered in purchasing or replenishment proposals",
+  "Image": "Image",
+  "Aucune image": "No image",
+  "Choisir une image": "Choose an image",
+  "Changer l'image": "Change image",
+  "Image du modèle": "Template image",
+  "PNG, JPEG ou WebP, réduite à 600 px. Enregistrez la fiche pour la conserver.": "PNG, JPEG or WebP, reduced to 600 px. Save the item to keep it.",
+  "Ce fichier n'est pas une image lisible.": "This file is not a readable image.",
+  "Usage de l'article inconnu.": "Unknown item usage.",
+  "Image invalide : choisissez un fichier PNG, JPEG ou WebP.": "Invalid image: choose a PNG, JPEG or WebP file.",
+  "Image trop volumineuse (1 Mo maximum).": "Image too large (1 MB maximum).",
+  "{0} est un article d'achat seulement : il ne peut pas être vendu.": "{0} is a purchase-only item: it cannot be sold.",
+  "{0} est un article de vente seulement : il ne peut pas être acheté.": "{0} is a sale-only item: it cannot be purchased."
 }

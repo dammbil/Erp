@@ -121,7 +121,7 @@ public class RestaurationService(ErpDbContext db, AccesDepots acces, Droits droi
         var depots = await (await acces.FiltrerDepots(db.Depots.AsNoTracking())).Where(d => d.Actif && !d.Virtuel)
             .OrderBy(d => d.Code).Select(d => new { d.Id, d.Code, d.Libelle }).ToListAsync();
         var articles = salle ? await (await acces.FiltrerArticles(db.Articles.AsNoTracking().Include(a => a.TauxTva)))
-            .Where(a => a.Actif && !a.EstModele && a.Suivi != TypeSuivi.Serie).OrderBy(a => a.Designation).ToListAsync() : [];
+            .Where(a => a.Actif && !a.EstModele && a.Suivi != TypeSuivi.Serie && a.Usage != UsageArticle.Achat).OrderBy(a => a.Designation).ToListAsync() : [];
         var articleIds = articles.Select(a => a.Id).ToList();
         return new
         {
@@ -187,6 +187,7 @@ public class RestaurationService(ErpDbContext db, AccesDepots acces, Droits droi
         var article = await (await acces.FiltrerArticles(db.Articles.AsNoTracking().Include(a => a.TauxTva)))
             .FirstOrDefaultAsync(a => a.Id == s.ArticleId && a.Actif && !a.EstModele) ?? throw new ErreurMetier("Article introuvable dans votre périmètre.");
         if (article.Suivi == TypeSuivi.Serie) throw new ErreurMetier("Les articles suivis par numéro de série se vendent directement au POS.");
+        if (!article.Vendable) throw new ErreurMetier($"{article.Code} est un article d'achat seulement : il ne peut pas être vendu.");
         if (s.NomenclatureId != null && (!p.FabricationActive || !await db.Nomenclatures.AnyAsync(n => n.Id == s.NomenclatureId && n.ArticleId == s.ArticleId && n.Actif)))
             throw new ErreurMetier("Choisissez une nomenclature active de cet article (module Fabrication actif).");
         await using var tx = await db.Database.BeginTransactionAsync();

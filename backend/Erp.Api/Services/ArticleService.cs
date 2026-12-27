@@ -29,6 +29,8 @@ public class ArticleService(ErpDbContext db, SequenceService sequences)
         if (a.Valorisation == ModeValorisation.PrixLot && a.Suivi == TypeSuivi.Aucun)
             throw new ErreurMetier("La valorisation « coût du lot » nécessite un suivi par lot ou par n° de série.");
         if (a.StockMax > 0 && a.StockMin > a.StockMax) throw new ErreurMetier("Le stock minimum dépasse le stock maximum.");
+        if (!Enum.IsDefined(a.Usage)) throw new ErreurMetier("Usage de l'article inconnu.");
+        a.Image = ImageArticle.Valider(a.Image);
         if (existant != null && (existant.Suivi != a.Suivi || existant.GereStock != a.GereStock)
             && await db.Mouvements.AnyAsync(m => m.ArticleId == a.Id))
             throw new ErreurMetier("Le mode de suivi (lot / série / stock) ne peut plus être changé : l'article a des mouvements de stock.");
@@ -156,7 +158,7 @@ public class ArticleService(ErpDbContext db, SequenceService sequences)
         v.PrixVenteHt = m.PrixVenteHt; v.PrixAchatHt = m.PrixAchatHt; v.TauxMarge = m.TauxMarge; v.PrixVenteMinHt = m.PrixVenteMinHt;
         v.FournisseurPrincipalId = m.FournisseurPrincipalId; v.DelaiApproJours = m.DelaiApproJours;
         v.QuantiteMinCommande = m.QuantiteMinCommande; v.MultipleCommande = m.MultipleCommande;
-        v.StockMin = m.StockMin; v.StockMax = m.StockMax;
+        v.StockMin = m.StockMin; v.StockMax = m.StockMax; v.Usage = m.Usage;
         if (v.CoutMoyen == 0) v.CoutMoyen = m.PrixAchatHt;
     }
 
@@ -173,5 +175,29 @@ public class ArticleService(ErpDbContext db, SequenceService sequences)
         }
         await db.SaveChangesAsync();
         return vars.Count;
+    }
+}
+
+/// <summary>Image d'article : data URL PNG, JPEG ou WebP (réduite par l'écran avant l'envoi), 1 Mo au plus une fois décodée.</summary>
+public static class ImageArticle
+{
+    public const int TailleMax = 1_000_000;
+    static readonly string[] Types = ["image/png", "image/jpeg", "image/webp"];
+
+    public static string? Valider(string? image)
+    {
+        if (string.IsNullOrWhiteSpace(image)) return null;
+        if (Lire(image) is not { } img) throw new ErreurMetier("Image invalide : choisissez un fichier PNG, JPEG ou WebP.");
+        if (img.Octets.Length > TailleMax) throw new ErreurMetier("Image trop volumineuse (1 Mo maximum).");
+        return image;
+    }
+
+    /// <summary>Type et contenu d'une data URL d'image, ou null si elle n'est pas valide.</summary>
+    public static (string Type, byte[] Octets)? Lire(string image)
+    {
+        var m = System.Text.RegularExpressions.Regex.Match(image, @"^data:(image/[a-z]+);base64,([A-Za-z0-9+/=\s]+)$");
+        if (!m.Success || !Types.Contains(m.Groups[1].Value)) return null;
+        try { return (m.Groups[1].Value, Convert.FromBase64String(m.Groups[2].Value)); }
+        catch (FormatException) { return null; }
     }
 }

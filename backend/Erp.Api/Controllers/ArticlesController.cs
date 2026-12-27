@@ -26,7 +26,8 @@ public class ArticlesController(ErpDbContext db, ArticleService service, AccesDe
     /// <param name="vue">« catalogue » (modèles + articles simples, défaut), « vente » (articles vendables : simples + variantes), « tout »</param>
     [LectureLibre, HttpGet]
     public async Task<object> Liste(string? q, TypeArticle? type, bool? actif, int? familleId, TypeSuivi? suivi, int? depotId,
-        string vue = "catalogue", int? modeleId = null, int page = 1, int taille = 200, bool? louable = null, bool? stockable = null)
+        string vue = "catalogue", int? modeleId = null, int page = 1, int taille = 200, bool? louable = null, bool? stockable = null,
+        string? usage = null)
     {
         // Achats et demandes de transfert : tout le catalogue (un article jamais stocké dans les dépôts de l'utilisateur doit pouvoir être commandé)
         var r = vue == "achat" ? db.Articles.AsNoTracking() : await acces.FiltrerArticles(db.Articles.AsNoTracking());
@@ -42,6 +43,9 @@ public class ArticlesController(ErpDbContext db, ArticleService service, AccesDe
         if (louable != null) r = r.Where(a => a.Louable == louable);
         // Articles gérés en stock (réceptions, bons, transferts) : filtré ici et non après la page, sinon la liste paraît vide ou réduite
         if (stockable == true) r = r.Where(a => a.GereStock && a.Type == TypeArticle.Article);
+        // Circuit de la recherche : un article « achat seulement » n'est pas proposé dans les ventes, un « vente seulement » pas dans les achats
+        if (usage == "vente") r = r.Where(a => a.Usage != UsageArticle.Achat);
+        else if (usage == "achat") r = r.Where(a => a.Usage != UsageArticle.Vente);
         if (familleId != null)
         {
             var f = await FamilleEtSousFamilles(familleId.Value);
@@ -57,7 +61,8 @@ public class ArticlesController(ErpDbContext db, ArticleService service, AccesDe
         {
             a.Id, a.Code, a.Designation, a.Type, a.CodeBarre, a.EstModele, a.ModeleId, a.Suivi, a.GereExpiration, a.GereStock,
             a.PrixVenteHt, a.PrixAchatHt, a.CoutMoyen, a.DernierPrixAchat, a.TauxMarge, a.ModePrix, a.Valorisation, a.Actif,
-            a.StockMin, a.StockMax, a.TauxTvaId, a.UniteId,
+            a.StockMin, a.StockMax, a.TauxTvaId, a.UniteId, a.Usage,
+            AImage = a.Image != null || (a.ModeleId != null && a.Modele!.Image != null),
             a.Louable, a.UniteLocation, a.PrixLocationJour, a.PrixLocationSemaine, a.PrixLocationMois, a.CautionLocation,
             Famille = a.Famille != null ? a.Famille.Libelle : null,
             Unite = a.Unite != null ? a.Unite.Code : null,
@@ -68,6 +73,17 @@ public class ArticlesController(ErpDbContext db, ArticleService service, AccesDe
                 .Sum(s => (decimal?)s.Quantite) ?? 0
         }).ToListAsync();
         return new { total, items };
+    }
+
+    /// <summary>Image de l'article (celle du modèle pour une variante qui n'en a pas) ; 404 sans image.</summary>
+    [LectureLibre, HttpGet("{id:int}/image")]
+    public async Task<IActionResult> Image(int id)
+    {
+        var img = await db.Articles.AsNoTracking().Where(a => a.Id == id)
+            .Select(a => a.Image ?? (a.Modele != null ? a.Modele.Image : null)).FirstOrDefaultAsync();
+        if (img == null || ImageArticle.Lire(img) is not { } r) return NotFound();
+        Response.Headers.CacheControl = "private, no-cache";
+        return File(r.Octets, r.Type, entityTag: new Microsoft.Net.Http.Headers.EntityTagHeaderValue("\"" + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(r.Octets), 0, 8) + "\""), lastModified: null);
     }
 
     [HttpGet("{id:int}")]
