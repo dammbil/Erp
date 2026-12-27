@@ -29,7 +29,8 @@ public class BonsStockController(ErpDbContext db, BonStockService service, Acces
     }
 
     [HttpGet]
-    public async Task<object> Liste(TypeBonStock? type, StatutBonStock? statut, int? depotId, int? tierId, string? q, bool? nonFactures)
+    public async Task<object> Liste(TypeBonStock? type, StatutBonStock? statut, int? depotId, int? tierId, string? q, bool? nonFactures,
+        DateOnly? du = null, DateOnly? au = null, string? numero = null)
     {
         var autorises = await acces.Depots();
         var r = db.BonsStock.AsNoTracking().Where(b => autorises == null || autorises.Contains(b.DepotId)
@@ -47,9 +48,12 @@ public class BonsStockController(ErpDbContext db, BonStockService service, Acces
         if (depotId != null) r = r.Where(b => b.DepotId == depotId || b.DepotCibleId == depotId || b.Lignes.Any(l => l.DepotId == depotId));
         if (tierId != null) r = r.Where(b => b.TierId == tierId);
         if (nonFactures == true) r = r.Where(b => b.FactureId == null);
+        if (du != null) r = r.Where(b => b.Date >= du);
+        if (au != null) r = r.Where(b => b.Date <= au);
+        if (!string.IsNullOrWhiteSpace(numero)) { var n = numero.Trim().ToLower(); r = r.Where(b => (b.Numero ?? "").ToLower().Contains(n)); }
         if (!string.IsNullOrWhiteSpace(q))
         {
-            var s = q.ToLower();
+            var s = q.Trim().ToLower();
             r = r.Where(b => (b.Numero ?? "").ToLower().Contains(s) || (b.Reference ?? "").ToLower().Contains(s) || (b.Motif ?? "").ToLower().Contains(s)
                 || (b.Tier != null && b.Tier.RaisonSociale.ToLower().Contains(s)));
         }

@@ -26,7 +26,9 @@ public class DocumentsController(ErpDbContext db, DocumentService service, Efact
 
     [HttpGet]
     public async Task<object> Liste(TypeDocument? type, StatutDocument? statut, int? tierId, string? q,
-        DateOnly? du, DateOnly? au, bool? nonSoldees, int page = 1, int taille = 50)
+        DateOnly? du, DateOnly? au, bool? nonSoldees, int page = 1, int taille = 50,
+        string? numero = null, int? depotId = null, decimal? montantMin = null, decimal? montantMax = null,
+        DateOnly? echeanceDu = null, DateOnly? echeanceAu = null, bool? enRetard = null)
     {
         var r = db.Documents.AsNoTracking();
         if (type != null) await droits.Exiger(ModuleDe(type.Value), ActionDroit.Lire);
@@ -45,11 +47,22 @@ public class DocumentsController(ErpDbContext db, DocumentService service, Efact
         if (du != null) r = r.Where(d => d.Date >= du);
         if (au != null) r = r.Where(d => d.Date <= au);
         if (nonSoldees == true) r = r.Where(d => d.Statut == StatutDocument.Valide || d.Statut == StatutDocument.PayePartiel);
+        if (!string.IsNullOrWhiteSpace(numero)) { var n = numero.Trim().ToLower(); r = r.Where(d => (d.Numero ?? "").ToLower().Contains(n)); }
+        if (depotId != null) r = r.Where(d => d.DepotId == depotId);
+        if (montantMin != null) r = r.Where(d => d.TotalTtc >= montantMin);
+        if (montantMax != null) r = r.Where(d => d.TotalTtc <= montantMax);
+        if (echeanceDu != null) r = r.Where(d => d.DateEcheance >= echeanceDu);
+        if (echeanceAu != null) r = r.Where(d => d.DateEcheance <= echeanceAu);
+        if (enRetard == true)
+        {
+            var aujourdhui = DateOnly.FromDateTime(DateTime.Today);
+            r = r.Where(d => (d.Statut == StatutDocument.Valide || d.Statut == StatutDocument.PayePartiel) && d.DateEcheance < aujourdhui);
+        }
         if (!string.IsNullOrWhiteSpace(q))
         {
             var s = q.Trim().ToLower();
-            r = r.Where(d => (d.Numero ?? "").ToLower().Contains(s) || d.Tier!.RaisonSociale.ToLower().Contains(s)
-                             || (d.Objet ?? "").ToLower().Contains(s));
+            r = r.Where(d => (d.Numero ?? "").ToLower().Contains(s) || d.Tier!.RaisonSociale.ToLower().Contains(s) || d.Tier!.Code.ToLower().Contains(s)
+                             || (d.Objet ?? "").ToLower().Contains(s) || (d.ReferenceClient ?? "").ToLower().Contains(s));
         }
         var total = await r.CountAsync();
         var totaux = new { ht = await r.SumAsync(d => d.TotalHt), ttc = await r.SumAsync(d => d.TotalTtc) };

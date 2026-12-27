@@ -1,3 +1,4 @@
+import BarreFiltres, { ChampFiltre, parametres, useFiltres } from "../components/BarreFiltres";
 import { BoutonMessage } from "../components/EnvoiMessage";
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
@@ -9,18 +10,24 @@ import { addDays, date, money, r3, today } from "../format";
 import { Erreur, Field, Options, PageHeader, Pagination, action, bind, useListes, useLoad } from "../ui";
 
 export function ReglementsList() {
-  const [f, setF] = useState<any>({ q: "", du: "", au: "" });
+  const [f, setF] = useFiltres();
+  const l = useListes();
   const [page, setPage] = useState(1);
-  const { data, error, reload } = useLoad(`/reglements${qs({ ...f, page })}`);
+  useEffect(() => setPage(1), [f]);
+  const { data, error, reload } = useLoad(`/reglements${qs({ ...parametres(f), page })}`);
   const [err, setErr] = useState<string | null>(null);
-  const b = bind(f, setF);
+  const champs: ChampFiltre[] = [
+    { type: "texte", cle: "numero", label: "N° de règlement" },
+    { type: "tiers", cle: "tierId", label: "Client", tiers: "client" },
+    { type: "dates", du: "du", au: "au", label: "Date" },
+    { type: "select", cle: "modePaiementId", label: "Mode", tous: "Tous modes", options: (l?.modesPaiement ?? []).map((m: any) => [String(m.id), m.libelle] as [string, string]) },
+    { type: "montants", min: "montantMin", max: "montantMax", label: "Montant encaissé" },
+    { type: "texte", cle: "q", label: "Recherche", placeholder: "Référence, client, n° de facture…", large: true },
+  ];
   return (
     <>
       <PageHeader titre="Règlements clients"><Link className="btn primaire d-creer" to="/reglements/nouveau">+ Règlement</Link></PageHeader>
-      <div className="filtres">
-        <input placeholder="N°, client, référence…" {...b.text("q")} />
-        <label>Du <input {...b.date("du")} /></label><label>Au <input {...b.date("au")} /></label>
-      </div>
+      <BarreFiltres champs={champs} f={f} setF={setF} />
       <Erreur msg={error ?? err} />
       <table className="table">
         <thead><tr><th>N°</th><th>Date</th><th>Client</th><th>Mode</th><th>Référence</th><th className="num">Encaissé</th><th className="num">Retenue</th><th>Factures</th><th></th></tr></thead>

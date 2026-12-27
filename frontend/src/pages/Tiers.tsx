@@ -1,3 +1,4 @@
+import BarreFiltres, { ChampFiltre, parametres, useFiltres } from "../components/BarreFiltres";
 import { BoutonMessage } from "../components/EnvoiMessage";
 import Icone from "../components/Icone";
 import ArticlePicker from "../components/ArticlePicker";
@@ -23,24 +24,27 @@ export function Roles({ t }: { t: any }) {
 }
 
 export function TiersList() {
-  const [sp, setSp] = useSearchParams();
-  const type = sp.get("type") ?? "";
-  const [q, setQ] = useState("");
+  const [f, setF] = useFiltres();
+  const type = f.type ?? "";
   const [page, setPage] = useState(1);
-  const { data, error } = useLoad(`/tiers${qs({ q, type, page })}`, []);
-  useEffect(() => setPage(1), [type, q]);
+  const { data, error } = useLoad(`/tiers${qs({ ...parametres(f), page })}`, []);
+  useEffect(() => setPage(1), [f]);
+  const champs: ChampFiltre[] = [
+    { type: "texte", cle: "code", label: "Code" },
+    { type: "texte", cle: "q", label: "Recherche", placeholder: "Nom, matricule fiscal, téléphone, e-mail…", large: true },
+    { type: "select", cle: "type", label: "Rôle", tous: "Tous les rôles", options: [["client", "Clients"], ["fournisseur", "Fournisseurs"], ["prospect", "Prospects"], ["multi", "Plusieurs rôles"]] },
+    { type: "texte", cle: "ville", label: "Ville" },
+    { type: "texte", cle: "gouvernorat", label: "Gouvernorat" },
+    { type: "select", cle: "actif", label: "État", tous: "Actifs et inactifs", options: [["true", "Actifs"], ["false", "Inactifs"]] },
+    { type: "case", cle: "bloque", label: "Bloqués" },
+    { type: "case", cle: "soumisRetenue", label: "Soumis à retenue" },
+  ];
   return (
     <>
       <PageHeader titre={TITRES[type] ?? "Tiers"}>
         <Link className="btn primaire d-creer" to={`/tiers/nouveau${type && type !== "multi" ? `?type=${type}` : ""}`}>+ Nouveau</Link>
       </PageHeader>
-      <div className="filtres">
-        <input placeholder="Rechercher (nom, code, matricule fiscal, téléphone)…" value={q} onChange={(e) => setQ(e.target.value)} />
-        <select value={type} onChange={(e) => setSp(e.target.value ? { type: e.target.value } : {})}>
-          <option value="">Tous les rôles</option><option value="client">Clients</option><option value="fournisseur">Fournisseurs</option>
-          <option value="prospect">Prospects</option><option value="multi">Plusieurs rôles</option>
-        </select>
-      </div>
+      <BarreFiltres champs={champs} f={f} setF={setF} />
       <Erreur msg={error} />
       <table className="table">
         <thead><tr><th>Code</th><th>Raison sociale / Nom</th><th>Rôles</th><th>Identifiant</th><th>Ville</th><th>Téléphone</th><th></th></tr></thead>
@@ -139,7 +143,7 @@ export function TierForm() {
         {t.id > 0 && <BoutonMessage objet={t.estProspect && !t.estClient ? "Prospection" : "Libre"} tierId={t.id} tiers={t.raisonSociale} />}
         {t.id > 0 && l?.parametres?.communicationActive && <Link className="btn dm-communication-lire" to={`/communication?tierId=${t.id}`}>Messages</Link>}
         {t.id > 0 && t.estClient && <Link className="btn dm-factures-creer" to={`/documents/factures/nouveau?tierId=${t.id}`}>+ Facture</Link>}
-        {t.id > 0 && t.estFournisseur && <Link className="btn dm-factures-fournisseurs-lire" to={`/achats/factures?fournisseurId=${t.id}`}>Factures fournisseur</Link>}
+        {t.id > 0 && t.estFournisseur && <Link className="btn dm-factures-fournisseurs-lire" to={`/achats/factures?fournisseurId=${t.id}&nonSoldees=true`}>Factures fournisseur</Link>}
         {t.id > 0 && t.estFournisseur && <Link className="btn dm-paiements-fournisseurs-lire" to={`/achats/releve?fournisseurId=${t.id}`}>Relevé fournisseur</Link>}
         {t.id > 0 && t.estFournisseur && <Link className="btn dm-paiements-fournisseurs-creer" to={`/achats/paiements/nouveau?fournisseurId=${t.id}`}>+ Paiement fournisseur</Link>}
         {t.id > 0 && <button className="btn danger d-supprimer" onClick={supprimer}>Supprimer</button>}

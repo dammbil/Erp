@@ -100,13 +100,25 @@ public class RhController(ErpDbContext db, RhService rh, PresenceService presenc
 
     // ------------------------------------------------------------------ Employés
     [HttpGet("employes"), LectureLibre]
-    public async Task<object> Employes(string? q, int? serviceId, int? fonctionId, StatutEmploye? statut, bool tous = false)
+    public async Task<object> Employes(string? q, int? serviceId, int? fonctionId, StatutEmploye? statut, bool tous = false,
+        string? matricule = null, TypeContrat? typeContrat = null, DateOnly? embaucheDu = null, DateOnly? embaucheAu = null,
+        DateOnly? finContratDu = null, DateOnly? finContratAu = null, Sexe? sexe = null, bool? sansContrat = null)
     {
         var r = db.Employes.AsNoTracking().Include(e => e.Service).Include(e => e.Fonction).AsQueryable();
         if (statut != null) r = r.Where(e => e.Statut == statut);
         else if (!tous) r = r.Where(e => e.Statut != StatutEmploye.Sorti);
         if (serviceId != null) r = r.Where(e => e.ServiceId == serviceId);
         if (fonctionId != null) r = r.Where(e => e.FonctionId == fonctionId);
+        if (!string.IsNullOrWhiteSpace(matricule)) { var m = matricule.Trim().ToLower(); r = r.Where(e => e.Matricule.ToLower().Contains(m)); }
+        if (sexe != null) r = r.Where(e => e.Sexe == sexe);
+        if (embaucheDu != null) r = r.Where(e => e.DateEmbauche >= embaucheDu);
+        if (embaucheAu != null) r = r.Where(e => e.DateEmbauche <= embaucheAu);
+        // Contrat actif : type, fin entre deux dates (renouvellements à prévoir), ou employés sans contrat actif
+        var actifs = db.ContratsTravail.Where(c => c.Statut == StatutContrat.Actif);
+        if (typeContrat != null) r = r.Where(e => actifs.Any(c => c.EmployeId == e.Id && c.Type == typeContrat));
+        if (finContratDu != null) r = r.Where(e => actifs.Any(c => c.EmployeId == e.Id && c.DateFin >= finContratDu));
+        if (finContratAu != null) r = r.Where(e => actifs.Any(c => c.EmployeId == e.Id && c.DateFin <= finContratAu));
+        if (sansContrat == true) r = r.Where(e => !actifs.Any(c => c.EmployeId == e.Id));
         if (!string.IsNullOrWhiteSpace(q))
         {
             var t = q.Trim().ToLower();

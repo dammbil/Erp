@@ -16,14 +16,15 @@ public class TiersController(ErpDbContext db, TierService service) : ControllerB
 {
     /// <param name="type">client | fournisseur | prospect</param>
     [LectureLibre, HttpGet]
-    public async Task<object> Liste(string? q, string? type, bool? actif, int page = 1, int taille = 50)
+    public async Task<object> Liste(string? q, string? type, bool? actif, int page = 1, int taille = 50,
+        string? code = null, string? ville = null, string? gouvernorat = null, bool? bloque = null, bool? soumisRetenue = null)
     {
         var r = db.Tiers.AsNoTracking();
         if (!string.IsNullOrWhiteSpace(q))
         {
             var s = q.Trim().ToLower();
-            r = r.Where(t => t.RaisonSociale.ToLower().Contains(s) || t.Code.ToLower().Contains(s)
-                             || (t.MatriculeFiscal ?? "").ToLower().Contains(s) || (t.Telephone ?? "").Contains(s));
+            r = r.Where(t => t.RaisonSociale.ToLower().Contains(s) || t.Code.ToLower().Contains(s) || (t.NomCommercial ?? "").ToLower().Contains(s)
+                             || (t.MatriculeFiscal ?? "").ToLower().Contains(s) || (t.Telephone ?? "").Contains(s) || (t.Email ?? "").ToLower().Contains(s));
         }
         r = type switch
         {
@@ -35,6 +36,11 @@ public class TiersController(ErpDbContext db, TierService service) : ControllerB
             _ => r
         };
         if (actif != null) r = r.Where(t => t.Actif == actif);
+        if (!string.IsNullOrWhiteSpace(code)) { var c = code.Trim().ToLower(); r = r.Where(t => t.Code.ToLower().Contains(c)); }
+        if (!string.IsNullOrWhiteSpace(ville)) { var v = ville.Trim().ToLower(); r = r.Where(t => (t.Ville ?? "").ToLower().Contains(v)); }
+        if (!string.IsNullOrWhiteSpace(gouvernorat)) { var g = gouvernorat.Trim().ToLower(); r = r.Where(t => (t.Gouvernorat ?? "").ToLower().Contains(g)); }
+        if (bloque != null) r = r.Where(t => t.Bloque == bloque);
+        if (soumisRetenue != null) r = r.Where(t => t.SoumisRetenue == soumisRetenue);
         var total = await r.CountAsync();
         var items = await r.OrderBy(t => t.RaisonSociale).Skip((page - 1) * taille).Take(taille)
             .Select(t => new

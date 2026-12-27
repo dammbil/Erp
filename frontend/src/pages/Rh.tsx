@@ -1,3 +1,4 @@
+import BarreFiltres, { ChampFiltre, parametres, useFiltres } from "../components/BarreFiltres";
 import { ReactNode, useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { api, qs } from "../api";
@@ -160,10 +161,23 @@ export function TableauBordRh() {
 
 // ====================================================================== Employés
 export function Employes() {
-  const [f, setF] = useState<any>({ q: "", serviceId: null, statut: "", tous: false });
-  const { data, error } = useLoad<any[]>(`/rh/employes${qs(f)}`, [f.q, f.serviceId, f.statut, f.tous]);
+  const [f, setF] = useFiltres();
+  const { data, error } = useLoad<any[]>(`/rh/employes${qs(parametres(f))}`);
   const nav = useNavigate();
-  const b = bind(f, setF);
+  const ref = useRefRh();
+  const champs: ChampFiltre[] = [
+    { type: "texte", cle: "matricule", label: "Matricule" },
+    { type: "texte", cle: "q", label: "Recherche", placeholder: "Nom, CIN, code pointeuse, téléphone…", large: true },
+    { type: "select", cle: "serviceId", label: "Service", tous: "Tous les services", options: ref.services.map((x: any) => [String(x.id), x.libelle] as [string, string]) },
+    { type: "select", cle: "fonctionId", label: "Fonction", tous: "Toutes les fonctions", options: ref.fonctions.map((x: any) => [String(x.id), x.libelle] as [string, string]) },
+    { type: "select", cle: "statut", label: "Statut", tous: "Actifs et suspendus", options: Object.entries(STATUTS_EMPLOYE) as [string, string][] },
+    { type: "select", cle: "typeContrat", label: "Contrat", tous: "Tous contrats", options: Object.entries(TYPES_CONTRAT) as [string, string][] },
+    { type: "dates", du: "embaucheDu", au: "embaucheAu", label: "Embauche" },
+    { type: "dates", du: "finContratDu", au: "finContratAu", label: "Fin de contrat" },
+    { type: "select", cle: "sexe", label: "Sexe", tous: "Tous", options: [["Homme", "Homme"], ["Femme", "Femme"]] },
+    { type: "case", cle: "tous", label: "Inclure les sortis" },
+    { type: "case", cle: "sansContrat", label: "Sans contrat actif" },
+  ];
   const [choix, setChoix] = useState<Set<number>>(new Set());
   const [badges, setBadges] = useState(false);
   const imprimerBadges = (support: string) => {
@@ -185,12 +199,7 @@ export function Employes() {
         <button className="btn" onClick={exporter}>Exporter (CSV)</button>
         <Link className="btn primaire d-creer" to="/rh/employes/nouveau">+ Employé</Link>
       </PageHeader>
-      <div className="filtres">
-        <input placeholder="Nom, matricule, CIN, code pointeuse, téléphone…" {...b.text("q")} />
-        <ChoixService value={f.serviceId} onChange={(v) => setF({ ...f, serviceId: v })} />
-        <select {...b.text("statut")}><option value="">Actifs et suspendus</option>{Object.entries(STATUTS_EMPLOYE).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
-        <label><input {...b.check("tous")} /> inclure les sortis</label>
-      </div>
+      <BarreFiltres champs={champs} f={f} setF={setF} />
       <Erreur msg={error} />
       <table className="table">
         <thead><tr><th style={{ width: 30 }}><input type="checkbox" checked={!!data?.length && data.every((e) => choix.has(e.id))}
