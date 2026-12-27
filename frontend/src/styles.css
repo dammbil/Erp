@@ -610,3 +610,21 @@ tr.ligne-alerte td { background: #fff4f2; }
 .image-article-corps img, .image-article-vide { width: 120px; height: 120px; object-fit: contain; border-radius: 8px; border: 1px solid var(--bord, #e5e7eb); background: #fff; }
 .image-article-vide { display: flex; align-items: center; justify-content: center; font-size: 12px; color: var(--doux, #6b7280); }
 .image-article-actions { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+
+/* Bandeau de filtres en tête des listes */
+.barre-filtres { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: flex-end; margin-bottom: 14px; padding: 12px 14px;
+  background: var(--carte); border: 1px solid var(--bord); border-radius: var(--rayon); }
+.barre-filtres .filtre { display: flex; flex-direction: column; gap: 4px; min-width: 150px; flex: 0 1 auto; }
+.barre-filtres .filtre > span { font-size: 12px; color: var(--doux); font-weight: 500; }
+.barre-filtres .filtre.large { flex: 1 1 260px; min-width: 220px; }
+.barre-filtres .filtre.tiers { flex: 1 1 240px; min-width: 220px; }
+.barre-filtres .filtre-tiers { display: flex; align-items: center; gap: 4px; }
+.barre-filtres .filtre-tiers > :first-child { flex: 1; }
+.barre-filtres .filtre.plage > div { display: flex; align-items: center; gap: 6px; }
+.barre-filtres .filtre.plage i { color: var(--doux); font-style: normal; }
+.barre-filtres .filtre.plage input[type=date] { width: 150px; }
+.barre-filtres .filtre.plage input[type=number] { width: 100px; }
+.barre-filtres .filtre.case { flex-direction: row; align-items: center; gap: 6px; min-width: 0; padding-bottom: 8px; color: var(--texte); }
+.barre-filtres select { width: auto; min-width: 150px; }
+.barre-filtres .filtre-effacer { padding-bottom: 8px; }
+@media print { .barre-filtres { display: none !important; } }

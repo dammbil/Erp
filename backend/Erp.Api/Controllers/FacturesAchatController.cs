@@ -17,7 +17,8 @@ public record ImputationAvoirAchat(int FactureId, decimal Montant);
 public class FacturesAchatController(ErpDbContext db, FactureAchatService service) : ControllerBase
 {
     [HttpGet("factures")]
-    public async Task<object> Liste(bool? avoirs, StatutFactureAchat? statut, int? fournisseurId, string? q, bool? nonSoldees, DateOnly? du, DateOnly? au)
+    public async Task<object> Liste(bool? avoirs, StatutFactureAchat? statut, int? fournisseurId, string? q, bool? nonSoldees, DateOnly? du, DateOnly? au,
+        string? numero = null, DateOnly? echeanceDu = null, DateOnly? echeanceAu = null, decimal? montantMin = null, decimal? montantMax = null, bool? enRetard = null)
     {
         var r = db.FacturesAchat.AsNoTracking();
         if (avoirs != null) r = r.Where(f => f.EstAvoir == avoirs);
@@ -26,10 +27,25 @@ public class FacturesAchatController(ErpDbContext db, FactureAchatService servic
         if (nonSoldees == true) r = r.Where(f => f.Statut == StatutFactureAchat.Validee || f.Statut == StatutFactureAchat.PayeePartiel);
         if (du != null) r = r.Where(f => f.Date >= du);
         if (au != null) r = r.Where(f => f.Date <= au);
+        if (!string.IsNullOrWhiteSpace(numero))
+        {
+            var n = numero.Trim().ToLower();
+            r = r.Where(f => (f.Numero ?? "").ToLower().Contains(n) || f.NumeroFournisseur.ToLower().Contains(n));
+        }
+        if (echeanceDu != null) r = r.Where(f => f.DateEcheance >= echeanceDu);
+        if (echeanceAu != null) r = r.Where(f => f.DateEcheance <= echeanceAu);
+        if (montantMin != null) r = r.Where(f => f.TotalTtc >= montantMin);
+        if (montantMax != null) r = r.Where(f => f.TotalTtc <= montantMax);
+        if (enRetard == true)
+        {
+            var aujourdhui = DateOnly.FromDateTime(DateTime.Today);
+            r = r.Where(f => (f.Statut == StatutFactureAchat.Validee || f.Statut == StatutFactureAchat.PayeePartiel) && f.DateEcheance < aujourdhui);
+        }
         if (!string.IsNullOrWhiteSpace(q))
         {
-            var s = q.ToLower();
-            r = r.Where(f => (f.Numero ?? "").ToLower().Contains(s) || f.NumeroFournisseur.ToLower().Contains(s) || f.Fournisseur!.RaisonSociale.ToLower().Contains(s));
+            var s = q.Trim().ToLower();
+            r = r.Where(f => (f.Numero ?? "").ToLower().Contains(s) || f.NumeroFournisseur.ToLower().Contains(s) || f.Fournisseur!.RaisonSociale.ToLower().Contains(s)
+                             || (f.Notes ?? "").ToLower().Contains(s));
         }
         var items = await r.OrderByDescending(f => f.Date).ThenByDescending(f => f.Id).Take(500).Select(f => new
         {
@@ -104,9 +120,22 @@ public class FacturesAchatController(ErpDbContext db, FactureAchatService servic
 
     // ------------------------------------------------------------------ Paiements
     [Module(Modules.PaiementsFournisseurs), HttpGet("paiements")]
-    public async Task<object> Paiements(int? fournisseurId, DateOnly? du, DateOnly? au) =>
-        await db.PaiementsFournisseur.AsNoTracking()
-            .Where(p => (fournisseurId == null || p.FournisseurId == fournisseurId) && (du == null || p.Date >= du) && (au == null || p.Date <= au))
+    public async Task<object> Paiements(int? fournisseurId, DateOnly? du, DateOnly? au, string? numero = null, int? modePaiementId = null,
+        decimal? montantMin = null, decimal? montantMax = null, string? q = null)
+    {
+        var r = db.PaiementsFournisseur.AsNoTracking()
+            .Where(p => (fournisseurId == null || p.FournisseurId == fournisseurId) && (du == null || p.Date >= du) && (au == null || p.Date <= au));
+        if (!string.IsNullOrWhiteSpace(numero)) { var n = numero.Trim().ToLower(); r = r.Where(p => p.Numero.ToLower().Contains(n)); }
+        if (modePaiementId != null) r = r.Where(p => p.ModePaiementId == modePaiementId);
+        if (montantMin != null) r = r.Where(p => p.MontantBrut >= montantMin);
+        if (montantMax != null) r = r.Where(p => p.MontantBrut <= montantMax);
+        if (!string.IsNullOrWhiteSpace(q))
+        {
+            var s = q.Trim().ToLower();
+            r = r.Where(p => (p.Reference ?? "").ToLower().Contains(s) || p.Fournisseur!.RaisonSociale.ToLower().Contains(s)
+                             || p.Imputations.Any(i => i.Facture!.NumeroFournisseur.ToLower().Contains(s) || (i.Facture.Numero ?? "").ToLower().Contains(s)));
+        }
+        return await r
             .OrderByDescending(p => p.Date).ThenByDescending(p => p.Id).Take(500).Select(p => new
             {
                 p.Id, p.Numero, p.Date, p.FournisseurId, Fournisseur = p.Fournisseur!.RaisonSociale, Mode = p.ModePaiement!.Libelle, p.Reference,
@@ -116,6 +145,7 @@ public class FacturesAchatController(ErpDbContext db, FactureAchatService servic
                 Factures = p.Imputations.Select(i => i.Facture!.NumeroFournisseur).ToList(),
                 FactureIds = p.Imputations.Select(i => i.FactureId).ToList()
             }).ToListAsync();
+    }
 
     [Module(Modules.PaiementsFournisseurs), HttpPost("paiements")]
     public async Task<object> Payer(PaiementSaisie s)

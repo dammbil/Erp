@@ -15,16 +15,22 @@ public record StatutTraiteSaisie(StatutTraite Statut);
 public class ReglementsController(ErpDbContext db, ReglementService service) : ControllerBase
 {
     [HttpGet]
-    public async Task<object> Liste(int? tierId, DateOnly? du, DateOnly? au, string? q, int page = 1, int taille = 50)
+    public async Task<object> Liste(int? tierId, DateOnly? du, DateOnly? au, string? q, int page = 1, int taille = 50,
+        string? numero = null, int? modePaiementId = null, decimal? montantMin = null, decimal? montantMax = null)
     {
         var r = db.Reglements.AsNoTracking();
         if (tierId != null) r = r.Where(x => x.TierId == tierId);
         if (du != null) r = r.Where(x => x.Date >= du);
         if (au != null) r = r.Where(x => x.Date <= au);
+        if (!string.IsNullOrWhiteSpace(numero)) { var n = numero.Trim().ToLower(); r = r.Where(x => x.Numero.ToLower().Contains(n)); }
+        if (modePaiementId != null) r = r.Where(x => x.ModePaiementId == modePaiementId);
+        if (montantMin != null) r = r.Where(x => x.Montant >= montantMin);
+        if (montantMax != null) r = r.Where(x => x.Montant <= montantMax);
         if (!string.IsNullOrWhiteSpace(q))
         {
-            var s = q.ToLower();
-            r = r.Where(x => x.Numero.ToLower().Contains(s) || x.Tier!.RaisonSociale.ToLower().Contains(s) || (x.Reference ?? "").ToLower().Contains(s));
+            var s = q.Trim().ToLower();
+            r = r.Where(x => x.Numero.ToLower().Contains(s) || x.Tier!.RaisonSociale.ToLower().Contains(s) || (x.Reference ?? "").ToLower().Contains(s)
+                             || x.Imputations.Any(i => (i.Facture!.Numero ?? "").ToLower().Contains(s)));
         }
         var total = await r.CountAsync();
         var items = await r.OrderByDescending(x => x.Date).ThenByDescending(x => x.Id).Skip((page - 1) * taille).Take(taille)

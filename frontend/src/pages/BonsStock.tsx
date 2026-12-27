@@ -1,3 +1,4 @@
+import BarreFiltres, { ChampFiltre, parametres, useFiltres } from "../components/BarreFiltres";
 import { BoutonMessage } from "../components/EnvoiMessage";
 import { useModulePage } from "../App";
 import { locale } from "../i18n";
@@ -36,13 +37,22 @@ export function BonsStockList() {
   const type = SLUG_BON[slug];
   const nav = useNavigate();
   const l = useListes();
-  const [f, setF] = useState<any>({ q: "", statut: "", depotId: null, nonFactures: false });
+  const [f, setF] = useFiltres();
   const [sel, setSel] = useState<number[]>([]);
   const [err, setErr] = useState<string | null>(null);
   useEffect(() => setSel([]), [slug, f]);
-  const { data } = useLoad<any[]>(`/bons-stock${qs({ ...f, type, nonFactures: f.nonFactures || undefined })}`, [slug]);
-  const b = bind(f, setF);
+  const { data } = useLoad<any[]>(`/bons-stock${qs({ ...parametres(f), type })}`, [slug]);
+  const avecTiers = type === "Livraison" || type === "RetourClient" || estLocation(type);
   const bl = type === "Livraison";
+  const champs: ChampFiltre[] = [
+    { type: "texte", cle: "numero", label: "N° de bon" },
+    ...(avecTiers ? [{ type: "tiers", cle: "tierId", label: "Client", tiers: "client" } as ChampFiltre] : []),
+    { type: "dates", du: "du", au: "au", label: "Date" },
+    { type: "select", cle: "statut", label: "Statut", tous: "Tous statuts", options: Object.entries(STATUTS_BON).filter(([k]) => bl || k !== "Facture") as [string, string][] },
+    { type: "select", cle: "depotId", label: "Dépôt", tous: "Tous mes dépôts", options: (l?.depots ?? []).map((d: any) => [String(d.id), d.libelle] as [string, string]) },
+    { type: "texte", cle: "q", label: "Recherche", placeholder: "Référence, client, motif…", large: true },
+    ...(bl ? [{ type: "case", cle: "nonFactures", label: "Non facturés" } as ChampFiltre] : []),
+  ];
   const selection = data?.filter((x) => sel.includes(x.id)) ?? [];
 
   async function facturer() {
@@ -60,12 +70,7 @@ export function BonsStockList() {
       </PageHeader>
       <Info>{EXPLICATION[type]}</Info>
       <Erreur msg={err} />
-      <div className="filtres">
-        <input placeholder="N°, référence, client, motif…" {...b.text("q")} />
-        <select {...b.select("statut", false)}><option value="">Tous statuts</option>{Object.entries(STATUTS_BON).filter(([k]) => bl || k !== "Facture").map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
-        <select {...b.select("depotId")}><Options items={l?.depots} vide="Tous mes dépôts" /></select>
-        {bl && <label><input type="checkbox" checked={f.nonFactures} onChange={(e) => setF({ ...f, nonFactures: e.target.checked })} /> Non facturés</label>}
-      </div>
+      <BarreFiltres champs={champs} f={f} setF={setF} />
       <table className="table">
         <thead><tr>{bl && <th></th>}<th>N°</th><th>Date</th><th>Statut</th><th>{type === "Transfert" ? "Source → destination" : "Dépôt"}</th>
           {(bl || type === "RetourClient" || estLocation(type)) && <th>Client</th>}{type === "Correction" && <th>Motif</th>}<th>Réf.</th><th className="num">Lignes</th>

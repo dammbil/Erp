@@ -90,14 +90,22 @@ public record StatutBcSaisie(StatutBonCommande Statut);
 public class AchatsController(ErpDbContext db, AchatService service, AccesDepots acces, Droits droits) : ControllerBase
 {
     [HttpGet("commandes")]
-    public async Task<object> Commandes(StatutBonCommande? statut, int? fournisseurId, string? q, bool? enAttente, bool demandes = false)
+    public async Task<object> Commandes(StatutBonCommande? statut, int? fournisseurId, string? q, bool? enAttente, bool demandes = false,
+        DateOnly? du = null, DateOnly? au = null, int? depotId = null, string? numero = null, decimal? montantMin = null, decimal? montantMax = null)
     {
         var autorises = await acces.Depots();
         var r = db.BonsCommande.AsNoTracking().Where(b => (autorises == null || autorises.Contains(b.DepotId)) && b.EstDemandePrix == demandes);
         if (statut != null) r = r.Where(b => b.Statut == statut);
         if (enAttente == true) r = r.Where(b => b.Statut == StatutBonCommande.Valide || b.Statut == StatutBonCommande.PartiellementRecu);
         if (fournisseurId != null) r = r.Where(b => b.FournisseurId == fournisseurId);
-        if (!string.IsNullOrWhiteSpace(q)) r = r.Where(b => (b.Numero ?? "").ToLower().Contains(q.ToLower()) || b.Fournisseur!.RaisonSociale.ToLower().Contains(q.ToLower()));
+        if (du != null) r = r.Where(b => b.Date >= du);
+        if (au != null) r = r.Where(b => b.Date <= au);
+        if (depotId != null) r = r.Where(b => b.DepotId == depotId);
+        if (!string.IsNullOrWhiteSpace(numero)) { var n = numero.Trim().ToLower(); r = r.Where(b => (b.Numero ?? "").ToLower().Contains(n)); }
+        if (montantMin != null) r = r.Where(b => b.TotalHt >= montantMin);
+        if (montantMax != null) r = r.Where(b => b.TotalHt <= montantMax);
+        if (!string.IsNullOrWhiteSpace(q)) r = r.Where(b => (b.Numero ?? "").ToLower().Contains(q.ToLower()) || b.Fournisseur!.RaisonSociale.ToLower().Contains(q.ToLower())
+                                                            || (b.Notes ?? "").ToLower().Contains(q.ToLower()));
         return await r.OrderByDescending(b => b.Date).ThenByDescending(b => b.Id).Take(500).Select(b => new
         {
             b.Id, b.Numero, b.Date, b.DateLivraisonPrevue, b.Statut, b.FournisseurId, Fournisseur = b.Fournisseur!.RaisonSociale,
@@ -155,10 +163,23 @@ public class AchatsController(ErpDbContext db, AchatService service, AccesDepots
     }
 
     [Module(Modules.Receptions), HttpGet("receptions")]
-    public async Task<object> Receptions(int? fournisseurId)
+    public async Task<object> Receptions(int? fournisseurId, DateOnly? du = null, DateOnly? au = null, int? depotId = null, string? numero = null,
+        string? q = null, bool? nonFacturees = null)
     {
         var autorises = await acces.Depots();
-        return await db.Receptions.AsNoTracking().Where(r => (autorises == null || autorises.Contains(r.DepotId)) && (fournisseurId == null || r.FournisseurId == fournisseurId))
+        var r = db.Receptions.AsNoTracking().Where(r => (autorises == null || autorises.Contains(r.DepotId)) && (fournisseurId == null || r.FournisseurId == fournisseurId));
+        if (du != null) r = r.Where(x => x.Date >= du);
+        if (au != null) r = r.Where(x => x.Date <= au);
+        if (depotId != null) r = r.Where(x => x.DepotId == depotId);
+        if (!string.IsNullOrWhiteSpace(numero)) { var n = numero.Trim().ToLower(); r = r.Where(x => x.Numero.ToLower().Contains(n)); }
+        if (nonFacturees == true) r = r.Where(x => x.FactureAchatId == null && !x.Annulee);
+        if (!string.IsNullOrWhiteSpace(q))
+        {
+            var s = q.Trim().ToLower();
+            r = r.Where(x => (x.ReferenceBl ?? "").ToLower().Contains(s) || x.Fournisseur!.RaisonSociale.ToLower().Contains(s)
+                             || (x.BonCommande != null && (x.BonCommande.Numero ?? "").ToLower().Contains(s)));
+        }
+        return await r
             .OrderByDescending(r => r.Date).ThenByDescending(r => r.Id).Take(500)
             .Select(r => new
             {

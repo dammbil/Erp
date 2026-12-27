@@ -31,6 +31,7 @@ try
             if (baseline == null) await SecuriteChecks.Run(suite, api);
             if (baseline == null) await InventairesChecks.Run(suite, api);
             if (baseline == null) await ArticlesUsageChecks.Run(suite, api);
+            if (baseline == null) await FiltresChecks.Run(suite, api);
         }
     }
 }

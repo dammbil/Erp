@@ -1,3 +1,4 @@
+import BarreFiltres, { ChampFiltre, parametres, useFiltres } from "../components/BarreFiltres";
 import { BoutonMessage } from "../components/EnvoiMessage";
 import { usePeut } from "../App";
 import { Fragment, useEffect, useState } from "react";
@@ -13,12 +14,19 @@ import { Badge, Erreur, Field, Info, Options, PageHeader, action, bind, useListe
  * une demande de prix envoyée se transforme en bon de commande ; un bon de commande peut aussi être saisi directement.
  */
 export function CommandesList({ demandes = false }: { demandes?: boolean }) {
-  const [sp] = useSearchParams();
-  const [f, setF] = useState<any>({ q: "", statut: sp.get("statut") ?? "" });
-  useEffect(() => setF({ q: "", statut: sp.get("statut") ?? "" }), [demandes]); // eslint-disable-line react-hooks/exhaustive-deps
-  const { data } = useLoad<any[]>(`/achats/commandes${qs({ ...f, demandes: demandes || undefined })}`);
-  const b = bind(f, setF);
+  const [f, setF] = useFiltres();
+  const l = useListes();
+  const { data } = useLoad<any[]>(`/achats/commandes${qs({ ...parametres(f), demandes: demandes || undefined })}`);
   const statuts = demandes ? STATUTS_DP : Object.keys(STATUTS_BC).filter((k) => !STATUTS_DP.includes(k) || ["Brouillon", "Annule"].includes(k));
+  const champs: ChampFiltre[] = [
+    { type: "texte", cle: "numero", label: demandes ? "N° de demande" : "N° de commande" },
+    { type: "tiers", cle: "fournisseurId", label: "Fournisseur", tiers: "fournisseur" },
+    { type: "dates", du: "du", au: "au", label: "Date" },
+    { type: "select", cle: "statut", label: "Statut", tous: "Tous statuts", options: statuts.map((k) => [k, STATUTS_BC[k]] as [string, string]) },
+    { type: "select", cle: "depotId", label: "Dépôt", tous: "Tous mes dépôts", options: (l?.depots ?? []).map((d: any) => [String(d.id), d.libelle] as [string, string]) },
+    { type: "montants", min: "montantMin", max: "montantMax", label: "Total HT" },
+    { type: "texte", cle: "q", label: "Recherche", placeholder: "Fournisseur, notes…", large: true },
+  ];
   return (
     <>
       <PageHeader titre={demandes ? "Demandes de prix fournisseurs" : "Bons de commande fournisseurs"}>
@@ -29,10 +37,7 @@ export function CommandesList({ demandes = false }: { demandes?: boolean }) {
         </>}
         <Link className="btn primaire d-creer" to={demandes ? "/achats/demandes/nouveau" : "/achats/commandes/nouveau"}>{demandes ? "+ Demande de prix" : "+ Bon de commande"}</Link>
       </PageHeader>
-      <div className="filtres">
-        <input placeholder="N°, fournisseur…" {...b.text("q")} />
-        <select {...b.select("statut", false)}><option value="">Tous statuts</option>{statuts.map((k) => <option key={k} value={k}>{STATUTS_BC[k]}</option>)}</select>
-      </div>
+      <BarreFiltres champs={champs} f={f} setF={setF} />
       <table className="table">
         <thead><tr><th>N°</th><th>Date</th><th>Fournisseur</th><th>Dépôt</th><th>Livraison prévue</th><th className="num">Total HT</th>{!demandes && <th className="num">Reçu</th>}<th>Statut</th></tr></thead>
         <tbody>
@@ -291,7 +296,17 @@ export function Proposition() {
 }
 
 export function ReceptionsList() {
-  const { data } = useLoad<any[]>("/achats/receptions");
+  const [f, setF] = useFiltres();
+  const l = useListes();
+  const { data } = useLoad<any[]>(`/achats/receptions${qs(parametres(f))}`);
+  const champs: ChampFiltre[] = [
+    { type: "texte", cle: "numero", label: "N° de réception" },
+    { type: "tiers", cle: "fournisseurId", label: "Fournisseur", tiers: "fournisseur" },
+    { type: "dates", du: "du", au: "au", label: "Date" },
+    { type: "select", cle: "depotId", label: "Dépôt", tous: "Tous mes dépôts", options: (l?.depots ?? []).map((d: any) => [String(d.id), d.libelle] as [string, string]) },
+    { type: "texte", cle: "q", label: "Recherche", placeholder: "BL fournisseur, fournisseur, n° de commande…", large: true },
+    { type: "case", cle: "nonFacturees", label: "Non facturées" },
+  ];
   const [attente, setAttente] = useState(false);
   const { data: enAttente } = useLoad<any[]>(attente ? `/achats/commandes${qs({ enAttente: true })}` : null, [attente]);
   return (
@@ -316,6 +331,7 @@ export function ReceptionsList() {
           </table>
         </div>
       )}
+      <BarreFiltres champs={champs} f={f} setF={setF} />
       <table className="table">
         <thead><tr><th>N°</th><th>Date</th><th>Fournisseur</th><th>Dépôt</th><th>Commande</th><th>BL fournisseur</th><th className="num">Lignes</th><th className="num">Valeur HT</th><th>Facture</th></tr></thead>
         <tbody>

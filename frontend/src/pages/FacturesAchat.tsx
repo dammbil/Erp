@@ -1,4 +1,5 @@
 import PiecesJointes from "../components/PiecesJointes";
+import BarreFiltres, { ChampFiltre, parametres, useFiltres } from "../components/BarreFiltres";
 import { ChoixCaisse } from "./Caisse";
 import { locale } from "../i18n";
 import { useEffect, useState } from "react";
@@ -13,12 +14,20 @@ export const STATUTS_FA: Record<string, string> = { Brouillon: "Brouillon", Vali
 const badge = (s: string) => ({ Validee: "Valide", PayeePartiel: "PayePartiel", Payee: "Paye", Annulee: "Annule" } as any)[s] ?? s;
 
 export function FacturesAchatList() {
-  const [sp] = useSearchParams();
-  const avoirs = sp.get("avoirs") === "1";
-  const fournisseurId = sp.get("fournisseurId");
-  const [f, setF] = useState<any>({ q: "", statut: "", nonSoldees: !!fournisseurId });
-  const { data } = useLoad(`/achats/factures${qs({ ...f, avoirs, fournisseurId, nonSoldees: f.nonSoldees || undefined })}`);
-  const b = bind(f, setF);
+  const [f, setF] = useFiltres();
+  const avoirs = f.avoirs === "1";
+  const { data } = useLoad(`/achats/factures${qs({ ...parametres(f, ["avoirs"]), avoirs })}`);
+  const champs: ChampFiltre[] = [
+    { type: "texte", cle: "numero", label: "N° interne / fournisseur" },
+    { type: "tiers", cle: "fournisseurId", label: "Fournisseur", tiers: "fournisseur" },
+    { type: "dates", du: "du", au: "au", label: "Date" },
+    { type: "dates", du: "echeanceDu", au: "echeanceAu", label: "Échéance" },
+    { type: "select", cle: "statut", label: "Statut", tous: "Tous statuts", options: Object.entries(STATUTS_FA) as [string, string][] },
+    { type: "montants", min: "montantMin", max: "montantMax", label: "Montant TTC" },
+    { type: "texte", cle: "q", label: "Recherche", placeholder: "Fournisseur, notes…", large: true },
+    { type: "case", cle: "nonSoldees", label: "Non soldées" },
+    { type: "case", cle: "enRetard", label: "En retard" },
+  ];
   return (
     <>
       <PageHeader titre={avoirs ? "Avoirs fournisseurs" : "Factures fournisseurs"}>
@@ -26,11 +35,7 @@ export function FacturesAchatList() {
         <Link className="btn" to="/achats/paiements">Paiements</Link>
         <Link className="btn primaire d-creer" to={`/achats/factures/nouveau${avoirs ? "?avoir=1" : ""}`}>+ {avoirs ? "Avoir" : "Facture"} sans réception</Link>
       </PageHeader>
-      <div className="filtres">
-        <input placeholder="N° interne, n° fournisseur, fournisseur…" {...b.text("q")} />
-        <select {...b.select("statut", false)}><option value="">Tous statuts</option>{Object.entries(STATUTS_FA).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
-        <label><input {...b.check("nonSoldees")} /> Non soldées</label>
-      </div>
+      <BarreFiltres champs={champs} f={f} setF={setF} />
       <table className="table">
         <thead><tr><th>N° interne</th><th>N° fournisseur</th><th>Date</th><th>Fournisseur</th><th>Échéance</th><th className="num">TTC</th><th className="num">Retenu</th><th className="num">Reste</th><th>Statut</th></tr></thead>
         <tbody>
@@ -344,7 +349,17 @@ function ImputerAvoir({ avoir, onClose, onDone }: any) {
 }
 
 export function PaiementsList() {
-  const { data, reload } = useLoad<any[]>("/achats/paiements");
+  const [f, setF] = useFiltres();
+  const l = useListes();
+  const { data, reload } = useLoad<any[]>(`/achats/paiements${qs(parametres(f))}`);
+  const champs: ChampFiltre[] = [
+    { type: "texte", cle: "numero", label: "N° de paiement" },
+    { type: "tiers", cle: "fournisseurId", label: "Fournisseur", tiers: "fournisseur" },
+    { type: "dates", du: "du", au: "au", label: "Date" },
+    { type: "select", cle: "modePaiementId", label: "Mode", tous: "Tous modes", options: (l?.modesPaiement ?? []).map((m: any) => [String(m.id), m.libelle] as [string, string]) },
+    { type: "montants", min: "montantMin", max: "montantMax", label: "Montant" },
+    { type: "texte", cle: "q", label: "Recherche", placeholder: "Référence, fournisseur, n° de facture…", large: true },
+  ];
   const cible = useLigneCiblee();
   const [err, setErr] = useState<string | null>(null);
   return (
@@ -353,6 +368,7 @@ export function PaiementsList() {
         <Link className="btn" to="/achats/certificats">Certificats de retenue</Link>
         <Link className="btn primaire d-creer" to="/achats/paiements/nouveau">+ Paiement</Link>
       </PageHeader>
+      <BarreFiltres champs={champs} f={f} setF={setF} />
       <Erreur msg={err} />
       <table className="table">
         <thead><tr><th>N°</th><th>Date</th><th>Fournisseur</th><th>Mode</th><th>Référence</th><th>Factures</th><th className="num">Brut</th><th className="num">Retenue</th><th className="num">Net versé</th><th>Certificat</th><th></th></tr></thead>
@@ -562,7 +578,7 @@ export function DettesFournisseurs() {
       <PageHeader titre="Dettes fournisseurs — balance âgée" />
       <table className="table">
         <thead><tr><th>Fournisseur</th><th className="num">Non échu</th><th className="num">1–30 j</th><th className="num">31–60 j</th><th className="num">&gt; 60 j</th><th className="num">Avoirs</th><th className="num">Solde</th></tr></thead>
-        <tbody>{data?.map((x) => <tr key={x.fournisseurId}><td><Link to={`/achats/factures?fournisseurId=${x.fournisseurId}`}>{x.fournisseur}</Link></td>
+        <tbody>{data?.map((x) => <tr key={x.fournisseurId}><td><Link to={`/achats/factures?fournisseurId=${x.fournisseurId}&nonSoldees=true`}>{x.fournisseur}</Link></td>
           <td className="num">{money(x.nonEchu)}</td><td className="num">{money(x.echu30)}</td><td className="num">{money(x.echu60)}</td><td className="num rouge">{x.echu90Plus ? money(x.echu90Plus) : ""}</td>
           <td className="num">{x.avoirs ? `- ${money(x.avoirs)}` : ""}</td><td className="num"><b>{money(x.total)}</b></td></tr>)}</tbody>
         <tfoot><tr><td>Total</td><td className="num">{money(t("nonEchu"))}</td><td className="num">{money(t("echu30"))}</td><td className="num">{money(t("echu60"))}</td><td className="num">{money(t("echu90Plus"))}</td><td className="num">{money(t("avoirs"))}</td><td className="num">{money(t("total"))}</td></tr></tfoot>

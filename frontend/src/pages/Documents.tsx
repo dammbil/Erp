@@ -7,6 +7,7 @@ import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom"
 import { api, qs } from "../api";
 import { calculer } from "../calcul";
 import TierPicker from "../components/TierPicker";
+import BarreFiltres, { ChampFiltre, parametres, useFiltres } from "../components/BarreFiltres";
 import ArticlePicker from "../components/ArticlePicker";
 import { ChoixTracabilite } from "./Stock";
 import EfactureFacture from "../components/EfactureFacture";
@@ -35,26 +36,28 @@ const sansDepot = (t: string) => t === "Devis" || t === "Commande";
 export function DocumentsList() {
   const { slug = "factures" } = useParams();
   const type = SLUG_TYPE[slug] ?? "Facture";
-  const [f, setF] = useState<any>({ q: "", statut: "", du: "", au: "", nonSoldees: false });
+  const [f, setF] = useFiltres();
+  const l = useListes();
   const [page, setPage] = useState(1);
   useEffect(() => setPage(1), [slug, f]);
-  const { data, error } = useLoad(`/documents${qs({ type, ...f, nonSoldees: f.nonSoldees || undefined, page })}`);
-  const b = bind(f, setF);
+  const { data, error } = useLoad(`/documents${qs({ type, ...parametres(f), page })}`);
+  const champs: ChampFiltre[] = [
+    { type: "texte", cle: "numero", label: "N° de pièce", placeholder: "ex. FA2026-00012" },
+    { type: "tiers", cle: "tierId", label: "Client", tiers: "client" },
+    { type: "dates", du: "du", au: "au", label: "Date" },
+    ...(comptableListe(type) || type === "Devis" ? [{ type: "dates", du: "echeanceDu", au: "echeanceAu", label: "Échéance" } as ChampFiltre] : []),
+    { type: "select", cle: "statut", label: "Statut", tous: "Tous statuts", options: (STATUTS_TYPE[type] ?? Object.keys(STATUTS_DOC)).map((k) => [k, STATUTS_DOC[k]] as [string, string]) },
+    { type: "montants", min: "montantMin", max: "montantMax", label: "Montant TTC" },
+    ...(type === "Facture" || type === "Avoir" ? [{ type: "select", cle: "depotId", label: "Dépôt", tous: "Tous dépôts", options: (l?.depots ?? []).map((d: any) => [String(d.id), d.libelle] as [string, string]) } as ChampFiltre] : []),
+    { type: "texte", cle: "q", label: "Recherche", placeholder: "Client, objet, référence client…", large: true },
+    ...(type === "Facture" ? [{ type: "case", cle: "nonSoldees", label: "Non soldées" } as ChampFiltre, { type: "case", cle: "enRetard", label: "En retard" } as ChampFiltre] : []),
+  ];
   return (
     <>
       <PageHeader titre={TITRE[type]}>
         {type !== "Avoir" && <Link className="btn primaire d-creer" to={`/documents/${slug}/nouveau`}>+ {NOUVEAU[type]}</Link>}
       </PageHeader>
-      <div className="filtres">
-        <input placeholder="N°, client, objet…" {...b.text("q")} />
-        <select {...b.select("statut", false)}>
-          <option value="">Tous statuts</option>
-          {(STATUTS_TYPE[type] ?? Object.keys(STATUTS_DOC)).map((k) => <option key={k} value={k}>{STATUTS_DOC[k]}</option>)}
-        </select>
-        <label>Du <input {...b.date("du")} /></label>
-        <label>Au <input {...b.date("au")} /></label>
-        {type === "Facture" && <label><input {...b.check("nonSoldees")} /> Non soldées</label>}
-      </div>
+      <BarreFiltres champs={champs} f={f} setF={setF} />
       <Erreur msg={error} />
       <table className="table">
         <thead><tr><th>N°</th><th>Date</th><th>Client</th><th>Échéance</th><th className="num">Total HT</th><th className="num">Total TTC</th>
