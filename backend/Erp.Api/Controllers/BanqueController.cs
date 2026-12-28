@@ -37,7 +37,8 @@ public class BanqueController(ErpDbContext db, BanqueService service) : Controll
 
     /// <summary>Relevé d'un compte : report à la date de début, écritures avec solde progressif.</summary>
     [HttpGet("releve")]
-    public async Task<object> Releve(int compteBanqueId, DateOnly? du, DateOnly? au, TypeMouvementBanque? type, bool? pointe)
+    public async Task<object> Releve(int compteBanqueId, DateOnly? du, DateOnly? au, TypeMouvementBanque? type, bool? pointe,
+        string? numero = null, string? q = null, string? sens = null, decimal? montantMin = null, decimal? montantMax = null, string? utilisateur = null)
     {
         var c = await db.ComptesBanque.AsNoTracking().Include(x => x.Banque).FirstOrDefaultAsync(x => x.Id == compteBanqueId)
                 ?? throw new ErreurMetier("Compte bancaire introuvable.");
@@ -48,18 +49,29 @@ public class BanqueController(ErpDbContext db, BanqueService service) : Controll
             .OrderBy(m => m.Date).ThenBy(m => m.Id).ToListAsync();
         var solde = report;
         var res = new List<object>();
+        var n = numero?.Trim().ToLower(); var t = q?.Trim().ToLower(); var u = utilisateur?.Trim().ToLower();
+        int nb = 0; decimal credits = 0, debits = 0;
+        // Filtres appliqués après le calcul du solde progressif : chaque ligne garde le solde réel du compte
         foreach (var m in lignes)
         {
             solde += m.Montant;
-            if ((type == null || m.Type == type) && (pointe == null || m.Pointe == pointe))
+            if ((type == null || m.Type == type) && (pointe == null || m.Pointe == pointe)
+                && (string.IsNullOrEmpty(n) || m.Numero.ToLower().Contains(n))
+                && (string.IsNullOrEmpty(t) || m.Libelle.ToLower().Contains(t) || (m.Reference ?? "").ToLower().Contains(t))
+                && (sens != "credits" || m.Montant > 0) && (sens != "debits" || m.Montant < 0)
+                && (montantMin == null || Math.Abs(m.Montant) >= montantMin) && (montantMax == null || Math.Abs(m.Montant) <= montantMax)
+                && (string.IsNullOrEmpty(u) || (m.Utilisateur ?? "").ToLower().Contains(u)))
+            {
+                nb++; if (m.Montant > 0) credits += m.Montant; else debits -= m.Montant;
                 res.Add(new { m.Id, m.Numero, m.Date, m.Type, m.Montant, m.Libelle, m.Reference, m.TransfertId, m.BordereauId, m.PaiementFournisseurId, m.ReglementId, m.OrdrePaiementId, m.Pointe, m.Utilisateur, Solde = solde });
+            }
         }
         return new
         {
             Compte = new { c.Id, c.Code, c.Libelle, c.Rib, Banque = c.Banque?.Nom, c.SoldeOuverture, c.DateOuverture },
             Du = debut, Au = fin, Report = report,
             Credits = lignes.Where(l => l.Montant > 0).Sum(l => l.Montant), Debits = -lignes.Where(l => l.Montant < 0).Sum(l => l.Montant),
-            SoldeFin = solde, Lignes = res
+            SoldeFin = solde, Lignes = res, Selection = new { Nombre = nb, Entrees = credits, Sorties = debits }
         };
     }
 

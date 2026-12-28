@@ -14,7 +14,7 @@ export type ChampFiltre =
   | { type: "texte"; cle: string; label: string; placeholder?: string; large?: boolean }
   | { type: "dates"; du: string; au: string; label: string }
   | { type: "montants"; min: string; max: string; label: string }
-  | { type: "tiers"; cle: string; label: string; tiers: "client" | "fournisseur" }
+  | { type: "tiers"; cle: string; label: string; tiers: "client" | "fournisseur" | "tous" }
   | { type: "select"; cle: string; label: string; options: [string, string][]; tous?: string }
   | { type: "case"; cle: string; label: string };
 
@@ -53,11 +53,14 @@ function Texte({ valeur, onChange, placeholder }: { valeur: string; onChange: (v
   }} />;
 }
 
-export default function BarreFiltres({ champs, f, setF, children }: {
+export default function BarreFiltres({ champs, f, setF, children, defauts = {} }: {
   champs: ChampFiltre[]; f: Filtres; setF: (f: Filtres) => void; children?: React.ReactNode;
+  /** Valeurs par défaut (ex. période des 30 derniers jours) : non comptées comme filtres actifs, rétablies par « Effacer ». */
+  defauts?: Filtres;
 }) {
   const cles = champs.flatMap((c) => c.type === "dates" ? [c.du, c.au] : c.type === "montants" ? [c.min, c.max] : c.type === "tiers" ? [c.cle, c.cle + "Nom"] : [c.cle]);
-  const actifs = champs.filter((c) => c.type === "dates" ? f[c.du] || f[c.au] : c.type === "montants" ? f[c.min] || f[c.max] : f[c.cle]).length;
+  const change = (k: string) => !!f[k] && f[k] !== defauts[k];
+  const actifs = champs.filter((c) => c.type === "dates" ? change(c.du) || change(c.au) : c.type === "montants" ? change(c.min) || change(c.max) : change(c.cle)).length;
   const maj = (k: string, v: string) => setF({ ...f, [k]: v });
   // Client / fournisseur reçu par un lien (?fournisseurId=12) : son nom est retrouvé pour l'afficher dans le champ
   const aNommer = champs.filter((c): c is Extract<ChampFiltre, { type: "tiers" }> => c.type === "tiers" && !!f[c.cle] && !f[c.cle + "Nom"]).map((c) => c.cle).join(",");
@@ -101,7 +104,7 @@ export default function BarreFiltres({ champs, f, setF, children }: {
             return (
               <div key={c.cle} className="filtre tiers"><span>{c.label}</span>
                 <div className="filtre-tiers">
-                  <TierPicker type={c.tiers} value={f[c.cle] ? Number(f[c.cle]) : null} label={f[c.cle + "Nom"] ?? ""}
+                  <TierPicker type={c.tiers === "tous" ? "" : c.tiers} value={f[c.cle] ? Number(f[c.cle]) : null} label={f[c.cle + "Nom"] ?? ""}
                     onChange={(t) => setF({ ...f, [c.cle]: t ? String(t.id) : "", [c.cle + "Nom"]: t ? `${t.code} — ${t.raisonSociale}` : "" })} />
                   {f[c.cle] && <button type="button" className="btn lien" aria-label="Retirer" onClick={() => setF({ ...f, [c.cle]: "", [c.cle + "Nom"]: "" })}>✕</button>}
                 </div>
@@ -122,10 +125,22 @@ export default function BarreFiltres({ champs, f, setF, children }: {
       })}
       {children}
       {actifs > 0 && (
-        <button type="button" className="btn lien filtre-effacer" onClick={() => { const n = { ...f }; cles.forEach((k) => { n[k] = ""; }); setF(n); }}>
+        <button type="button" className="btn lien filtre-effacer" onClick={() => { const n = { ...f }; cles.forEach((k) => { n[k] = defauts[k] ?? ""; }); setF(n); }}>
           Effacer les filtres ({actifs})
         </button>
       )}
     </div>
+  );
+}
+
+/** Ligne de synthèse des lignes retenues par les filtres d'un journal (le solde, lui, reste celui de tout le journal). */
+export function SyntheseSelection({ n, entrees, sorties, libelles = ["Entrées", "Sorties"], format }: {
+  n: number; entrees: number; sorties: number; libelles?: [string, string]; format: (v: number) => string;
+}) {
+  return (
+    <p className="synthese-filtre">
+      <b>Sélection : {n} ligne(s)</b> · {libelles[0]} {format(entrees)} · {libelles[1]} {format(sorties)} · Écart {format(entrees - sorties)}
+      <span className="aide"> — la colonne Solde reste le solde réel, toutes lignes comprises.</span>
+    </p>
   );
 }

@@ -1,3 +1,4 @@
+import BarreFiltres, { ChampFiltre, parametres, useFiltres } from "../components/BarreFiltres";
 import { useMemo, useState, type ReactNode } from "react";
 import { Link, NavLink, useSearchParams } from "react-router-dom";
 import { api, qs } from "../api";
@@ -131,16 +132,26 @@ export function ComptaTableau() {
 
 // ------------------------------------------------------------------ Écritures
 export function ComptaEcritures() {
-  const [sp] = useSearchParams();
-  const [f, setF] = useState<any>({ q: "", journal: "", du: "", au: "", statut: sp.get("statut") ?? "", compte: sp.get("compte") ?? "" });
+  const [f, setF0] = useFiltres();
   const [page, setPage] = useState(1);
-  const { data, error, reload } = useLoad<{ total: number; items: Ecriture[] }>(`/comptabilite/ecritures${qs({ ...f, page })}`);
+  const setF = (v: any) => { setF0(v); setPage(1); };
+  const { data, error, reload } = useLoad<{ total: number; items: Ecriture[] }>(`/comptabilite/ecritures${qs({ ...parametres(f), page })}`);
   const { data: journaux } = useLoad<Journal[]>("/comptabilite/journaux");
+  const champs: ChampFiltre[] = [
+    { type: "dates", du: "du", au: "au", label: "Date" },
+    { type: "select", cle: "journal", label: "Journal", tous: "Tous les journaux", options: (journaux ?? []).map((j) => [j.code, `${j.code} — ${j.libelle}`] as [string, string]) },
+    { type: "texte", cle: "numero", label: "N° d'écriture" },
+    { type: "texte", cle: "compte", label: "Compte", placeholder: "Préfixe, ex. 411" },
+    { type: "tiers", cle: "tierId", label: "Client / fournisseur", tiers: "tous" },
+    { type: "select", cle: "source", label: "Origine", tous: "Toutes origines", options: Object.entries(SOURCES) as [string, string][] },
+    { type: "select", cle: "statut", label: "Statut", tous: "Tous les statuts", options: [["Brouillard", "Brouillard"], ["Validee", "Validées"]] },
+    { type: "montants", min: "montantMin", max: "montantMax", label: "Montant" },
+    { type: "texte", cle: "q", label: "Recherche", placeholder: "Libellé, n°, référence…", large: true },
+  ];
   const [err, setErr] = useState<string | null>(null);
   const [sel, setSel] = useState<Set<number>>(new Set());
   const [edition, setEdition] = useState<Ecriture | "nouvelle" | null>(null);
   const [ouverte, setOuverte] = useState<number | null>(null);
-  const b = bind(f, (v) => { setF(v); setPage(1); });
   const brouillards = (data?.items ?? []).filter((e) => e.statut === "Brouillard");
   const basculer = (id: number) => setSel((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const valider = async (ids: number[]) => {
@@ -153,13 +164,7 @@ export function ComptaEcritures() {
         <a className="btn" href={`/api/comptabilite/export.csv${qs({ du: f.du || debutAnnee(), au: f.au || today() })}`}>Exporter (CSV)</a>
         <button className="btn primaire d-creer" onClick={() => setEdition("nouvelle")}>+ Écriture</button>
       </Entete>
-      <div className="filtres">
-        <input placeholder="Libellé, n°, référence…" {...b.text("q")} />
-        <select {...b.select("journal", false)}><option value="">Tous les journaux</option>{journaux?.map((j) => <option key={j.id} value={j.code}>{j.code} — {j.libelle}</option>)}</select>
-        <select {...b.select("statut", false)}><option value="">Tous les statuts</option><option value="Brouillard">Brouillard</option><option value="Validee">Validées</option></select>
-        <input placeholder="Compte (préfixe)" style={{ maxWidth: 140 }} {...b.text("compte")} />
-        <label>Du <input {...b.date("du")} /></label><label>Au <input {...b.date("au")} /></label>
-      </div>
+      <BarreFiltres champs={champs} f={f} setF={setF} />
       <Erreur msg={error ?? err} />
       {brouillards.length > 0 && (
         <div className="actions compta-barre">
@@ -284,12 +289,23 @@ function SaisieEcriture({ ecriture, journaux, onClose, onSaved }: { ecriture: Ec
 // ------------------------------------------------------------------ Grand livre et lettrage
 export function ComptaGrandLivre() {
   const [sp] = useSearchParams();
-  const tierId = Number(sp.get("tierId")) || null;
-  const [f, setF] = useState<any>({ compte: sp.get("compte") ?? (tierId ? "" : "411"), du: debutAnnee(), au: today(), brouillard: false });
-  const { data, error, reload } = useLoad<any>(f.compte || tierId ? `/comptabilite/grand-livre${qs({ ...f, tierId })}` : null);
+  const defauts = { compte: sp.get("tierId") ? "" : "411", du: debutAnnee(), au: today() };
+  const [f, setF] = useFiltres(defauts);
+  const tierId = Number(f.tierId) || null;
+  const { data, error, reload } = useLoad<any>(f.compte || tierId ? `/comptabilite/grand-livre${qs(parametres(f))}` : null);
+  const { data: journaux } = useLoad<Journal[]>("/comptabilite/journaux");
+  const champs: ChampFiltre[] = [
+    { type: "dates", du: "du", au: "au", label: "Période" },
+    { type: "texte", cle: "compte", label: "Compte", placeholder: "Préfixe, ex. 411" },
+    { type: "tiers", cle: "tierId", label: "Tiers (auxiliaire)", tiers: "tous" },
+    { type: "select", cle: "journal", label: "Journal", tous: "Tous les journaux", options: (journaux ?? []).map((j) => [j.code, `${j.code} — ${j.libelle}`] as [string, string]) },
+    { type: "select", cle: "lettrage", label: "Lettrage", tous: "Lettrées et non lettrées", options: [["non", "Non lettrées"], ["lettrees", "Lettrées"]] },
+    { type: "montants", min: "montantMin", max: "montantMax", label: "Montant" },
+    { type: "texte", cle: "q", label: "Recherche", placeholder: "Libellé, n° d'écriture, auxiliaire…", large: true },
+    { type: "case", cle: "brouillard", label: "Inclure le brouillard" },
+  ];
   const [sel, setSel] = useState<Set<number>>(new Set());
   const [err, setErr] = useState<string | null>(null);
-  const b = bind(f, setF);
   const lignesSel = (data?.comptes ?? []).flatMap((c: any) => c.lignes).filter((l: any) => sel.has(l.id));
   const ecartSel = r3(lignesSel.reduce((s: number, l: any) => s + l.debit - l.credit, 0));
   const lettrer = async () => {
@@ -298,7 +314,7 @@ export function ComptaGrandLivre() {
   return (
     <div className="comptabilite">
       <Entete titre={tierId ? "Grand livre auxiliaire" : "Grand livre"}>{tierId && <Link className="btn" to="/comptabilite/grand-livre">Grand livre général</Link>}</Entete>
-      <Periode f={f} setF={setF}><label>Compte <input style={{ maxWidth: 120 }} {...b.text("compte")} /></label></Periode>
+      <BarreFiltres champs={champs} f={f} setF={setF} defauts={defauts} />
       <Erreur msg={error ?? err} />
       {sel.size > 0 && (
         <div className="actions compta-barre">

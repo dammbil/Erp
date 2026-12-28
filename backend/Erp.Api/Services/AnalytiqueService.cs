@@ -594,7 +594,9 @@ public class AnalytiqueService(ErpDbContext db, AccesDepots acces, Droits droits
         return db.PiecesAnalytiques.AsNoTracking().Where(p => (ids == null || ids.Contains(p.DepotId))
             && (axeId == null || p.AxeId == axeId) && (periodeId == null || p.PeriodeId == periodeId) && (depotId == null || p.DepotId == depotId));
     }
-    public async Task<object> Pieces(int? axeId, int? periodeId, int? depotId, StatutPieceAnalytique? statut, string? q)
+    public async Task<object> Pieces(int? axeId, int? periodeId, int? depotId, StatutPieceAnalytique? statut, string? q,
+        DateOnly? du = null, DateOnly? au = null, TypeSourceAnalytique? source = null, NatureAnalytique? nature = null, string? compte = null,
+        decimal? montantMin = null, decimal? montantMax = null)
     {
         await Autoriser(ActionDroit.Lire);
         if (statut != null && !Enum.IsDefined(statut.Value)) throw new ErreurAnalytique("Statut de pièce invalide.");
@@ -606,6 +608,13 @@ public class AnalytiqueService(ErpDbContext db, AccesDepots acces, Droits droits
             query = query.Where(p => (p.Numero ?? "").ToLower().Contains(terme) || p.Libelle.ToLower().Contains(terme)
                 || (p.Reference ?? "").ToLower().Contains(terme));
         }
+        if (du != null) query = query.Where(p => p.Date >= du);
+        if (au != null) query = query.Where(p => p.Date <= au);
+        if (source != null) query = query.Where(p => p.TypeSource == source);
+        if (nature != null) query = query.Where(p => p.Nature == nature);
+        if (!string.IsNullOrWhiteSpace(compte)) { var c = compte.Trim().ToLower(); query = query.Where(p => p.CompteCode.ToLower().StartsWith(c) || p.CompteLibelle.ToLower().Contains(c)); }
+        if (montantMin != null) query = query.Where(p => (p.Montant < 0 ? -p.Montant : p.Montant) >= montantMin);
+        if (montantMax != null) query = query.Where(p => (p.Montant < 0 ? -p.Montant : p.Montant) <= montantMax);
         var total = await query.CountAsync();
         var pieces = await query.OrderByDescending(p => p.Date).ThenByDescending(p => p.Id).Take(500).ToListAsync();
         return new { Items = pieces.Select(p => PieceVue(p)), Total = total, Tronque = total > 500 };

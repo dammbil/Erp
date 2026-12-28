@@ -31,8 +31,9 @@ public class ComptabiliteController(ComptabiliteService service) : ControllerBas
     public Task<object> Cloturer(int id) => service.Cloturer(id);
 
     [HttpGet("ecritures")]
-    public Task<object> Ecritures(string? journal, DateOnly? du, DateOnly? au, string? compte, StatutEcriture? statut, string? q, int page = 1) =>
-        service.Ecritures(journal, du, au, compte, statut, q, page);
+    public Task<object> Ecritures(string? journal, DateOnly? du, DateOnly? au, string? compte, StatutEcriture? statut, string? q, int page = 1,
+        string? numero = null, int? tierId = null, string? source = null, decimal? montantMin = null, decimal? montantMax = null) =>
+        service.Ecritures(journal, du, au, compte, statut, q, page, numero, tierId, source, montantMin, montantMax);
     [HttpPost("ecritures")] public Task<EcritureComptable> Creer(EcritureSaisie s) => service.Saisir(null, s);
     [HttpPut("ecritures/{id:int}")] public Task<EcritureComptable> Modifier(int id, EcritureSaisie s) => service.Saisir(id, s);
     [HttpDelete("ecritures/{id:int}")] public async Task<IActionResult> Supprimer(int id) { await service.Supprimer(id); return NoContent(); }
@@ -52,7 +53,9 @@ public class ComptabiliteController(ComptabiliteService service) : ControllerBas
     public Task<object> Comptabiliser(ComptabilisationSaisie s) => service.Comptabiliser(s);
 
     [HttpGet("grand-livre")]
-    public Task<object> GrandLivre(string? compte, DateOnly? du, DateOnly? au, int? tierId, bool brouillard = false) => service.GrandLivre(compte ?? "", Debut(du), Fin(au), brouillard, tierId);
+    public Task<object> GrandLivre(string? compte, DateOnly? du, DateOnly? au, int? tierId, bool brouillard = false,
+        string? journal = null, string? lettrage = null, string? q = null, decimal? montantMin = null, decimal? montantMax = null) =>
+        service.GrandLivre(compte ?? "", Debut(du), Fin(au), brouillard, tierId, journal, lettrage, q, montantMin, montantMax);
     [HttpGet("balance-auxiliaire")]
     public Task<object> BalanceAuxiliaire(DateOnly? du, DateOnly? au, bool fournisseurs = false, bool brouillard = false, bool nonSoldes = false) =>
         service.BalanceAuxiliaire(fournisseurs, Debut(du), Fin(au), brouillard, nonSoldes);

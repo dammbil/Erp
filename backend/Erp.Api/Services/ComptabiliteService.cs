@@ -159,7 +159,8 @@ public class ComptabiliteService(ErpDbContext db, Droits droits, AccesDepots acc
     }
 
     // ------------------------------------------------------------------ Écritures
-    public async Task<object> Ecritures(string? journal, DateOnly? du, DateOnly? au, string? compte, StatutEcriture? statut, string? q, int page = 1)
+    public async Task<object> Ecritures(string? journal, DateOnly? du, DateOnly? au, string? compte, StatutEcriture? statut, string? q, int page = 1,
+        string? numero = null, int? tierId = null, string? source = null, decimal? montantMin = null, decimal? montantMax = null)
     {
         await Actif();
         var r = db.Ecritures.AsNoTracking().AsQueryable();
@@ -169,6 +170,11 @@ public class ComptabiliteService(ErpDbContext db, Droits droits, AccesDepots acc
         if (statut != null) r = r.Where(e => e.Statut == statut);
         if (!string.IsNullOrWhiteSpace(compte)) r = r.Where(e => e.Lignes.Any(l => l.CompteCode.StartsWith(compte)));
         if (!string.IsNullOrWhiteSpace(q)) { var s = q.Trim().ToLower(); r = r.Where(e => e.Libelle.ToLower().Contains(s) || (e.Numero ?? "").ToLower().Contains(s) || (e.Reference ?? "").ToLower().Contains(s)); }
+        if (!string.IsNullOrWhiteSpace(numero)) { var n = numero.Trim().ToLower(); r = r.Where(e => (e.Numero ?? "").ToLower().Contains(n)); }
+        if (tierId != null) r = r.Where(e => e.Lignes.Any(l => l.TierId == tierId));
+        if (!string.IsNullOrWhiteSpace(source)) r = r.Where(e => e.Source == source);
+        if (montantMin != null) r = r.Where(e => e.TotalDebit >= montantMin);
+        if (montantMax != null) r = r.Where(e => e.TotalDebit <= montantMax);
         var total = await r.CountAsync();
         var items = await r.OrderByDescending(e => e.Date).ThenByDescending(e => e.Id).Skip((Math.Max(1, page) - 1) * 50).Take(50)
             .Select(e => new
@@ -703,7 +709,8 @@ public class ComptabiliteService(ErpDbContext db, Droits droits, AccesDepots acc
     IQueryable<LigneEcriture> Lignes(DateOnly du, DateOnly au, bool brouillard) =>
         db.LignesEcriture.AsNoTracking().Where(l => db.Ecritures.Any(e => e.Id == l.EcritureId && e.Date >= du && e.Date <= au && (brouillard || e.Statut == StatutEcriture.Validee)));
 
-    public async Task<object> GrandLivre(string compte, DateOnly du, DateOnly au, bool brouillard, int? tierId = null)
+    public async Task<object> GrandLivre(string compte, DateOnly du, DateOnly au, bool brouillard, int? tierId = null,
+        string? journal = null, string? lettrage = null, string? q = null, decimal? montantMin = null, decimal? montantMax = null)
     {
         await Actif();
         var c = (compte ?? "").Trim();
@@ -716,8 +723,9 @@ public class ComptabiliteService(ErpDbContext db, Droits droits, AccesDepots acc
             .Join(db.Ecritures, l => l.EcritureId, e => e.Id, (l, e) => new { l.Id, l.CompteCode, e.Date, e.Numero, Journal = e.Journal!.Code, l.Libelle, l.Debit, l.Credit, l.Lettrage, e.Statut, EcritureId = e.Id, l.Auxiliaire })
             .OrderBy(x => x.CompteCode).ThenBy(x => x.Date).ThenBy(x => x.Id).Take(5000).ToListAsync();
         var noms = await db.ComptesComptables.AsNoTracking().Where(x => x.Code.StartsWith(c)).ToDictionaryAsync(x => x.Code, x => x.Libelle);
-        var tiers = tierId == null ? null : await db.Tiers.AsNoTracking().Where(t => t.Id == tierId)
-            .Select(t => new { t.Id, t.Code, Nom = (t.RaisonSociale + " " + (t.Prenom ?? "")).Trim(), Auxiliaire = t.CompteAuxiliaire ?? t.Code }).FirstOrDefaultAsync();
+        var t = q?.Trim().ToLower();
+        var tiers = tierId == null ? null : await db.Tiers.AsNoTracking().Where(x => x.Id == tierId)
+            .Select(x => new { x.Id, x.Code, Nom = (x.RaisonSociale + " " + (x.Prenom ?? "")).Trim(), Auxiliaire = x.CompteAuxiliaire ?? x.Code }).FirstOrDefaultAsync();
         return new
         {
             Tiers = tiers,
@@ -728,9 +736,15 @@ public class ComptabiliteService(ErpDbContext db, Droits droits, AccesDepots acc
                 return new
                 {
                     Compte = g.Key, Libelle = noms.GetValueOrDefault(g.Key), Debit = g.Sum(x => x.Debit), Credit = g.Sum(x => x.Credit),
-                    Lignes = g.Select(x => { solde += x.Debit - x.Credit; return new { x.Id, x.Date, x.Numero, x.Journal, x.Libelle, x.Debit, x.Credit, Solde = solde, x.Lettrage, x.Statut, x.EcritureId, x.Auxiliaire }; }).ToList()
+                    // Filtres appliqués après le solde progressif : chaque ligne garde le solde réel du compte
+                    Lignes = g.Select(x => { solde += x.Debit - x.Credit; return new { x.Id, x.Date, x.Numero, x.Journal, x.Libelle, x.Debit, x.Credit, Solde = solde, x.Lettrage, x.Statut, x.EcritureId, x.Auxiliaire }; })
+                        .Where(x => string.IsNullOrEmpty(journal) || x.Journal == journal)
+                        .Where(x => lettrage != "lettrees" || x.Lettrage != null).Where(x => lettrage != "non" || x.Lettrage == null)
+                        .Where(x => string.IsNullOrEmpty(t) || x.Libelle.ToLower().Contains(t) || (x.Numero ?? "").ToLower().Contains(t) || (x.Auxiliaire ?? "").ToLower().Contains(t))
+                        .Where(x => montantMin == null || Math.Max(x.Debit, x.Credit) >= montantMin).Where(x => montantMax == null || Math.Max(x.Debit, x.Credit) <= montantMax)
+                        .ToList()
                 };
-            }).ToList()
+            }).Where(c => c.Lignes.Count > 0 || (string.IsNullOrEmpty(journal) && lettrage == null && string.IsNullOrEmpty(t) && montantMin == null && montantMax == null)).ToList()
         };
     }
 

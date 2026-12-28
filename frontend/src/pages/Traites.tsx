@@ -1,3 +1,4 @@
+import BarreFiltres, { ChampFiltre, parametres, useFiltres } from "../components/BarreFiltres";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { api, qs } from "../api";
@@ -126,9 +127,21 @@ const SUIVANT: Record<string, string[]> = {
 };
 
 export default function Traites() {
-  const [statut, setStatut] = useState("");
-  const [echeanceAu, setEcheanceAu] = useState("");
-  const { data, error, reload } = useLoad<any[]>(`/traites${qs({ statut, echeanceAu })}`);
+  const [f, setF] = useFiltres();
+  const { data, error, reload } = useLoad<any[]>(`/traites${qs(parametres(f))}`);
+  const l = useListes();
+  const champs: ChampFiltre[] = [
+    { type: "dates", du: "echeanceDu", au: "echeanceAu", label: "Échéance" },
+    { type: "dates", du: "du", au: "au", label: "Création" },
+    { type: "texte", cle: "numero", label: "N° de traite" },
+    { type: "texte", cle: "facture", label: "N° de facture" },
+    { type: "tiers", cle: "tierId", label: "Client", tiers: "client" },
+    { type: "select", cle: "statut", label: "Statut", tous: "Tous statuts", options: Object.entries(STATUTS_TRAITE) as [string, string][] },
+    { type: "select", cle: "banqueId", label: "Banque", tous: "Toutes", options: (l.banques ?? []).map((b: any) => [String(b.id), b.sigle || b.nom] as [string, string]) },
+    { type: "montants", min: "montantMin", max: "montantMax", label: "Montant" },
+    { type: "case", cle: "echues", label: "Échues non payées" },
+    { type: "texte", cle: "q", label: "Recherche", placeholder: "Tiré, RIB, notes…", large: true },
+  ];
   const [sel, setSel] = useState<number[]>([]);
   const [err, setErr] = useState<string | null>(null);
   const [ouverte, setOuverte] = useState<number | null>(null);
@@ -140,13 +153,7 @@ export default function Traites() {
           Imprimer la sélection ({sel.length}) — {money(total)}
         </a>
       </PageHeader>
-      <div className="filtres">
-        <select value={statut} onChange={(e) => setStatut(e.target.value)}>
-          <option value="">Tous statuts</option>
-          {Object.entries(STATUTS_TRAITE).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-        </select>
-        <label>Échéance jusqu'au <input type="date" value={echeanceAu} onChange={(e) => setEcheanceAu(e.target.value)} /></label>
-      </div>
+      <BarreFiltres champs={champs} f={f} setF={setF} />
       <Erreur msg={error ?? err} />
       <table className="table">
         <thead><tr><th><input type="checkbox" checked={!!data?.length && sel.length === data.length} onChange={(e) => setSel(e.target.checked ? data!.map((t) => t.id) : [])} /></th>
