@@ -66,13 +66,41 @@ public class RhService(ErpDbContext db, SequenceService sequences, PresenceServi
         return h;
     }
 
+    /// <summary>
+    /// Correction d'une ligne d'historique (date d'effet, type, montants, motif). Renvoie la plus ancienne des deux dates d'effet
+    /// (avant / après) : la paie est recalculée à partir de ce mois.
+    /// </summary>
+    public async Task<DateOnly> ModifierSalaire(int id, ChangementSalaire c, string login)
+    {
+        var h = await db.HistoriquesSalaire.FindAsync(id) ?? throw new ErreurMetier("Ligne d'historique introuvable.");
+        var e = await db.Employes.FirstAsync(x => x.Id == h.EmployeId);
+        var type = string.IsNullOrWhiteSpace(c.TypeSalaire) ? h.TypeSalaire ?? e.TypeSalaire ?? "Mensuel" : c.TypeSalaire;
+        if (c.SalaireBase < 0 || c.TauxHoraire < 0) throw new ErreurMetier("Montants négatifs interdits.");
+        if (type == "Horaire" ? c.TauxHoraire <= 0 && c.SalaireBase <= 0 : c.SalaireBase <= 0) throw new ErreurMetier("Indiquez le salaire.");
+        if (c.DateEffet != h.DateEffet)
+        {
+            if (c.DateEffet < e.DateEmbauche) throw new ErreurMetier($"La date d'effet précède l'embauche ({e.DateEmbauche:dd/MM/yyyy}).");
+            if (c.DateEffet > DateOnly.FromDateTime(DateTime.Today).AddYears(1)) throw new ErreurMetier("Date d'effet trop lointaine.");
+            if (await db.HistoriquesSalaire.AnyAsync(x => x.EmployeId == h.EmployeId && x.Id != id && x.DateEffet == c.DateEffet))
+                throw new ErreurMetier($"Un autre salaire prend déjà effet le {c.DateEffet:dd/MM/yyyy} : modifiez cette ligne-là.");
+        }
+        var depuis = c.DateEffet < h.DateEffet ? c.DateEffet : h.DateEffet;
+        h.DateEffet = c.DateEffet; h.SalaireBase = c.SalaireBase; h.TypeSalaire = type; h.TauxHoraire = c.TauxHoraire; h.Motif = c.Motif?.Trim();
+        h.Utilisateur = login; h.CreeLe = DateTime.UtcNow;
+        await db.SaveChangesAsync();
+        var recent = await db.HistoriquesSalaire.Where(x => x.EmployeId == h.EmployeId).OrderBy(x => x.DateEffet).LastAsync();
+        e.SalaireBase = recent.SalaireBase; e.TypeSalaire = recent.TypeSalaire; e.TauxHoraire = recent.TauxHoraire;
+        await db.SaveChangesAsync();
+        return depuis;
+    }
+
     public async Task SupprimerSalaire(int id)
     {
         var h = await db.HistoriquesSalaire.FindAsync(id) ?? throw new ErreurMetier("Ligne d'historique introuvable.");
         var hist = await db.HistoriquesSalaire.Where(x => x.EmployeId == h.EmployeId).OrderBy(x => x.DateEffet).ToListAsync();
-        if (hist.Count <= 1 || hist[0].Id == h.Id) throw new ErreurMetier("Le salaire d'embauche ne se supprime pas : modifiez-le ou ajoutez un changement.");
-        if (await db.BulletinsPaie.AnyAsync(b => b.EmployeId == h.EmployeId && b.Statut == StatutBulletin.Valide && (b.Annee * 100 + b.Mois) >= h.DateEffet.Year * 100 + h.DateEffet.Month))
-            throw new ErreurMetier("Des bulletins validés appliquent déjà ce salaire : saisissez plutôt un nouveau changement.");
+        // La plus ancienne ligne peut partir s'il en reste une autre : celle-ci s'applique alors depuis l'embauche
+        if (hist.Count <= 1) throw new ErreurMetier("C'est le seul salaire de l'employé : modifiez-le plutôt que de le supprimer.");
+        // Les bulletins en brouillon sont recalculés ; l'écart des mois validés passe en rappel (AppliquerChangementSalaire)
         db.HistoriquesSalaire.Remove(h);
         hist.Remove(h);
         var e = await db.Employes.FirstAsync(x => x.Id == h.EmployeId);

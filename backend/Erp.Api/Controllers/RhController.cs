@@ -300,6 +300,14 @@ public class RhController(ErpDbContext db, RhService rh, PresenceService presenc
         return new { Historique = h, Paie = r };
     }
 
+    [HttpPut("salaires/{id:int}"), Droit(ActionDroit.Modifier)]
+    public async Task<object> ModifierSalaire(int id, ChangementSalaire c)
+    {
+        var employeId = await db.HistoriquesSalaire.Where(x => x.Id == id).Select(x => (int?)x.EmployeId).FirstOrDefaultAsync() ?? throw new ErreurMetier("Ligne d'historique introuvable.");
+        var depuis = await rh.ModifierSalaire(id, c, Login);
+        return new { Paie = await paie.AppliquerChangementSalaire(employeId, depuis, c.Rappel, Login) };
+    }
+
     [HttpDelete("salaires/{id:int}"), Droit(ActionDroit.Modifier)]
     public async Task<object> SupprimerSalaire(int id)
     {
