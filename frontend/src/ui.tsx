@@ -67,13 +67,13 @@ export function Badge({ statut, libelle }: { statut: string; libelle?: string })
   return <span className={`badge ${badgeClass(statut)}`}>{libelle ?? statut}</span>;
 }
 
-type FieldProps = { label: string; children: ReactNode; aide?: string; large?: boolean };
-export function Field({ label, children, aide, large }: FieldProps) {
+type FieldProps = { label: string; children: ReactNode; aide?: string; large?: boolean; erreur?: string | null; titre?: string };
+export function Field({ label, children, aide, large, erreur, titre }: FieldProps) {
   return (
-    <label className={`field${large ? " large" : ""}`}>
+    <label className={`field${large ? " large" : ""}${erreur ? " invalide" : ""}`} title={titre}>
       <span>{label}</span>
       {children}
-      {aide && <small>{aide}</small>}
+      {erreur ? <small className="erreur-champ" role="alert">{erreur}</small> : aide && <small>{aide}</small>}
     </label>
   );
 }

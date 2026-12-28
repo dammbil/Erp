@@ -28,6 +28,7 @@ public class AchatService(ErpDbContext db, AccesDepots acces, StockService stock
         await acces.Verifier(s.DepotId);
         var f = await db.Tiers.AsNoTracking().FirstOrDefaultAsync(t => t.Id == s.FournisseurId) ?? throw new ErreurMetier("Fournisseur introuvable.");
         if (!f.EstFournisseur) throw new ErreurMetier($"{f.RaisonSociale} n'est pas déclaré comme fournisseur.");
+        if (bc.Id == 0 || bc.FournisseurId != f.Id) RegleTiers.ExigerUtilisable(f, s.EstDemandePrix ? "une demande de prix" : "un bon de commande");
         bc.FournisseurId = f.Id; bc.DepotId = s.DepotId; bc.Date = s.Date; bc.DateLivraisonPrevue = s.DateLivraisonPrevue; bc.Notes = s.Notes;
         var ids = s.Lignes.Select(l => l.ArticleId).ToList();
         var arts = await db.Articles.AsNoTracking().Include(a => a.TauxTva).Where(a => ids.Contains(a.Id)).ToDictionaryAsync(a => a.Id);

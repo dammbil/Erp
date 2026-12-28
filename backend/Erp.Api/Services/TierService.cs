@@ -18,14 +18,83 @@ public class TierService(ErpDbContext db, SequenceService sequences)
         foreach (var c in t.Comptes) c.Banque = null;
     }
 
-    public async Task Valider(Tier t)
+    /// <summary>Contrôle d'un champ seulement s'il est saisi ou modifié : une fiche ancienne mal renseignée reste enregistrable.</summary>
+    static void Controler(string? valeur, string? avant, bool nouveau, string? erreur)
+    {
+        if (erreur != null && (nouveau || (valeur ?? "").Trim() != (avant ?? "").Trim())) throw new ErreurMetier(erreur);
+    }
+
+    public async Task Valider(Tier t, Tier? existant = null)
     {
         SansNavigations(t);
         var p = await db.Parametres.FirstAsync();
+        var nouveau = existant == null;
         if (!(t.EstClient || t.EstFournisseur || t.EstProspect))
             throw new ErreurMetier("Cochez au moins un type : client, fournisseur ou prospect.");
+        t.RaisonSociale = (t.RaisonSociale ?? "").Trim();
         if (string.IsNullOrWhiteSpace(t.RaisonSociale))
-            throw new ErreurMetier("La raison sociale / le nom est obligatoire.");
+            throw new ErreurMetier(t.TypePersonne == TypePersonne.Physique ? "Le nom est obligatoire." : "La raison sociale / le nom est obligatoire.");
+
+        if (t.TypePersonne == null)
+        {
+            var fj = t.FormeJuridiqueId == null ? null : await db.FormesJuridiques.AsNoTracking().FirstOrDefaultAsync(x => x.Id == t.FormeJuridiqueId);
+            t.TypePersonne = fj?.TypePersonne ?? (!string.IsNullOrWhiteSpace(t.Prenom) || t.TypeIdentifiant is TypeIdentifiant.Cin or TypeIdentifiant.Passeport or TypeIdentifiant.CarteSejour
+                ? TypePersonne.Physique : TypePersonne.Morale);
+        }
+        // Type de tiers : une société n'a pas de prénom et s'identifie par un matricule fiscal (ou un identifiant étranger)
+        if (t.TypePersonne == TypePersonne.Morale)
+        {
+            t.Prenom = null;
+            if (t.TypeIdentifiant is TypeIdentifiant.Cin or TypeIdentifiant.Passeport or TypeIdentifiant.CarteSejour)
+                throw new ErreurMetier("Une société s'identifie par son matricule fiscal (ou « Autre / étranger ») : la CIN, le passeport et la carte de séjour concernent une personne physique.");
+        }
+        t.Prenom = string.IsNullOrWhiteSpace(t.Prenom) ? null : t.Prenom.Trim();
+
+        // Statut : actif, bloqué ou inactif — un tiers inactif n'est pas « bloqué » en plus
+        if (!t.Actif) t.Bloque = false;
+
+        // Coordonnées
+        t.Pays = string.IsNullOrWhiteSpace(t.Pays) ? (existant?.Pays ?? "JO") : t.Pays.Trim().ToUpperInvariant();
+        if (!System.Text.RegularExpressions.Regex.IsMatch(t.Pays, "^[A-Z]{2}$")) throw new ErreurMetier($"Pays « {t.Pays} » invalide : code ISO à 2 lettres attendu (TN, JO, FR…).");
+        (t.Gouvernorat, t.Ville) = Coordonnees.Normaliser(t.Pays, t.Gouvernorat, t.Ville);
+        if ((nouveau || t.Pays != existant!.Pays || t.Gouvernorat != existant.Gouvernorat || t.Ville != existant.Ville)
+            && Coordonnees.ErreurLocalite(t.Pays, t.Gouvernorat, t.Ville) is { } erreurLocalite) throw new ErreurMetier(erreurLocalite);
+        t.Email = string.IsNullOrWhiteSpace(t.Email) ? null : t.Email.Trim().ToLowerInvariant();
+        t.Telephone = string.IsNullOrWhiteSpace(t.Telephone) ? null : t.Telephone.Trim();
+        t.Mobile = string.IsNullOrWhiteSpace(t.Mobile) ? null : t.Mobile.Trim();
+        t.CodePostal = string.IsNullOrWhiteSpace(t.CodePostal) ? null : t.CodePostal.Trim().ToUpperInvariant();
+        var paysChange = !nouveau && t.Pays != existant!.Pays;
+        Controler(t.Telephone, existant?.Telephone, nouveau || paysChange, Coordonnees.ErreurTelephone(t.Telephone, t.Pays));
+        Controler(t.Mobile, existant?.Mobile, nouveau || paysChange, Coordonnees.ErreurTelephone(t.Mobile, t.Pays, "Mobile"));
+        Controler(t.Email, existant?.Email, nouveau, Coordonnees.ErreurEmail(t.Email));
+        Controler(t.CodePostal, existant?.CodePostal, nouveau || paysChange, Coordonnees.ErreurCodePostal(t.CodePostal, t.Pays));
+        if (t.TypeIdentifiant != TypeIdentifiant.MatriculeFiscal)
+        {
+            t.Identifiant = string.IsNullOrWhiteSpace(t.Identifiant) ? null : t.Identifiant.Trim().ToUpperInvariant();
+            Controler(t.Identifiant, existant?.Identifiant, nouveau || t.TypeIdentifiant != existant!.TypeIdentifiant,
+                Coordonnees.ErreurIdentifiant(t.TypeIdentifiant, t.Identifiant, t.Pays));
+        }
+
+        // Contacts : lignes vides ignorées, nom obligatoire, formats contrôlés, un seul contact principal
+        t.Contacts = t.Contacts.Where(c => !string.IsNullOrWhiteSpace(c.Nom) || !string.IsNullOrWhiteSpace(c.Telephone) || !string.IsNullOrWhiteSpace(c.Email)
+            || !string.IsNullOrWhiteSpace(c.Fonction)).ToList();
+        for (var i = 0; i < t.Contacts.Count; i++)
+        {
+            var c = t.Contacts[i];
+            var avant = existant?.Contacts.FirstOrDefault(x => x.Id == c.Id && c.Id != 0);
+            c.Nom = (c.Nom ?? "").Trim();
+            if (c.Nom == "") throw new ErreurMetier($"Contact n° {i + 1} : le nom est obligatoire.");
+            c.Civilite = string.IsNullOrWhiteSpace(c.Civilite) ? null : c.Civilite.Trim();
+            c.Fonction = string.IsNullOrWhiteSpace(c.Fonction) ? null : c.Fonction.Trim();
+            c.Telephone = string.IsNullOrWhiteSpace(c.Telephone) ? null : c.Telephone.Trim();
+            c.Email = string.IsNullOrWhiteSpace(c.Email) ? null : c.Email.Trim().ToLowerInvariant();
+            Controler(c.Telephone, avant?.Telephone, avant == null || paysChange, Coordonnees.ErreurTelephone(c.Telephone, t.Pays, $"Contact {c.Nom} : téléphone"));
+            Controler(c.Email, avant?.Email, avant == null, Coordonnees.ErreurEmail(c.Email, $"Contact {c.Nom} : e-mail"));
+        }
+        var principal = t.Contacts.FirstOrDefault(c => c.Principal) ?? t.Contacts.FirstOrDefault();
+        foreach (var c in t.Contacts) c.Principal = c == principal;
+        var ribPrincipal = t.Comptes.FirstOrDefault(c => c.Principal) ?? t.Comptes.FirstOrDefault();
+        foreach (var c in t.Comptes) c.Principal = c == ribPrincipal;
         if (t.TypeIdentifiant == TypeIdentifiant.MatriculeFiscal && !string.IsNullOrWhiteSpace(t.MatriculeFiscal))
         {
             if (Validateurs.ErreurIdentifiantFiscal(t.MatriculeFiscal, t.Pays) is { } erreurMf) throw new ErreurMetier(erreurMf);
@@ -117,7 +186,7 @@ public class TierService(ErpDbContext db, SequenceService sequences)
         saisie.Code = saisie.Code?.Trim() ?? "";
         if (string.IsNullOrWhiteSpace(saisie.Code) || await sequences.Mode(await SequenceTier(t)) == ModeCodification.Automatique) saisie.Code = t.Code;
         else if (saisie.Code != t.Code && await db.Tiers.AnyAsync(x => x.Code == saisie.Code && x.Id != id)) throw new ErreurMetier($"Le code {saisie.Code} existe déjà.");
-        await Valider(saisie);
+        await Valider(saisie, t);
         await VerifierRoles(t, saisie);
         db.Entry(t).CurrentValues.SetValues(saisie);
 

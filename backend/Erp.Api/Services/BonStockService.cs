@@ -85,6 +85,7 @@ public class BonStockService(ErpDbContext db, StockService stock, SequenceServic
         await acces.Verifier(s.DepotId);
         b.Type = s.Type; b.Date = s.Date; b.DepotId = s.DepotId; b.ZoneId = s.ZoneId; b.Reference = s.Reference; b.Notes = s.Notes;
         b.Motif = string.IsNullOrWhiteSpace(s.Motif) ? null : s.Motif.Trim();
+        var ancienTier = b.TierId;
         b.DepotCibleId = null; b.ZoneCibleId = null; b.TierId = null; b.AdresseLivraison = null; b.StockInitial = false;
         switch (s.Type)
         {
@@ -106,6 +107,8 @@ public class BonStockService(ErpDbContext db, StockService stock, SequenceServic
             case TypeBonStock.Livraison:
             case TypeBonStock.RetourClient:
                 var t = await db.Tiers.AsNoTracking().FirstOrDefaultAsync(x => x.Id == s.TierId) ?? throw new ErreurMetier("Choisissez le client.");
+                if (s.Type is TypeBonStock.Livraison or TypeBonStock.LocationSortie && (b.Id == 0 || ancienTier != t.Id))
+                    RegleTiers.ExigerUtilisable(t, "un bon de livraison");
                 b.TierId = t.Id;
                 b.AdresseLivraison = string.IsNullOrWhiteSpace(s.AdresseLivraison) ? t.AdresseComplete : s.AdresseLivraison;
                 break;

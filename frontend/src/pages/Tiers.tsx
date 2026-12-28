@@ -8,7 +8,8 @@ import { Link, useLocation, useNavigate, useParams, useSearchParams } from "reac
 import { api, qs } from "../api";
 import { STATUTS_DOC, TYPES_ID, date, money } from "../format";
 import CodeAuto from "../components/CodeAuto";
-import SelectGouvernorat from "../components/SelectGouvernorat";
+import { ContactsTiers, LocaliteSelect, StatutTiers, erreursContacts } from "../components/SaisieTiers";
+import { Referentiel, erreurCodePostal, erreurEmail, erreurIdentifiant, erreurIdentifiantFiscal, erreurTelephone, formatCodePostal, identifiantsPour, typePersonneDeduit } from "../coordonnees";
 import { Badge, Erreur, Field, Info, Options, PageHeader, Pagination, action, bind, useListes, useLoad } from "../ui";
 
 const TITRES: Record<string, string> = { client: "Clients", fournisseur: "Fournisseurs", prospect: "Prospects", multi: "Tiers à plusieurs rôles" };
@@ -70,7 +71,7 @@ export function TiersList() {
 
 export const vide = (type: string | null) => ({
   id: 0, code: "", estClient: type !== "fournisseur" && type !== "prospect", estFournisseur: type === "fournisseur",
-  estProspect: type === "prospect", raisonSociale: "", typeIdentifiant: "MatriculeFiscal", pays: "JO", soumisTimbre: false, timbreAchat: false,
+  estProspect: type === "prospect", typePersonne: "Morale", raisonSociale: "", typeIdentifiant: "MatriculeFiscal", pays: "JO", soumisTimbre: false, timbreAchat: false,
   soumisRetenue: false, remisePct: 0, plafondEncours: 0, bloque: false, actif: true, contacts: [], comptes: [],
 });
 
@@ -81,13 +82,43 @@ export function TierForm() {
   const l = useListes();
   const loc = useLocation();
   // Fiche préparée par l'assistant IA (création d'un tiers décrit en une phrase), à compléter avant l'enregistrement
-  const [t, setT] = useState<any>(() => ({ ...vide(sp.get("type")), ...((loc.state as any)?.prefill ?? {}), id: 0 }));
+  const [t, setT] = useState<any>(() => {
+    const prefill = (loc.state as any)?.prefill ?? {};
+    return { ...vide(sp.get("type")), ...(prefill.prenom && !prefill.typePersonne ? { typePersonne: "Physique", typeIdentifiant: "Cin" } : {}), ...prefill, id: 0 };
+  });
   const [encours, setEncours] = useState<any>(null);
   const [onglet, setOnglet] = useState("general");
   const [err, setErr] = useState<string | null>(null);
   const [ok, setOk] = useState<string | null>(null);
   const b = bind(t, setT);
   const [doublons, setDoublons] = useState<any[]>([]);
+  const referentiel = useLoad<Referentiel>("/tiers/referentiel").data;
+  // Fiche telle qu'enregistrée : une ancienne valeur mal formée ne bloque pas l'enregistrement tant qu'on n'y touche pas (même règle qu'au serveur)
+  const [origine, setOrigine] = useState<any>(null);
+  const [vus, setVus] = useState<Set<string>>(new Set());
+  const [verifier, setVerifier] = useState(false);
+  const vu = (k: string) => () => setVus((v) => new Set(v).add(k));
+  const typePersonne = typePersonneDeduit(t, l?.formesJuridiques);
+  const physique = typePersonne === "Physique";
+  const change = (k: string) => !origine || (origine[k] ?? "") !== (t[k] ?? "") || (k !== "email" && origine.pays !== t.pays);
+  const ctrl: Record<string, string | null> = {
+    telephone: change("telephone") ? erreurTelephone(t.telephone, t.pays) : null,
+    mobile: change("mobile") ? erreurTelephone(t.mobile, t.pays, "Mobile") : null,
+    email: change("email") ? erreurEmail(t.email) : null,
+    codePostal: change("codePostal") ? erreurCodePostal(t.codePostal, t.pays) : null,
+    matriculeFiscal: t.typeIdentifiant === "MatriculeFiscal" && change("matriculeFiscal") ? erreurIdentifiantFiscal(t.matriculeFiscal, t.pays) : null,
+    identifiant: t.typeIdentifiant !== "MatriculeFiscal" && (change("identifiant") || origine?.typeIdentifiant !== t.typeIdentifiant) ? erreurIdentifiant(t.typeIdentifiant, t.identifiant, t.pays) : null,
+  };
+  const montrer = (k: string) => (verifier || vus.has(k) ? ctrl[k] : null);
+  const changerTypePersonne = (tp: "Physique" | "Morale") => {
+    const fj = l?.formesJuridiques?.find((f: any) => f.id === t.formeJuridiqueId);
+    const ids = identifiantsPour(tp);
+    setT({
+      ...t, typePersonne: tp, prenom: tp === "Morale" ? null : t.prenom,
+      formeJuridiqueId: fj && fj.typePersonne && fj.typePersonne !== tp ? null : t.formeJuridiqueId,
+      typeIdentifiant: ids.includes(t.typeIdentifiant) && !(tp === "Physique" && t.typeIdentifiant === "MatriculeFiscal" && !t.matriculeFiscal) ? t.typeIdentifiant : ids[0],
+    });
+  };
   const sequenceCode = l?.parametres?.codificationTiers === "ParRole" ? (t.estClient ? "CLI" : t.estProspect ? "PRO" : "FRS") : "TIE";
 
   // Contrôle de doublon : un même tiers (même matricule fiscal / identifiant) ne se crée qu'une fois.
@@ -106,13 +137,21 @@ export function TierForm() {
   }
 
   useEffect(() => {
-    if (id) api.get(`/tiers/${id}`).then((r) => { setT(r.tier); setEncours(r.encours); }).catch((e) => setErr(e.message));
+    if (id) api.get(`/tiers/${id}`).then((r) => { setT(r.tier); setOrigine(r.tier); setEncours(r.encours); }).catch((e) => setErr(e.message));
   }, [id]);
 
   async function enregistrer() {
-    const r = await action(() => (t.id ? api.put(`/tiers/${t.id}`, t) : api.post("/tiers", t)), setErr);
+    const erreurs = [...Object.values(ctrl).filter(Boolean) as string[], ...erreursContacts(t.contacts, t.pays, origine?.contacts)];
+    if (erreurs.length) {
+      setVerifier(true); setOk(null);
+      setErr(`À corriger avant d'enregistrer : ${erreurs.join(" ")}`);
+      setOnglet(ctrl.matriculeFiscal || ctrl.identifiant ? "fiscal" : Object.values(ctrl).some(Boolean) ? "general" : "contacts");
+      return;
+    }
+    const r = await action(() => (t.id ? api.put(`/tiers/${t.id}`, { ...t, typePersonne }) : api.post("/tiers", { ...t, typePersonne })), setErr);
     if (r) {
-      setOk("Enregistré.");
+      setOk("Enregistré."); setVerifier(false); setVus(new Set());
+      if (t.id) setOrigine({ ...t, ...r, contacts: r.contacts ?? t.contacts });
       if (!t.id) nav(`/tiers/${r.id}`, { replace: true });
       else setT({ ...t, ...r, contacts: r.contacts ?? t.contacts, comptes: r.comptes ?? t.comptes });
     }
@@ -187,28 +226,42 @@ export function TierForm() {
             <label><input {...b.check("estFournisseur")} /> Fournisseur</label>
             <label><input {...b.check("estProspect")} disabled={t.estClient && !t.estProspect} /> Prospect</label>
           </div>
-          <Field label="Code"><CodeAuto sequence={sequenceCode} value={t.code} existant={t.id > 0} onChange={(v) => setT({ ...t, code: v })} /></Field>
-          <Field label="Forme juridique">
-            <select {...b.select("formeJuridiqueId")}><Options items={l?.formesJuridiques} /></select>
-          </Field>
-          <Field label="Raison sociale / Nom *"><input {...b.text("raisonSociale")} /></Field>
-          <Field label="Prénom (personne physique)"><input {...b.text("prenom")} /></Field>
-          <Field label="Nom commercial"><input {...b.text("nomCommercial")} /></Field>
-          <Field label="Registre de commerce"><input {...b.text("registreCommerce")} /></Field>
-          <Field label="Adresse" large><input {...b.text("adresse")} /></Field>
-          <Field label="Code postal"><input {...b.text("codePostal")} /></Field>
-          <Field label="Ville"><input {...b.text("ville")} /></Field>
-          <Field label="Gouvernorat">{(t.pays ?? "JO") === "JO" ? <SelectGouvernorat value={t.gouvernorat} onChange={(v) => setT({ ...t, gouvernorat: v })} /> : <input {...b.text("gouvernorat")} />}</Field>
-          <Field label="Pays (ISO)"><input {...b.text("pays")} maxLength={2} /></Field>
-          <Field label="Téléphone"><input {...b.text("telephone")} /></Field>
-          <Field label="Mobile"><input {...b.text("mobile")} /></Field>
-          <Field label="E-mail"><input {...b.text("email")} type="email" /></Field>
-          <Field label="Notes" large><textarea {...b.text("notes")} /></Field>
-          <div className="field checks">
-            <span>État</span>
-            <label><input {...b.check("actif")} /> Actif</label>
-            <label><input {...b.check("bloque")} /> Bloqué</label>
+          <div className="field large">
+            <span>Type de tiers</span>
+            <div className="type-personne" role="radiogroup" aria-label="Type de tiers">
+              <label><input type="radio" name="type-personne" checked={!physique} onChange={() => changerTypePersonne("Morale")} /> Société (personne morale)</label>
+              <label><input type="radio" name="type-personne" checked={physique} onChange={() => changerTypePersonne("Physique")} /> Personne physique</label>
+            </div>
           </div>
+          <Field label="Code"><CodeAuto sequence={sequenceCode} value={t.code} existant={t.id > 0} onChange={(v) => setT({ ...t, code: v })} /></Field>
+          {(l?.formesJuridiques ?? []).some((f: any) => !f.typePersonne || f.typePersonne === typePersonne) && (
+            <Field label="Forme juridique">
+              <select {...b.select("formeJuridiqueId")}><Options items={(l?.formesJuridiques ?? []).filter((f: any) => !f.typePersonne || f.typePersonne === typePersonne || f.id === t.formeJuridiqueId)} /></select>
+            </Field>
+          )}
+          <Field label={physique ? "Nom *" : "Raison sociale *"}><input {...b.text("raisonSociale")} /></Field>
+          {physique && <Field label="Prénom"><input {...b.text("prenom")} /></Field>}
+          <Field label={physique ? "Nom commercial (enseigne, si activité)" : "Nom commercial"}><input {...b.text("nomCommercial")} /></Field>
+          <Field label={physique ? "Registre de commerce (si commerçant)" : "Registre de commerce"}><input {...b.text("registreCommerce")} /></Field>
+          <Field label="Adresse" large><input {...b.text("adresse")} /></Field>
+          <Field label="Pays">
+            <select value={t.pays ?? ""} onChange={(e) => setT({ ...t, pays: e.target.value, ...(e.target.value !== t.pays ? { gouvernorat: null, ville: null } : {}) })}>
+              {(referentiel?.pays ?? [{ code: t.pays ?? "TN", nom: t.pays ?? "TN" }]).map((p) => <option key={p.code} value={p.code}>{p.nom} ({p.code})</option>)}
+              {t.pays && referentiel && !referentiel.pays.some((p) => p.code === t.pays) && <option value={t.pays}>{t.pays}</option>}
+            </select>
+          </Field>
+          <LocaliteSelect referentiel={referentiel} pays={t.pays} gouvernorat={t.gouvernorat} ville={t.ville}
+            onChange={(v) => setT({ ...t, ...v })} />
+          <Field label="Code postal" erreur={montrer("codePostal")} aide={formatCodePostal(t.pays)}>
+            <input {...b.text("codePostal")} onBlur={vu("codePostal")} inputMode={["TN", "JO"].includes(t.pays) ? "numeric" : undefined} maxLength={10} />
+          </Field>
+          <Field label="Téléphone" erreur={montrer("telephone")} aide={t.pays === "TN" ? "8 chiffres, ex. 71 234 567 ; +indicatif pour l'étranger" : t.pays === "JO" ? "0X XXX XXXX ; +indicatif pour l'étranger" : "Format international : +33 1 23 45 67 89"}>
+            <input {...b.text("telephone")} type="tel" onBlur={vu("telephone")} />
+          </Field>
+          <Field label="Mobile" erreur={montrer("mobile")}><input {...b.text("mobile")} type="tel" onBlur={vu("mobile")} /></Field>
+          <Field label="E-mail" erreur={montrer("email")}><input {...b.text("email")} type="email" onBlur={vu("email")} placeholder="nom@domaine.tn" /></Field>
+          <Field label="Notes" large><textarea {...b.text("notes")} /></Field>
+          <StatutTiers actif={t.actif} bloque={t.bloque} onChange={(v) => setT({ ...t, ...v })} />
         </div>
       )}
 
@@ -216,15 +269,20 @@ export function TierForm() {
         <div className="carte form-grille">
           <Field label="Type d'identifiant">
             <select {...b.select("typeIdentifiant", false)}>
-              {Object.entries(TYPES_ID).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+              {Object.entries(TYPES_ID).filter(([k]) => identifiantsPour(typePersonne).includes(k) || k === t.typeIdentifiant).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
             </select>
           </Field>
           {t.typeIdentifiant === "MatriculeFiscal" ? (
             t.pays === "TN"
-              ? <Field label="Matricule fiscal" aide="7 chiffres + clé / code TVA / catégorie / établissement, ex. 1234567A/A/M/000"><input {...b.text("matriculeFiscal")} /></Field>
-              : <Field label="Numéro fiscal (TIN)" aide="Numéro de l'ISTD, chiffres seulement — transmis à JoFotara (schéma TN)"><input {...b.text("matriculeFiscal")} /></Field>
+              ? <Field label="Matricule fiscal" erreur={montrer("matriculeFiscal")} aide="7 chiffres + clé / code TVA / catégorie / établissement, ex. 1234567A/A/M/000">
+                  <input {...b.text("matriculeFiscal")} onBlur={vu("matriculeFiscal")} placeholder="1234567A/A/M/000" maxLength={20} /></Field>
+              : <Field label="Numéro fiscal (TIN)" erreur={montrer("matriculeFiscal")} aide="Numéro de l'ISTD, chiffres seulement — transmis à JoFotara (schéma TN)">
+                  <input {...b.text("matriculeFiscal")} onBlur={vu("matriculeFiscal")} inputMode={t.pays === "JO" ? "numeric" : undefined} maxLength={20} /></Field>
           ) : (
-            <Field label={t.typeIdentifiant === "Cin" ? "Numéro national (NIN)" : "N° d'identifiant"} aide={t.typeIdentifiant === "Cin" ? "Numéro national jordanien à 10 chiffres (JoFotara : schéma NIN)" : "Non-Jordanien : numéro personnel (JoFotara : schéma PN)"}><input {...b.text("identifiant")} /></Field>
+            <Field label={t.typeIdentifiant === "Cin" ? (t.pays === "JO" ? "Numéro national (NIN)" : "N° de CIN") : t.typeIdentifiant === "Passeport" ? "N° de passeport" : t.typeIdentifiant === "CarteSejour" ? "N° de carte de séjour" : "N° d'identifiant"}
+              erreur={montrer("identifiant")}
+              aide={t.typeIdentifiant === "Cin" ? (t.pays === "JO" ? "Numéro national jordanien à 10 chiffres (JoFotara : schéma NIN)" : "8 chiffres") : t.typeIdentifiant === "Passeport" ? "6 à 12 lettres ou chiffres — non-Jordanien : JoFotara, schéma PN" : t.typeIdentifiant === "Autre" ? "Identifiant fiscal étranger, n° de TVA…" : "Non-Jordanien : numéro personnel (JoFotara : schéma PN)"}>
+              <input {...b.text("identifiant")} onBlur={vu("identifiant")} inputMode={t.typeIdentifiant === "Cin" ? "numeric" : undefined} maxLength={30} /></Field>
           )}
           <Field label="Régime fiscal">
             <select {...b.select("regimeFiscalId")}><Options items={l?.regimesFiscaux} /></select>
@@ -259,23 +317,7 @@ export function TierForm() {
       )}
 
       {onglet === "contacts" && (
-        <div className="carte">
-          <table className="table edit">
-            <thead><tr><th>Civilité</th><th>Nom</th><th>Fonction</th><th>Téléphone</th><th>E-mail</th><th>Principal</th><th></th></tr></thead>
-            <tbody>
-              {t.contacts.map((c: any, i: number) => (
-                <tr key={i}>
-                  {["civilite", "nom", "fonction", "telephone", "email"].map((k) => (
-                    <td key={k}><input value={c[k] ?? ""} onChange={(e) => majListe("contacts", i, k, e.target.value)} /></td>
-                  ))}
-                  <td><input type="checkbox" checked={!!c.principal} onChange={(e) => majListe("contacts", i, "principal", e.target.checked)} /></td>
-                  <td><button className="btn lien" onClick={() => retirer("contacts", i)}>✕</button></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          <button className="btn" onClick={() => ajouter("contacts", { id: 0, nom: "", principal: t.contacts.length === 0 })}>+ Contact</button>
-        </div>
+        <ContactsTiers contacts={t.contacts} pays={t.pays} referentiel={referentiel} verifier={verifier} onChange={(c) => setT({ ...t, contacts: c })} />
       )}
 
       {onglet === "rib" && (
@@ -294,7 +336,7 @@ export function TierForm() {
                   <td><input value={c.agence ?? ""} onChange={(e) => majListe("comptes", i, "agence", e.target.value)} /></td>
                   <td><input value={c.iban ?? ""} placeholder="calculé" onChange={(e) => majListe("comptes", i, "iban", e.target.value)} /></td>
                   <td><input value={c.titulaire ?? ""} onChange={(e) => majListe("comptes", i, "titulaire", e.target.value)} /></td>
-                  <td><input type="checkbox" checked={!!c.principal} onChange={(e) => majListe("comptes", i, "principal", e.target.checked)} /></td>
+                  <td><input type="radio" name="rib-principal" checked={!!c.principal} onChange={() => setT({ ...t, comptes: t.comptes.map((x: any, j: number) => ({ ...x, principal: j === i })) })} aria-label="RIB principal" /></td>
                   <td><button className="btn lien" onClick={() => retirer("comptes", i)}>✕</button></td>
                 </tr>
               ))}
