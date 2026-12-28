@@ -93,6 +93,10 @@ public class FacturesAchatController(ErpDbContext db, FactureAchatService servic
     [HttpDelete("factures/{id:int}")]
     public async Task<IActionResult> Supprimer(int id) { await service.Supprimer(id); return NoContent(); }
 
+    /// <summary>Facture validée non réglée remise en brouillon pour la corriger ou la supprimer (droit Modifier).</summary>
+    [HttpPost("factures/{id:int}/brouillon")]
+    public async Task<FactureAchat> RemettreEnBrouillon(int id) => await service.RemettreEnBrouillon(id);
+
     [HttpPost("factures/depuis-receptions")]
     public async Task<object> DepuisReceptions(DepuisReceptions d) => new { (await service.DepuisReceptions(d.ReceptionIds)).Id };
 

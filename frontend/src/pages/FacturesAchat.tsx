@@ -265,7 +265,20 @@ export function FactureAchatView() {
         {comptable && !f.estAvoir && f.statut !== "Payee" && <Link className="btn primaire d-creer" to={`/achats/paiements/nouveau?fournisseurId=${f.fournisseurId}&factureId=${f.id}`}>Payer</Link>}
         {comptable && !f.estAvoir && <button className="btn d-creer" onClick={() => go(`/achats/factures/${f.id}/avoir`, "Créer un avoir fournisseur (brouillon) sur cette facture ?", true)}>Créer un avoir</button>}
         {comptable && f.estAvoir && f.statut !== "Payee" && <button className="btn d-modifier" onClick={() => setImputer(true)}>Imputer sur une facture</button>}
-        {comptable && f.montantRegle === 0 && <button className="btn danger" onClick={() => go(`/achats/factures/${f.id}/annuler`, "Annuler cette facture ? Les réceptions redeviendront à facturer.")}>Annuler</button>}
+        {comptable && f.montantRegle === 0 && <>
+          <button className="btn d-modifier" onClick={async () => {
+            if (await action(() => api.post(`/achats/factures/${f.id}/brouillon`).then(() => true), setErr,
+              "Remettre la facture en brouillon pour la modifier ? Ses réceptions redeviennent à facturer jusqu'à la nouvelle validation (le numéro est conservé).")) nav(`/achats/factures/${f.id}/modifier`);
+          }}>Modifier</button>
+          <button className="btn danger d-supprimer" onClick={async () => {
+            if (await action(() => api.post(`/achats/factures/${f.id}/brouillon`).then(() => api.del(`/achats/factures/${f.id}`)).then(() => true), setErr,
+              `Supprimer définitivement ${f.estAvoir ? "cet avoir" : "cette facture"} ${f.numero ?? ""} ? Ses réceptions redeviennent à facturer.`)) nav(`/achats/factures${f.estAvoir ? "?avoirs=1" : ""}`);
+          }}>Supprimer</button>
+          <button className="btn danger" onClick={() => go(`/achats/factures/${f.id}/annuler`, "Annuler cette facture ? Elle reste dans la liste comme annulée et ses réceptions redeviennent à facturer.")}>Annuler</button>
+        </>}
+        {f.statut === "Annulee" && <button className="btn danger d-supprimer" onClick={async () => {
+          if (await action(() => api.del(`/achats/factures/${f.id}`).then(() => true), setErr, `Supprimer définitivement ${f.estAvoir ? "cet avoir annulé" : "cette facture annulée"} ?`)) nav(`/achats/factures${f.estAvoir ? "?avoirs=1" : ""}`);
+        }}>Supprimer</button>}
       </PageHeader>
       <Erreur msg={err} />
       <div className="grille2">
