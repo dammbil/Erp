@@ -250,8 +250,8 @@ export function TierForm() {
               {t.pays && referentiel && !referentiel.pays.some((p) => p.code === t.pays) && <option value={t.pays}>{t.pays}</option>}
             </select>
           </Field>
-          <LocaliteSelect referentiel={referentiel} pays={t.pays} gouvernorat={t.gouvernorat} ville={t.ville}
-            onChange={(v) => setT({ ...t, ...v })} />
+          <LocaliteSelect referentiel={referentiel} pays={t.pays} gouvernorat={t.gouvernorat} ville={t.ville} codePostal={t.codePostal}
+            onChange={(v) => setT((x: any) => ({ ...x, ...v }))} />
           <Field label="Code postal" erreur={montrer("codePostal")} aide={formatCodePostal(t.pays)}>
             <input {...b.text("codePostal")} onBlur={vu("codePostal")} inputMode={["TN", "JO"].includes(t.pays) ? "numeric" : undefined} maxLength={10} />
           </Field>

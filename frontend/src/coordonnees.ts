@@ -3,10 +3,14 @@
 
 export type Referentiel = {
   pays: { code: string; nom: string }[];
-  geographie: Record<string, { nom: string; villes: string[] }[]>;
+  geographie: Record<string, { nom: string; villes: string[]; codesPostaux?: Record<string, string> }[]>;
   civilites: string[];
   fonctions: string[];
 };
+
+/** Comparaison sans majuscules ni accents (« sfax » = « Sfax », « beja » = « Béja »). */
+export const memeNom = (a?: string | null, b?: string | null) =>
+  !!a && !!b && a.trim().localeCompare(b.trim(), "fr", { sensitivity: "base" }) === 0;
 
 const chiffres = (v: string) => v.replace(/[\s.\-/()]/g, "");
 

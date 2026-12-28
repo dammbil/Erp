@@ -37,6 +37,7 @@ try
             if (baseline == null) await DroitsChecks.Run(suite, api);
             if (baseline == null) await SalairesChecks.Run(suite, api);
             if (baseline == null) await TiersSaisieChecks.Run(suite, api);
+            if (baseline == null) await GeographieChecks.Run(suite, api);
         }
     }
 }

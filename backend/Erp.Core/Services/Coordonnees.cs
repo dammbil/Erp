@@ -89,6 +89,19 @@ public static partial class Coordonnees
         ],
     };
 
+    /// <summary>Codes postaux usuels des chefs-lieux et grandes villes tunisiennes (repris à l'initialisation, modifiables).</summary>
+    public static readonly Dictionary<string, string> CodesPostauxTn = new()
+    {
+        ["Tunis"] = "1000", ["Ariana"] = "2080", ["Ben Arous"] = "2013", ["Manouba"] = "2010", ["Nabeul"] = "8000", ["Zaghouan"] = "1100",
+        ["Bizerte"] = "7000", ["Béja"] = "9000", ["Jendouba"] = "8100", ["Le Kef"] = "7100", ["Siliana"] = "6100", ["Sousse"] = "4000",
+        ["Monastir"] = "5000", ["Mahdia"] = "5100", ["Sfax"] = "3000", ["Kairouan"] = "3100", ["Kasserine"] = "1200", ["Sidi Bouzid"] = "9100",
+        ["Gabès"] = "6000", ["Médenine"] = "4100", ["Tataouine"] = "3200", ["Gafsa"] = "2100", ["Tozeur"] = "2200", ["Kébili"] = "4200",
+        ["La Marsa"] = "2070", ["Carthage"] = "2016", ["La Goulette"] = "2060", ["Le Bardo"] = "2000", ["El Mourouj"] = "2074", ["Ezzahra"] = "2034",
+        ["Radès"] = "2040", ["Hammam Lif"] = "2050", ["Mégrine"] = "2033", ["Hammamet"] = "8050", ["Kélibia"] = "8090", ["Menzel Bourguiba"] = "7050",
+        ["M'saken"] = "4070", ["Hammam Sousse"] = "4011", ["Moknine"] = "5050", ["Ksar Hellal"] = "5070", ["El Djem"] = "5160",
+        ["Djerba Houmt Souk"] = "4180", ["Zarzis"] = "4170",
+    };
+
     static string Chiffres(string v) => Regex.Replace(v, @"[\s\.\-/()]", "");
 
     // ------------------------------------------------------------------ Téléphone
@@ -157,9 +170,13 @@ public static partial class Coordonnees
 
     // ------------------------------------------------------------------ Gouvernorat / ville
     /// <summary>Gouvernorat et ville du référentiel (pays couverts seulement) ; renvoie aussi le nom de gouvernorat officiel.</summary>
-    public static string? ErreurLocalite(string? pays, string? gouvernorat, string? ville)
+    public static string? ErreurLocalite(string? pays, string? gouvernorat, string? ville) =>
+        ErreurLocalite(Geographie.GetValueOrDefault((pays ?? "").ToUpperInvariant()), gouvernorat, ville);
+
+    /// <summary>Contrôle d'après le référentiel du pays (vide ou absent : saisie libre).</summary>
+    public static string? ErreurLocalite(Gouvernorat[]? gouv, string? gouvernorat, string? ville)
     {
-        if (!Geographie.TryGetValue((pays ?? "").ToUpperInvariant(), out var gouv)) return null;
+        if (gouv is not { Length: > 0 }) return null;
         Gouvernorat? g = null;
         if (!string.IsNullOrWhiteSpace(gouvernorat))
         {
@@ -175,16 +192,19 @@ public static partial class Coordonnees
     }
 
     /// <summary>Orthographe du référentiel pour un gouvernorat ou une ville saisis sans accents ni majuscules.</summary>
-    public static (string? Gouvernorat, string? Ville) Normaliser(string? pays, string? gouvernorat, string? ville)
+    public static (string? Gouvernorat, string? Ville) Normaliser(string? pays, string? gouvernorat, string? ville) =>
+        Normaliser(Geographie.GetValueOrDefault((pays ?? "").ToUpperInvariant()), gouvernorat, ville);
+
+    public static (string? Gouvernorat, string? Ville) Normaliser(Gouvernorat[]? gouv, string? gouvernorat, string? ville)
     {
-        if (!Geographie.TryGetValue((pays ?? "").ToUpperInvariant(), out var gouv)) return (gouvernorat?.Trim(), ville?.Trim());
+        if (gouv is not { Length: > 0 }) return (gouvernorat?.Trim(), ville?.Trim());
         var g = gouv.FirstOrDefault(x => Egal(x.Nom, gouvernorat));
         var v = (g?.Villes ?? gouv.SelectMany(x => x.Villes).ToArray()).FirstOrDefault(x => Egal(x, ville));
         if (g == null && v != null) g = gouv.First(x => x.Villes.Contains(v));
         return (g?.Nom ?? gouvernorat?.Trim(), v ?? ville?.Trim());
     }
 
-    static bool Egal(string a, string? b) => b != null && string.Compare(a, b.Trim(), System.Globalization.CultureInfo.InvariantCulture,
+    public static bool Egal(string a, string? b) => b != null && string.Compare(a, b.Trim(), System.Globalization.CultureInfo.InvariantCulture,
         System.Globalization.CompareOptions.IgnoreCase | System.Globalization.CompareOptions.IgnoreNonSpace) == 0;
 
     // ------------------------------------------------------------------ Identifiants des personnes

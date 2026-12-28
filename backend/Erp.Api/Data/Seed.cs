@@ -309,6 +309,24 @@ public static class Seed
             new TauxRetenue { Code = "RS10", Libelle = "Retenue 10 % — honoraires", Taux = 10, Base = BaseRetenue.TTC },
             new TauxRetenue { Code = "RTVA25", Libelle = "Retenue 25 % de la TVA — organismes publics", Taux = 25, Seuil = 1000, Base = BaseRetenue.TVA });
 
+        // Référentiel des adresses : pays, puis gouvernorats et villes de Tunisie et de Jordanie (Paramétrage › Pays, gouvernorats et villes)
+        if (!await db.PaysReferences.AnyAsync())
+        {
+            db.PaysReferences.AddRange(Erp.Core.Services.Coordonnees.Pays.Select(p => new PaysReference
+            {
+                Code = p.Code, Nom = p.Nom,
+                Gouvernorats = Erp.Core.Services.Coordonnees.Geographie.GetValueOrDefault(p.Code, []).Select(g => new GouvernoratReference
+                {
+                    Nom = g.Nom,
+                    Villes = g.Villes.Select(v => new VilleReference
+                    {
+                        Nom = v, CodePostal = p.Code == "TN" ? Erp.Core.Services.Coordonnees.CodesPostauxTn.GetValueOrDefault(v) : null,
+                    }).ToList(),
+                }).ToList(),
+            }));
+            await db.SaveChangesAsync();
+        }
+
         await Si(db.FormesJuridiques,
             new FormeJuridique { Code = "PP", Libelle = "Personne physique", TypePersonne = TypePersonne.Physique },
             new FormeJuridique { Code = "SARL", Libelle = "SARL" },
