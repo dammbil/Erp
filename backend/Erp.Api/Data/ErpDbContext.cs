@@ -16,6 +16,9 @@ public class ErpDbContext(DbContextOptions<ErpDbContext> options) : DbContext(op
     public DbSet<TauxRetenue> TauxRetenue => Set<TauxRetenue>();
     public DbSet<RegleRemise> ReglesRemise => Set<RegleRemise>();
     public DbSet<FormeJuridique> FormesJuridiques => Set<FormeJuridique>();
+    public DbSet<PaysReference> PaysReferences => Set<PaysReference>();
+    public DbSet<GouvernoratReference> GouvernoratsReference => Set<GouvernoratReference>();
+    public DbSet<VilleReference> VillesReference => Set<VilleReference>();
     public DbSet<RegimeFiscal> RegimesFiscaux => Set<RegimeFiscal>();
     public DbSet<Banque> Banques => Set<Banque>();
     public DbSet<ConditionPaiement> ConditionsPaiement => Set<ConditionPaiement>();
@@ -237,6 +240,17 @@ public class ErpDbContext(DbContextOptions<ErpDbContext> options) : DbContext(op
             e.Property(x => x.Question).HasMaxLength(500); e.Property(x => x.Utilisateur).HasMaxLength(100);
             e.Property(x => x.Outil).HasMaxLength(60); e.Property(x => x.Source).HasMaxLength(20); e.Property(x => x.Erreur).HasMaxLength(1000);
         });
+        m.Entity<PaysReference>(e =>
+        {
+            e.HasIndex(x => x.Code).IsUnique(); e.Property(x => x.Code).HasMaxLength(2); e.Property(x => x.Nom).HasMaxLength(100);
+            e.HasMany(x => x.Gouvernorats).WithOne().HasForeignKey(g => g.PaysId).OnDelete(DeleteBehavior.Cascade);
+        });
+        m.Entity<GouvernoratReference>(e =>
+        {
+            e.HasIndex(x => new { x.PaysId, x.Nom }).IsUnique(); e.Property(x => x.Nom).HasMaxLength(100);
+            e.HasMany(x => x.Villes).WithOne().HasForeignKey(v => v.GouvernoratId).OnDelete(DeleteBehavior.Cascade);
+        });
+        m.Entity<VilleReference>(e => { e.HasIndex(x => new { x.GouvernoratId, x.Nom }).IsUnique(); e.Property(x => x.Nom).HasMaxLength(100); e.Property(x => x.CodePostal).HasMaxLength(10); });
         m.Entity<CompteComptable>(e => { e.HasIndex(x => x.Code).IsUnique(); e.Property(x => x.Code).HasMaxLength(20); e.Property(x => x.Libelle).HasMaxLength(200); });
         m.Entity<JournalComptable>(e => { e.HasIndex(x => x.Code).IsUnique(); e.Property(x => x.Code).HasMaxLength(10); });
         m.Entity<ExerciceComptable>(e => { e.HasIndex(x => x.Code).IsUnique(); e.Property(x => x.Code).HasMaxLength(20); });

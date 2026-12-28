@@ -1,5 +1,6 @@
+import { useEffect } from "react";
 import { Field } from "../ui";
-import { Referentiel, erreurEmail, erreurTelephone } from "../coordonnees";
+import { Referentiel, erreurEmail, erreurTelephone, memeNom } from "../coordonnees";
 
 /** Valeur saisie auparavant hors référentiel : reste affichée (et enregistrable telle quelle) jusqu'à ce qu'on la remplace. */
 function Ancienne({ valeur, connue }: { valeur?: string | null; connue: boolean }) {
@@ -7,14 +8,25 @@ function Ancienne({ valeur, connue }: { valeur?: string | null; connue: boolean 
 }
 
 /**
- * Gouvernorat puis ville choisis dans les listes du pays (Tunisie, Jordanie) pour éviter fautes, variantes d'orthographe et doublons.
- * Choisir une ville renseigne son gouvernorat. Pour les autres pays, saisie libre.
+ * Gouvernorat puis ville choisis dans les listes du pays (Paramétrage › Pays, gouvernorats et villes) pour éviter fautes,
+ * variantes d'orthographe et doublons. Choisir une ville renseigne son gouvernorat et, s'il est vide, son code postal.
+ * Une ancienne saisie écrite autrement (« sfax », « beja ») est remplacée par le nom de la liste. Pays sans gouvernorat : saisie libre.
  */
-export function LocaliteSelect({ referentiel: r, pays, gouvernorat, ville, onChange, erreur }: {
-  referentiel?: Referentiel | null; pays?: string | null; gouvernorat?: string | null; ville?: string | null;
-  onChange: (v: { gouvernorat: string | null; ville: string | null }) => void; erreur?: string | null;
+export function LocaliteSelect({ referentiel: r, pays, gouvernorat, ville, codePostal, onChange, erreur }: {
+  referentiel?: Referentiel | null; pays?: string | null; gouvernorat?: string | null; ville?: string | null; codePostal?: string | null;
+  onChange: (v: { gouvernorat: string | null; ville: string | null; codePostal?: string | null }) => void; erreur?: string | null;
 }) {
   const geo = r?.geographie[(pays ?? "").toUpperCase()];
+  // Ancienne saisie : retrouve l'orthographe de la liste (et le gouvernorat d'une ville seule)
+  useEffect(() => {
+    if (!geo) return;
+    const g = geo.find((x) => memeNom(x.nom, gouvernorat));
+    const v = ville ? (g ? [g] : geo).flatMap((x) => x.villes).find((x) => memeNom(x, ville)) : undefined;
+    const gv = g ?? (v ? geo.find((x) => x.villes.includes(v)) : undefined);
+    const ng = gv?.nom ?? gouvernorat ?? null, nv = v ?? ville ?? null;
+    if (ng !== (gouvernorat ?? null) || nv !== (ville ?? null)) onChange({ gouvernorat: ng, ville: nv });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [geo, gouvernorat, ville]);
   if (!geo) return (
     <>
       <Field label="Ville"><input value={ville ?? ""} onChange={(e) => onChange({ gouvernorat: gouvernorat ?? null, ville: e.target.value })} /></Field>
@@ -39,8 +51,9 @@ export function LocaliteSelect({ referentiel: r, pays, gouvernorat, ville, onCha
       <Field label="Ville / délégation" erreur={erreur} aide={g ? undefined : "Choisir la ville renseigne son gouvernorat"}>
         <select value={ville ?? ""} onChange={(e) => {
           const v = e.target.value || null;
-          const gv = v ? geo.find((x) => x.villes.includes(v)) : undefined;
-          onChange({ gouvernorat: g?.nom ?? gv?.nom ?? gouvernorat ?? null, ville: v });
+          const gv = v ? (g ?? geo.find((x) => x.villes.includes(v))) : undefined;
+          const cp = v && gv?.codesPostaux?.[v];
+          onChange({ gouvernorat: gv?.nom ?? gouvernorat ?? null, ville: v, ...(cp && !codePostal ? { codePostal: cp } : {}) });
         }}>
           <option value="">— Choisir —</option>
           {villes.map((x) => g ? x.villes.map((v) => <option key={v} value={v} data-no-i18n>{v}</option>)

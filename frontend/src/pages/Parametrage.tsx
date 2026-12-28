@@ -86,6 +86,7 @@ export function ParamIndex() {
           <Link to="/parametrage/apparence">Apparence : thème, nom et icône de l'application, menu, page de connexion</Link>
           <Link to="/parametrage/modules">Modules : activation et réglages (facture électronique, caisse, location, TEJ)</Link>
           <Link to="/parametrage/generaux">Paramètres généraux (timbre, remises, factures, stock)</Link>
+          <Link to="/parametrage/adresses">Pays, gouvernorats et villes (listes des adresses)</Link>
           <Link to="/utilisateurs">Utilisateurs et dépôts affectés</Link>
           <Link to="/parametrage/numerotation">Numérotation et codification (pièces, codes articles, tiers, dépôts…)</Link>
         </div>

@@ -343,6 +343,24 @@ public static class Seed
             new TauxRetenue { Code = "WHT10", Libelle = "Retenue 10 % — paiements à des non-résidents", Taux = 10, Base = BaseRetenue.HT },
             new TauxRetenue { Code = "WHT7", Libelle = "Retenue 7 % — intérêts et commissions bancaires", Taux = 7, Base = BaseRetenue.HT });
 
+        // Référentiel des adresses : pays, puis gouvernorats et villes de Tunisie et de Jordanie (Paramétrage › Pays, gouvernorats et villes)
+        if (!await db.PaysReferences.AnyAsync())
+        {
+            db.PaysReferences.AddRange(Erp.Core.Services.Coordonnees.Pays.Select(p => new PaysReference
+            {
+                Code = p.Code, Nom = p.Nom,
+                Gouvernorats = Erp.Core.Services.Coordonnees.Geographie.GetValueOrDefault(p.Code, []).Select(g => new GouvernoratReference
+                {
+                    Nom = g.Nom,
+                    Villes = g.Villes.Select(v => new VilleReference
+                    {
+                        Nom = v, CodePostal = p.Code == "TN" ? Erp.Core.Services.Coordonnees.CodesPostauxTn.GetValueOrDefault(v) : null,
+                    }).ToList(),
+                }).ToList(),
+            }));
+            await db.SaveChangesAsync();
+        }
+
         await Si(db.FormesJuridiques,
             // Loi jordanienne sur les sociétés n° 22 de 1997 et ses modifications
             new FormeJuridique { Code = "PP", Libelle = "Personne physique / entreprise individuelle (مؤسسة فردية)", TypePersonne = TypePersonne.Physique },

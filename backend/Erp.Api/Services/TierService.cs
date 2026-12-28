@@ -56,9 +56,12 @@ public class TierService(ErpDbContext db, SequenceService sequences)
         // Coordonnées
         t.Pays = string.IsNullOrWhiteSpace(t.Pays) ? (existant?.Pays ?? "JO") : t.Pays.Trim().ToUpperInvariant();
         if (!System.Text.RegularExpressions.Regex.IsMatch(t.Pays, "^[A-Z]{2}$")) throw new ErreurMetier($"Pays « {t.Pays} » invalide : code ISO à 2 lettres attendu (TN, JO, FR…).");
-        (t.Gouvernorat, t.Ville) = Coordonnees.Normaliser(t.Pays, t.Gouvernorat, t.Ville);
+        if ((nouveau || t.Pays != existant!.Pays) && !await ReferentielAdresses.PaysConnu(db, t.Pays))
+            throw new ErreurMetier($"Pays « {t.Pays} » absent de la liste : ajoutez-le dans Paramétrage › Pays, gouvernorats et villes.");
+        var geo = await ReferentielAdresses.Gouvernorats(db, t.Pays);
+        (t.Gouvernorat, t.Ville) = Coordonnees.Normaliser(geo, t.Gouvernorat, t.Ville);
         if ((nouveau || t.Pays != existant!.Pays || t.Gouvernorat != existant.Gouvernorat || t.Ville != existant.Ville)
-            && Coordonnees.ErreurLocalite(t.Pays, t.Gouvernorat, t.Ville) is { } erreurLocalite) throw new ErreurMetier(erreurLocalite);
+            && Coordonnees.ErreurLocalite(geo, t.Gouvernorat, t.Ville) is { } erreurLocalite) throw new ErreurMetier(erreurLocalite);
         t.Email = string.IsNullOrWhiteSpace(t.Email) ? null : t.Email.Trim().ToLowerInvariant();
         t.Telephone = string.IsNullOrWhiteSpace(t.Telephone) ? null : t.Telephone.Trim();
         t.Mobile = string.IsNullOrWhiteSpace(t.Mobile) ? null : t.Mobile.Trim();

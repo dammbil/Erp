@@ -51,6 +51,7 @@ import { CommandeForm, CommandeView, CommandesList, Proposition, ReceptionForm, 
 import { DocumentForm, DocumentView, DocumentsList } from "./pages/Documents";
 import { EtatRetenues, ReglementPage, ReglementsList } from "./pages/Reglements";
 import Traites from "./pages/Traites";
+import ParamAdresses from "./pages/ParamAdresses";
 import Efactures from "./pages/Efactures";
 import JoFotara from "./pages/JoFotara";
 import Tej from "./pages/Tej";
@@ -163,7 +164,7 @@ const MENU: ModuleMenu[] = [
     { titre: "Organisation comptable", liens: [["/analytique/configuration", "Axes, centres et périodes"]] }] },
   { id: "analyse", titre: "Analyse", icone: "analyse", sections: [{ liens: [["/assistant", "Assistant IA"], ["/marges", "Marges"]] }] },
   { id: "admin", titre: "Administration", icone: "admin", sections: [
-    { titre: "Paramétrage", liens: [["/parametrage", "Vue d'ensemble"], ["/parametrage/modules", "Modules"], ["/parametrage/societe", "Société"], ["/parametrage/apparence", "Apparence"], ["/parametrage/generaux", "Paramètres généraux"], ["/parametrage/numerotation", "Numérotation et codification"]] },
+    { titre: "Paramétrage", liens: [["/parametrage", "Vue d'ensemble"], ["/parametrage/modules", "Modules"], ["/parametrage/societe", "Société"], ["/parametrage/apparence", "Apparence"], ["/parametrage/generaux", "Paramètres généraux"], ["/parametrage/adresses", "Pays, gouvernorats et villes"], ["/parametrage/numerotation", "Numérotation et codification"]] },
     { titre: "Utilisateurs", liens: [["/utilisateurs", "Utilisateurs et profils"]] }] },
 ];
 
@@ -631,6 +632,7 @@ export default function App() {
                 <Route path="/parametrage/apparence" element={<ParamApparence />} />
                 <Route path="/parametrage/traites" element={<ParamTraites />} />
                 <Route path="/parametrage/generaux" element={<ParamGeneraux />} />
+                <Route path="/parametrage/adresses" element={<ParamAdresses />} />
                 <Route path="/parametrage/numerotation" element={<Numerotation />} />
                 <Route path="/parametrage/migration" element={<Reprise />} />
                 <Route path="/parametrage/caisses" element={<ParamCaisses />} />
