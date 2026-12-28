@@ -35,6 +35,7 @@ try
             if (baseline == null) await FacturesAchatChecks.Run(suite, api);
             if (baseline == null) await AchatsModificationChecks.Run(suite, api);
             if (baseline == null) await DroitsChecks.Run(suite, api);
+            if (baseline == null) await SalairesChecks.Run(suite, api);
         }
     }
 }

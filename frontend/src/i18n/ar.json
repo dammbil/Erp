@@ -7984,5 +7984,14 @@
   "Sélection :": "التحديد:",
   " — la colonne Solde reste le solde réel, toutes lignes comprises.": " — يبقى عمود الرصيد هو الرصيد الفعلي، بما في ذلك جميع الأسطر.",
   "— la colonne Solde reste le solde réel, toutes lignes comprises.": "— يبقى عمود الرصيد هو الرصيد الفعلي، بما في ذلك جميع الأسطر.",
-  "Aucun mouvement ne correspond aux filtres.": "لا توجد حركة مطابقة للمرشحات."
+  "Aucun mouvement ne correspond aux filtres.": "لا توجد حركة مطابقة للمرشحات.",
+  "Salaire modifié.": "تم تعديل الأجر.",
+  "Modifier le salaire": "تعديل الأجر",
+  "Ligne supprimée.": "تم حذف السطر.",
+  "Modifier la date d'effet, le type ou le montant": "تعديل تاريخ السريان أو النوع أو المبلغ",
+  "Supprimer cette ligne": "حذف هذا السطر",
+  "Supprimer le salaire du {0} ? Les bulletins en brouillon seront recalculés et l'écart des mois validés régularisé en rappel.": "حذف أجر {0}؟ ستُعاد حساب كشوف الأجور المسودة وتُسوّى فروق الأشهر المصادق عليها كمتأخرات.",
+  "Un autre salaire prend déjà effet le {0} : modifiez cette ligne-là.": "يسري أجر آخر بالفعل في {0}: عدّل ذلك السطر.",
+  "C'est le seul salaire de l'employé : modifiez-le plutôt que de le supprimer.": "هذا هو الأجر الوحيد للموظف: عدّله بدلاً من حذفه.",
+  "Indiquez le salaire.": "أدخل الأجر."
 }

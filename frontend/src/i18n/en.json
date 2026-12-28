@@ -7983,5 +7983,14 @@
   "Sélection :": "Selection:",
   " — la colonne Solde reste le solde réel, toutes lignes comprises.": " — the Balance column still shows the actual balance, all lines included.",
   "— la colonne Solde reste le solde réel, toutes lignes comprises.": "— the Balance column still shows the actual balance, all lines included.",
-  "Aucun mouvement ne correspond aux filtres.": "No transaction matches the filters."
+  "Aucun mouvement ne correspond aux filtres.": "No transaction matches the filters.",
+  "Salaire modifié.": "Salary updated.",
+  "Modifier le salaire": "Edit salary",
+  "Ligne supprimée.": "Line deleted.",
+  "Modifier la date d'effet, le type ou le montant": "Edit the effective date, type or amount",
+  "Supprimer cette ligne": "Delete this line",
+  "Supprimer le salaire du {0} ? Les bulletins en brouillon seront recalculés et l'écart des mois validés régularisé en rappel.": "Delete the salary of {0}? Draft payslips will be recalculated and the difference for validated months settled as back pay.",
+  "Un autre salaire prend déjà effet le {0} : modifiez cette ligne-là.": "Another salary already takes effect on {0}: edit that line instead.",
+  "C'est le seul salaire de l'employé : modifiez-le plutôt que de le supprimer.": "This is the employee's only salary: edit it instead of deleting it.",
+  "Indiquez le salaire.": "Enter the salary."
 }

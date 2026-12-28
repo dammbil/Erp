@@ -447,10 +447,11 @@ function SalairesEmploye({ employeId, onChange }: { employeId: number; onChange:
   const debutMois = today().slice(0, 8) + "01";
   async function enregistrer() {
     setMsg(null);
-    const r = await action(() => api.post(`/rh/employes/${employeId}/salaires`, c), setErr);
+    const { id, ...saisie } = c;
+    const r = await action(() => id ? api.put<any>(`/rh/salaires/${id}`, saisie) : api.post<any>(`/rh/employes/${employeId}/salaires`, saisie), setErr);
     if (!r) return;
     const p = r.paie;
-    setMsg(["Salaire enregistré.", p?.recalcules ? `${p.recalcules} bulletin(s) en brouillon recalculé(s).` : "", p?.message ?? ""].filter(Boolean).join(" "));
+    setMsg([id ? "Salaire modifié." : "Salaire enregistré.", p?.recalcules ? `${p.recalcules} bulletin(s) en brouillon recalculé(s).` : "", p?.message ?? ""].filter(Boolean).join(" "));
     setC(null); reload(); onChange();
   }
   return (
@@ -469,26 +470,30 @@ function SalairesEmploye({ employeId, onChange }: { employeId: number; onChange:
               <td className="num"><b>{money(h.salaireBase)}</b></td><td className="num">{h.tauxHoraire ? money(h.tauxHoraire) : ""}</td>
               <td className={`num${h.variation < 0 ? " rouge" : h.variation > 0 ? " vert" : ""}`}>{h.variation != null ? `${h.variation > 0 ? "+" : ""}${h.variation} %` : ""}</td>
               <td>{h.motif}</td><td className="aide">{h.utilisateur}{h.creeLe ? ` · ${new Date(h.creeLe).toLocaleDateString(locale)}` : ""}</td>
-              <td>{h.id > 0 && i < data.length - 1 && <button className="btn petit lien d-modifier" onClick={() => action(() => api.del(`/rh/salaires/${h.id}`), setErr,
-                "Supprimer ce changement de salaire ? Les bulletins en brouillon seront recalculés.").then((r) => { if (r) { setMsg(r.paie?.message ?? "Changement supprimé."); reload(); onChange(); } })}>✕</button>}</td>
+              <td className="actions-ligne">
+                <button className="btn petit lien d-modifier" title="Modifier la date d'effet, le type ou le montant" onClick={() => { setErr(null); setC({ id: h.id || undefined, salaireBase: h.salaireBase ?? 0,
+                  typeSalaire: h.typeSalaire ?? "Mensuel", tauxHoraire: h.tauxHoraire ?? 0, dateEffet: h.dateEffet, motif: h.id ? h.motif ?? "" : "", rappel: true }); }}>✎</button>
+                {h.id > 0 && data.length > 1 && <button className="btn petit lien d-modifier" title="Supprimer cette ligne" onClick={() => action(() => api.del<any>(`/rh/salaires/${h.id}`), setErr,
+                  `Supprimer le salaire du ${date(h.dateEffet)} ? Les bulletins en brouillon seront recalculés et l'écart des mois validés régularisé en rappel.`).then((r) => { if (r) { setMsg(r.paie?.message ?? "Ligne supprimée."); reload(); onChange(); } })}>✕</button>}
+              </td>
             </tr>
           ))}
         </tbody>
       </table>
       <div className="aide">Chaque bulletin garde le salaire de son calcul ; la paie applique jour par jour le salaire en vigueur (deux lignes si le changement tombe en cours de mois).</div>
       {c && (
-        <Modal titre="Changer le salaire" onClose={() => setC(null)}>
+        <Modal titre={c.id ? "Modifier le salaire" : "Changer le salaire"} onClose={() => setC(null)}>
           <Erreur msg={err} />
           <div className="form-grille">
             <Field label="Type de rémunération"><select {...bind(c, setC).text("typeSalaire")}>{TYPES_SALAIRE.map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></Field>
-            <Field label={c.typeSalaire === "Journalier" ? "Salaire journalier" : "Nouveau salaire de base"}><input {...bind(c, setC).num("salaireBase")} autoFocus /></Field>
+            <Field label={c.typeSalaire === "Journalier" ? "Salaire journalier" : c.id ? "Salaire de base" : "Nouveau salaire de base"}><input {...bind(c, setC).num("salaireBase")} autoFocus /></Field>
             {c.typeSalaire === "Horaire" && <Field label="Taux horaire"><input {...bind(c, setC).num("tauxHoraire")} /></Field>}
             <Field label="Date d'effet" aide="Peut être passée (rétroactive) ou future"><input {...bind(c, setC).date("dateEffet")} /></Field>
             <Field label="Motif" large><input {...bind(c, setC).text("motif")} placeholder="Augmentation annuelle, promotion, accord salarial, avenant…" /></Field>
             {listes?.parametres.paieActive && <Field label="Verser la différence des mois déjà validés en rappel" large aide="Sur le prochain mois de paie ouvert ; les bulletins en brouillon sont recalculés dans tous les cas">
               <input {...bind(c, setC).check("rappel")} /></Field>}
           </div>
-          {actuel && c.salaireBase > 0 && actuel.salaireBase > 0 && <div className="aide">Variation : {((c.salaireBase - actuel.salaireBase) / actuel.salaireBase * 100).toFixed(2)} % ({money(c.salaireBase - actuel.salaireBase)})</div>}
+          {!c.id && actuel && c.salaireBase > 0 && actuel.salaireBase > 0 && <div className="aide">Variation : {((c.salaireBase - actuel.salaireBase) / actuel.salaireBase * 100).toFixed(2)} % ({money(c.salaireBase - actuel.salaireBase)})</div>}
           <div className="modal-actions"><button className="btn primaire" onClick={enregistrer}>Enregistrer</button></div>
         </Modal>
       )}
