@@ -7939,5 +7939,11 @@
   "Une facture validée ne se supprime pas directement : remettez-la en brouillon (si elle n'est pas réglée) ou annulez-la.": "لا تُحذف فاتورة مصادق عليها مباشرة: أرجعها إلى مسودة (إن لم تُسدَّد) أو ألغها.",
   "Seul un brouillon est modifiable : remettez d'abord la facture en brouillon.": "لا يمكن تعديل غير المسودة: أرجع الفاتورة إلى مسودة أولاً.",
   "La facture est déjà en brouillon.": "الفاتورة مسودة بالفعل.",
-  "Une facture annulée ne se remet pas en brouillon : créez-en une nouvelle.": "لا يمكن إرجاع فاتورة ملغاة إلى مسودة: أنشئ فاتورة جديدة."
+  "Une facture annulée ne se remet pas en brouillon : créez-en une nouvelle.": "لا يمكن إرجاع فاتورة ملغاة إلى مسودة: أنشئ فاتورة جديدة.",
+  "Bon de commande validé : il garde son numéro.": "طلبية مصادق عليها: تحتفظ برقمها.",
+  " Des réceptions ont été faites : le fournisseur et le dépôt ne changent plus, et une ligne reçue ne descend pas sous sa quantité reçue.": " تم تسجيل استلامات: لا يمكن تغيير المزود والمخزن، ولا يمكن أن تقل كمية سطر مستلم عن الكمية المستلمة.",
+  "Des réceptions ont été faites sur ce bon de commande : son fournisseur et son dépôt ne se changent plus.": "تم تسجيل استلامات على هذه الطلبية: لا يمكن تغيير مزودها ومخزنها.",
+  "Le bon de commande doit garder au moins une ligne (sinon : annulez-le).": "يجب أن تحتفظ الطلبية بسطر واحد على الأقل (وإلا ألغها).",
+  "Un bon de commande soldé ou annulé ne se modifie pas : rouvrez-le d'abord.": "لا تُعدَّل طلبية مغلقة أو ملغاة: أعد فتحها أولاً.",
+  "Seule une demande de prix brouillon est modifiable.": "لا يمكن تعديل غير طلب الأسعار المسودة."
 }

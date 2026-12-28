@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Erp.Api.Services;
 
-public record LigneBcSaisie(int ArticleId, string? Designation, decimal Quantite, decimal PrixUnitaireHt, decimal RemisePct);
+public record LigneBcSaisie(int ArticleId, string? Designation, decimal Quantite, decimal PrixUnitaireHt, decimal RemisePct, int? Id = null);
 public record BonCommandeSaisie(int FournisseurId, int DepotId, DateOnly Date, DateOnly? DateLivraisonPrevue, string? Notes, List<LigneBcSaisie> Lignes,
     bool EstDemandePrix = false);
 
@@ -67,10 +67,66 @@ public class AchatService(ErpDbContext db, AccesDepots acces, StockService stock
     {
         var bc = await db.BonsCommande.Include(b => b.Lignes).FirstOrDefaultAsync(b => b.Id == id) ?? throw new ErreurMetier("Bon de commande introuvable.");
         await acces.Verifier(bc.DepotId);
-        if (bc.Statut != StatutBonCommande.Brouillon) throw new ErreurMetier("Seul un bon de commande brouillon est modifiable.");
-        await Appliquer(bc, s);
+        if (bc.Statut == StatutBonCommande.Brouillon) await Appliquer(bc, s);
+        else if (!bc.EstDemandePrix && bc.Statut is StatutBonCommande.Valide or StatutBonCommande.PartiellementRecu or StatutBonCommande.Recu)
+            await ModifierEnCours(bc, s);
+        else throw new ErreurMetier(bc.EstDemandePrix ? "Seule une demande de prix brouillon est modifiable."
+            : "Un bon de commande soldé ou annulé ne se modifie pas : rouvrez-le d'abord.");
         await db.SaveChangesAsync();
         return bc;
+    }
+
+    /// <summary>
+    /// Bon de commande validé, éventuellement reçu en partie : lignes mises à jour en place (quantités reçues conservées).
+    /// Une ligne reçue ne descend pas sous sa quantité reçue, ne change pas d'article et ne se supprime pas ;
+    /// fournisseur et dépôt ne changent plus après une réception. Le numéro est conservé, le statut suit les quantités.
+    /// </summary>
+    async Task ModifierEnCours(BonCommande bc, BonCommandeSaisie s)
+    {
+        var ligneIds = bc.Lignes.Select(x => x.Id).ToList();
+        var lignesRecues = await db.LignesReception.Where(l => l.LigneBonCommandeId != null && ligneIds.Contains(l.LigneBonCommandeId.Value))
+            .Select(l => l.LigneBonCommandeId!.Value).Distinct().ToListAsync();
+        var receptions = await db.Receptions.AnyAsync(r => r.BonCommandeId == bc.Id);
+        if (receptions && (s.FournisseurId != bc.FournisseurId || s.DepotId != bc.DepotId))
+            throw new ErreurMetier("Des réceptions ont été faites sur ce bon de commande : son fournisseur et son dépôt ne se changent plus.");
+        await acces.Verifier(s.DepotId);
+        var f = await db.Tiers.AsNoTracking().FirstOrDefaultAsync(t => t.Id == s.FournisseurId) ?? throw new ErreurMetier("Fournisseur introuvable.");
+        if (!f.EstFournisseur) throw new ErreurMetier($"{f.RaisonSociale} n'est pas déclaré comme fournisseur.");
+        var saisies = s.Lignes.Where(l => l.Quantite > 0 || l.Id != null).ToList();
+        if (saisies.Count == 0) throw new ErreurMetier("Le bon de commande doit garder au moins une ligne (sinon : annulez-le).");
+        var ids = saisies.Select(l => l.ArticleId).ToList();
+        var arts = await db.Articles.AsNoTracking().Include(a => a.TauxTva).Where(a => ids.Contains(a.Id)).ToDictionaryAsync(a => a.Id);
+
+        foreach (var l in bc.Lignes.Where(x => !saisies.Any(y => y.Id == x.Id)).ToList())
+        {
+            if (lignesRecues.Contains(l.Id))
+                throw new ErreurMetier($"{l.Designation} : ligne déjà reprise par une réception, elle ne se supprime pas (ramenez sa quantité à la quantité reçue).");
+            bc.Lignes.Remove(l);
+            db.LignesBonCommande.Remove(l);
+        }
+        var ordre = 0;
+        foreach (var x in saisies)
+        {
+            var a = arts.GetValueOrDefault(x.ArticleId) ?? throw new ErreurMetier("Article introuvable.");
+            var l = x.Id == null ? null : bc.Lignes.FirstOrDefault(y => y.Id == x.Id) ?? throw new ErreurMetier("Ligne de commande introuvable.");
+            if (l == null || l.ArticleId != a.Id)
+            {
+                if (a.EstModele) throw new ErreurMetier($"{a.Code} est un modèle : commandez ses variantes.");
+                if (!a.Achetable) throw new ErreurMetier($"{a.Code} est un article de vente seulement : il ne peut pas être acheté.");
+            }
+            if (l == null) { l = new LigneBonCommande(); bc.Lignes.Add(l); }
+            else if (l.ArticleId != a.Id && lignesRecues.Contains(l.Id))
+                throw new ErreurMetier($"{l.Designation} : ligne déjà reçue, son article ne se change pas.");
+            if (x.Quantite < l.QuantiteRecue)
+                throw new ErreurMetier($"{a.Code} : la quantité commandée ne peut pas être inférieure à la quantité déjà reçue ({l.QuantiteRecue:0.###}).");
+            l.Ordre = ++ordre; l.ArticleId = a.Id; l.Designation = string.IsNullOrWhiteSpace(x.Designation) ? a.Designation : x.Designation!;
+            l.Quantite = x.Quantite; l.PrixUnitaireHt = x.PrixUnitaireHt; l.RemisePct = x.RemisePct; l.TauxTvaValeur = a.TauxTva?.Taux ?? 0;
+            l.MontantHt = Montant.A3(x.Quantite * x.PrixUnitaireHt * (1 - x.RemisePct / 100));
+        }
+        bc.FournisseurId = f.Id; bc.DepotId = s.DepotId; bc.Date = s.Date; bc.DateLivraisonPrevue = s.DateLivraisonPrevue; bc.Notes = s.Notes;
+        Totaliser(bc);
+        bc.Statut = bc.Lignes.All(l => l.QuantiteRecue >= l.Quantite) && bc.Lignes.Any(l => l.QuantiteRecue > 0) ? StatutBonCommande.Recu
+            : bc.Lignes.Any(l => l.QuantiteRecue > 0) ? StatutBonCommande.PartiellementRecu : StatutBonCommande.Valide;
     }
 
     public async Task<BonCommande> ChangerStatut(int id, StatutBonCommande cible)
@@ -192,9 +248,7 @@ public class AchatService(ErpDbContext db, AccesDepots acces, StockService stock
     {
         var rec = await db.Receptions.AsNoTracking().FirstOrDefaultAsync(r => r.Id == id) ?? throw new ErreurMetier("Réception introuvable.");
         await acces.Verifier(rec.DepotId);
-        if (rec.FactureAchatId != null) throw new ErreurMetier("Réception déjà facturée : supprimez d'abord la facture fournisseur (ou faites un retour fournisseur).");
-        if (await db.LignesFactureAchat.AnyAsync(l => l.LigneReceptionId != null && db.LignesReception.Any(r => r.Id == l.LigneReceptionId && r.ReceptionId == id)))
-            throw new ErreurMetier("Des lignes de cette réception sont reprises sur une facture fournisseur : supprimez-les d'abord.");
+        await ExigerNonFacturee(id);
         await using var tx = await db.Database.BeginTransactionAsync();
         if (!rec.Annulee) await Annuler(id, "supprimée", transaction: false);
         await db.Mouvements.Where(m => m.ReceptionId == id).ExecuteDeleteAsync();
@@ -205,11 +259,20 @@ public class AchatService(ErpDbContext db, AccesDepots acces, StockService stock
         await tx.CommitAsync();
     }
 
+    /// <summary>
+    /// Suppression d'un bon de commande (ou d'une demande de prix) sans réception, quel que soit son statut ; une demande de prix
+    /// transformée en commande redevient envoyée quand sa commande est supprimée.
+    /// </summary>
     public async Task Supprimer(int id)
     {
         var bc = await db.BonsCommande.FindAsync(id) ?? throw new ErreurMetier("Bon de commande introuvable.");
         await acces.Verifier(bc.DepotId);
-        if (bc.Statut != StatutBonCommande.Brouillon) throw new ErreurMetier("Seul un brouillon peut être supprimé (sinon : annuler).");
+        if (await db.Receptions.Where(r => r.BonCommandeId == id).Select(r => r.Numero).FirstOrDefaultAsync() is { } rec)
+            throw new ErreurMetier($"La réception {rec} a été faite sur ce bon de commande : supprimez d'abord ses réceptions (ou soldez-le).");
+        if (bc.EstDemandePrix && await db.BonsCommande.Where(b => b.DemandePrixId == id).Select(b => b.Numero ?? "brouillon").FirstOrDefaultAsync() is { } cmd)
+            throw new ErreurMetier($"Le bon de commande {cmd} reprend cette demande de prix : supprimez-le d'abord.");
+        if (bc.DemandePrixId != null && await db.BonsCommande.FindAsync(bc.DemandePrixId) is { Statut: StatutBonCommande.Transformee } dp)
+            dp.Statut = StatutBonCommande.Envoyee;
         db.BonsCommande.Remove(bc);
         await db.SaveChangesAsync();
     }
@@ -359,11 +422,25 @@ public class AchatService(ErpDbContext db, AccesDepots acces, StockService stock
     /// Annulation d'une réception non facturée : le stock reçu ressort (mêmes lots et n° de série), les quantités reçues
     /// du bon de commande sont rétablies. Refusée si la marchandise a déjà été vendue ou transférée.
     /// </summary>
+    /// <summary>Réception reprise sur une facture fournisseur (validée ou brouillon) : refus avec le numéro de la facture et la marche à suivre.</summary>
+    async Task ExigerNonFacturee(int receptionId)
+    {
+        var facture = await db.FacturesAchat.AsNoTracking()
+            .Where(f => f.Statut != StatutFactureAchat.Annulee && (db.Receptions.Any(r => r.Id == receptionId && r.FactureAchatId == f.Id)
+                        || f.Lignes.Any(l => l.LigneReceptionId != null && db.LignesReception.Any(r => r.Id == l.LigneReceptionId && r.ReceptionId == receptionId))))
+            .Select(f => new { f.Numero, f.Id, f.Statut, f.NumeroFournisseur }).FirstOrDefaultAsync();
+        if (facture == null) return;
+        var nom = facture.Numero ?? $"brouillon #{facture.Id}";
+        throw new ErreurMetier(facture.Statut == StatutFactureAchat.Brouillon
+            ? $"Cette réception est reprise sur la facture fournisseur {nom} (n° {facture.NumeroFournisseur}) : retirez-en ses lignes ou supprimez ce brouillon d'abord."
+            : $"Cette réception est facturée par la facture fournisseur {nom} (n° {facture.NumeroFournisseur}) : modifiez (remise en brouillon) ou supprimez d'abord la facture, ou faites un retour fournisseur.");
+    }
+
     public async Task<Reception> Annuler(int id, string? motif, bool transaction = true)
     {
         var rec = await db.Receptions.Include(r => r.Lignes).FirstOrDefaultAsync(r => r.Id == id) ?? throw new ErreurMetier("Réception introuvable.");
         if (rec.Annulee) throw new ErreurMetier("Réception déjà annulée.");
-        if (rec.FactureAchatId != null) throw new ErreurMetier("Réception déjà facturée : supprimez d'abord la facture fournisseur (ou faites un retour fournisseur).");
+        await ExigerNonFacturee(id);
         await acces.Verifier(rec.DepotId);
         var tx = transaction ? await db.Database.BeginTransactionAsync() : null;
         try
