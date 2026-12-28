@@ -1,5 +1,6 @@
+import BarreFiltres, { ChampFiltre, SyntheseSelection, parametres, useFiltres } from "../components/BarreFiltres";
 import { useEffect, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link } from "react-router-dom";
 import LienPiece from "../components/LienPiece";
 import { api, qs } from "../api";
 import { addDays, date, money, today } from "../format";
@@ -185,13 +186,26 @@ export function Caisses() {
 /** Journal d'une caisse : report, mouvements, solde progressif. */
 export function JournalCaisse() {
   const l = useListes();
-  const [sp, setSp] = useSearchParams();
-  const caisseId = Number(sp.get("caisseId")) || l?.caisseDefaut || l?.caisses?.[0]?.id || null;
-  const [f, setF] = useState({ du: addDays(today(), -30), au: today(), type: "" });
-  const { data, error, reload } = useLoad<any>(caisseId ? `/caisse/mouvements${qs({ caisseId, ...f })}` : null, [caisseId, f.du, f.au, f.type]);
+  const defauts = { du: addDays(today(), -30), au: today() };
+  const [f, setF] = useFiltres(defauts);
+  const caisseId = Number(f.caisseId) || l?.caisseDefaut || l?.caisses?.[0]?.id || null;
+  const { data, error, reload } = useLoad<any>(caisseId ? `/caisse/mouvements${qs({ ...parametres(f), caisseId })}` : null);
   const [modal, setModal] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const fermer = (ok: boolean) => { setModal(null); if (ok) reload(); };
+  const champs: ChampFiltre[] = [
+    { type: "dates", du: "du", au: "au", label: "Période" },
+    { type: "texte", cle: "numero", label: "N° de pièce" },
+    { type: "select", cle: "type", label: "Type", tous: "Tous les mouvements", options: Object.entries(TYPES_MVT_CAISSE) as [string, string][] },
+    { type: "select", cle: "sens", label: "Sens", tous: "Entrées et sorties", options: [["entrees", "Entrées"], ["sorties", "Sorties"]] },
+    { type: "tiers", cle: "tierId", label: "Client / fournisseur", tiers: "tous" },
+    { type: "montants", min: "montantMin", max: "montantMax", label: "Montant" },
+    { type: "select", cle: "categorieChargeId", label: "Catégorie de charge", tous: "Toutes", options: (l?.categoriesCharge ?? []).map((c: any) => [String(c.id), c.libelle] as [string, string]) },
+    { type: "texte", cle: "q", label: "Recherche", placeholder: "Libellé, référence, tiers…", large: true },
+    { type: "texte", cle: "utilisateur", label: "Saisi par" },
+    { type: "case", cle: "nonClotures", label: "Non clôturés" },
+  ];
+  const filtre = champs.some((c) => c.type === "dates" ? false : c.type === "montants" ? f[c.min] || f[c.max] : f[c.cle]);
   return (
     <>
       <PageHeader titre={`Journal de caisse${data ? ` — ${data.caisse.libelle}` : ""}`}>
@@ -201,15 +215,9 @@ export function JournalCaisse() {
         <button className="btn" onClick={() => window.print()}>Imprimer</button>
       </PageHeader>
       <Erreur msg={error ?? err} />
-      <div className="filtres">
-        <select value={caisseId ?? ""} onChange={(e) => setSp({ caisseId: e.target.value })}><Options items={l?.caisses} vide={false} /></select>
-        <label>Du <input type="date" value={f.du} onChange={(e) => setF({ ...f, du: e.target.value })} /></label>
-        <label>Au <input type="date" value={f.au} onChange={(e) => setF({ ...f, au: e.target.value })} /></label>
-        <select value={f.type} onChange={(e) => setF({ ...f, type: e.target.value })}>
-          <option value="">Tous les mouvements</option>
-          {Object.entries(TYPES_MVT_CAISSE).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-        </select>
-      </div>
+      <BarreFiltres champs={champs} f={f} setF={setF} defauts={defauts}>
+        <label className="filtre"><span>Caisse</span><select value={caisseId ?? ""} onChange={(e) => setF({ ...f, caisseId: e.target.value })}><Options items={l?.caisses} vide={false} /></select></label>
+      </BarreFiltres>
       {data && (
         <div className="kpis petit">
           <div className="kpi"><span>Solde au {date(data.du)}</span><b>{money(data.report)}</b></div>
@@ -218,6 +226,7 @@ export function JournalCaisse() {
           <div className="kpi"><span>Solde au {date(data.au)}</span><b>{money(data.soldeFin)}</b></div>
         </div>
       )}
+      {data && filtre && <SyntheseSelection n={data.selection.nombre} entrees={data.selection.entrees} sorties={data.selection.sorties} format={money} />}
       <table className="table">
         <thead><tr><th>Date</th><th>Pièce</th><th>Type</th><th>Libellé</th><th>Référence</th><th className="num">Entrée</th><th className="num">Sortie</th><th className="num">Solde</th><th></th></tr></thead>
         <tbody>
@@ -233,7 +242,7 @@ export function JournalCaisse() {
                 }}>Supprimer</button>}</td>
             </tr>
           ))}
-          {data?.lignes.length === 0 && <tr><td colSpan={9} className="vide">Aucun mouvement sur la période.</td></tr>}
+          {data?.lignes.length === 0 && <tr><td colSpan={9} className="vide">{filtre ? "Aucun mouvement ne correspond aux filtres." : "Aucun mouvement sur la période."}</td></tr>}
         </tbody>
       </table>
       {modal === "e" && <MouvementForm caisseId={caisseId} entree onClose={fermer} />}
@@ -245,9 +254,22 @@ export function JournalCaisse() {
 
 /** Transferts caisse ↔ banque ↔ caisse. */
 export function TransfertsTresorerie() {
-  const [f, setF] = useState({ du: addDays(today(), -90), au: today() });
-  const { data, error, reload } = useLoad<any[]>(`/caisse/transferts${qs(f)}`, [f.du, f.au]);
+  const defautsT = { du: addDays(today(), -90), au: today() };
+  const [f, setF] = useFiltres(defautsT);
+  const { data, error, reload } = useLoad<any[]>(`/caisse/transferts${qs(parametres(f))}`);
   const { data: comptes } = useLoad<any[]>("/caisse/comptes-banque");
+  const l = useListes();
+  const champsT: ChampFiltre[] = [
+    { type: "dates", du: "du", au: "au", label: "Période" },
+    { type: "texte", cle: "numero", label: "N° de transfert" },
+    { type: "select", cle: "type", label: "Type", tous: "Tous types", options: Object.entries(TYPES_TRANSFERT) as [string, string][] },
+    { type: "select", cle: "caisseId", label: "Caisse", tous: "Toutes", options: (l.caisses ?? []).map((c: any) => [String(c.id), c.libelle] as [string, string]) },
+    { type: "select", cle: "compteBanqueId", label: "Compte bancaire", tous: "Tous", options: (comptes ?? []).map((c: any) => [String(c.id), c.libelle] as [string, string]) },
+    { type: "montants", min: "montantMin", max: "montantMax", label: "Montant" },
+    { type: "select", cle: "etat", label: "État", tous: "Actifs et annulés", options: [["actifs", "Actifs"], ["annules", "Annulés"]] },
+    { type: "texte", cle: "utilisateur", label: "Saisi par" },
+    { type: "texte", cle: "q", label: "Recherche", placeholder: "Référence, notes…", large: true },
+  ];
   const cible = useLigneCiblee();
   const [type, setType] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -263,10 +285,7 @@ export function TransfertsTresorerie() {
             <small className="aide">solde du compte · versé {money(c.verse)} · retiré {money(c.retire)}</small></div>)}
         </div>
       )}
-      <div className="filtres">
-        <label>Du <input type="date" value={f.du} onChange={(e) => setF({ ...f, du: e.target.value })} /></label>
-        <label>Au <input type="date" value={f.au} onChange={(e) => setF({ ...f, au: e.target.value })} /></label>
-      </div>
+      <BarreFiltres champs={champsT} f={f} setF={setF} defauts={defautsT} />
       <table className="table">
         <thead><tr><th>N°</th><th>Date</th><th>Type</th><th>De</th><th>Vers</th><th>Référence</th><th className="num">Montant</th><th>Par</th><th></th></tr></thead>
         <tbody>

@@ -95,7 +95,8 @@ public class StockController(ErpDbContext db, AccesDepots acces, Droits droits) 
     }
 
     [HttpGet("mouvements")]
-    public async Task<object> Mouvements(int? articleId, int? depotId, TypeMouvement? type, DateOnly? du, DateOnly? au, string? q, int page = 1, int taille = 100)
+    public async Task<object> Mouvements(int? articleId, int? depotId, TypeMouvement? type, DateOnly? du, DateOnly? au, string? q, int page = 1, int taille = 100,
+        string? article = null, string? reference = null, string? lot = null, int? familleId = null, string? sens = null, string? utilisateur = null)
     {
         var autorises = await acces.Depots();
         var voirChantier = await droits.Peut(Modules.Btp, ActionDroit.Lire)
@@ -111,6 +112,12 @@ public class StockController(ErpDbContext db, AccesDepots acces, Droits droits) 
             var s = q.ToLower();
             r = r.Where(m => m.Article!.Code.ToLower().Contains(s) || m.Article.Designation.ToLower().Contains(s) || (m.Reference ?? "").ToLower().Contains(s));
         }
+        if (!string.IsNullOrWhiteSpace(article)) { var a = article.Trim().ToLower(); r = r.Where(m => m.Article!.Code.ToLower().Contains(a) || m.Article.Designation.ToLower().Contains(a)); }
+        if (!string.IsNullOrWhiteSpace(reference)) { var x = reference.Trim().ToLower(); r = r.Where(m => (m.Reference ?? "").ToLower().Contains(x)); }
+        if (!string.IsNullOrWhiteSpace(lot)) { var x = lot.Trim().ToLower(); r = r.Where(m => (m.Lot != null && m.Lot.Numero.ToLower().Contains(x)) || (m.NumeroSerie != null && m.NumeroSerie.Numero.ToLower().Contains(x))); }
+        if (familleId != null) r = r.Where(m => m.Article!.FamilleId == familleId || (m.Article.Famille != null && m.Article.Famille.ParentId == familleId));
+        if (sens == "entrees") r = r.Where(m => m.Quantite > 0); else if (sens == "sorties") r = r.Where(m => m.Quantite < 0);
+        if (!string.IsNullOrWhiteSpace(utilisateur)) { var x = utilisateur.Trim().ToLower(); r = r.Where(m => (m.Utilisateur ?? "").ToLower().Contains(x)); }
         var total = await r.CountAsync();
         var items = await r.OrderByDescending(m => m.Date).ThenByDescending(m => m.Id).Skip((page - 1) * taille).Take(taille).Select(m => new
         {

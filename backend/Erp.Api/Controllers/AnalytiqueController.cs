@@ -36,7 +36,10 @@ public class AnalytiqueController(AnalytiqueService service) : ControllerBase
     public Task<object> Cloturer(int id, VersionAnalytique s) => service.Cloturer(id, s);
 
     [HttpGet("pieces")]
-    public Task<object> Pieces(int? axeId, int? periodeId, int? depotId, StatutPieceAnalytique? statut, string? q) => service.Pieces(axeId, periodeId, depotId, statut, q);
+    public Task<object> Pieces(int? axeId, int? periodeId, int? depotId, StatutPieceAnalytique? statut, string? q,
+        DateOnly? du = null, DateOnly? au = null, TypeSourceAnalytique? source = null, NatureAnalytique? nature = null, string? compte = null,
+        decimal? montantMin = null, decimal? montantMax = null) =>
+        service.Pieces(axeId, periodeId, depotId, statut, q, du, au, source, nature, compte, montantMin, montantMax);
     [HttpGet("pieces/{id:int}")]
     public Task<object> Detail(int id) => service.Detail(id);
     [HttpPost("pieces")]

@@ -41,22 +41,34 @@ public class CaissesController(ErpDbContext db, CaisseService service) : Control
 
     /// <summary>Journal d'une caisse sur une période, avec report (solde au début) et solde progressif.</summary>
     [HttpGet("mouvements")]
-    public async Task<object> Mouvements(int caisseId, DateOnly? du, DateOnly? au, string? type)
+    public async Task<object> Mouvements(int caisseId, DateOnly? du, DateOnly? au, string? type,
+        int? tierId = null, string? numero = null, string? q = null, string? sens = null, decimal? montantMin = null, decimal? montantMax = null,
+        int? categorieChargeId = null, string? utilisateur = null, bool? nonClotures = null)
     {
         await service.VerifierActive();
         var c = await service.Acceder(caisseId);
         var debut = du ?? DateOnly.FromDateTime(DateTime.Today).AddDays(-30);
         var fin = au ?? DateOnly.FromDateTime(DateTime.Today);
         var report = c.SoldeOuverture + (await db.MouvementsCaisse.Where(m => m.CaisseId == caisseId && m.Date < debut).SumAsync(m => (decimal?)m.Montant) ?? 0);
-        var q = db.MouvementsCaisse.AsNoTracking().Where(m => m.CaisseId == caisseId && m.Date >= debut && m.Date <= fin);
-        var lignes = await q.OrderBy(m => m.Date).ThenBy(m => m.Id).Select(m => new
+        var requete = db.MouvementsCaisse.AsNoTracking().Where(m => m.CaisseId == caisseId && m.Date >= debut && m.Date <= fin);
+        var lignes = await requete.OrderBy(m => m.Date).ThenBy(m => m.Id).Select(m => new
         {
             m.Id, m.Numero, m.Date, m.Type, m.Montant, m.Libelle, m.Reference, m.TierId, Tier = m.Tier == null ? null : m.Tier.RaisonSociale,
             m.ReglementId, m.PaiementFournisseurId, m.TransfertId, m.ClotureId, m.Utilisateur, m.CategorieChargeId, m.TicketPosId, m.SessionPosId
         }).ToListAsync();
         var solde = report;
+        // Filtres appliqués après le calcul du solde progressif : chaque ligne garde le solde réel de la caisse
+        var n = numero?.Trim().ToLower(); var t = q?.Trim().ToLower(); var u = utilisateur?.Trim().ToLower();
         var res = lignes.Select(l => { solde += l.Montant; return new { l, Solde = solde }; })
             .Where(x => string.IsNullOrEmpty(type) || x.l.Type.ToString() == type)
+            .Where(x => tierId == null || x.l.TierId == tierId)
+            .Where(x => string.IsNullOrEmpty(n) || x.l.Numero.ToLower().Contains(n))
+            .Where(x => string.IsNullOrEmpty(t) || x.l.Libelle.ToLower().Contains(t) || (x.l.Reference ?? "").ToLower().Contains(t) || (x.l.Tier ?? "").ToLower().Contains(t))
+            .Where(x => sens != "entrees" || x.l.Montant > 0).Where(x => sens != "sorties" || x.l.Montant < 0)
+            .Where(x => montantMin == null || Math.Abs(x.l.Montant) >= montantMin).Where(x => montantMax == null || Math.Abs(x.l.Montant) <= montantMax)
+            .Where(x => categorieChargeId == null || x.l.CategorieChargeId == categorieChargeId)
+            .Where(x => string.IsNullOrEmpty(u) || (x.l.Utilisateur ?? "").ToLower().Contains(u))
+            .Where(x => nonClotures != true || x.l.ClotureId == null)
             .Select(x => new
             {
                 x.l.Id, x.l.Numero, x.l.Date, x.l.Type, x.l.Montant, x.l.Libelle, x.l.Reference, x.l.TierId, x.l.Tier, x.l.ReglementId,
@@ -66,7 +78,8 @@ public class CaissesController(ErpDbContext db, CaisseService service) : Control
         {
             Caisse = new { c.Id, c.Code, c.Libelle }, Du = debut, Au = fin, Report = report,
             Entrees = lignes.Where(l => l.Montant > 0).Sum(l => l.Montant), Sorties = -lignes.Where(l => l.Montant < 0).Sum(l => l.Montant),
-            SoldeFin = solde, Lignes = res
+            SoldeFin = solde, Lignes = res,
+            Selection = new { Nombre = res.Count, Entrees = res.Where(x => x.Montant > 0).Sum(x => x.Montant), Sorties = -res.Where(x => x.Montant < 0).Sum(x => x.Montant) }
         };
     }
 
@@ -78,15 +91,24 @@ public class CaissesController(ErpDbContext db, CaisseService service) : Control
 
     // ------------------------------------------------------------------ Transferts
     [HttpGet("transferts")]
-    public async Task<object> Transferts(DateOnly? du, DateOnly? au, int? caisseId, int? compteBanqueId)
+    public async Task<object> Transferts(DateOnly? du, DateOnly? au, int? caisseId, int? compteBanqueId,
+        TypeTransfert? type = null, string? numero = null, string? q = null, decimal? montantMin = null, decimal? montantMax = null,
+        string? utilisateur = null, string? etat = null)
     {
         await service.VerifierActive();
         var autorisees = await service.Autorisees();
+        var n = numero?.Trim().ToLower(); var t0 = q?.Trim().ToLower(); var u = utilisateur?.Trim().ToLower();
         return await db.TransfertsTresorerie.AsNoTracking()
             .Where(t => (du == null || t.Date >= du) && (au == null || t.Date <= au)
                         && (caisseId == null || t.CaisseSourceId == caisseId || t.CaisseCibleId == caisseId)
                         && (compteBanqueId == null || t.CompteBanqueId == compteBanqueId)
                         && (autorisees == null || autorisees.Contains(t.CaisseSourceId ?? 0) || autorisees.Contains(t.CaisseCibleId ?? 0)))
+            .Where(t => type == null || t.Type == type)
+            .Where(t => string.IsNullOrEmpty(n) || t.Numero.ToLower().Contains(n))
+            .Where(t => string.IsNullOrEmpty(t0) || (t.Reference ?? "").ToLower().Contains(t0) || (t.Notes ?? "").ToLower().Contains(t0) || t.Numero.ToLower().Contains(t0))
+            .Where(t => montantMin == null || t.Montant >= montantMin).Where(t => montantMax == null || t.Montant <= montantMax)
+            .Where(t => string.IsNullOrEmpty(u) || (t.Utilisateur ?? "").ToLower().Contains(u))
+            .Where(t => etat != "actifs" || !t.Annule).Where(t => etat != "annules" || t.Annule)
             .OrderByDescending(t => t.Date).ThenByDescending(t => t.Id).Take(500)
             .Select(t => new
             {

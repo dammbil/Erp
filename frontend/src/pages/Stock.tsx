@@ -1,4 +1,5 @@
 import LienPiece from "../components/LienPiece";
+import BarreFiltres, { ChampFiltre, parametres, useFiltres } from "../components/BarreFiltres";
 import { locale } from "../i18n";
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
@@ -55,20 +56,26 @@ export function EtatStock() {
 
 export function Mouvements() {
   const l = useListes();
-  const [f, setF] = useState<any>({ q: "", depotId: null, type: "", du: "", au: "" });
+  const [f, setF] = useFiltres();
   const [page, setPage] = useState(1);
   useEffect(() => setPage(1), [f]);
-  const { data } = useLoad(`/stock/mouvements${qs({ ...f, page })}`);
-  const b = bind(f, setF);
+  const { data } = useLoad(`/stock/mouvements${qs({ ...parametres(f), page })}`);
+  const champs: ChampFiltre[] = [
+    { type: "dates", du: "du", au: "au", label: "Date" },
+    { type: "texte", cle: "article", label: "Article", placeholder: "Code ou désignation" },
+    { type: "select", cle: "familleId", label: "Famille", tous: "Toutes familles", options: arbreFamilles(l?.familles).map((x: any) => [String(x.id), x.libelleArbre] as [string, string]) },
+    { type: "select", cle: "depotId", label: "Dépôt", tous: "Tous mes dépôts", options: (l?.depots ?? []).map((d: any) => [String(d.id), d.libelle] as [string, string]) },
+    { type: "select", cle: "type", label: "Type", tous: "Tous types", options: Object.entries(TYPES_MVT) as [string, string][] },
+    { type: "select", cle: "sens", label: "Sens", tous: "Entrées et sorties", options: [["entrees", "Entrées"], ["sorties", "Sorties"]] },
+    { type: "texte", cle: "reference", label: "Pièce", placeholder: "N° de bon, facture, réception…" },
+    { type: "texte", cle: "lot", label: "Lot / série" },
+    { type: "texte", cle: "utilisateur", label: "Par" },
+    { type: "texte", cle: "q", label: "Recherche", placeholder: "Article, référence, motif…", large: true },
+  ];
   return (
     <>
       <PageHeader titre="Journal des mouvements de stock" />
-      <div className="filtres">
-        <input placeholder="Article ou référence…" {...b.text("q")} />
-        <select {...b.select("depotId")}><Options items={l?.depots} vide="Tous mes dépôts" /></select>
-        <select {...b.select("type", false)}><option value="">Tous types</option>{Object.entries(TYPES_MVT).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
-        <label>Du <input {...b.date("du")} /></label><label>Au <input {...b.date("au")} /></label>
-      </div>
+      <BarreFiltres champs={champs} f={f} setF={setF} />
       <table className="table">
         <thead><tr><th>Date</th><th>Type</th><th>Article</th><th>Dépôt</th><th>Zone</th><th>Lot / série</th><th className="num">Qté</th><th className="num">Coût</th><th>Référence</th><th>Par</th></tr></thead>
         <tbody>

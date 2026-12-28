@@ -1,5 +1,6 @@
+import BarreFiltres, { ChampFiltre, SyntheseSelection, parametres, useFiltres } from "../components/BarreFiltres";
 import { useState } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import LienPiece from "../components/LienPiece";
 import { api, qs } from "../api";
 import { addDays, date, money, today } from "../format";
@@ -55,10 +56,21 @@ export function ComptesBancaires() {
 /** Relevé d'un compte bancaire : écritures, solde progressif, pointage et écritures diverses. */
 export function ReleveBanque() {
   const { data: comptes } = useLoad<any[]>("/banque/comptes");
-  const [sp, setSp] = useSearchParams();
-  const compteId = Number(sp.get("compteId")) || comptes?.find((c) => c.actif)?.id || null;
-  const [f, setF] = useState({ du: addDays(today(), -30), au: today(), type: "", pointe: "" });
-  const { data, error, reload } = useLoad<any>(compteId ? `/banque/releve${qs({ compteBanqueId: compteId, ...f })}` : null, [compteId, f.du, f.au, f.type, f.pointe]);
+  const defauts = { du: addDays(today(), -30), au: today() };
+  const [f, setF] = useFiltres(defauts);
+  const compteId = Number(f.compteId) || comptes?.find((c) => c.actif)?.id || null;
+  const { data, error, reload } = useLoad<any>(compteId ? `/banque/releve${qs({ ...parametres(f, ["compteId"]), compteBanqueId: compteId })}` : null);
+  const champs: ChampFiltre[] = [
+    { type: "dates", du: "du", au: "au", label: "Période" },
+    { type: "texte", cle: "numero", label: "N° de pièce" },
+    { type: "select", cle: "type", label: "Type", tous: "Toutes les écritures", options: Object.entries(TYPES_MVT_BANQUE) as [string, string][] },
+    { type: "select", cle: "sens", label: "Sens", tous: "Débits et crédits", options: [["credits", "Crédits"], ["debits", "Débits"]] },
+    { type: "select", cle: "pointe", label: "Pointage", tous: "Pointées et non pointées", options: [["false", "Non pointées"], ["true", "Pointées"]] },
+    { type: "montants", min: "montantMin", max: "montantMax", label: "Montant" },
+    { type: "texte", cle: "q", label: "Recherche", placeholder: "Libellé, référence (n° de chèque, virement…)", large: true },
+    { type: "texte", cle: "utilisateur", label: "Saisi par" },
+  ];
+  const filtre = champs.some((c) => c.type === "dates" ? false : c.type === "montants" ? f[c.min] || f[c.max] : f[c.cle]);
   const [modal, setModal] = useState<"c" | "d" | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const pointer = async (m: any) => { if (await action(() => api.post(`/banque/mouvements/${m.id}/pointer`, { pointe: !m.pointe }).then(() => true), setErr)) reload(); };
@@ -70,20 +82,11 @@ export function ReleveBanque() {
         <button className="btn" onClick={() => window.print()}>Imprimer</button>
       </PageHeader>
       <Erreur msg={error ?? err} />
-      <div className="filtres">
-        <select value={compteId ?? ""} onChange={(e) => setSp({ compteId: e.target.value })}>
+      <BarreFiltres champs={champs} f={f} setF={setF} defauts={defauts}>
+        <label className="filtre"><span>Compte</span><select value={compteId ?? ""} onChange={(e) => setF({ ...f, compteId: e.target.value })}>
           {comptes?.map((c) => <option key={c.id} value={c.id}>{c.code} — {c.libelle}{c.banque ? ` (${c.banque})` : ""}</option>)}
-        </select>
-        <label>Du <input type="date" value={f.du} onChange={(e) => setF({ ...f, du: e.target.value })} /></label>
-        <label>Au <input type="date" value={f.au} onChange={(e) => setF({ ...f, au: e.target.value })} /></label>
-        <select value={f.type} onChange={(e) => setF({ ...f, type: e.target.value })}>
-          <option value="">Toutes les écritures</option>
-          {Object.entries(TYPES_MVT_BANQUE).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-        </select>
-        <select value={f.pointe} onChange={(e) => setF({ ...f, pointe: e.target.value })}>
-          <option value="">Pointées et non pointées</option><option value="false">Non pointées</option><option value="true">Pointées</option>
-        </select>
-      </div>
+        </select></label>
+      </BarreFiltres>
       {data && (
         <div className="kpis petit">
           <div className="kpi"><span>Solde au {date(addDays(data.du, -1))}</span><b>{money(data.report)}</b></div>
@@ -92,6 +95,7 @@ export function ReleveBanque() {
           <div className="kpi"><span>Solde au {date(data.au)}</span><b>{money(data.soldeFin)}</b></div>
         </div>
       )}
+      {data && filtre && <SyntheseSelection n={data.selection.nombre} entrees={data.selection.entrees} sorties={data.selection.sorties} libelles={["Crédits", "Débits"]} format={money} />}
       <table className="table">
         <thead><tr><th title="Pointée sur le relevé de la banque">✓</th><th>Date</th><th>Pièce</th><th>Type</th><th>Libellé</th><th>Référence</th>
           <th className="num">Débit</th><th className="num">Crédit</th><th className="num">Solde</th><th></th></tr></thead>

@@ -127,7 +127,9 @@ public class ReglementsController(ErpDbContext db, ReglementService service) : C
 public class TraitesController(ErpDbContext db, ReglementService service) : ControllerBase
 {
     [HttpGet]
-    public async Task<List<Traite>> Liste(StatutTraite? statut, int? tierId, DateOnly? echeanceAu, string? ids)
+    public async Task<List<Traite>> Liste(StatutTraite? statut, int? tierId, DateOnly? echeanceAu, string? ids,
+        DateOnly? echeanceDu = null, DateOnly? du = null, DateOnly? au = null, string? numero = null, string? facture = null,
+        int? banqueId = null, decimal? montantMin = null, decimal? montantMax = null, bool echues = false, string? q = null)
     {
         var r = db.Traites.AsNoTracking().Include(t => t.Banque).Include(t => t.Document).AsQueryable();
         if (!string.IsNullOrWhiteSpace(ids))
@@ -138,6 +140,16 @@ public class TraitesController(ErpDbContext db, ReglementService service) : Cont
         if (statut != null) r = r.Where(t => t.Statut == statut);
         if (tierId != null) r = r.Where(t => t.TierId == tierId);
         if (echeanceAu != null) r = r.Where(t => t.DateEcheance <= echeanceAu);
+        if (echeanceDu != null) r = r.Where(t => t.DateEcheance >= echeanceDu);
+        if (du != null) r = r.Where(t => t.DateCreation >= du);
+        if (au != null) r = r.Where(t => t.DateCreation <= au);
+        if (!string.IsNullOrWhiteSpace(numero)) { var n = numero.Trim().ToLower(); r = r.Where(t => t.Numero.ToLower().Contains(n)); }
+        if (!string.IsNullOrWhiteSpace(facture)) { var n = facture.Trim().ToLower(); r = r.Where(t => t.Document != null && (t.Document.Numero ?? "").ToLower().Contains(n)); }
+        if (banqueId != null) r = r.Where(t => t.BanqueId == banqueId);
+        if (montantMin != null) r = r.Where(t => t.Montant >= montantMin);
+        if (montantMax != null) r = r.Where(t => t.Montant <= montantMax);
+        if (echues) { var auj = DateOnly.FromDateTime(DateTime.Today); r = r.Where(t => t.DateEcheance < auj && t.Statut != StatutTraite.Payee && t.Statut != StatutTraite.Annulee); }
+        if (!string.IsNullOrWhiteSpace(q)) { var x = q.Trim().ToLower(); r = r.Where(t => t.NomTire.ToLower().Contains(x) || (t.RibTire ?? "").ToLower().Contains(x) || (t.Notes ?? "").ToLower().Contains(x) || t.Numero.ToLower().Contains(x)); }
         return await r.OrderBy(t => t.DateEcheance).Take(500).ToListAsync();
     }
 
