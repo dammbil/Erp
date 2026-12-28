@@ -50,8 +50,8 @@ public class CaissesController(ErpDbContext db, CaisseService service) : Control
         var debut = du ?? DateOnly.FromDateTime(DateTime.Today).AddDays(-30);
         var fin = au ?? DateOnly.FromDateTime(DateTime.Today);
         var report = c.SoldeOuverture + (await db.MouvementsCaisse.Where(m => m.CaisseId == caisseId && m.Date < debut).SumAsync(m => (decimal?)m.Montant) ?? 0);
-        var q = db.MouvementsCaisse.AsNoTracking().Where(m => m.CaisseId == caisseId && m.Date >= debut && m.Date <= fin);
-        var lignes = await q.OrderBy(m => m.Date).ThenBy(m => m.Id).Select(m => new
+        var requete = db.MouvementsCaisse.AsNoTracking().Where(m => m.CaisseId == caisseId && m.Date >= debut && m.Date <= fin);
+        var lignes = await requete.OrderBy(m => m.Date).ThenBy(m => m.Id).Select(m => new
         {
             m.Id, m.Numero, m.Date, m.Type, m.Montant, m.Libelle, m.Reference, m.TierId, Tier = m.Tier == null ? null : m.Tier.RaisonSociale,
             m.ReglementId, m.PaiementFournisseurId, m.TransfertId, m.ClotureId, m.Utilisateur, m.CategorieChargeId, m.TicketPosId, m.SessionPosId
