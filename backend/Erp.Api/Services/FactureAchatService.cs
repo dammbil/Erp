@@ -44,6 +44,7 @@ public class FactureAchatService(ErpDbContext db, SequenceService sequences, Acc
     {
         var fr = await db.Tiers.AsNoTracking().FirstOrDefaultAsync(t => t.Id == s.FournisseurId) ?? throw new ErreurMetier("Fournisseur introuvable.");
         if (!fr.EstFournisseur) throw new ErreurMetier($"{fr.RaisonSociale} n'est pas déclaré comme fournisseur.");
+        if ((f.Id == 0 || f.FournisseurId != fr.Id) && !s.EstAvoir) RegleTiers.ExigerUtilisable(fr, "une facture fournisseur");
         var p = await db.Parametres.AsNoTracking().FirstAsync();
         f.EstAvoir = s.EstAvoir; f.FournisseurId = fr.Id; f.NumeroFournisseur = (s.NumeroFournisseur ?? "").Trim(); f.Date = s.Date;
         f.DateReception = s.DateReception ?? DateOnly.FromDateTime(DateTime.Today);

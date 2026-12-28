@@ -19,6 +19,8 @@ public class Tier : Entity
 
     public int? FormeJuridiqueId { get; set; }
     public FormeJuridique? FormeJuridique { get; set; }
+    /// <summary>Personne physique ou société (personne morale) ; vide pour les fiches antérieures (déduit à l'affichage).</summary>
+    public TypePersonne? TypePersonne { get; set; }
     public string RaisonSociale { get; set; } = "";
     public string? Prenom { get; set; }
     public string? NomCommercial { get; set; }

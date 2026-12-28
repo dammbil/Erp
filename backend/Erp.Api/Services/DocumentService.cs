@@ -34,6 +34,9 @@ public class DocumentService(ErpDbContext db, SequenceService sequences, TierSer
     {
         var tier = await db.Tiers.Include(t => t.RegimeFiscal).Include(t => t.TauxRetenue)
                        .FirstOrDefaultAsync(t => t.Id == s.TierId) ?? throw new ErreurMetier("Tiers introuvable.");
+        // Nouvelle pièce (ou changement de tiers) : interdite avec un tiers bloqué ou inactif ; l'avoir reste possible pour solder son compte
+        if ((doc.Id == 0 || doc.TierId != tier.Id) && s.Type != TypeDocument.Avoir)
+            RegleTiers.ExigerUtilisable(tier, s.Type switch { TypeDocument.Devis => "un devis", TypeDocument.Commande => "une commande", _ => "une facture" });
         var p = await db.Parametres.FirstAsync();
         doc.Type = s.Type;
         doc.TierId = tier.Id;
@@ -310,7 +313,7 @@ public class DocumentService(ErpDbContext db, SequenceService sequences, TierSer
             client = await db.Tiers.FindAsync(tierId ?? t.TierId ?? 0) ?? throw new ErreurMetier("Choisissez ou créez le client à facturer.");
             if (client.Id == p.PosClientId) throw new ErreurMetier("Choisissez le client réel (pas le client comptant du point de vente) ou créez-le.");
         }
-        if (!client.Actif) throw new ErreurMetier("Ce client est inactif.");
+        RegleTiers.ExigerUtilisable(client, "une facture");
 
         var taux = await db.TauxTva.AsNoTracking().ToListAsync();
         var articles = t.Lignes.Select(l => l.ArticleId).Distinct().ToList();

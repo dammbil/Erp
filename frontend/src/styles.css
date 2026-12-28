@@ -629,3 +629,15 @@ tr.ligne-alerte td { background: #fff4f2; }
 .barre-filtres .filtre-effacer { padding-bottom: 8px; }
 @media print { .barre-filtres { display: none !important; } }
 .synthese-filtre { margin: -4px 0 12px; padding: 8px 12px; border-radius: var(--rayon); background: var(--fond-doux, #f5f6f8); font-size: 13px; }
+
+/* Champ en erreur (format de téléphone, e-mail, code postal…) */
+.field.invalide input, .field.invalide select { border-color: #c0392b; }
+.field small.erreur-champ, .erreur-champ { color: #c0392b; }
+td.invalide input, td.invalide select { border-color: #c0392b; }
+.statut-tiers { display: flex; flex-direction: column; gap: 6px; }
+.statut-tiers label { display: flex; gap: 8px; align-items: flex-start; font-weight: normal; }
+.statut-tiers label small { display: block; color: var(--texte-doux, #666); }
+.type-personne { display: flex; gap: 18px; flex-wrap: wrap; align-items: center; }
+.type-personne label { display: flex; gap: 6px; align-items: center; font-weight: normal; }
+
+.table.edit td select[aria-label="Civilité"] { min-width: 90px; }

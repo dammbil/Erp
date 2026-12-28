@@ -168,6 +168,16 @@ public class TiersController(ErpDbContext db, TierService service) : ControllerB
         return NoContent();
     }
 
+    /// <summary>Listes de saisie de la fiche tiers : pays, gouvernorats et villes (pays couverts), civilités et fonctions des contacts.</summary>
+    [LectureLibre, HttpGet("referentiel")]
+    public object Referentiel() => new
+    {
+        Pays = Coordonnees.Pays.Select(p => new { p.Code, p.Nom }),
+        Geographie = Coordonnees.Geographie.ToDictionary(g => g.Key, g => g.Value.Select(x => new { x.Nom, x.Villes })),
+        Coordonnees.Civilites,
+        Coordonnees.Fonctions,
+    };
+
     [LectureLibre, HttpGet("verifier-mf")]
     public object VerifierMf(string mf) => new
     {
