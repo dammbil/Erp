@@ -104,6 +104,22 @@ public class RhController(ErpDbContext db, RhService rh, PresenceService presenc
         string? matricule = null, TypeContrat? typeContrat = null, DateOnly? embaucheDu = null, DateOnly? embaucheAu = null,
         DateOnly? finContratDu = null, DateOnly? finContratAu = null, Sexe? sexe = null, bool? sansContrat = null)
     {
+        // Lecture libre (choix d'un employé dans les autres modules) : sans le droit de lecture RH, liste réduite à l'identité
+        // professionnelle (ni CIN, ni téléphone, ni e-mail, ni naissance, ni contrat), et filtres sur ces données ignorés
+        if (!await droits.Peut(Modules.Rh, ActionDroit.Lire))
+        {
+            var reduite = db.Employes.AsNoTracking().Where(e => statut != null ? e.Statut == statut : tous || e.Statut != StatutEmploye.Sorti);
+            if (serviceId != null) reduite = reduite.Where(e => e.ServiceId == serviceId);
+            if (fonctionId != null) reduite = reduite.Where(e => e.FonctionId == fonctionId);
+            var cherche = (q ?? matricule)?.Trim().ToLower();
+            if (!string.IsNullOrEmpty(cherche))
+                reduite = reduite.Where(e => e.Nom.ToLower().Contains(cherche) || e.Prenom.ToLower().Contains(cherche) || e.Matricule.ToLower().Contains(cherche));
+            return await reduite.OrderBy(e => e.Nom).ThenBy(e => e.Prenom).Select(e => new
+            {
+                e.Id, e.Matricule, e.Civilite, e.Nom, e.Prenom, e.Statut, e.ServiceId, Service = e.Service != null ? e.Service.Libelle : null,
+                e.FonctionId, Fonction = e.Fonction != null ? e.Fonction.Libelle : null, e.CodePointeuse, e.PlanningTypeId, e.DispenseePointage,
+            }).ToListAsync();
+        }
         var r = db.Employes.AsNoTracking().Include(e => e.Service).Include(e => e.Fonction).AsQueryable();
         if (statut != null) r = r.Where(e => e.Statut == statut);
         else if (!tous) r = r.Where(e => e.Statut != StatutEmploye.Sorti);
