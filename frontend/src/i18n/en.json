@@ -7932,5 +7932,11 @@
   "max": "max",
   "ex. FA2026-00012": "e.g. FA2026-00012",
   "Nom, n° national, code pointeuse, téléphone…": "Name, national no., clock code, phone…",
-  "Nom, numéro fiscal, téléphone, e-mail…": "Name, tax number, phone, e-mail…"
+  "Nom, numéro fiscal, téléphone, e-mail…": "Name, tax number, phone, e-mail…",
+  "Remettre la facture en brouillon pour la modifier ? Ses réceptions redeviennent à facturer jusqu'à la nouvelle validation (le numéro est conservé).": "Put the invoice back to draft to edit it? Its receipts become uninvoiced until it is validated again (the number is kept).",
+  "Annuler cette facture ? Elle reste dans la liste comme annulée et ses réceptions redeviennent à facturer.": "Cancel this invoice? It stays in the list as cancelled and its receipts become uninvoiced.",
+  "Une facture validée ne se supprime pas directement : remettez-la en brouillon (si elle n'est pas réglée) ou annulez-la.": "A validated invoice cannot be deleted directly: put it back to draft (if unpaid) or cancel it.",
+  "Seul un brouillon est modifiable : remettez d'abord la facture en brouillon.": "Only a draft can be edited: put the invoice back to draft first.",
+  "La facture est déjà en brouillon.": "The invoice is already a draft.",
+  "Une facture annulée ne se remet pas en brouillon : créez-en une nouvelle.": "A cancelled invoice cannot go back to draft: create a new one."
 }

@@ -104,8 +104,8 @@ public class FactureAchatService(ErpDbContext db, SequenceService sequences, Acc
 
     public async Task<FactureAchat> Modifier(int id, FactureAchatSaisie s)
     {
-        var f = await db.FacturesAchat.Include(x => x.Lignes).FirstOrDefaultAsync(x => x.Id == id) ?? throw new ErreurMetier("Facture introuvable.");
-        if (f.Statut != StatutFactureAchat.Brouillon) throw new ErreurMetier("Seul un brouillon est modifiable.");
+        var f = await db.FacturesAchat.Include(x => x.Lignes).Include(x => x.Echeances).FirstOrDefaultAsync(x => x.Id == id) ?? throw new ErreurMetier("Facture introuvable.");
+        if (f.Statut != StatutFactureAchat.Brouillon) throw new ErreurMetier("Seul un brouillon est modifiable : remettez d'abord la facture en brouillon.");
         await Appliquer(f, s with { EstAvoir = f.EstAvoir });
         await db.SaveChangesAsync();
         return f;
@@ -172,19 +172,83 @@ public class FactureAchatService(ErpDbContext db, SequenceService sequences, Acc
                         .ExecuteUpdateAsync(x => x.SetProperty(p => p.CoutUnitaire, net));
             }
 
-        f.Numero = await sequences.Suivant(f.EstAvoir ? "AFR" : "FFR", f.Date);
+        f.Numero ??= await sequences.Suivant(f.EstAvoir ? "AFR" : "FFR", f.Date);   // remise en brouillon puis revalidée : même numéro
         f.Statut = StatutFactureAchat.Validee;
         await db.SaveChangesAsync();
         await tx.CommitAsync();
         return f;
     }
 
+    /// <summary>Brouillon ou facture annulée : supprimée, si aucun autre document ne s'y rattache.</summary>
     public async Task Supprimer(int id)
     {
         var f = await db.FacturesAchat.FindAsync(id) ?? throw new ErreurMetier("Facture introuvable.");
-        if (f.Statut != StatutFactureAchat.Brouillon) throw new ErreurMetier("Seul un brouillon peut être supprimé (sinon : annuler).");
+        if (f.Statut != StatutFactureAchat.Brouillon && f.Statut != StatutFactureAchat.Annulee)
+            throw new ErreurMetier("Une facture validée ne se supprime pas directement : remettez-la en brouillon (si elle n'est pas réglée) ou annulez-la.");
+        if (await Rattachement(id) is { } lien) throw new ErreurMetier($"Suppression impossible : {lien}.");
         db.FacturesAchat.Remove(f);
         await db.SaveChangesAsync();
+    }
+
+    /// <summary>Document qui s'appuie sur la facture (et la rend non modifiable / non supprimable), ou null.</summary>
+    async Task<string?> Rattachement(int id)
+    {
+        if (await db.ImputationsAchat.AnyAsync(i => i.FactureId == id || i.AvoirId == id)) return "un paiement ou un avoir est imputé sur cette facture";
+        if (await db.FacturesAchat.AnyAsync(a => a.FactureOrigineId == id && a.Statut != StatutFactureAchat.Annulee)) return "un avoir fournisseur a été établi sur cette facture";
+        if (await db.Immobilisations.AnyAsync(x => x.FactureAchatId == id) || await db.ElementsCoutImmobilisation.AnyAsync(x => x.FactureAchatId == id))
+            return "une immobilisation a été créée depuis cette facture";
+        if (await db.PiecesChantier.AnyAsync(x => x.FactureAchatId == id)) return "elle est rattachée à un chantier";
+        if (await db.Equipements.AnyAsync(x => x.FactureAchatId == id)) return "elle est rattachée à un équipement (GMAO)";
+        if (await db.DepensesVehicule.AnyAsync(x => x.FactureAchatId == id)) return "elle est rattachée à une dépense de véhicule";
+        if (await db.PiecesAnalytiques.AnyAsync(p => p.TypeSource == TypeSourceAnalytique.FactureAchat && p.SourceId == id
+            && p.Statut == StatutPieceAnalytique.Validee && p.ExtourneeParId == null && p.ExtourneDeId == null))
+            return "elle possède une imputation analytique validée (extournez d'abord ses pièces analytiques)";
+        return null;
+    }
+
+    /// <summary>
+    /// Facture validée non réglée remise en brouillon pour la corriger (ou la supprimer) : les réceptions redeviennent à facturer,
+    /// la correction du coût moyen faite à la validation est reprise, le numéro est conservé pour la revalidation.
+    /// </summary>
+    public async Task<FactureAchat> RemettreEnBrouillon(int id)
+    {
+        await using var tx = await db.Database.BeginTransactionAsync();
+        // Même verrou que le paiement et l'annulation : pas de règlement entre le contrôle et la remise en brouillon
+        _ = (await db.FacturesAchat.FromSqlInterpolated($"SELECT * FROM \"FacturesAchat\" WHERE \"Id\" = {id} FOR UPDATE").ToListAsync()).FirstOrDefault()
+            ?? throw new ErreurMetier("Facture introuvable.");
+        var f = await Charger(id) ?? throw new ErreurMetier("Facture introuvable.");
+        if (f.Statut == StatutFactureAchat.Brouillon) throw new ErreurMetier("La facture est déjà en brouillon.");
+        if (f.Statut == StatutFactureAchat.Annulee) throw new ErreurMetier("Une facture annulée ne se remet pas en brouillon : créez-en une nouvelle.");
+        if (f.MontantRegle != 0) throw new ErreurMetier("Facture déjà (partiellement) réglée : supprimez d'abord les paiements ou imputations.");
+        if (await Rattachement(id) is { } lien) throw new ErreurMetier($"Remise en brouillon impossible : {lien}.");
+
+        // Reprise de la correction du coût moyen (écart facture / réception) appliquée à la validation
+        if (f.AjusterCouts && !f.EstAvoir)
+        {
+            var lrIds = f.Lignes.Where(l => l.LigneReceptionId != null).Select(l => l.LigneReceptionId!.Value).ToList();
+            var lignesRec = await db.LignesReception.Where(l => lrIds.Contains(l.Id)).ToListAsync();
+            foreach (var l in f.Lignes.Where(l => l.LigneReceptionId != null && l.ArticleId != null))
+            {
+                var net = Montant.A3(l.PrixUnitaireHt * (1 - l.RemisePct / 100) * (1 - f.RemiseGlobalePct / 100));
+                var ecart = net - l.CoutReception;
+                if (Montant.A3(ecart) == 0) continue;
+                var a = (await db.Articles.FromSqlInterpolated($"SELECT * FROM \"Articles\" WHERE \"Id\" = {l.ArticleId} FOR UPDATE").ToListAsync()).First();
+                var stock = await db.Stocks.Where(x => x.ArticleId == a.Id).SumAsync(x => x.Quantite);
+                a.CoutMoyen = CalculAchat.AjusterCmup(a.CoutMoyen, stock, l.Quantite, -ecart);
+                var lr = lignesRec.First(x => x.Id == l.LigneReceptionId);
+                if (lr.LotId != null && await db.Lots.FindAsync(lr.LotId) is { } lot) lot.CoutUnitaire = Math.Max(0, lot.CoutUnitaire - ecart);
+                foreach (var sn in StockCalculs.DecouperSeries(lr.NumerosSerie))
+                    await db.NumerosSerie.Where(x => x.ArticleId == a.Id && x.Numero == sn && x.Statut == StatutSerie.EnStock)
+                        .ExecuteUpdateAsync(x => x.SetProperty(p => p.CoutUnitaire, l.CoutReception));
+            }
+        }
+        await db.Receptions.Where(r => r.FactureAchatId == id).ExecuteUpdateAsync(x => x.SetProperty(p => p.FactureAchatId, (int?)null));
+        // Échéance unique créée par défaut à la validation : retirée (recalculée à la revalidation)
+        if (f.Echeances.Count == 1 && Math.Abs(f.Echeances[0].Montant - f.TotalTtc) < 0.0005m) db.EcheancesAchat.RemoveRange(f.Echeances);
+        f.Statut = StatutFactureAchat.Brouillon;
+        await db.SaveChangesAsync();
+        await tx.CommitAsync();
+        return f;
     }
 
     public async Task<FactureAchat> Annuler(int id)

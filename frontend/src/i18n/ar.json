@@ -7933,5 +7933,11 @@
   "max": "أقصى",
   "ex. FA2026-00012": "مثال FA2026-00012",
   "Nom, n° national, code pointeuse, téléphone…": "الاسم، الرقم الوطني، رمز آلة التسجيل، الهاتف…",
-  "Nom, numéro fiscal, téléphone, e-mail…": "الاسم، الرقم الضريبي، الهاتف، البريد…"
+  "Nom, numéro fiscal, téléphone, e-mail…": "الاسم، الرقم الضريبي، الهاتف، البريد…",
+  "Remettre la facture en brouillon pour la modifier ? Ses réceptions redeviennent à facturer jusqu'à la nouvelle validation (le numéro est conservé).": "إرجاع الفاتورة إلى مسودة لتعديلها؟ تعود استلاماتها غير مفوترة إلى حين المصادقة من جديد (يُحتفظ بالرقم).",
+  "Annuler cette facture ? Elle reste dans la liste comme annulée et ses réceptions redeviennent à facturer.": "إلغاء هذه الفاتورة؟ تبقى في القائمة كملغاة وتعود استلاماتها غير مفوترة.",
+  "Une facture validée ne se supprime pas directement : remettez-la en brouillon (si elle n'est pas réglée) ou annulez-la.": "لا تُحذف فاتورة مصادق عليها مباشرة: أرجعها إلى مسودة (إن لم تُسدَّد) أو ألغها.",
+  "Seul un brouillon est modifiable : remettez d'abord la facture en brouillon.": "لا يمكن تعديل غير المسودة: أرجع الفاتورة إلى مسودة أولاً.",
+  "La facture est déjà en brouillon.": "الفاتورة مسودة بالفعل.",
+  "Une facture annulée ne se remet pas en brouillon : créez-en une nouvelle.": "لا يمكن إرجاع فاتورة ملغاة إلى مسودة: أنشئ فاتورة جديدة."
 }
