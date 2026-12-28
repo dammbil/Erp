@@ -13,11 +13,11 @@ namespace Erp.Restauration.Checks;
 /// </summary>
 public static class SecuriteChecks
 {
-    const string MotDePasse = "Secu-Check-2026!";
+    internal const string MotDePasse = "Secu-Check-2026!";
 
-    sealed record Session(HttpClient Client, HttpStatusCode Statut, JsonElement Corps);
+    internal sealed record Session(HttpClient Client, HttpStatusCode Statut, JsonElement Corps);
 
-    static async Task<Session> Connecter(LocalApi api, string login, string motDePasse)
+    internal static async Task<Session> Connecter(LocalApi api, string login, string motDePasse)
     {
         var handler = new HttpClientHandler { CookieContainer = new CookieContainer(), AllowAutoRedirect = false };
         var client = new HttpClient(handler) { BaseAddress = api.BaseAddress, Timeout = TimeSpan.FromSeconds(30) };
@@ -26,7 +26,7 @@ public static class SecuriteChecks
         return new Session(client, r.StatusCode, string.IsNullOrWhiteSpace(texte) ? default : JsonSerializer.Deserialize<JsonElement>(texte));
     }
 
-    static async Task<int> CreerUtilisateur(LocalApi api, string login, RoleUtilisateur role, bool aChanger = false, params ProfilDroit[] droits)
+    internal static async Task<int> CreerUtilisateur(LocalApi api, string login, RoleUtilisateur role, bool aChanger = false, params ProfilDroit[] droits)
     {
         await using var db = api.Db();
         var u = new Utilisateur { Login = login, NomComplet = login, Role = role, Actif = true, TousDepots = true, MotDePasseAChanger = aChanger,

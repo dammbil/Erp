@@ -155,8 +155,19 @@ public class PosController(ErpDbContext db, PosService service, CaisseService ca
     public async Task<object> ComptesBanque() =>
         await db.ComptesBanque.AsNoTracking().Where(c => c.Actif).OrderBy(c => c.Code).Select(c => new { c.Id, c.Code, c.Libelle }).ToListAsync();
 
+    /// <summary>Lisibles par le caissier de la session, par les caisses destinataires autorisées et par l'administrateur.</summary>
     [LectureLibre, HttpGet("sessions/{id:int}/pieces")]
-    public async Task<object> Pieces(int id) => await service.PiecesSession(id).AsNoTracking().OrderBy(x => x.ModePaiementId).ThenBy(x => x.Id)
+    public async Task<object> Pieces(int id)
+    {
+        var session = await db.SessionsPos.AsNoTracking().Where(s => s.Id == id).Select(s => new { s.UtilisateurId, s.CaisseDestinationId }).FirstOrDefaultAsync()
+                      ?? throw new ErreurMetier("Session introuvable.");
+        var moi = int.TryParse(User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, out var v) ? v : 0;
+        if (session.UtilisateurId != moi && !User.IsInRole(nameof(RoleUtilisateur.Admin)))
+        {
+            var mes = await caisses.Autorisees();
+            if (mes != null && !mes.Contains(session.CaisseDestinationId ?? 0)) throw new ErreurDroit("Cette session ne vous concerne pas.");
+        }
+        return await service.PiecesSession(id).AsNoTracking().OrderBy(x => x.ModePaiementId).ThenBy(x => x.Id)
         .Select(x => new
         {
             x.Id, x.ModePaiementId, Mode = x.ModePaiement!.Libelle, x.ModePaiement.Cheque, x.ModePaiement.Carte, x.Montant, x.Reference,
@@ -164,6 +175,7 @@ public class PosController(ErpDbContext db, PosService service, CaisseService ca
             x.CompteBanqueId, CompteBanque = x.CompteBanque == null ? null : x.CompteBanque.Libelle,
             Ticket = db.TicketsPos.Where(t => t.Id == x.TicketId).Select(t => t.Numero).FirstOrDefault()
         }).ToListAsync();
+    }
 
     [HttpGet("session")]
     public async Task<object?> SessionCourante() { await service.VerifierActif(); return await SessionVue(await service.SessionOuverte()); }
@@ -185,7 +197,8 @@ public class PosController(ErpDbContext db, PosService service, CaisseService ca
     [Droit(ActionDroit.Creer), HttpPost("sessions/{id:int}/remettre")]
     public async Task<object> Remettre(int id, RemiseSession s) { var x = await service.Remettre(id, s); return new { x.Id, x.Statut }; }
 
-    [LectureLibre, HttpPost("sessions/{id:int}/receptionner")]
+    /// <summary>Droit vérifié par le service : modification sur la caisse destinataire (module Caisse actif), sinon sur le POS.</summary>
+    [ModuleDynamique, HttpPost("sessions/{id:int}/receptionner")]
     public async Task<object> Receptionner(int id, ReceptionSession s) { var x = await service.Receptionner(id, s); return new { x.Id, x.Statut }; }
 
     /// <summary>
