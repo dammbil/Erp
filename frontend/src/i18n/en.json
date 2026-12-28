@@ -7833,5 +7833,11 @@
   "Une facture validée ne se supprime pas directement : remettez-la en brouillon (si elle n'est pas réglée) ou annulez-la.": "A validated invoice cannot be deleted directly: put it back to draft (if unpaid) or cancel it.",
   "Seul un brouillon est modifiable : remettez d'abord la facture en brouillon.": "Only a draft can be edited: put the invoice back to draft first.",
   "La facture est déjà en brouillon.": "The invoice is already a draft.",
-  "Une facture annulée ne se remet pas en brouillon : créez-en une nouvelle.": "A cancelled invoice cannot go back to draft: create a new one."
+  "Une facture annulée ne se remet pas en brouillon : créez-en une nouvelle.": "A cancelled invoice cannot go back to draft: create a new one.",
+  "Bon de commande validé : il garde son numéro.": "Validated purchase order: it keeps its number.",
+  " Des réceptions ont été faites : le fournisseur et le dépôt ne changent plus, et une ligne reçue ne descend pas sous sa quantité reçue.": " Receipts have been recorded: the supplier and warehouse can no longer change, and a received line cannot go below its received quantity.",
+  "Des réceptions ont été faites sur ce bon de commande : son fournisseur et son dépôt ne se changent plus.": "Receipts have been recorded on this purchase order: its supplier and warehouse can no longer change.",
+  "Le bon de commande doit garder au moins une ligne (sinon : annulez-le).": "The purchase order must keep at least one line (otherwise cancel it).",
+  "Un bon de commande soldé ou annulé ne se modifie pas : rouvrez-le d'abord.": "A closed or cancelled purchase order cannot be edited: reopen it first.",
+  "Seule une demande de prix brouillon est modifiable.": "Only a draft price request can be edited."
 }
