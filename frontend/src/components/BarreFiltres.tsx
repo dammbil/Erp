@@ -29,7 +29,12 @@ export function useFiltres(defauts: Filtres = {}): [Filtres, (f: Filtres) => voi
   }, [params]);
   const set = (n: Filtres) => {
     const p = new URLSearchParams();
-    Object.entries(n).forEach(([k, v]) => { if (v !== "" && v != null && v !== defauts[k]) p.set(k, v); });
+    // Valeur vidée alors qu'elle a un défaut (case décochée, période effacée) : gardée vide dans l'adresse, sinon le défaut reviendrait
+    Object.entries(n).forEach(([k, v]) => {
+      if (v === defauts[k]) return;
+      if (v !== "" && v != null) p.set(k, v);
+      else if (defauts[k]) p.set(k, "");
+    });
     setParams(p, { replace: true });
   };
   return [f, set];
