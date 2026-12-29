@@ -12,6 +12,9 @@ public record EcritureSaisie(string Journal, DateOnly Date, string Libelle, stri
 public record CompteSaisie(string Code, string Libelle, string? LibelleArabe, NatureCompte? Nature, string? Rubrique, bool Lettrable, bool Actif = true);
 /// <param name="DureeMaxSecondes">Durée d'un appel : au-delà, le traitement s'arrête entre deux pièces et répond « Restantes » ;
 /// l'écran relance jusqu'au bout (évite l'expiration du proxy sur un gros volume).</param>
+public record FiltreEcritures(string? Journal = null, DateOnly? Du = null, DateOnly? Au = null, string? Compte = null, StatutEcriture? Statut = null,
+    string? Q = null, string? Numero = null, int? TierId = null, string? Source = null, decimal? MontantMin = null, decimal? MontantMax = null,
+    int? DureeMaxSecondes = null);
 public record ComptabilisationSaisie(DateOnly Du, DateOnly Au, List<string>? Sources = null, int? DureeMaxSecondes = null);
 public record LettrageSaisie(List<int> Lignes);
 public record ExerciceSaisie(string Code, DateOnly Debut, DateOnly Fin);
@@ -165,26 +168,64 @@ public class ComptabiliteService(ErpDbContext db, Droits droits, AccesDepots acc
         string? numero = null, int? tierId = null, string? source = null, decimal? montantMin = null, decimal? montantMax = null)
     {
         await Actif();
-        var r = db.Ecritures.AsNoTracking().AsQueryable();
-        if (!string.IsNullOrWhiteSpace(journal)) r = r.Where(e => e.Journal!.Code == journal);
-        if (du != null) r = r.Where(e => e.Date >= du);
-        if (au != null) r = r.Where(e => e.Date <= au);
-        if (statut != null) r = r.Where(e => e.Statut == statut);
-        if (!string.IsNullOrWhiteSpace(compte)) r = r.Where(e => e.Lignes.Any(l => l.CompteCode.StartsWith(compte)));
-        if (!string.IsNullOrWhiteSpace(q)) { var s = q.Trim().ToLower(); r = r.Where(e => e.Libelle.ToLower().Contains(s) || (e.Numero ?? "").ToLower().Contains(s) || (e.Reference ?? "").ToLower().Contains(s)); }
-        if (!string.IsNullOrWhiteSpace(numero)) { var n = numero.Trim().ToLower(); r = r.Where(e => (e.Numero ?? "").ToLower().Contains(n)); }
-        if (tierId != null) r = r.Where(e => e.Lignes.Any(l => l.TierId == tierId));
-        if (!string.IsNullOrWhiteSpace(source)) r = r.Where(e => e.Source == source);
-        if (montantMin != null) r = r.Where(e => e.TotalDebit >= montantMin);
-        if (montantMax != null) r = r.Where(e => e.TotalDebit <= montantMax);
+        var r = Filtrer(new FiltreEcritures(journal, du, au, compte, statut, q, numero, tierId, source, montantMin, montantMax));
         var total = await r.CountAsync();
+        // Brouillards correspondant aux filtres (toutes pages) : bouton « Valider tous les brouillards »
+        var brouillards = statut is null or StatutEcriture.Brouillard ? await r.CountAsync(e => e.Statut == StatutEcriture.Brouillard) : 0;
         var items = await r.OrderByDescending(e => e.Date).ThenByDescending(e => e.Id).Skip((Math.Max(1, page) - 1) * 50).Take(50)
             .Select(e => new
             {
                 e.Id, e.Numero, Journal = e.Journal!.Code, e.Date, e.Libelle, e.Reference, e.Statut, e.Source, e.SourceId, e.TotalDebit, e.TotalCredit,
                 Lignes = e.Lignes.OrderBy(l => l.Ordre).Select(l => new { l.Id, l.CompteCode, l.Auxiliaire, l.Libelle, l.Debit, l.Credit, l.TierId, l.Lettrage })
             }).ToListAsync();
-        return new { total, items };
+        return new { total, brouillards, items };
+    }
+
+    IQueryable<EcritureComptable> Filtrer(FiltreEcritures f)
+    {
+        var r = db.Ecritures.AsNoTracking().AsQueryable();
+        if (!string.IsNullOrWhiteSpace(f.Journal)) r = r.Where(e => e.Journal!.Code == f.Journal);
+        if (f.Du != null) r = r.Where(e => e.Date >= f.Du);
+        if (f.Au != null) r = r.Where(e => e.Date <= f.Au);
+        if (f.Statut != null) r = r.Where(e => e.Statut == f.Statut);
+        if (!string.IsNullOrWhiteSpace(f.Compte)) r = r.Where(e => e.Lignes.Any(l => l.CompteCode.StartsWith(f.Compte)));
+        if (!string.IsNullOrWhiteSpace(f.Q)) { var s = f.Q.Trim().ToLower(); r = r.Where(e => e.Libelle.ToLower().Contains(s) || (e.Numero ?? "").ToLower().Contains(s) || (e.Reference ?? "").ToLower().Contains(s)); }
+        if (!string.IsNullOrWhiteSpace(f.Numero)) { var n = f.Numero.Trim().ToLower(); r = r.Where(e => (e.Numero ?? "").ToLower().Contains(n)); }
+        if (f.TierId != null) r = r.Where(e => e.Lignes.Any(l => l.TierId == f.TierId));
+        if (!string.IsNullOrWhiteSpace(f.Source)) r = r.Where(e => e.Source == f.Source);
+        if (f.MontantMin != null) r = r.Where(e => e.TotalDebit >= f.MontantMin);
+        if (f.MontantMax != null) r = r.Where(e => e.TotalDebit <= f.MontantMax);
+        return r;
+    }
+
+    static readonly SemaphoreSlim VerrouValidation = new(1, 1);
+
+    /// <summary>
+    /// Validation de tous les brouillards correspondant aux filtres, par paquets de 200 dans un budget de temps
+    /// (l'écran relance tant qu'il en reste : pas de 504 derrière un proxy). Un seul traitement à la fois.
+    /// </summary>
+    public async Task<object> ValiderTout(FiltreEcritures f, int? dureeMaxSecondes)
+    {
+        await Actif(ActionDroit.Modifier);
+        if (!await VerrouValidation.WaitAsync(TimeSpan.FromSeconds(20))) return new { Validees = 0, Restantes = -1, EnCours = true };
+        try
+        {
+            var chrono = System.Diagnostics.Stopwatch.StartNew();
+            var budget = TimeSpan.FromSeconds(Math.Clamp(dureeMaxSecondes ?? 8, 1, 60));
+            var brouillards = Filtrer(f with { Statut = StatutEcriture.Brouillard });
+            var n = 0;
+            while (chrono.Elapsed < budget)
+            {
+                var ids = await brouillards.OrderBy(e => e.Date).ThenBy(e => e.Id).Select(e => e.Id).Take(200).ToListAsync();
+                if (ids.Count == 0) break;
+                var v = await Valider(ids);
+                db.ChangeTracker.Clear();
+                n += v;
+                if (v == 0) break;
+            }
+            return new { Validees = n, Restantes = await brouillards.CountAsync() };
+        }
+        finally { VerrouValidation.Release(); }
     }
 
     public async Task<EcritureComptable> Saisir(int? id, EcritureSaisie s)

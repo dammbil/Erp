@@ -7965,5 +7965,11 @@
   "{0} ville(s)": "{0} city(ies)",
   "ville(s)": "city(ies)",
   "Enregistré : {0} fiche(s) tiers mise(s) à jour avec le nouveau nom.": "Saved: {0} party record(s) updated with the new name.",
-  "Supprimé.": "Deleted."
+  "Supprimé.": "Deleted.",
+  "Valider tous les brouillards ({0})": "Validate all drafts ({0})",
+  "Validation… {0} / {1}": "Validating… {0} / {1}",
+  "Toutes les pages, selon les filtres affichés": "All pages, according to the displayed filters",
+  "{0} écriture(s) validée(s).": "{0} entry(ies) validated.",
+  "Le serveur ne répond plus : relancez la validation (les écritures déjà validées le restent).": "The server is not responding: restart the validation (entries already validated stay validated).",
+  "Le serveur ne répond plus : relancez la comptabilisation (les pièces déjà passées ne sont pas reprises).": "The server is not responding: restart the posting (documents already posted are not posted again)."
 }

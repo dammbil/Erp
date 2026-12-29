@@ -37,6 +37,8 @@ public class ComptabiliteController(ComptabiliteService service) : ControllerBas
     [HttpPost("ecritures")] public Task<EcritureComptable> Creer(EcritureSaisie s) => service.Saisir(null, s);
     [HttpPut("ecritures/{id:int}")] public Task<EcritureComptable> Modifier(int id, EcritureSaisie s) => service.Saisir(id, s);
     [HttpDelete("ecritures/{id:int}")] public async Task<IActionResult> Supprimer(int id) { await service.Supprimer(id); return NoContent(); }
+    [Droit(ActionDroit.Modifier), HttpPost("ecritures/valider-tout")]
+    public Task<object> ValiderTout(FiltreEcritures f) => service.ValiderTout(f, f.DureeMaxSecondes);
     [Droit(ActionDroit.Modifier), HttpPost("ecritures/valider")]
     public async Task<object> Valider(ValidationSaisie s) => new { Validees = await service.Valider(s.Ids ?? []) };
     [Droit(ActionDroit.Modifier), HttpPost("ecritures/{id:int}/contre-passer")]
