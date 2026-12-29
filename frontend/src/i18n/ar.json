@@ -7972,5 +7972,13 @@
   "Toutes les pages, selon les filtres affichés": "كل الصفحات، حسب المرشحات المعروضة",
   "{0} écriture(s) validée(s).": "تمت المصادقة على {0} قيد.",
   "Le serveur ne répond plus : relancez la validation (les écritures déjà validées le restent).": "الخادم لا يستجيب: أعد تشغيل المصادقة (القيود المصادق عليها تبقى كذلك).",
-  "Le serveur ne répond plus : relancez la comptabilisation (les pièces déjà passées ne sont pas reprises).": "الخادم لا يستجيب: أعد تشغيل الترحيل (الوثائق المرحّلة لا تُعاد)."
+  "Le serveur ne répond plus : relancez la comptabilisation (les pièces déjà passées ne sont pas reprises).": "الخادم لا يستجيب: أعد تشغيل الترحيل (الوثائق المرحّلة لا تُعاد).",
+  "Auxiliaire ou nom": "الحساب الفرعي أو الاسم",
+  "C00006, Ben Tounsi…": "C00006، بن تونسي…",
+  "Tous les soldes": "كل الأرصدة",
+  "Débiteurs": "مدينة",
+  "Créditeurs": "دائنة",
+  "Soldés": "مسددة",
+  "Montant du solde": "مبلغ الرصيد",
+  "Aucun compte de tiers ne correspond aux filtres.": "لا يوجد حساب طرف مطابق للمرشحات."
 }

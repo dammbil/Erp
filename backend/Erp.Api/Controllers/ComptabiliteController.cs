@@ -59,8 +59,9 @@ public class ComptabiliteController(ComptabiliteService service) : ControllerBas
         string? journal = null, string? lettrage = null, string? q = null, decimal? montantMin = null, decimal? montantMax = null) =>
         service.GrandLivre(compte ?? "", Debut(du), Fin(au), brouillard, tierId, journal, lettrage, q, montantMin, montantMax);
     [HttpGet("balance-auxiliaire")]
-    public Task<object> BalanceAuxiliaire(DateOnly? du, DateOnly? au, bool fournisseurs = false, bool brouillard = false, bool nonSoldes = false) =>
-        service.BalanceAuxiliaire(fournisseurs, Debut(du), Fin(au), brouillard, nonSoldes);
+    public Task<object> BalanceAuxiliaire(DateOnly? du, DateOnly? au, bool fournisseurs = false, bool brouillard = false, bool nonSoldes = false,
+        int? tierId = null, string? q = null, string? collectif = null, string? sens = null, decimal? soldeMin = null, decimal? soldeMax = null) =>
+        service.BalanceAuxiliaire(fournisseurs, Debut(du), Fin(au), brouillard, nonSoldes, tierId, q, collectif, sens, soldeMin, soldeMax);
 
     [HttpGet("affectations/familles")] public Task<object> AffectationsFamilles() => service.AffectationsFamilles();
     [Droit(ActionDroit.Modifier), HttpPut("affectations/familles/{id:int}")]

@@ -1192,8 +1192,10 @@ public class ComptabiliteService(ErpDbContext db, Droits droits, AccesDepots acc
     }
 
     /// <summary>Balance auxiliaire des clients ou des fournisseurs : mouvements et solde par tiers sur les comptes collectifs.</summary>
-    public async Task<object> BalanceAuxiliaire(bool fournisseurs, DateOnly du, DateOnly au, bool brouillard, bool nonSoldes)
+    public async Task<object> BalanceAuxiliaire(bool fournisseurs, DateOnly du, DateOnly au, bool brouillard, bool nonSoldes,
+        int? tierId = null, string? q = null, string? collectif = null, string? sens = null, decimal? soldeMin = null, decimal? soldeMax = null)
     {
+        var t0 = q?.Trim().ToLower();
         await Actif();
         var k = await Comptes();
         var collectifs = (await db.Tiers.AsNoTracking().Select(t => fournisseurs ? t.CompteFournisseur : t.CompteClient).Where(c => c != null).Distinct().ToListAsync())
@@ -1213,7 +1215,14 @@ public class ComptabiliteService(ErpDbContext db, Droits droits, AccesDepots acc
                 Collectif = Collectif(t, !fournisseurs, k), x.Debit, x.Credit,
                 SoldeDebiteur = Math.Max(0, x.Debit - x.Credit), SoldeCrediteur = Math.Max(0, x.Credit - x.Debit),
             };
-        }).Where(x => !nonSoldes || x.Debit != x.Credit).OrderBy(x => x.Auxiliaire).ToList();
+        }).Where(x => !nonSoldes || x.Debit != x.Credit)
+            .Where(x => tierId == null || x.TierId == tierId)
+            .Where(x => string.IsNullOrEmpty(t0) || (x.Nom ?? "").ToLower().Contains(t0) || (x.Auxiliaire ?? "").ToLower().Contains(t0) || (x.Code ?? "").ToLower().Contains(t0))
+            .Where(x => string.IsNullOrWhiteSpace(collectif) || x.Collectif == collectif.Trim())
+            .Where(x => sens switch { "debiteurs" => x.SoldeDebiteur > 0, "crediteurs" => x.SoldeCrediteur > 0, "soldes" => x.Debit == x.Credit, _ => true })
+            .Where(x => soldeMin == null || Math.Abs(x.Debit - x.Credit) >= soldeMin)
+            .Where(x => soldeMax == null || Math.Abs(x.Debit - x.Credit) <= soldeMax)
+            .OrderBy(x => x.Auxiliaire).ToList();
         return new
         {
             Lignes = res, Collectifs = collectifs,

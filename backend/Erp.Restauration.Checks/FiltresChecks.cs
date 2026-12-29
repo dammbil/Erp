@@ -43,6 +43,7 @@ public static class FiltresChecks
             $"/stock/mouvements?{d}&article=x&familleId=1&depotId=1&sens=entrees&lot=L&utilisateur=admin&q=x",
             $"/comptabilite/ecritures?{d}&journal=VT&numero=X&compte=411&tierId=1&source=Manuelle&statut=Validee&montantMin=1&montantMax=999999&q=x",
             $"/comptabilite/grand-livre?compte=4&{d}&tierId=1&journal=VT&lettrage=non&q=x&montantMin=1&montantMax=999999&brouillard=true",
+            $"/comptabilite/balance-auxiliaire?{d}&fournisseurs=false&nonSoldes=true&brouillard=true&tierId=1&q=C0&collectif=411&sens=debiteurs&soldeMin=1&soldeMax=999999",
             $"/analytique/pieces?{d}&source=Manuelle&nature=Charge&compte=6&montantMin=1&montantMax=999999&statut=Validee&q=x",
             $"/traites?echeanceDu=2026-01-01&echeanceAu=2026-12-31&{d}&numero=X&facture=FA&tierId=1&banqueId=1&statut=Emise&montantMin=1&montantMax=999999&echues=true&q=x",
         };

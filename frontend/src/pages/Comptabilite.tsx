@@ -693,17 +693,30 @@ function ParametresComptes() {
 
 // ------------------------------------------------------------------ Comptes auxiliaires (balance par tiers)
 export function ComptaAuxiliaires() {
-  const [f, setF] = useState<any>({ fournisseurs: false, du: debutAnnee(), au: today(), brouillard: false, nonSoldes: true });
-  const { data, error } = useLoad<any>(`/comptabilite/balance-auxiliaire${qs(f)}`);
-  const b = bind(f, setF);
+  const defauts = { du: debutAnnee(), au: today(), nonSoldes: "true" };
+  const [f, setF] = useFiltres(defauts);
+  const fournisseurs = f.fournisseurs === "true";
+  const { data, error } = useLoad<any>(`/comptabilite/balance-auxiliaire${qs(parametres(f))}`);
+  const champs: ChampFiltre[] = [
+    { type: "dates", du: "du", au: "au", label: "Période" },
+    { type: "tiers", cle: "tierId", label: fournisseurs ? "Fournisseur" : "Client", tiers: fournisseurs ? "fournisseur" : "client" },
+    { type: "texte", cle: "q", label: "Auxiliaire ou nom", placeholder: "C00006, Ben Tounsi…" },
+    { type: "select", cle: "collectif", label: "Collectif", tous: "Tous", options: (data?.collectifs ?? []).map((c: string) => [c, c] as [string, string]) },
+    { type: "select", cle: "sens", label: "Solde", tous: "Tous les soldes", options: [["debiteurs", "Débiteurs"], ["crediteurs", "Créditeurs"], ["soldes", "Soldés"]] },
+    { type: "montants", min: "soldeMin", max: "soldeMax", label: "Montant du solde" },
+    { type: "case", cle: "nonSoldes", label: "Comptes non soldés seulement" },
+    { type: "case", cle: "brouillard", label: "Inclure le brouillard" },
+  ];
+  // Changer d'onglet garde la période et les cases, pas le tiers choisi
+  const onglet = (fr: boolean) => setF({ ...f, fournisseurs: fr ? "true" : "", tierId: "", tierIdNom: "", collectif: "" });
   return (
     <div className="comptabilite">
       <Entete titre="Comptes auxiliaires" />
       <div className="onglets">
-        <button className={!f.fournisseurs ? "actif" : ""} onClick={() => setF({ ...f, fournisseurs: false })}>Clients</button>
-        <button className={f.fournisseurs ? "actif" : ""} onClick={() => setF({ ...f, fournisseurs: true })}>Fournisseurs</button>
+        <button className={!fournisseurs ? "actif" : ""} onClick={() => onglet(false)}>Clients</button>
+        <button className={fournisseurs ? "actif" : ""} onClick={() => onglet(true)}>Fournisseurs</button>
       </div>
-      <Periode f={f} setF={setF}><label><input {...b.check("nonSoldes")} /> Comptes non soldés seulement</label></Periode>
+      <BarreFiltres champs={champs} f={f} setF={setF} defauts={defauts} />
       <Erreur msg={error} />
       {data && <p className="doux">Comptes collectifs : {data.collectifs.join(", ")}. Cliquez sur un tiers pour ouvrir son grand livre auxiliaire et lettrer.</p>}
       <table className="table">
@@ -714,7 +727,7 @@ export function ComptaAuxiliaires() {
             <td className="num"><M v={l.debit} /></td><td className="num"><M v={l.credit} /></td><td className="num"><M v={l.soldeDebiteur} /></td><td className="num"><M v={l.soldeCrediteur} /></td>
           </tr>
         ))}
-        {data?.lignes.length === 0 && <tr><td colSpan={7} className="doux">Aucun mouvement de tiers sur la période.</td></tr>}</tbody>
+        {data?.lignes.length === 0 && <tr><td colSpan={7} className="doux">Aucun compte de tiers ne correspond aux filtres.</td></tr>}</tbody>
         {data && <tfoot><tr><td colSpan={3}><b>Totaux</b></td><td className="num"><b>{money(data.totaux.debit)}</b></td><td className="num"><b>{money(data.totaux.credit)}</b></td>
           <td className="num"><b>{money(data.totaux.soldeDebiteur)}</b></td><td className="num"><b>{money(data.totaux.soldeCrediteur)}</b></td></tr></tfoot>}
       </table>
