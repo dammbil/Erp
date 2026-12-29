@@ -10,7 +10,9 @@ namespace Erp.Api.Services;
 public record LigneEcritureSaisie(string Compte, string? Libelle, decimal Debit, decimal Credit, int? TierId = null, DateOnly? Echeance = null);
 public record EcritureSaisie(string Journal, DateOnly Date, string Libelle, string? Reference, List<LigneEcritureSaisie> Lignes);
 public record CompteSaisie(string Code, string Libelle, string? LibelleArabe, NatureCompte? Nature, string? Rubrique, bool Lettrable, bool Actif = true);
-public record ComptabilisationSaisie(DateOnly Du, DateOnly Au, List<string>? Sources = null);
+/// <param name="DureeMaxSecondes">Durée d'un appel : au-delà, le traitement s'arrête entre deux pièces et répond « Restantes » ;
+/// l'écran relance jusqu'au bout (évite l'expiration du proxy sur un gros volume).</param>
+public record ComptabilisationSaisie(DateOnly Du, DateOnly Au, List<string>? Sources = null, int? DureeMaxSecondes = null);
 public record LettrageSaisie(List<int> Lignes);
 public record ExerciceSaisie(string Code, DateOnly Debut, DateOnly Fin);
 public record AffectationArticle(string? CompteVente, string? CompteAchat);
@@ -304,53 +306,105 @@ public class ComptabiliteService(ErpDbContext db, Droits droits, AccesDepots acc
     }
 
     /// <summary>Génère les écritures (brouillard) des pièces de la période, sans doublon. Les erreurs sont rapportées pièce par pièce.</summary>
+    /// <summary>Un seul lot de comptabilisation à la fois : un appel coupé par un proxy (504) peut encore tourner quand l'écran relance.</summary>
+    static readonly SemaphoreSlim VerrouComptabilisation = new(1, 1);
+
     public async Task<object> Comptabiliser(ComptabilisationSaisie s)
     {
         await Actif(ActionDroit.Creer);
         if (s.Au < s.Du || s.Au > s.Du.AddYears(1)) throw new ErreurMetier("Période invalide (un an au plus).");
+        if (!await VerrouComptabilisation.WaitAsync(TimeSpan.FromSeconds(20)))
+            return new { Creees = 0, Erreurs = new List<string>(), Restantes = true, EnCours = true };
+        try { return await ComptabiliserLot(s); }
+        finally { VerrouComptabilisation.Release(); }
+    }
+
+    async Task<object> ComptabiliserLot(ComptabilisationSaisie s)
+    {
         var sources = (s.Sources is { Count: > 0 } ? s.Sources : SourcesAuto.ToList()).Select(x => x.ToLowerInvariant()).ToHashSet();
         var k = await Comptes();
         var creees = 0; var erreurs = new List<string>();
+        var chrono = System.Diagnostics.Stopwatch.StartNew();
+        // Durée d'un lot : courte pour rester sous le délai des proxys (souvent 30 à 60 s) ; l'écran relance jusqu'au bout
+        var budget = TimeSpan.FromSeconds(Math.Clamp(s.DureeMaxSecondes ?? 10, 1, 120));
+        var restantes = false;
+        // Pièces déjà comptabilisées : lues une fois (au lieu d'une requête par pièce)
+        var deja = (await db.Ecritures.AsNoTracking().Where(e => e.CleSource != null).Select(e => e.CleSource!).ToListAsync()).ToHashSet();
+        // Pièces restantes seulement, chargées par paquets : un lot ne relit pas tout l'exercice, et le budget est contrôlé entre deux paquets
+        bool Epuise() { if (chrono.Elapsed > budget) restantes = true; return restantes; }
+        List<int> Restantes(IEnumerable<int> ids, string prefixe) => ids.Where(id => !deja.Contains($"{prefixe}:{id}")).ToList();
         async Task Generer(string cle, Func<Task<EcritureComptable?>> fabrique)
         {
-            if (await db.Ecritures.AnyAsync(e => e.CleSource == cle)) return;
+            if (restantes || deja.Contains(cle)) return;
+            if (chrono.Elapsed > budget) { restantes = true; return; }
             try
             {
                 var e = await fabrique();
                 if (e == null) return;
                 db.Ecritures.Add(e);
                 await db.SaveChangesAsync();
+                deja.Add(cle);
                 creees++;
             }
-            catch (ErreurMetier ex) { erreurs.Add(ex.Message); db.ChangeTracker.Clear(); }
+            catch (ErreurMetier ex) { erreurs.Add(ex.Message); }
+            // Écriture déjà créée entre-temps (autre instance, appel concurrent) : la clé de source unique l'a refusée, rien à refaire
+            catch (DbUpdateException ex) when (ex.InnerException is Npgsql.PostgresException { SqlState: "23505" } pg && pg.ConstraintName?.Contains("CleSource") == true)
+            { deja.Add(cle); }
+            // Rien à garder en suivi d'une pièce à l'autre : le suivi qui grossit ralentissait chaque enregistrement
+            finally { db.ChangeTracker.Clear(); }
         }
 
-        if (sources.Contains("ventes"))
+        const int Paquet = 50;
+        if (sources.Contains("ventes") && !Epuise())
         {
-            var docs = await db.Documents.AsNoTracking().Include(d => d.Lignes).ThenInclude(l => l.Article).Include(d => d.Tier)
-                // facture d'un ticket de caisse : la vente est comptabilisée par le journal du point de vente
+            // facture d'un ticket de caisse : la vente est comptabilisée par le journal du point de vente
+            var ids = Restantes(await db.Documents.AsNoTracking()
                 .Where(d => Comptables.Contains(d.Statut) && (d.Type == TypeDocument.Facture || d.Type == TypeDocument.Avoir) && d.TicketPosId == null && d.Date >= s.Du && d.Date <= s.Au)
-                .OrderBy(d => d.Date).ThenBy(d => d.Id).ToListAsync();
-            foreach (var d in docs) await Generer($"FV:{d.Id}", () => Vente(d, k));
+                .OrderBy(d => d.Date).ThenBy(d => d.Id).Select(d => d.Id).ToListAsync(), "FV");
+            foreach (var lot in ids.Chunk(Paquet))
+            {
+                if (Epuise()) break;
+                var docs = await db.Documents.AsNoTracking().AsSplitQuery().Include(d => d.Lignes).ThenInclude(l => l.Article).Include(d => d.Tier)
+                    .Where(d => lot.Contains(d.Id)).OrderBy(d => d.Date).ThenBy(d => d.Id).ToListAsync();
+                foreach (var d in docs) await Generer($"FV:{d.Id}", () => Vente(d, k));
+            }
         }
-        if (sources.Contains("achats"))
+        if (sources.Contains("achats") && !Epuise())
         {
-            var fs = await db.FacturesAchat.AsNoTracking().Include(f => f.Lignes).ThenInclude(l => l.CategorieCharge).Include(f => f.Lignes).ThenInclude(l => l.Article)
-                .Include(f => f.Fournisseur)
-                .Where(f => f.Statut != StatutFactureAchat.Brouillon && f.Statut != StatutFactureAchat.Annulee && f.Date >= s.Du && f.Date <= s.Au).OrderBy(f => f.Date).ToListAsync();
-            foreach (var f in fs) await Generer($"FA:{f.Id}", () => Achat(f, k));
+            var ids = Restantes(await db.FacturesAchat.AsNoTracking()
+                .Where(f => f.Statut != StatutFactureAchat.Brouillon && f.Statut != StatutFactureAchat.Annulee && f.Date >= s.Du && f.Date <= s.Au)
+                .OrderBy(f => f.Date).ThenBy(f => f.Id).Select(f => f.Id).ToListAsync(), "FA");
+            foreach (var lot in ids.Chunk(Paquet))
+            {
+                if (Epuise()) break;
+                var fs = await db.FacturesAchat.AsNoTracking().AsSplitQuery().Include(f => f.Lignes).ThenInclude(l => l.CategorieCharge).Include(f => f.Lignes).ThenInclude(l => l.Article)
+                    .Include(f => f.Fournisseur).Where(f => lot.Contains(f.Id)).OrderBy(f => f.Date).ThenBy(f => f.Id).ToListAsync();
+                foreach (var f in fs) await Generer($"FA:{f.Id}", () => Achat(f, k));
+            }
         }
-        if (sources.Contains("reglements"))
+        if (sources.Contains("reglements") && !Epuise())
         {
-            var rs = await db.Reglements.AsNoTracking().Include(r => r.ModePaiement).Include(r => r.Tier).Include(r => r.TauxRetenue).Where(r => r.Date >= s.Du && r.Date <= s.Au).OrderBy(r => r.Date).ToListAsync();
-            foreach (var r in rs) await Generer($"RG:{r.Id}", () => Reglement(r, k));
+            var ids = Restantes(await db.Reglements.AsNoTracking().Where(r => r.Date >= s.Du && r.Date <= s.Au).OrderBy(r => r.Date).ThenBy(r => r.Id).Select(r => r.Id).ToListAsync(), "RG");
+            foreach (var lot in ids.Chunk(Paquet))
+            {
+                if (Epuise()) break;
+                var rs = await db.Reglements.AsNoTracking().Include(r => r.ModePaiement).Include(r => r.Tier).Include(r => r.TauxRetenue)
+                    .Where(r => lot.Contains(r.Id)).OrderBy(r => r.Date).ThenBy(r => r.Id).ToListAsync();
+                foreach (var r in rs) await Generer($"RG:{r.Id}", () => Reglement(r, k));
+            }
         }
-        if (sources.Contains("paiements"))
+        if (sources.Contains("paiements") && !Epuise())
         {
-            var ps = await db.PaiementsFournisseur.AsNoTracking().Include(r => r.ModePaiement).Include(r => r.Fournisseur).Where(r => r.Date >= s.Du && r.Date <= s.Au).OrderBy(r => r.Date).ToListAsync();
-            foreach (var r in ps) await Generer($"PF:{r.Id}", () => Paiement(r, k));
+            var ids = Restantes(await db.PaiementsFournisseur.AsNoTracking().Where(r => r.Date >= s.Du && r.Date <= s.Au).OrderBy(r => r.Date).ThenBy(r => r.Id).Select(r => r.Id).ToListAsync(), "PF");
+            foreach (var lot in ids.Chunk(Paquet))
+            {
+                if (Epuise()) break;
+                var ps = await db.PaiementsFournisseur.AsNoTracking().Include(r => r.ModePaiement).Include(r => r.Fournisseur)
+                    .Where(r => lot.Contains(r.Id)).OrderBy(r => r.Date).ThenBy(r => r.Id).ToListAsync();
+                foreach (var r in ps) await Generer($"PF:{r.Id}", () => Paiement(r, k));
+            }
         }
-        if (sources.Contains("paie"))
+        if (sources.Contains("paie") && !Epuise())
         {
             for (var m = new DateOnly(s.Du.Year, s.Du.Month, 1); m <= s.Au; m = m.AddMonths(1))
             {
@@ -358,13 +412,13 @@ public class ComptabiliteService(ErpDbContext db, Droits droits, AccesDepots acc
                 await Generer($"PAIE:{mm.Year}-{mm.Month:00}", () => Paie(mm.Year, mm.Month, k));
             }
         }
-        if (sources.Contains("pos"))
+        if (sources.Contains("pos") && !Epuise())
         {
             var jours = await db.TicketsPos.AsNoTracking().Where(t => t.Statut == StatutTicket.Valide && t.Date >= s.Du && t.Date <= s.Au)
                 .Select(t => new { t.Date, t.DepotId }).Distinct().OrderBy(x => x.Date).ToListAsync();
             foreach (var j in jours) await Generer($"POS:{j.Date:yyyyMMdd}:{j.DepotId}", () => Pos(j.Date, j.DepotId, k));
         }
-        if (sources.Contains("bordereaux"))
+        if (sources.Contains("bordereaux") && !Epuise())
             foreach (var x in await PiecesBordereaux(s.Du, s.Au))
                 await Generer(x.Cle, () => x.Type switch
                 {
@@ -372,13 +426,19 @@ public class ComptabiliteService(ErpDbContext db, Droits droits, AccesDepots acc
                     "IMP" => ImpayeCheque(x.Id, false, k),
                     _ => ImpayeCheque(x.Id, true, k),
                 });
-        if (sources.Contains("ordres"))
+        if (sources.Contains("ordres") && !Epuise())
         {
-            var os = await db.OrdresPaiement.AsNoTracking().Include(o => o.Caisse).Include(o => o.CompteBanque)
-                .Where(o => o.Statut == StatutOrdrePaiement.Paye && o.PayeLe >= s.Du && o.PayeLe <= s.Au).OrderBy(o => o.PayeLe).ThenBy(o => o.Id).ToListAsync();
-            foreach (var o in os) await Generer($"OP:{o.Id}", () => Ordre(o, k));
+            var ids = Restantes(await db.OrdresPaiement.AsNoTracking().Where(o => o.Statut == StatutOrdrePaiement.Paye && o.PayeLe >= s.Du && o.PayeLe <= s.Au)
+                .OrderBy(o => o.PayeLe).ThenBy(o => o.Id).Select(o => o.Id).ToListAsync(), "OP");
+            foreach (var lot in ids.Chunk(Paquet))
+            {
+                if (Epuise()) break;
+                var os = await db.OrdresPaiement.AsNoTracking().Include(o => o.Caisse).Include(o => o.CompteBanque)
+                    .Where(o => lot.Contains(o.Id)).OrderBy(o => o.PayeLe).ThenBy(o => o.Id).ToListAsync();
+                foreach (var o in os) await Generer($"OP:{o.Id}", () => Ordre(o, k));
+            }
         }
-        return new { Creees = creees, Erreurs = erreurs.Distinct().Take(50).ToList() };
+        return new { Creees = creees, Erreurs = erreurs.Distinct().Take(50).ToList(), Restantes = restantes };
     }
 
     /// <summary>Ordre de paiement exécuté : débit selon l'origine (avances au personnel, rémunérations dues, compte de l'ordre), crédit caisse ou banque.</summary>

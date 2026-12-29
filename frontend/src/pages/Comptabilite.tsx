@@ -1,7 +1,7 @@
 import BarreFiltres, { ChampFiltre, parametres, useFiltres } from "../components/BarreFiltres";
 import { useMemo, useState, type ReactNode } from "react";
 import { Link, NavLink, useSearchParams } from "react-router-dom";
-import { api, qs } from "../api";
+import { ApiError, api, qs } from "../api";
 import { date, money, r3, today } from "../format";
 import { usePeut } from "../App";
 import "./comptabilite.css";
@@ -81,13 +81,44 @@ export function ComptaTableau() {
   const [err, setErr] = useState<string | null>(null);
   const [bilan, setBilan] = useState<{ creees: number; erreurs: string[] } | null>(null);
   const [encours, setEncours] = useState(false);
+  const [progression, setProgression] = useState(0);
   const p = usePlan();
   const total = data ? data.ventes + data.achats + data.reglements + data.paiements + data.paie + data.pos + (data.bordereaux ?? 0) + (data.ordres ?? 0) : 0;
+  // Par lots : chaque appel s'arrête au bout de quelques secondes et indique s'il reste des pièces ; on relance jusqu'au bout.
+  // Un appel coupé par le proxy (502, 503, 504) ou par le réseau continue souvent côté serveur : on attend, on recompte, et on reprend.
   const comptabiliser = async () => {
-    setEncours(true);
-    const r = await action(() => api.post("/comptabilite/comptabiliser", { du: f.du, au: f.au }), setErr);
-    setEncours(false);
-    if (r) { setBilan(r); reload(); }
+    setEncours(true); setErr(null); setBilan(null); setProgression(0);
+    let creees = 0; let coupures = 0; const erreurs = new Set<string>();
+    const pause = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
+    const restant = async () => {
+      const d = await api.get<any>(`/comptabilite/a-comptabiliser${qs(f)}`);
+      return d.ventes + d.achats + d.reglements + d.paiements + d.paie + d.pos + (d.bordereaux ?? 0) + (d.ordres ?? 0);
+    };
+    try {
+      for (;;) {
+        let r: any;
+        try {
+          r = await api.post<any>("/comptabilite/comptabiliser", { du: f.du, au: f.au, dureeMaxSecondes: 8 });
+          coupures = 0;
+        } catch (e: any) {
+          const coupure = !(e instanceof ApiError) || [502, 503, 504].includes(e.status);
+          if (!coupure || ++coupures > 6) { setErr(coupure ? "Le serveur ne répond plus : relancez la comptabilisation (les pièces déjà passées ne sont pas reprises)." : e.message); break; }
+          await pause(4000 * coupures);
+          const reste = await restant().catch(() => null);
+          if (reste != null) { creees = Math.max(creees, total - reste); setProgression(creees); }
+          if (reste === 0) break;
+          continue;
+        }
+        if (r.enCours) { await pause(3000); continue; }
+        creees += r.creees; r.erreurs.forEach((e: string) => erreurs.add(e));
+        setProgression((p) => Math.max(p, creees));
+        if (!r.restantes || r.creees === 0) break;
+      }
+    } finally {
+      setEncours(false);
+      setBilan({ creees, erreurs: [...erreurs].slice(0, 50) });
+      reload();
+    }
   };
   return (
     <div className="comptabilite">
@@ -118,7 +149,7 @@ export function ComptaTableau() {
             </tbody>
           </table>
         )}
-        <div className="actions"><button className="btn primaire d-creer" disabled={encours || total === 0} onClick={comptabiliser}>{encours ? "Comptabilisation…" : `Comptabiliser ${total} pièce(s)`}</button></div>
+        <div className="actions"><button className="btn primaire d-creer" disabled={encours || total === 0} onClick={comptabiliser}>{encours ? `Comptabilisation… ${progression} / ${total}` : `Comptabiliser ${total} pièce(s)`}</button></div>
         {bilan && (
           <div className={`alerte ${bilan.erreurs.length ? "attention" : "succes"}`}>
             {bilan.creees} écriture(s) créée(s) en brouillard. <Link to="/comptabilite/ecritures?statut=Brouillard">Les vérifier</Link>
