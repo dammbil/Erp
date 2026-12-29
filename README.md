@@ -1,18 +1,63 @@
+<div align="center">
+
 # ERP — EHR TECH
 
-ERP de gestion intégrée (Tunisie · Jordanie) — **auteur : Bilel Dammak**, EHR TECH — <bilel.dammak@gmail.com> · dépôt : [github.com/dammbil/erp](https://github.com/dammbil/erp)
+**Progiciel de gestion intégré pour les PME de Tunisie et de Jordanie**
 
-ERP web de gestion d'entreprise : ventes, achats, stock, trésorerie, comptabilité, ressources humaines et paie,
-production, maintenance (GMAO), parc automobile, immobilisations, location, contrats, restauration, BTP et assistant IA.
-Chaque domaine est un **module activable** : désactivé, il n'apparaît ni dans les menus ni dans les traitements.
+[![CI](https://github.com/dammbil/erp/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/dammbil/erp/actions/workflows/ci.yml)
+![.NET 10](https://img.shields.io/badge/.NET-10-512BD4?logo=dotnet&logoColor=white)
+![React 19](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)
+![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?logo=typescript&logoColor=white)
+![PostgreSQL 16](https://img.shields.io/badge/PostgreSQL-16-4169E1?logo=postgresql&logoColor=white)
+![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white)
+![Langues](https://img.shields.io/badge/langues-FR%20%C2%B7%20EN%20%C2%B7%20AR-2E7D7D)
+![Licence](https://img.shields.io/badge/licence-propri%C3%A9taire-lightgrey)
+
+[Démarrage rapide](#démarrage-rapide) · [Installation](#2-manuel-dinstallation) · [Mise à jour](#3-manuel-de-mise-à-jour) · [Modules](#5-description-des-modules) · [Sécurité](#7-sécurité) · [Développement](#9-développement-et-architecture)
+
+</div>
+
+---
+
+ERP web couvrant l'ensemble de la gestion d'une entreprise : **ventes, achats, stock, trésorerie, comptabilité générale et analytique,
+ressources humaines et paie, production, maintenance (GMAO), parc automobile, immobilisations, location, contrats, restauration,
+BTP** et **assistant IA**. Chaque domaine est un **module activable** : désactivé, il disparaît des menus, des droits et des traitements.
+
+## Points forts
+
+| | |
+|---|---|
+| **Conformité locale** | Tunisie : NC 01, TVA, timbre fiscal, retenue à la source, **El Fatoora (TTN)**, TEJ, CNSS / IRPP. Jordanie : plan IFRS, taxe générale sur les ventes, **JoFotara**, sécurité sociale et impôt sur le revenu |
+| **Sécurité** | Droits par module et par action contrôlés côté serveur, périmètre par dépôt, protection contre les essais de mots de passe, sessions fermées au changement de mot de passe, secrets chiffrés |
+| **Stock fiable** | Un moteur unique de mouvements : le stock ne bouge qu'à la validation d'une pièce ; lots, n° de série, FEFO / FIFO, CMUP, inventaires |
+| **Pièces maîtrisées** | Numérotation continue, pièce validée figée, modification et suppression encadrées tant qu'aucune pièce aval n'en dépend |
+| **Recherche efficace** | Barre de filtres sur les listes et **tous les journaux** (dates, tiers, n° de pièce, montants, statut…), filtres conservés dans l'adresse |
+| **Saisie contrôlée** | Formats vérifiés (matricule fiscal, CIN, RIB / IBAN, téléphone, e-mail, code postal), adresses choisies dans un référentiel paramétrable, doublons signalés |
+| **Multilingue** | Interface, impressions et messages en français, anglais et arabe (de droite à gauche) |
+| **Déploiement simple** | Docker Compose sous Linux ou service Windows autonome ; schéma de base mis à niveau automatiquement, sans perte de données |
+
+## Démarrage rapide
+
+```bash
+git clone https://github.com/dammbil/erp.git && cd erp     # édition Tunisie (ajoutez -b jordanie pour la Jordanie)
+cp .env.example .env                                       # changez POSTGRES_PASSWORD et ERP_ADMIN_PASSWORD
+docker compose up -d --build                               # puis ouvrez http://<serveur>:8090
+```
+
+Connectez-vous avec le compte défini dans `.env` ; si le mot de passe par défaut est resté en place, l'application impose de le changer avant toute autre action.
+La procédure complète, la variante Windows et la mise en production derrière HTTPS sont décrites au [§ 2](#2-manuel-dinstallation).
+
+## Fiche technique
 
 | | |
 |---|---|
 | **Backend** | ASP.NET Core 10 (API REST), Entity Framework Core, PostgreSQL 16 |
-| **Frontend** | React 19 + TypeScript (Vite) |
-| **Déploiement** | Docker Compose (Linux) ou service Windows autonome |
-| **Langues** | français, anglais, arabe (de droite à gauche) |
+| **Frontend** | React 19 + TypeScript (Vite), application monopage responsive |
+| **Déploiement** | Docker Compose (Linux) ou service Windows autonome avec sauvegarde planifiée |
+| **Langues** | français, anglais, arabe |
 | **Éditions** | Tunisie (branche `main`) · Jordanie (branche `jordanie`) |
+| **Intégrations** | TTN El Fatoora, JoFotara, pointeuses ZKTeco / Hikvision, SMTP, passerelles SMS, Modbus / MQTT / syslog, fournisseurs d'IA |
+| **Reprise de données** | Excel, Dolibarr, Odoo, Sage 100, ASM |
 
 ---
 
@@ -24,10 +69,12 @@ Chaque domaine est un **module activable** : désactivé, il n'apparaît ni dans
 4. [Premiers pas après l'installation](#4-premiers-pas-après-linstallation)
 5. [Description des modules](#5-description-des-modules)
 6. [Utilisateurs, droits et profils types](#6-utilisateurs-droits-et-profils-types)
-7. [Reprise de données](#7-reprise-de-données)
-8. [Développement et architecture](#8-développement-et-architecture)
-9. [Documentation complémentaire](#9-documentation-complémentaire)
-10. [Auteur](#10-auteur)
+7. [Sécurité](#7-sécurité)
+8. [Reprise de données](#8-reprise-de-données)
+9. [Développement et architecture](#9-développement-et-architecture)
+10. [Qualité et tests](#10-qualité-et-tests)
+11. [Documentation complémentaire](#11-documentation-complémentaire)
+12. [Auteur et licence](#12-auteur-et-licence)
 
 ---
 
@@ -249,10 +296,10 @@ git checkout main                       # (ou jordanie) pour revenir ensuite sur
 |---|---|---|
 | 1 | Paramétrage › Société | Raison sociale, **pays (TN / JO)**, matricule fiscal, adresse, logo, RIB, devise |
 | 2 | Administration › Modules | Activer les modules utiles (chaque carte propose ses réglages et une « mise en route ») |
-| 3 | Paramétrage | TVA, retenues, timbre, modes de paiement, numérotation, banques, familles, unités |
+| 3 | Paramétrage | TVA, retenues, timbre, modes de paiement, numérotation, banques, familles, unités, **pays, gouvernorats et villes** |
 | 4 | Articles & stock › Dépôts | Dépôts et zones |
 | 5 | Administration › Utilisateurs | Comptes, **profils de droits**, dépôts affectés (§ 6) |
-| 6 | Administration › Migration | Reprise des tiers, articles, stocks et historiques (§ 7) |
+| 6 | Administration › Migration | Reprise des tiers, articles, stocks et historiques (§ 8) |
 | 7 | Comptabilité (si activée) | Exercice, plan comptable, affectation des comptes |
 | 8 | Administration › Apparence | Thème, nom de l'application, page de connexion |
 
@@ -267,17 +314,29 @@ Les modules sont regroupés comme dans le menu. « Activable » signifie qu'il s
 - **Fiche unique** : un tiers est saisi une fois et cumule les rôles client, fournisseur et prospect ; contrôle de doublon
   sur le matricule fiscal / CIN avec ajout du rôle sur la fiche existante ; « Convertir en client », conversion automatique du
   prospect à sa première facture ; rôle non retirable s'il a un historique.
-- Code unique ou par rôle, forme juridique, personne physique ou morale, **matricule fiscal** contrôlé et normalisé
-  (`1234567A/A/M/000`), CIN, passeport, carte de séjour, contacts.
-- **RIB** 20 chiffres avec contrôle de clé, banque déduite, IBAN calculé.
+- **Société ou personne physique** : les champs s'adaptent (raison sociale ou nom et prénom, formes juridiques du type choisi,
+  identifiants autorisés : une société s'identifie par son matricule fiscal ou un identifiant étranger).
+- **Identifiants contrôlés** : matricule fiscal normalisé (`1234567A/A/M/000`), CIN (8 chiffres en Tunisie, n° national à 10 chiffres
+  en Jordanie), passeport, carte de séjour, TIN jordanien.
+- **Adresse guidée** : pays, gouvernorat et ville / délégation choisis dans le référentiel paramétrable (§ 5.20) ; la ville renseigne
+  son gouvernorat et son code postal ; une ancienne saisie écrite autrement (« sfax ») est rapprochée du référentiel.
+- **Formats vérifiés** à la saisie et à l'enregistrement : téléphone selon le pays (ou international +indicatif), e-mail,
+  code postal selon le pays. Une fiche ancienne mal renseignée reste enregistrable tant que le champ n'est pas modifié.
+- **Statut exclusif** : *Actif*, *Bloqué* ou *Inactif*. Un tiers **bloqué** reste consultable (fiche, historique, relevé) et ses
+  règlements, paiements et avoirs restent possibles, mais aucune nouvelle pièce n'est acceptée : devis, commande, bon de livraison,
+  facture, bon de commande et facture fournisseur ; ses brouillons de commande ou de facture ne peuvent plus être validés.
+- **Contacts** : civilité et fonction proposées en liste (fonction libre possible), nom obligatoire, téléphone et e-mail contrôlés,
+  **un seul contact principal**.
+- **RIB** 20 chiffres avec contrôle de clé, banque déduite, IBAN calculé, un seul RIB principal.
 - Régime fiscal (assujetti, suspension, exonéré, export), timbre, retenue à la source, remise habituelle, mode et condition de paiement,
-  plafond d'encours et blocage, **relevé de compte**.
+  plafond d'encours, **relevé de compte**.
 - Suppression transformée en désactivation si le tiers a des documents.
 
 ### 5.2 Articles & stock
 
 **Articles**
-- Articles et prestations, code-barres, marque, référence fournisseur, prix HT / TTC.
+- Articles et prestations, code-barres, marque, référence fournisseur, prix HT / TTC, **image** (fiche et listes).
+- **Usage** : achat seulement, vente seulement, ou achat et vente ; un article réservé à l'achat n'est pas proposé en vente, et inversement.
 - **Familles arborescentes** (famille › sous-famille) avec valeurs par défaut (TVA, comptes).
 - **Variantes** par produit cartésien d'attributs (taille, couleur, pointure…) : chaque variante est un article complet.
 - **Prix et remises spécifiques par client**, règles de remise (client, famille, article, quantité, période, priorité, cumul).
@@ -296,7 +355,7 @@ Les modules sont regroupés comme dans le menu. « Activable » signifie qu'il s
 - **Demandes de transfert** entre dépôts : brouillon → envoyée → acceptée (bon de transfert créé) ou refusée avec motif.
 
 **Inventaire** — par dépôt, zone ou famille (tournant), photo du stock théorique, comptage, lots / séries trouvés, écarts valorisés,
-validation en mouvements d'écart.
+validation en mouvements d'écart ; un inventaire non validé peut être supprimé.
 
 **Étiquettes articles** (activable) — planche A4 ou rouleau, Code 128, EAN-13 ou QR, depuis la liste des articles ou une réception.
 
@@ -337,6 +396,9 @@ validation en mouvements d'écart.
 - **Demandes de prix** (DP) → **bons de commande** → **réceptions** totales ou partielles (création des lots / séries, mise à jour des coûts).
 - **Factures fournisseurs** depuis les réceptions (rapprochement) ou en saisie libre ; contrôle des doublons ;
   l'écart prix facturé / coût de réception **corrige le CMUP** ; avoirs et imputation.
+- **Correction des pièces** : bon de commande, réception et facture fournisseur restent **modifiables et supprimables** tant qu'aucune
+  pièce aval ni aucun paiement n'en dépend (une facture validée non réglée peut être remise en brouillon) ; le stock et les coûts
+  sont recalculés en conséquence.
 - **Charges** : catégories (loyer, STEG, SONEDE, télécom…), **charges récurrentes** générant les brouillons, analyse par mois,
   pièces jointes, **échéancier** de paiement, relevé fournisseur, timbre en option.
 
@@ -356,6 +418,9 @@ validation en mouvements d'écart.
 - **Caisse** (activable) : caisses avec titulaire et utilisateurs, plafond, entrées / sorties diverses, transferts caisse ↔ banque ↔ caisse,
   **clôture** avec billetage et écart, verrouillage des mouvements arrêtés.
 - **Comptes bancaires** : solde initial, découvert, écritures automatiques (versements, remises créditées), relevé avec **pointage**.
+- **Journaux filtrables** : journal de caisse, transferts, relevé bancaire et traites se filtrent par période, n° de pièce, type, sens,
+  tiers, montant, catégorie, utilisateur ou pointage ; une synthèse de la sélection (entrées, sorties, écart) s'affiche, la colonne
+  Solde restant le solde réel.
 - **Bulles du menu** : chaque page du menu affiche le nombre d'actions en attente que l'utilisateur peut traiter (demandes des
   employés, congés à approuver, ordres de paiement à régler, sessions POS à réceptionner, chèques impayés, demandes de transfert,
   demandes d'intervention et ordres de travail à clôturer, demandes de véhicules), total par module ; mise à jour après chaque action,
@@ -506,7 +571,8 @@ Les colonnes d'état de l'export (cumuls, VNC, statut, affectation…) et les fe
 - Rubriques (primes, indemnités, avantages, retenues), éléments fixes et variables, calcul depuis la présence.
 - Bulletins (validation, paiement, clôture) avec cumuls ; livre de paie, déclaration CNSS, retenues mensuelles, certificat annuel,
   ordre de virement, exports.
-- **Historique des salaires** avec rappels automatiques ; **cessions et saisies** (quotité cessible, net protégé) ;
+- **Historique des salaires** avec rappels automatiques ; chaque ligne (y compris le salaire d'embauche) se **corrige ou se supprime**
+  (date d'effet, type, montant), les bulletins en brouillon étant recalculés et l'écart des mois validés régularisé en rappel ; **cessions et saisies** (quotité cessible, net protégé) ;
   **prêts et avances** avec échéancier ; mises à pied ; **simulateur net ↔ brut**.
 - **Paiement des avances et des salaires par ordre de paiement** : à l'accord d'une avance (demande de l'employé ou saisie en paie),
   choix du mode (espèces, virement, chèque) et de la caisse ou du compte ; « Transmettre le paiement des salaires » crée les ordres des
@@ -521,6 +587,8 @@ Les colonnes d'état de l'export (cumuls, VNC, statut, affectation…) et les fe
   paie, point de vente, dotations et sorties d'immobilisations.
 - **Affectation des comptes** par article, famille, tiers (collectif et auxiliaire), taux de TVA, retenue, mode de paiement, caisse, rubrique de paie.
 - **États** : journal, grand livre, balance, bilan, état de résultat, déclaration de TVA (ou taxe sur les ventes) avec liquidation, export CSV.
+- **Recherche** : écritures filtrables par journal, n° d'écriture, compte, tiers, origine, statut et montant ; grand livre filtrable par
+  journal, lettrage, montant et texte, avec le solde progressif réel conservé.
 
 ### 5.13 Comptabilité analytique (activable)
 
@@ -586,11 +654,22 @@ Voir [docs/BTP.md](docs/BTP.md).
 
 - **Paramétrage** : société, TVA, retenues, régimes fiscaux, modes et conditions de paiement, banques, remises, familles, unités,
   formes juridiques, numérotation, timbre, traites, modules.
+- **Pays, gouvernorats et villes** (Paramétrage › Vue d'ensemble › Général) : référentiel des adresses en trois colonnes
+  (pays → gouvernorats → villes avec code postal), ajout, renommage, désactivation et suppression. Un renommage est reporté sur les
+  fiches tiers ; un pays utilisé ne se supprime pas (il se désactive) ; un pays sans gouvernorat reste en saisie libre.
+  Livré avec les 24 gouvernorats tunisiens et les 12 gouvernorats jordaniens et leurs villes.
 - **Apparence** : thème (Classique, Premium, Minuit), nom, icône, page de connexion personnalisée.
 - **Langues** : interface en français, anglais et arabe, choix mémorisé par navigateur ou `?langue=fr|en|ar` dans l'adresse ;
   impressions et messages du serveur traduits.
 
----
+### 5.21 Ergonomie commune
+
+- **Barre de filtres** en tête des listes (factures, bons de livraison, commandes, réceptions, factures fournisseurs, règlements,
+  employés, tiers…) et des journaux : période, client ou fournisseur, n° de pièce, statut, montants et champs propres à chaque liste.
+  Les filtres sont conservés dans l'adresse de la page (actualisation, lien partagé) et se réinitialisent en un clic.
+- **Contrôles en direct** : les erreurs de format s'affichent sous le champ concerné, l'enregistrement indique quoi corriger et
+  ouvre l'onglet en cause ; le serveur refait les mêmes contrôles.
+- **Menus et boutons selon les droits** : une action non autorisée n'est pas proposée, et reste refusée par le serveur.
 
 ## 6. Utilisateurs, droits et profils types
 
@@ -614,7 +693,24 @@ Voir [docs/BTP.md](docs/BTP.md).
 
 ---
 
-## 7. Reprise de données
+## 7. Sécurité
+
+| Domaine | Mesure |
+|---|---|
+| **Authentification** | Cookie de session `HttpOnly`, `SameSite=Strict`, à expiration glissante ; mots de passe hachés |
+| **Essais de mots de passe** | Après **5 échecs** sur un identifiant ou **50 échecs** depuis une même adresse IP, les connexions sont refusées pendant **15 minutes** (HTTP 429), même avec le bon mot de passe |
+| **Sessions** | Un changement de mot de passe (par l'utilisateur, un administrateur ou le service RH) ou la désactivation du compte ferme toutes les sessions ouvertes |
+| **Mot de passe initial** | Un mot de passe par défaut ou temporaire doit être changé : l'API reste fermée, sauf le changement de mot de passe |
+| **Autorisations** | Droits Lire / Créer / Modifier / Supprimer par module, vérifiés par un filtre global à **chaque appel** de l'API ; périmètre limité aux dépôts et caisses de l'utilisateur |
+| **Secrets** | Certificat de signature, mots de passe TTN / JoFotara, SMTP et clés d'IA chiffrés par ASP.NET Data Protection (clés dans le volume `dpkeys` ou le dossier `cles`) |
+| **Assistant IA** | Lecture seule, limité aux droits et aux dépôts de l'utilisateur ; le modèle d'IA ne reçoit pas les données de l'ERP |
+| **Exposition** | Mise en production derrière un proxy inverse HTTPS (§ 2.2, étape 5) |
+
+Une vulnérabilité ? Écrivez à <bilel.dammak@gmail.com> plutôt que d'ouvrir un ticket public.
+
+---
+
+## 8. Reprise de données
 
 Administration › Migration. Toutes les reprises sont **en lecture seule** sur la source et **relançables sans doublon**.
 
@@ -630,9 +726,9 @@ SQL Server 2008 à 2014 non mis à jour (TLS 1.0, erreur « error: 35 ») : déc
 
 ---
 
-## 8. Développement et architecture
+## 9. Développement et architecture
 
-### 8.1 Lancer en développement
+### 9.1 Lancer en développement
 
 ```bash
 docker compose up -d db                                   # PostgreSQL local
@@ -643,7 +739,7 @@ dotnet run --project backend/Erp.Core.Checks              # contrôles de la log
 
 Chaîne de connexion : `ConnectionStrings:Erp` dans `backend/Erp.Api/appsettings.json` (ou variable `ConnectionStrings__Erp`).
 
-### 8.2 Organisation du code
+### 9.2 Organisation du code
 
 ```
 backend/
@@ -665,16 +761,57 @@ teif/              Schémas TEIF / TEJ et outil de signature
 docs/              Guides par module
 ```
 
-### 8.3 Conventions
+### 9.3 Architecture
+
+```mermaid
+flowchart LR
+    U[Navigateur<br/>React 19 · FR / EN / AR] -->|HTTPS · cookie de session| P[Proxy inverse<br/>Caddy / Nginx]
+    P --> A[API ASP.NET Core 10]
+    subgraph Serveur
+      A --> F[Filtre de droits<br/>module · action · dépôt]
+      F --> S[Services métier<br/>StockService · Paie · Comptabilité…]
+      S --> C[Erp.Core<br/>règles sans dépendance]
+      S --> D[(PostgreSQL 16)]
+      S --> K[Data Protection<br/>secrets chiffrés]
+    end
+    S -.-> T[TTN El Fatoora / JoFotara]
+    S -.-> X[Pointeuses · SMTP / SMS · Modbus / MQTT · IA]
+```
+
+- **Erp.Core** porte les calculs (documents, taxes, paie, amortissements, contrôles de format) sans dépendance technique, ce qui
+  les rend testables isolément.
+- **Erp.Api** expose une API REST ; chaque contrôleur déclare son module, et un filtre global déduit l'action (lecture, création,
+  modification, suppression) avant tout traitement.
+- Le **schéma de la base** suit le modèle EF Core et se met à niveau au démarrage (§ 3.4).
+
+### 9.4 Conventions
 
 - Branches : développement sur `main`, report sur `jordanie` par fusion (`git merge main`) en conservant les spécificités jordaniennes.
 - Avant un envoi : `dotnet build`, `dotnet run --project backend/Erp.Core.Checks`, `npm run build` dans `frontend`.
+- Toute évolution passe par une **pull request** : l'intégration continue doit être verte avant la fusion sur `main`, puis sur `jordanie`.
+- Commits rédigés en français, à l'impératif ou au nominal (« Fiche tiers : statut exclusif »).
 - Tout texte affiché est en français dans le code et traduit dans `frontend/src/i18n/en.json` et `ar.json`
   (ou `Erp.Core/Ressources/assistant-*.json` pour le serveur).
 
 ---
 
-## 9. Documentation complémentaire
+## 10. Qualité et tests
+
+L'intégration continue ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) s'exécute à chaque pull request et à chaque envoi :
+
+| Étape | Contenu |
+|---|---|
+| Compilation | Solution .NET et interface (`tsc` + Vite) |
+| `Erp.Core.Checks` | Règles métier pures : calculs de documents, TVA, timbre, retenue, MF / RIB / IBAN, paie, amortissements… |
+| `Erp.Restauration.Checks` | Tests d'intégration sur une base PostgreSQL éphémère : restauration et POS, sécurité de connexion, droits des profils, achats, inventaires, filtres des listes et journaux, salaires, fiche tiers, référentiel des adresses |
+| `Erp.Btp.Checks` | Chantiers, marchés, situations de travaux, réceptions |
+| `Erp.Analytique.Checks` | Axes, ventilations, journal et résultats analytiques |
+
+Chaque nouvelle règle de gestion est livrée avec son test d'intégration.
+
+---
+
+## 11. Documentation complémentaire
 
 | Document | Sujet |
 |---|---|
@@ -688,9 +825,10 @@ docs/              Guides par module
 
 ---
 
-## 10. Auteur
+## 12. Auteur et licence
 
 **Bilel Dammak** — conception et développement · EHR TECH
 <bilel.dammak@gmail.com> · [github.com/dammbil](https://github.com/dammbil)
 
-© 2026 Bilel Dammak — EHR TECH. Tous droits réservés.
+Logiciel propriétaire. © 2026 Bilel Dammak — EHR TECH. Tous droits réservés.
+Toute reproduction, diffusion ou utilisation sans autorisation écrite de l'auteur est interdite.
