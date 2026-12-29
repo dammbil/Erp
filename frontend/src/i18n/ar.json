@@ -8071,5 +8071,11 @@
   "{0} ville(s)": "{0} مدينة",
   "ville(s)": "مدينة",
   "Enregistré : {0} fiche(s) tiers mise(s) à jour avec le nouveau nom.": "تم الحفظ: تم تحديث {0} بطاقة طرف بالاسم الجديد.",
-  "Supprimé.": "تم الحذف."
+  "Supprimé.": "تم الحذف.",
+  "Valider tous les brouillards ({0})": "المصادقة على كل المسودات ({0})",
+  "Validation… {0} / {1}": "جارٍ المصادقة… {0} / {1}",
+  "Toutes les pages, selon les filtres affichés": "كل الصفحات، حسب المرشحات المعروضة",
+  "{0} écriture(s) validée(s).": "تمت المصادقة على {0} قيد.",
+  "Le serveur ne répond plus : relancez la validation (les écritures déjà validées le restent).": "الخادم لا يستجيب: أعد تشغيل المصادقة (القيود المصادق عليها تبقى كذلك).",
+  "Le serveur ne répond plus : relancez la comptabilisation (les pièces déjà passées ne sont pas reprises).": "الخادم لا يستجيب: أعد تشغيل الترحيل (الوثائق المرحّلة لا تُعاد)."
 }

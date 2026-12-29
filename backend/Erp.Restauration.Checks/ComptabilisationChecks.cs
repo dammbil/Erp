@@ -63,6 +63,27 @@ public static class ComptabilisationChecks
                 var reste = (await ApiResponse.Send(api.Admin, HttpMethod.Get, $"/comptabilite/a-comptabiliser?du={Du:yyyy-MM-dd}&au={Au:yyyy-MM-dd}")).RequireSuccess();
                 CheckSuite.True(reste.GetProperty("ventes").GetInt32() == 0, reste.GetRawText());
             });
+
+            await suite.Check("Comptabilisation / valider tous les brouillards filtrés, par lots", async () =>
+            {
+                var filtre = new { du = Du, au = Au, journal = "VT", q = "FT-LOT", dureeMaxSecondes = 1 };
+                var liste = (await ApiResponse.Send(api.Admin, HttpMethod.Get, $"/comptabilite/ecritures?du={Du:yyyy-MM-dd}&au={Au:yyyy-MM-dd}&journal=VT&q=FT-LOT")).RequireSuccess();
+                CheckSuite.True(liste.GetProperty("brouillards").GetInt32() == NbFactures, liste.GetProperty("brouillards").ToString());
+                var validees = 0;
+                for (var i = 0; i < 100; i++)
+                {
+                    var r = (await ApiResponse.Send(api.Admin, HttpMethod.Post, "/comptabilite/ecritures/valider-tout", filtre)).RequireSuccess();
+                    if (r.TryGetProperty("enCours", out var ec) && ec.GetBoolean()) continue;
+                    validees += r.GetProperty("validees").GetInt32();
+                    if (r.GetProperty("restantes").GetInt32() == 0) break;
+                }
+                CheckSuite.True(validees == NbFactures, $"{validees} validées sur {NbFactures}");
+                await using var db = api.Db();
+                var cles = ids.Select(id => $"FV:{id}").ToList();
+                var nums = await db.Ecritures.Where(e => e.CleSource != null && cles.Contains(e.CleSource)).Select(e => new { e.Statut, e.Numero }).ToListAsync();
+                CheckSuite.True(nums.All(x => x.Statut == StatutEcriture.Validee && x.Numero != null), "écriture non validée ou sans numéro");
+                CheckSuite.True(nums.Select(x => x.Numero).Distinct().Count() == NbFactures, "numéros définitifs en double");
+            });
         }
         finally
         {

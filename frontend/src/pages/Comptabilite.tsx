@@ -166,7 +166,7 @@ export function ComptaEcritures() {
   const [f, setF0] = useFiltres();
   const [page, setPage] = useState(1);
   const setF = (v: any) => { setF0(v); setPage(1); };
-  const { data, error, reload } = useLoad<{ total: number; items: Ecriture[] }>(`/comptabilite/ecritures${qs({ ...parametres(f), page })}`);
+  const { data, error, reload } = useLoad<{ total: number; brouillards?: number; items: Ecriture[] }>(`/comptabilite/ecritures${qs({ ...parametres(f), page })}`);
   const { data: journaux } = useLoad<Journal[]>("/comptabilite/journaux");
   const champs: ChampFiltre[] = [
     { type: "dates", du: "du", au: "au", label: "Date" },
@@ -189,6 +189,40 @@ export function ComptaEcritures() {
     const r = await action(() => api.post("/comptabilite/ecritures/valider", { ids }), setErr, `Valider ${ids.length} écriture(s) ? Elles recevront un numéro définitif et ne pourront plus être modifiées.`);
     if (r) { setSel(new Set()); reload(); }
   };
+  // Tous les brouillards des filtres affichés, toutes pages : par lots, avec reprise si le proxy coupe un appel (502, 503, 504)
+  const [validation, setValidation] = useState<{ faites: number; total: number } | null>(null);
+  const [okTout, setOkTout] = useState<string | null>(null);
+  const toutValider = async () => {
+    const total = data?.brouillards ?? 0;
+    const filtres = parametres(f) as Record<string, string>;
+    const portee = Object.keys(filtres).length ? " correspondant aux filtres" : "";
+    if (!total || !window.confirm(`Valider les ${total} écriture(s) en brouillard${portee} ? Elles recevront un numéro définitif et ne pourront plus être modifiées (correction par contre-passation).`)) return;
+    setErr(null); setOkTout(null); setValidation({ faites: 0, total });
+    let faites = 0; let coupures = 0;
+    const pause = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
+    try {
+      for (;;) {
+        try {
+          const r = await api.post<any>("/comptabilite/ecritures/valider-tout", { ...filtres, dureeMaxSecondes: 8 });
+          coupures = 0;
+          if (r.enCours) { await pause(3000); continue; }
+          faites += r.validees;
+          setValidation({ faites, total });
+          if (r.restantes <= 0 || r.validees === 0) break;
+        } catch (e: any) {
+          const coupure = !(e instanceof ApiError) || [502, 503, 504].includes(e.status);
+          if (!coupure || ++coupures > 6) { setErr(coupure ? "Le serveur ne répond plus : relancez la validation (les écritures déjà validées le restent)." : e.message); break; }
+          await pause(4000 * coupures);
+          const d = await api.get<any>(`/comptabilite/ecritures${qs({ ...filtres, page: 1 })}`).catch(() => null);
+          if (d) { faites = Math.max(faites, total - (d.brouillards ?? 0)); setValidation({ faites, total }); if (!d.brouillards) break; }
+        }
+      }
+    } finally {
+      setValidation(null); setSel(new Set());
+      if (faites) setOkTout(`${faites} écriture(s) validée(s).`);
+      reload();
+    }
+  };
   return (
     <div className="comptabilite">
       <Entete titre="Écritures comptables">
@@ -197,10 +231,17 @@ export function ComptaEcritures() {
       </Entete>
       <BarreFiltres champs={champs} f={f} setF={setF} />
       <Erreur msg={error ?? err} />
+      {okTout && <div className="alerte succes">{okTout}</div>}
       {brouillards.length > 0 && (
         <div className="actions compta-barre">
           <button className="btn d-modifier" disabled={sel.size === 0} onClick={() => valider([...sel])}>Valider la sélection ({sel.size})</button>
           <button className="btn d-modifier" onClick={() => valider(brouillards.map((e) => e.id))}>Valider les {brouillards.length} brouillards de la page</button>
+          {(data?.brouillards ?? 0) > brouillards.length && (
+            <button className="btn primaire d-modifier" disabled={!!validation} onClick={toutValider}
+              title="Toutes les pages, selon les filtres affichés">
+              {validation ? `Validation… ${validation.faites} / ${validation.total}` : `Valider tous les brouillards (${data!.brouillards})`}
+            </button>
+          )}
         </div>
       )}
       <table className="table">
