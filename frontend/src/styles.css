@@ -656,3 +656,16 @@ td.invalide input, td.invalide select { border-color: #c0392b; }
 .geo-choix small { color: var(--texte-doux, #6b7280); }
 .geo-ajout { display: flex; gap: 6px; flex-wrap: wrap; }
 .geo-ajout input { flex: 1; min-width: 120px; }
+
+/* Image de l'article à côté de son nom (en-tête de la fiche) */
+.titre-article { display: inline-flex; align-items: center; gap: 14px; }
+.image-entete { position: relative; display: inline-flex; flex: none; }
+.image-entete-vignette { width: 64px; height: 64px; padding: 0; border-radius: 10px; border: 1px solid var(--bord, #e5e7eb); background: #fff;
+  overflow: hidden; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+.image-entete-vignette img { width: 100%; height: 100%; object-fit: contain; }
+.image-entete-vignette.vide { border-style: dashed; color: var(--doux, #6b7280); font-size: 11px; font-weight: 500; }
+.image-entete-vignette:hover { border-color: var(--accent, #8a6bb1); box-shadow: 0 0 0 2px rgba(138, 107, 177, .15); }
+.image-entete-retirer { position: absolute; top: -7px; inset-inline-end: -7px; width: 20px; height: 20px; border-radius: 50%; border: 1px solid var(--bord, #e5e7eb);
+  background: var(--carte, #fff); color: var(--doux, #6b7280); font-size: 11px; line-height: 1; cursor: pointer; padding: 0; display: none; }
+.image-entete:hover .image-entete-retirer, .image-entete-retirer:focus { display: block; }
+@media (hover: none) { .image-entete-retirer { display: block; } }

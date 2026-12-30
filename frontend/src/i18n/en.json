@@ -7979,5 +7979,9 @@
   "Créditeurs": "Credit balances",
   "Soldés": "Settled",
   "Montant du solde": "Balance amount",
-  "Aucun compte de tiers ne correspond aux filtres.": "No party account matches the filters."
+  "Aucun compte de tiers ne correspond aux filtres.": "No party account matches the filters.",
+  "+ Image": "+ Image",
+  "Changer l'image (PNG, JPEG ou WebP) — enregistrez la fiche pour la conserver": "Change image (PNG, JPEG or WebP) — save the record to keep it",
+  "Image du modèle — cliquer pour choisir une image propre à cet article": "Template image — click to choose an image for this item",
+  "Choisir une image (PNG, JPEG ou WebP)": "Choose an image (PNG, JPEG or WebP)"
 }
