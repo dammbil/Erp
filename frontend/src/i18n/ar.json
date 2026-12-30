@@ -8089,5 +8089,14 @@
   "+ Image": "+ صورة",
   "Changer l'image (PNG, JPEG ou WebP) — enregistrez la fiche pour la conserver": "تغيير الصورة (PNG أو JPEG أو WebP) — احفظ البطاقة للاحتفاظ بها",
   "Image du modèle — cliquer pour choisir une image propre à cet article": "صورة النموذج — انقر لاختيار صورة خاصة بهذا الصنف",
-  "Choisir une image (PNG, JPEG ou WebP)": "اختر صورة (PNG أو JPEG أو WebP)"
+  "Choisir une image (PNG, JPEG ou WebP)": "اختر صورة (PNG أو JPEG أو WebP)",
+  "Les articles inactifs ne sont plus proposés dans les pièces ; leur fiche, leur stock et leur historique restent consultables.": "لم تعد الأصناف غير النشطة مقترحة في الوثائق؛ تبقى بطاقتها ومخزونها وسجلها متاحة.",
+  "Réactiver la sélection ({0})": "إعادة تفعيل التحديد ({0})",
+  "Réactiver l'article": "إعادة تفعيل الصنف",
+  "Aucun article inactif.": "لا يوجد صنف غير نشط.",
+  "Aucun article ne correspond aux filtres.": "لا يوجد صنف مطابق للمرشحات.",
+  "Désactiver cet article ? Il ne sera plus proposé dans les pièces ; sa fiche et son historique restent consultables, et il se réactive à tout moment.": "تعطيل هذا الصنف؟ لن يُقترح في الوثائق؛ تبقى بطاقته وسجله متاحة، ويمكن إعادة تفعيله في أي وقت.",
+  "Cet article est inactif : il n'est plus proposé dans les pièces de vente, d'achat ni de stock. Sa fiche et son historique restent consultables.": "هذا الصنف غير نشط: لم يعد مقترحًا في وثائق البيع أو الشراء أو المخزون. تبقى بطاقته وسجله متاحة.",
+  "{0} article(s) réactivé(s).": "تمت إعادة تفعيل {0} صنف.",
+  "{0} article(s) désactivé(s).": "تم تعطيل {0} صنف."
 }

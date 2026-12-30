@@ -38,7 +38,6 @@ public class ArticlesController(ErpDbContext db, ArticleService service, AccesDe
                              || (a.ReferenceFournisseur ?? "").ToLower().Contains(s));
         }
         if (type != null) r = r.Where(a => a.Type == type);
-        if (actif != null) r = r.Where(a => a.Actif == actif);
         if (suivi != null) r = r.Where(a => a.Suivi == suivi);
         if (louable != null) r = r.Where(a => a.Louable == louable);
         // Articles gérés en stock (réceptions, bons, transferts) : filtré ici et non après la page, sinon la liste paraît vide ou réduite
@@ -55,6 +54,10 @@ public class ArticlesController(ErpDbContext db, ArticleService service, AccesDe
         else if (vue == "catalogue") r = r.Where(a => a.ModeleId == null);
         else if (vue is "vente" or "achat") r = r.Where(a => !a.EstModele);
 
+        // Compteurs des onglets Actifs / Inactifs (mêmes filtres, hors statut), puis filtre de statut
+        var statuts = await r.GroupBy(a => a.Actif).Select(g => new { Actif = g.Key, N = g.Count() }).ToListAsync();
+        var compteurs = new { Actifs = statuts.Where(x => x.Actif).Sum(x => x.N), Inactifs = statuts.Where(x => !x.Actif).Sum(x => x.N) };
+        if (actif != null) r = r.Where(a => a.Actif == actif);
         var autorises = await acces.Depots();
         var total = await r.CountAsync();
         var items = await r.OrderBy(a => a.Code).Skip((page - 1) * taille).Take(taille).Select(a => new
@@ -72,7 +75,7 @@ public class ArticlesController(ErpDbContext db, ArticleService service, AccesDe
                                          && (autorises == null || autorises.Contains(s.DepotId)) && (depotId == null || s.DepotId == depotId))
                 .Sum(s => (decimal?)s.Quantite) ?? 0
         }).ToListAsync();
-        return new { total, items };
+        return new { total, items, compteurs };
     }
 
     /// <summary>Image de l'article (celle du modèle pour une variante qui n'en a pas) ; 404 sans image.</summary>
@@ -128,6 +131,21 @@ public class ArticlesController(ErpDbContext db, ArticleService service, AccesDe
 
     [HttpPut("{id:int}")]
     public async Task<Article> Modifier(int id, Article a) => await service.Modifier(id, a);
+
+    /// <summary>
+    /// Active ou désactive des articles (et les variantes des modèles choisis). Un article inactif n'est plus proposé dans les pièces ;
+    /// sa fiche, son stock et son historique restent consultables, et il se réactive ici ou depuis sa fiche.
+    /// </summary>
+    [Droit(ActionDroit.Modifier), HttpPost("statut")]
+    public async Task<object> ChangerStatut(StatutArticles s)
+    {
+        var ids = (s.Ids ?? []).Distinct().ToList();
+        if (ids.Count == 0) throw new ErreurMetier("Choisissez au moins un article.");
+        if (ids.Count > 1000) throw new ErreurMetier("1 000 articles au plus par opération.");
+        var cibles = await db.Articles.Where(a => ids.Contains(a.Id) || (a.ModeleId != null && ids.Contains(a.ModeleId.Value))).Select(a => a.Id).ToListAsync();
+        var n = await db.Articles.Where(a => cibles.Contains(a.Id) && a.Actif != s.Actif).ExecuteUpdateAsync(x => x.SetProperty(a => a.Actif, s.Actif));
+        return new { Modifies = n };
+    }
 
     [HttpDelete("{id:int}")]
     public async Task<IActionResult> Supprimer(int id)
@@ -305,3 +323,5 @@ public class ArticlesController(ErpDbContext db, ArticleService service, AccesDe
         return Tarification.Determiner(a, t, prix, regles, p, date ?? DateOnly.FromDateTime(DateTime.Today), quantite, exo, lot);
     }
 }
+
+public record StatutArticles(List<int>? Ids, bool Actif);

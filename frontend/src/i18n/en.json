@@ -8088,5 +8088,14 @@
   "+ Image": "+ Image",
   "Changer l'image (PNG, JPEG ou WebP) — enregistrez la fiche pour la conserver": "Change image (PNG, JPEG or WebP) — save the record to keep it",
   "Image du modèle — cliquer pour choisir une image propre à cet article": "Template image — click to choose an image for this item",
-  "Choisir une image (PNG, JPEG ou WebP)": "Choose an image (PNG, JPEG or WebP)"
+  "Choisir une image (PNG, JPEG ou WebP)": "Choose an image (PNG, JPEG or WebP)",
+  "Les articles inactifs ne sont plus proposés dans les pièces ; leur fiche, leur stock et leur historique restent consultables.": "Inactive items are no longer offered in documents; their record, stock and history remain available.",
+  "Réactiver la sélection ({0})": "Reactivate selection ({0})",
+  "Réactiver l'article": "Reactivate item",
+  "Aucun article inactif.": "No inactive item.",
+  "Aucun article ne correspond aux filtres.": "No item matches the filters.",
+  "Désactiver cet article ? Il ne sera plus proposé dans les pièces ; sa fiche et son historique restent consultables, et il se réactive à tout moment.": "Deactivate this item? It will no longer be offered in documents; its record and history remain available, and it can be reactivated at any time.",
+  "Cet article est inactif : il n'est plus proposé dans les pièces de vente, d'achat ni de stock. Sa fiche et son historique restent consultables.": "This item is inactive: it is no longer offered in sales, purchase or stock documents. Its record and history remain available.",
+  "{0} article(s) réactivé(s).": "{0} item(s) reactivated.",
+  "{0} article(s) désactivé(s).": "{0} item(s) deactivated."
 }
