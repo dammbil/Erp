@@ -149,7 +149,12 @@ export function ArticleForm() {
 
   return (
     <>
-      <PageHeader titre={a.id ? <>{a.code} — {a.designation} {!a.actif && <Badge statut="Annule" libelle="Inactif" />}</> : "Nouvel article"}>
+      <PageHeader titre={
+        <span className="titre-article">
+          <ImageArticle image={a.image} modele={!a.image && a.modeleId ? a.modeleId : null} onChange={(image) => setA({ ...a, image })} onErreur={setErr} />
+          <span>{a.id ? <>{a.code} — {a.designation} {!a.actif && <Badge statut="Annule" libelle="Inactif" />}</> : "Nouvel article"}</span>
+        </span>
+      }>
         <Link className="btn" to="/articles">← Liste</Link>
         {a.modeleId && <Link className="btn" to={`/articles/${a.modeleId}`}>Modèle : {a.modele?.code}</Link>}
         {a.id > 0 && <button className="btn danger d-supprimer" onClick={supprimer}>Supprimer</button>}
@@ -185,7 +190,6 @@ export function ArticleForm() {
           <Field label="TVA"><select {...b.select("tauxTvaId")}><Options items={l.tva} vide={false} /></select></Field>
           <Field label="Référence fournisseur"><input {...b.text("referenceFournisseur")} /></Field>
           <Field label="Description" large><textarea {...b.text("description")} /></Field>
-          <ImageArticle image={a.image} modele={!a.image && a.modeleId ? a.modeleId : null} onChange={(image) => setA({ ...a, image })} onErreur={setErr} />
           <div className="field checks"><span>État</span><label><input {...b.check("actif")} /> Actif</label></div>
         </div>
       )}
@@ -588,25 +592,26 @@ function reduireImage(fichier: File): Promise<string> {
   });
 }
 
+/**
+ * Image de l'article, à côté de son nom dans l'en-tête de la fiche : cliquer la vignette pour choisir ou changer l'image,
+ * ✕ pour la retirer. PNG, JPEG ou WebP, réduite à 600 px ; conservée à l'enregistrement de la fiche.
+ */
 function ImageArticle({ image, modele, onChange, onErreur }: { image: string | null; modele: number | null; onChange: (v: string | null) => void; onErreur: (m: string | null) => void }) {
   const fichier = useRef<HTMLInputElement>(null);
   const apercu = image ?? (modele ? `/api/articles/${modele}/image` : null);
+  const titre = image ? "Changer l'image (PNG, JPEG ou WebP) — enregistrez la fiche pour la conserver"
+    : modele ? "Image du modèle — cliquer pour choisir une image propre à cet article" : "Choisir une image (PNG, JPEG ou WebP)";
   return (
-    <div className="field large image-article">
-      <span>Image</span>
-      <div className="image-article-corps">
-        {apercu ? <img src={apercu} alt="" onError={(e) => { (e.target as HTMLImageElement).style.visibility = "hidden"; }} /> : <div className="image-article-vide">Aucune image</div>}
-        <div className="image-article-actions">
-          <input ref={fichier} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={async (e) => {
-            const f = e.target.files?.[0]; e.target.value = "";
-            if (!f) return;
-            try { onErreur(null); onChange(await reduireImage(f)); } catch (ex: any) { onErreur(ex.message); }
-          }} />
-          <button type="button" className="btn" onClick={() => fichier.current?.click()}>{image ? "Changer l'image" : "Choisir une image"}</button>
-          {image && <button type="button" className="btn lien" onClick={() => onChange(null)}>Retirer l'image</button>}
-          {!image && modele ? <span className="aide">Image du modèle</span> : <span className="aide">PNG, JPEG ou WebP, réduite à 600 px. Enregistrez la fiche pour la conserver.</span>}
-        </div>
-      </div>
-    </div>
+    <span className="image-entete">
+      <input ref={fichier} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={async (e) => {
+        const f = e.target.files?.[0]; e.target.value = "";
+        if (!f) return;
+        try { onErreur(null); onChange(await reduireImage(f)); } catch (ex: any) { onErreur(ex.message); }
+      }} />
+      <button type="button" className={`image-entete-vignette${apercu ? "" : " vide"}`} title={titre} aria-label={titre} onClick={() => fichier.current?.click()}>
+        {apercu ? <img src={apercu} alt="" onError={(e) => { (e.target as HTMLImageElement).style.visibility = "hidden"; }} /> : <span>+ Image</span>}
+      </button>
+      {image && <button type="button" className="image-entete-retirer d-modifier" title="Retirer l'image" aria-label="Retirer l'image" onClick={() => onChange(null)}>✕</button>}
+    </span>
   );
 }

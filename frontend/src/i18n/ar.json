@@ -8085,5 +8085,9 @@
   "Créditeurs": "دائنة",
   "Soldés": "مسددة",
   "Montant du solde": "مبلغ الرصيد",
-  "Aucun compte de tiers ne correspond aux filtres.": "لا يوجد حساب طرف مطابق للمرشحات."
+  "Aucun compte de tiers ne correspond aux filtres.": "لا يوجد حساب طرف مطابق للمرشحات.",
+  "+ Image": "+ صورة",
+  "Changer l'image (PNG, JPEG ou WebP) — enregistrez la fiche pour la conserver": "تغيير الصورة (PNG أو JPEG أو WebP) — احفظ البطاقة للاحتفاظ بها",
+  "Image du modèle — cliquer pour choisir une image propre à cet article": "صورة النموذج — انقر لاختيار صورة خاصة بهذا الصنف",
+  "Choisir une image (PNG, JPEG ou WebP)": "اختر صورة (PNG أو JPEG أو WebP)"
 }
