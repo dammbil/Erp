@@ -669,3 +669,7 @@ td.invalide input, td.invalide select { border-color: #c0392b; }
   background: var(--carte, #fff); color: var(--doux, #6b7280); font-size: 11px; line-height: 1; cursor: pointer; padding: 0; display: none; }
 .image-entete:hover .image-entete-retirer, .image-entete-retirer:focus { display: block; }
 @media (hover: none) { .image-entete-retirer { display: block; } }
+
+/* Articles inactifs */
+.statut-articles { margin-bottom: 10px; }
+.bandeau-inactif { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }

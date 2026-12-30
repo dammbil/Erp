@@ -32,8 +32,19 @@ export default function ArticlesList() {
   const [f, setF] = useState<any>({ q: "", familleId: null, type: "", suivi: "", depotId: null, actif: true });
   const [page, setPage] = useState(1);
   useEffect(() => setPage(1), [f]);
-  const { data, error } = useLoad(`/articles${qs({ ...f, page, taille: 50 })}`);
+  const { data, error, reload } = useLoad<any>(`/articles${qs({ ...f, page, taille: 50 })}`);
   const b = bind(f, setF);
+  // Gestion des articles inactifs : onglet dédié, réactivation à l'unité ou par sélection
+  const [sel, setSel] = useState<Set<number>>(new Set());
+  const [err, setErr] = useState<string | null>(null);
+  const [ok, setOk] = useState<string | null>(null);
+  useEffect(() => { setSel(new Set()); }, [f.actif]);
+  const vueInactifs = f.actif === false;
+  const changerStatut = async (ids: number[], actif: boolean) => {
+    const r = await action(() => api.post<any>("/articles/statut", { ids, actif }), setErr);
+    if (r) { setOk(`${r.modifies} article(s) ${actif ? "réactivé(s)" : "désactivé(s)"}.`); setSel(new Set()); invaliderListes(); reload(); }
+  };
+  const basculer = (id: number) => setSel((x) => { const n = new Set(x); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   return (
     <>
       <PageHeader titre="Articles & prestations">
@@ -50,16 +61,29 @@ export default function ArticlesList() {
         <select {...b.select("type", false)}><option value="">Articles et prestations</option><option value="Article">Articles</option><option value="Prestation">Prestations</option></select>
         <select {...b.select("suivi", false)}><option value="">Tout suivi</option>{Object.entries(SUIVIS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
         <select {...b.select("depotId")}><Options items={l?.depots} vide="Tous mes dépôts" /></select>
-        <label><input type="checkbox" checked={f.actif === true} onChange={(e) => setF({ ...f, actif: e.target.checked ? true : null })} /> Actifs seulement</label>
       </div>
-      <Erreur msg={error} />
+      <div className="onglets statut-articles" role="tablist">
+        <button className={f.actif === true ? "actif" : ""} onClick={() => setF({ ...f, actif: true })}>Actifs{data?.compteurs ? ` (${data.compteurs.actifs})` : ""}</button>
+        <button className={vueInactifs ? "actif" : ""} onClick={() => setF({ ...f, actif: false })}>Inactifs{data?.compteurs ? ` (${data.compteurs.inactifs})` : ""}</button>
+        <button className={f.actif == null ? "actif" : ""} onClick={() => setF({ ...f, actif: null })}>Tous</button>
+      </div>
+      <Erreur msg={error ?? err} />
+      {ok && <div className="alerte succes">{ok}</div>}
+      {vueInactifs && (
+        <div className="actions compta-barre">
+          <span className="aide">Les articles inactifs ne sont plus proposés dans les pièces ; leur fiche, leur stock et leur historique restent consultables.</span>
+          <button className="btn primaire d-modifier" disabled={sel.size === 0} onClick={() => changerStatut([...sel], true)}>Réactiver la sélection ({sel.size})</button>
+        </div>
+      )}
       <table className="table">
-        <thead><tr>{etiq && <th style={{ width: 28 }}><input type="checkbox" title="Tout sélectionner" checked={!!data?.items.length && data.items.every((a: any) => choix[a.id])}
-          onChange={(e) => { const n = { ...choix }; data?.items.filter((a: any) => !a.estModele).forEach((a: any) => { if (e.target.checked) n[a.id] = a; else delete n[a.id]; }); setChoix(n); }} /></th>}<th>Code</th><th>Désignation</th><th>Famille</th><th>Suivi</th><th className="num">Coût</th><th className="num">Prix HT</th><th>TVA</th><th className="num">Stock</th></tr></thead>
+        <thead><tr>{vueInactifs && <th style={{ width: 28 }}><input type="checkbox" className="d-modifier" title="Tout sélectionner" checked={!!data?.items.length && data.items.every((a: any) => sel.has(a.id))}
+          onChange={(e) => setSel(e.target.checked ? new Set(data!.items.map((a: any) => a.id)) : new Set())} /></th>}{etiq && !vueInactifs && <th style={{ width: 28 }}><input type="checkbox" title="Tout sélectionner" checked={!!data?.items.length && data.items.every((a: any) => choix[a.id])}
+          onChange={(e) => { const n = { ...choix }; data?.items.filter((a: any) => !a.estModele).forEach((a: any) => { if (e.target.checked) n[a.id] = a; else delete n[a.id]; }); setChoix(n); }} /></th>}<th>Code</th><th>Désignation</th><th>Famille</th><th>Suivi</th><th className="num">Coût</th><th className="num">Prix HT</th><th>TVA</th><th className="num">Stock</th>{f.actif !== true && <th></th>}</tr></thead>
         <tbody>
           {data?.items.map((a: any) => (
             <tr key={a.id} className={a.actif ? "" : "inactif"}>
-              {etiq && <td>{!a.estModele && <input type="checkbox" checked={!!choix[a.id]} onChange={(e) => { const n = { ...choix }; if (e.target.checked) n[a.id] = a; else delete n[a.id]; setChoix(n); }} />}</td>}
+              {vueInactifs && <td><input type="checkbox" className="d-modifier" checked={sel.has(a.id)} onChange={() => basculer(a.id)} aria-label="Sélectionner" /></td>}
+              {etiq && !vueInactifs && <td>{!a.estModele && <input type="checkbox" checked={!!choix[a.id]} onChange={(e) => { const n = { ...choix }; if (e.target.checked) n[a.id] = a; else delete n[a.id]; setChoix(n); }} />}</td>}
               <td><Link to={`/articles/${a.id}`}>{a.code}</Link></td>
               <td><span className="article-cellule">{a.aImage ? <img className="vignette-article" src={`/api/articles/${a.id}/image`} alt="" loading="lazy" /> : null}
                 <span>{a.designation} {a.estModele && <Badge statut="Valide" libelle={`${a.nbVariantes} variante(s)`} />}{a.type === "Prestation" && <Badge statut="Brouillon" libelle="Prestation" />}
@@ -70,8 +94,12 @@ export default function ArticlesList() {
               <td className="num">{a.modePrix === "Fixe" ? money(a.prixVenteHt) : <i>{MODES_PRIX[a.modePrix]}</i>}</td>
               <td>{a.tva} %</td>
               <td className={`num ${a.gereStock && a.stockMin > 0 && a.stock <= a.stockMin ? "rouge" : ""}`}>{a.gereStock && a.type === "Article" ? `${qte(a.stock)} ${a.unite ?? ""}` : ""}</td>
+              {f.actif !== true && <td>{!a.actif
+                ? <button className="btn petit d-modifier" onClick={() => changerStatut([a.id], true)}>Réactiver</button>
+                : <Badge statut="Valide" libelle="Actif" />}</td>}
             </tr>
           ))}
+          {data?.items.length === 0 && <tr><td colSpan={12} className="doux">{vueInactifs ? "Aucun article inactif." : "Aucun article ne correspond aux filtres."}</td></tr>}
         </tbody>
       </table>
       {data && <Pagination page={page} total={data.total} taille={50} onPage={setPage} />}
@@ -157,11 +185,26 @@ export function ArticleForm() {
       }>
         <Link className="btn" to="/articles">← Liste</Link>
         {a.modeleId && <Link className="btn" to={`/articles/${a.modeleId}`}>Modèle : {a.modele?.code}</Link>}
+        {a.id > 0 && <button className="btn d-modifier" onClick={async () => {
+          const actif = !a.actif;
+          if (!actif && !window.confirm("Désactiver cet article ? Il ne sera plus proposé dans les pièces ; sa fiche et son historique restent consultables, et il se réactive à tout moment.")) return;
+          const r = await action(() => api.post<any>("/articles/statut", { ids: [a.id], actif }), setErr);
+          if (r) { setA({ ...a, actif }); invaliderListes(); }
+        }}>{a.actif ? "Désactiver" : "Réactiver"}</button>}
         {a.id > 0 && <button className="btn danger d-supprimer" onClick={supprimer}>Supprimer</button>}
         <button className="btn primaire" onClick={enregistrer}>Enregistrer</button>
       </PageHeader>
       <Erreur msg={err} />
       {ok && <Info>{ok}</Info>}
+      {a.id > 0 && !a.actif && (
+        <div className="alerte avertissement bandeau-inactif">
+          <span>Cet article est <b>inactif</b> : il n'est plus proposé dans les pièces de vente, d'achat ni de stock. Sa fiche et son historique restent consultables.</span>
+          <button className="btn primaire petit d-modifier" onClick={async () => {
+            const r = await action(() => api.post<any>("/articles/statut", { ids: [a.id], actif: true }), setErr);
+            if (r) { setA({ ...a, actif: true }); invaliderListes(); }
+          }}>Réactiver l'article</button>
+        </div>
+      )}
       {a.modeleId && info?.article?.valeursVariante && (
         <Info>Variante : {info.article.valeursVariante.map((v: any) => v.attributValeur?.libelle).join(" · ")}. Les modifications du modèle peuvent être propagées depuis sa fiche.</Info>
       )}
