@@ -138,7 +138,7 @@ export function OngletBudget({ chantierId, onChange }: { chantierId: number; onC
 type TypePointage = "MainOeuvre" | "Materiel";
 type Pointage = { id: number; lotId?: number | null; date: string; type: TypePointage; employeId?: number | null; equipementId?: number | null; ressource: string; heures: number; coutHoraireHt: number;
   montantHt: number; statut: "Brouillon" | "Validee" | "Annulee"; notes?: string | null; version: number; creePar?: string; valideePar?: string; motifAnnulation?: string | null };
-type Ressources = { chargesPatronalesPct: number; heuresHebdomadaires: number; employes: { id: number; libelle: string; memeDepot: boolean; coutHoraireHt: number }[]; engins: { id: number; libelle: string; coutHoraireHt: number }[] };
+type Ressources = { chargesPatronalesPct: number; heuresHebdomadaires: number; employes: { id: number; libelle: string; coutHoraireHt: number }[]; engins: { id: number; libelle: string; coutHoraireHt: number }[] };
 const STATUTS: Record<string, string> = { Brouillon: "Brouillon", Validee: "Validé", Annulee: "Annulé" };
 const TYPES: Record<TypePointage, string> = { MainOeuvre: "Main-d'œuvre", Materiel: "Matériel / engin" };
 
@@ -195,7 +195,7 @@ export function OngletPointages({ chantierId, statut, lots, onChange }: { chanti
         {edit.type === "MainOeuvre"
           ? <Field label="Salarié" large aide={res ? `Coût horaire proposé : salaire ÷ (${res.heuresHebdomadaires} h × 52 / 12) + ${res.chargesPatronalesPct} % de charges patronales` : undefined}>
             <select value={edit.employeId} onChange={(e) => choisir(e.target.value)}><option value="">— Intervenant extérieur (saisir le nom) —</option>
-              {res?.employes.map((x) => <option key={x.id} value={x.id} data-no-i18n>{x.libelle}{x.memeDepot ? "" : " *"}</option>)}</select></Field>
+              {res?.employes.map((x) => <option key={x.id} value={x.id} data-no-i18n>{x.libelle}</option>)}</select></Field>
           : <Field label="Engin / véhicule" large><select value={edit.equipementId} onChange={(e) => choisir(e.target.value)}><option value="">— Matériel loué ou non référencé (saisir) —</option>
               {res?.engins.map((x) => <option key={x.id} value={x.id} data-no-i18n>{x.libelle}</option>)}</select></Field>}
         {!(edit.type === "MainOeuvre" ? edit.employeId : edit.equipementId) && <Field label={edit.type === "MainOeuvre" ? "Nom de l'intervenant *" : "Désignation du matériel *"} large>

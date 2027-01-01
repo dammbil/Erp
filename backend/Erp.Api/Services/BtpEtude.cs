@@ -184,16 +184,17 @@ public partial class BtpService
     public async Task<object> RessourcesPointage(int chantierId)
     {
         await Autoriser(ActionDroit.Lire);
-        var c = await LireChantier(chantierId);
+        await LireChantier(chantierId);
         var prh = await db.ParametresRh.AsNoTracking().Select(p => new { p.HeuresHebdomadaires, p.HeuresJour }).FirstOrDefaultAsync();
         var rh = prh?.HeuresHebdomadaires > 0 ? prh.HeuresHebdomadaires : 48;
         var hj = prh?.HeuresJour > 0 ? prh.HeuresJour : 8;
         var paie = await db.ParametresPaie.AsNoTracking().FirstOrDefaultAsync();
         var charges = paie == null ? 0 : paie.TauxCnssPatronal + paie.TauxPerteEmploiPatronal + paie.TauxTfp + paie.TauxFoprolos;
-        var employes = await db.Employes.AsNoTracking().Where(e => e.Actif).OrderBy(e => e.Nom).ThenBy(e => e.Prenom)
-            .Select(e => new { e.Id, e.Matricule, e.Nom, e.Prenom, e.SalaireBase, e.TypeSalaire, e.TauxHoraire, e.DepotId }).Take(2000).ToListAsync();
-        var derniers = await db.PointagesChantier.AsNoTracking().Where(p => p.EquipementId != null && p.Statut != StatutCoutChantier.Annulee)
-            .GroupBy(p => p.EquipementId).Select(g => new { Id = g.Key, Cout = g.OrderByDescending(p => p.Id).Select(p => p.CoutHoraireHt).First() }).ToDictionaryAsync(x => x.Id!.Value, x => x.Cout);
+        var employes = await db.Employes.AsNoTracking().Where(e => e.Statut == StatutEmploye.Actif).OrderBy(e => e.Nom).ThenBy(e => e.Prenom)
+            .Select(e => new { e.Id, e.Matricule, e.Nom, e.Prenom, e.SalaireBase, e.TypeSalaire, e.TauxHoraire }).Take(2000).ToListAsync();
+        var derniers = (await db.PointagesChantier.AsNoTracking().Where(p => p.EquipementId != null && p.Statut != StatutCoutChantier.Annulee)
+                .OrderByDescending(p => p.Id).Select(p => new { p.EquipementId, p.CoutHoraireHt }).Take(5000).ToListAsync())
+            .GroupBy(p => p.EquipementId!.Value).ToDictionary(g => g.Key, g => g.First().CoutHoraireHt);
         var engins = await db.Equipements.AsNoTracking().Where(e => e.Statut != StatutEquipement.Reforme).OrderBy(e => e.Code)
             .Select(e => new { e.Id, e.Code, e.Designation, Immatriculation = db.Vehicules.Where(v => v.EquipementId == e.Id).Select(v => v.Immatriculation).FirstOrDefault() }).Take(2000).ToListAsync();
         return new
@@ -201,7 +202,7 @@ public partial class BtpService
             ChargesPatronalesPct = charges, HeuresHebdomadaires = rh,
             Employes = employes.Select(e => new
             {
-                e.Id, Libelle = $"{e.Matricule} — {(e.Prenom + " " + e.Nom).Trim()}", MemeDepot = e.DepotId == null || e.DepotId == c.DepotId,
+                e.Id, Libelle = $"{e.Matricule} — {(e.Prenom + " " + e.Nom).Trim()}",
                 CoutHoraireHt = e.TypeSalaire switch
                 {
                     "Horaire" => BtpCalculs.CoutHoraireCharge(0, true, e.TauxHoraire > 0 ? e.TauxHoraire : e.SalaireBase, rh, charges),
