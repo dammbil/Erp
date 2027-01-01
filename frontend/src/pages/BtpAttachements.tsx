@@ -40,13 +40,13 @@ export function OngletAttachements({ chantierId, statut, onChange }: { chantierI
       {actif && peut("btp", "creer") && <button className="btn primaire" disabled={!postes.length} title={!postes.length ? "Saisissez d'abord le bordereau des prix (onglet Marché)" : undefined}
         onClick={() => setEdit({ date: today(), objet: "", signePar: "", notes: "", version: 0, lignes: [nouvelleLigne()] })}>+ Attachement</button>}</div>
     {!!postes.length && cumuls && Object.keys(cumuls).length > 0 && <div className="btp-table-wrap"><table className="table compacte">
-      <thead><tr><th>Poste</th><th>Désignation</th><th className="num">Qté marché</th><th className="num">Métré validé</th><th className="num">%</th></tr></thead>
+      <thead><tr><th>N° de prix</th><th>Désignation</th><th className="num">Qté marché</th><th className="num">Métré validé</th><th className="num">%</th></tr></thead>
       <tbody>{postes.filter((p) => cumuls[p.id] != null).map((p) => <tr key={p.id} className={cumuls[p.id] > p.quantiteMarche ? "ligne-erreur" : ""}><td data-no-i18n>{p.numero}</td><td data-no-i18n>{p.designation}</td>
         <td className="num">{`${qte(p.quantiteMarche)} ${p.unite}`}</td><td className="num">{qte(cumuls[p.id])}</td><td className="num">{p.quantiteMarche ? `${Math.round(cumuls[p.id] * 100 / p.quantiteMarche)} %` : "—"}</td></tr>)}</tbody></table></div>}
     {!data?.length ? <Info>Aucun attachement.</Info> : data.map((a) => <article className="btp-ledger-entry" key={a.id}>
       <header><div><strong>{`Attachement n° ${a.numero}`} — <span data-no-i18n>{a.objet}</span></strong><small>{date(a.date)}{a.signePar && <> · <span>Signé par</span> <span data-no-i18n>{a.signePar}</span></>}{a.validePar && <> · <span>validé par</span> <span data-no-i18n>{a.validePar}</span></>}</small></div>
         <span className={`badge ${a.statut === "Valide" ? "success" : a.statut === "Annule" ? "danger" : ""}`}>{STATUTS[a.statut]}</span></header>
-      <div className="btp-table-wrap"><table className="table compacte"><thead><tr><th>Poste</th><th>Localisation</th><th className="num">Nombre</th><th className="num">Long.</th><th className="num">Larg.</th><th className="num">Haut.</th><th className="num">Quantité</th></tr></thead>
+      <div className="btp-table-wrap"><table className="table compacte"><thead><tr><th>N° de prix</th><th>Localisation</th><th className="num">Nombre</th><th className="num">Long.</th><th className="num">Larg.</th><th className="num">Haut.</th><th className="num">Quantité</th></tr></thead>
         <tbody>{a.lignes.map((l) => { const p = poste(l.posteId); return <tr key={l.id}><td data-no-i18n title={p?.designation}>{p?.numero ?? "?"}</td><td data-no-i18n>{l.localisation}</td><td className="num">{qte(Number(l.nombre))}</td>
           <td className="num">{l.longueur ?? ""}</td><td className="num">{l.largeur ?? ""}</td><td className="num">{l.hauteur ?? ""}</td><td className="num">{`${qte(l.quantite ?? 0)} ${p?.unite ?? ""}`}</td></tr>; })}</tbody></table></div>
       {a.notes && <p className="btp-note" data-no-i18n>{a.notes}</p>}{a.motifAnnulation && <p className="btp-note" data-no-i18n>{a.motifAnnulation}</p>}
@@ -67,7 +67,7 @@ export function OngletAttachements({ chantierId, statut, onChange }: { chantierI
         <Field label="Objet *" large><input value={edit.objet} maxLength={300} onChange={(e) => setEdit({ ...edit, objet: e.target.value })} placeholder="Gros œuvre RDC — semaine 12" /></Field>
       </div>
       <div className="btp-table-wrap" style={{ maxHeight: 380, overflow: "auto" }}><table className="table edit">
-        <thead><tr><th>Poste</th><th>Localisation</th><th className="num">Nombre</th><th className="num">Longueur</th><th className="num">Largeur</th><th className="num">Hauteur</th><th className="num">Quantité</th><th /></tr></thead>
+        <thead><tr><th>N° de prix</th><th>Localisation</th><th className="num">Nombre</th><th className="num">Longueur</th><th className="num">Largeur</th><th className="num">Hauteur</th><th className="num">Quantité</th><th /></tr></thead>
         <tbody>{edit.lignes.map((l: Ligne, i: number) => {
           const maj = (v: Partial<Ligne>) => setEdit({ ...edit, lignes: edit.lignes.map((x: Ligne, j: number) => j === i ? { ...x, ...v } : x) });
           const p = poste(l.posteId);

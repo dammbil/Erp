@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { api, qs } from "../api";
-import { date, money, today } from "../format";
+import { date, money, pct, today } from "../format";
 import { usePeut } from "../App";
 import { Erreur, Field, Info, Modal, Options, action, useLoad } from "../ui";
 import "./btp.css";
@@ -82,7 +82,7 @@ export function PlanningOrdonnance({ chantierId, statut, onChange }: { chantierI
         }))}
       </svg>
     </div>
-    <div className="btp-planning-legend"><span><i style={{ background: "#dc2626" }} />Critique</span><span><i />Avec marge</span><span><i className="complete" />Terminée</span><span><i style={{ background: "transparent", border: "1px dashed #d97706" }} />Position au plus tôt (conflit)</span><span><i style={{ background: "#b45309" }} />Fin prévue</span></div>
+    <div className="btp-planning-legend"><span><i style={{ background: "#dc2626" }} />Critique</span><span><i style={{ background: "#2563eb" }} />Avec marge</span><span><i className="complete" />Terminée</span><span><i style={{ background: "transparent", border: "1px dashed #d97706" }} />Position au plus tôt (conflit)</span><span><i style={{ background: "#b45309" }} />Fin prévue</span></div>
     {o.taches.some((t) => t.predecesseurs.length) && <div className="btp-table-wrap"><table className="table compacte">
       <thead><tr><th>Tâche</th><th>Dépend de</th><th>Lien</th><th className="num">Décalage</th><th className="num">Marge</th><th /></tr></thead>
       <tbody>{taches.flatMap((t) => t.predecesseurs.map((l) => <tr key={l.id}><td data-no-i18n>{t.libelle}</td><td data-no-i18n>{nom(l.predecesseurId)}</td><td>{TYPES_LIEN[l.type]}</td>
@@ -133,7 +133,7 @@ export function OngletSousTraitance({ chantierId, statut, lots, fournisseurs, on
     <div className="btp-section-head"><div><h2>Sous-traitance</h2><p className="aide">Contrat par sous-traitant (agrément du maître d'ouvrage, paiement direct éventuel), puis situations d'avancement : la validation d'une situation enregistre la dépense de sous-traitance du chantier (montant de la période), sous déduction de la retenue de garantie pour le net à payer.</p></div>
       {actif && peut("btp", "creer") && <button className="btn primaire" onClick={() => setEdit({ sousTraitantId: "", objet: "", montantHt: "", dateSignature: today(), lotId: "", retenueGarantiePct: 10, agreeLe: "", paiementDirect: false, numero: "", notes: "", version: 0 })}>+ Contrat de sous-traitance</button>}</div>
     <div className="btp-kpis">
-      <article className="btp-kpi"><div className="btp-kpi-top"><span>Sous-traité</span></div><strong>{money(d.totalContratsHt)}</strong><small>{d.marcheHt ? `${(d.totalContratsHt * 100 / d.marcheHt).toFixed(1)} % du marché` : "—"}</small></article>
+      <article className="btp-kpi"><div className="btp-kpi-top"><span>Sous-traité</span></div><strong>{money(d.totalContratsHt)}</strong><small>{d.marcheHt ? `${pct(Math.round(d.totalContratsHt * 1000 / d.marcheHt) / 10)} du marché` : "—"}</small></article>
       <article className="btp-kpi"><div className="btp-kpi-top"><span>Situé</span></div><strong>{money(d.contrats.reduce((s, k) => s + k.cumulHt, 0))}</strong></article>
       <article className="btp-kpi"><div className="btp-kpi-top"><span>Retenues de garantie</span></div><strong>{money(d.contrats.reduce((s, k) => s + k.retenuesHt, 0))}</strong></article>
     </div>

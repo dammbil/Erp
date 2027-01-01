@@ -8359,5 +8359,8 @@
   "L'entreprise": "The contractor",
   "Le maître d'ouvrage": "The client",
   "Vu et accepté": "Seen and accepted",
-  "Avenant n° {0} — {1}": "Amendment no. {0} — {1}"
+  "Avenant n° {0} — {1}": "Amendment no. {0} — {1}",
+  "Avancement {0}": "Progress {0}",
+  "{0} du marché": "{0} of the contract",
+  "N° de prix": "Price no."
 }

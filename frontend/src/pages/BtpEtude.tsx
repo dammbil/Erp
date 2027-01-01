@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { api, qs } from "../api";
-import { date, money, qte, today } from "../format";
+import { date, money, pct, qte, today } from "../format";
 import { usePeut } from "../App";
 import { Erreur, Field, Info, Modal, Options, PageHeader, action, useLoad } from "../ui";
 import "./btp.css";
@@ -112,24 +112,24 @@ export function OngletBudget({ chantierId, onChange }: { chantierId: number; onC
       }}>Reprendre le budget de l'étude</button>}</div>
     <div className="btp-kpis">
       <article className="btp-kpi"><div className="btp-kpi-top"><span>Marché HT</span></div><strong>{money(b.marcheHt)}</strong><small>{`Budget ${money(b.budgetHt)}`}</small></article>
-      <article className="btp-kpi"><div className="btp-kpi-top"><span>Marge prévue</span></div><strong>{money(b.margePrevueHt)}</strong><small>{b.marcheHt ? `${(b.margePrevueHt * 100 / b.marcheHt).toFixed(1)} % du marché` : "—"}</small></article>
-      <article className="btp-kpi"><div className="btp-kpi-top"><span>Réalisé</span></div><strong>{money(b.realiseHt)}</strong><small>{`Avancement ${b.avancementPct} %`}</small></article>
+      <article className="btp-kpi"><div className="btp-kpi-top"><span>Marge prévue</span></div><strong>{money(b.margePrevueHt)}</strong><small>{b.marcheHt ? `${pct(Math.round(b.margePrevueHt * 1000 / b.marcheHt) / 10)} du marché` : "—"}</small></article>
+      <article className="btp-kpi"><div className="btp-kpi-top"><span>Réalisé</span></div><strong>{money(b.realiseHt)}</strong><small>{`Avancement ${pct(b.avancementPct)}`}</small></article>
       <article className={`btp-kpi${b.ecartHt < 0 ? " warning" : ""}`}><div className="btp-kpi-top"><span>Coût à terminaison</span></div><strong>{money(b.coutTerminaisonHt)}</strong><small>{b.ecartHt < 0 ? `Dépassement prévisible ${money(-b.ecartHt)}` : `Économie prévisible ${money(b.ecartHt)}`}</small></article>
-      <article className={`btp-kpi${b.margeTerminaisonHt < 0 ? " danger" : ""}`}><div className="btp-kpi-top"><span>Marge à terminaison</span></div><strong>{money(b.margeTerminaisonHt)}</strong><small>{`${b.margeTerminaisonPct} % du marché`}</small></article>
+      <article className={`btp-kpi${b.margeTerminaisonHt < 0 ? " danger" : ""}`}><div className="btp-kpi-top"><span>Marge à terminaison</span></div><strong>{money(b.margeTerminaisonHt)}</strong><small>{`${pct(Math.round(b.margeTerminaisonPct * 10) / 10)} du marché`}</small></article>
     </div>
     {b.postesSansDebourse > 0 && b.etudeHt > 0 && <Info>{`${b.postesSansDebourse} poste(s) du bordereau sans déboursé : leur coût n'est pas dans l'étude.`}</Info>}
     {ecarts && <Info>Le budget de certains lots diffère de l'étude de prix : « Reprendre le budget de l'étude » les aligne.</Info>}
-    {!b.lignes.length ? <Info>Créez les lots de travaux et leur budget (onglet Lots), ou chiffrez le bordereau depuis la bibliothèque d'ouvrages.</Info> : <div className="btp-table-wrap"><table className="table">
+    {!b.lignes.length ? <Info>Créez les lots de travaux et leur budget (onglet Lots), ou chiffrez le bordereau depuis la bibliothèque d'ouvrages.</Info> : <div className="btp-table-wrap" style={{ overflowX: "auto" }}><table className="table compacte" style={{ whiteSpace: "nowrap" }}>
       <thead><tr><th>Lot</th><th className="num">Marché</th><th className="num">Étude</th><th className="num">Budget</th><th className="num">Main-d'œuvre</th><th className="num">Matériel</th><th className="num">Matériaux</th><th className="num">Sous-trait.</th><th className="num">Autres</th><th className="num">Réalisé</th><th className="num">Avanc.</th><th className="num">Reste à faire</th><th className="num">Coût à term.</th><th className="num">Écart</th></tr></thead>
       <tbody>{b.lignes.map((l) => <tr key={l.lotId ?? "hors"}>
-        <td><span data-no-i18n>{l.code}</span> <small className="btp-cell-sub" data-no-i18n={!!l.lotId}>{l.libelle}</small></td>
+        <td title={l.libelle}><b data-no-i18n>{l.code}</b> <span className="aide" data-no-i18n={!!l.lotId}>{l.libelle.length > 22 ? l.libelle.slice(0, 21) + "…" : l.libelle}</span></td>
         <td className="num">{money(l.marcheHt)}</td><td className="num">{l.etudeHt ? money(l.etudeHt) : "—"}</td><td className="num">{money(l.budgetHt)}</td>
         <td className="num" title={l.heuresMainOeuvre ? `${qte(l.heuresMainOeuvre)} h` : undefined}>{money(l.mainOeuvreHt)}</td><td className="num">{money(l.materielHt)}</td><td className="num">{money(l.materiauxHt)}</td>
-        <td className="num">{money(l.sousTraitanceHt)}</td><td className="num">{money(l.autresHt)}</td><td className="num"><b>{money(l.realiseHt)}</b></td><td className="num">{`${l.avancementPct} %`}</td>
+        <td className="num">{money(l.sousTraitanceHt)}</td><td className="num">{money(l.autresHt)}</td><td className="num"><b>{money(l.realiseHt)}</b></td><td className="num">{pct(l.avancementPct)}</td>
         <td className="num">{money(l.resteAFaireHt)}</td><td className="num">{money(l.coutTerminaisonHt)}</td><td className={`num ${cls(l.ecartHt)}`}>{money(l.ecartHt)}</td></tr>)}
         <tr className="total"><td>Total</td><td className="num">{money(b.marcheHt)}</td><td className="num">{money(b.etudeHt)}</td><td className="num">{money(b.budgetHt)}</td>
           {(["mainOeuvreHt", "materielHt", "materiauxHt", "sousTraitanceHt", "autresHt"] as const).map((k) => <td key={k} className="num">{money(b.lignes.reduce((s, l) => s + l[k], 0))}</td>)}
-          <td className="num">{money(b.realiseHt)}</td><td className="num">{`${b.avancementPct} %`}</td><td className="num">{money(b.coutTerminaisonHt - b.realiseHt)}</td><td className="num">{money(b.coutTerminaisonHt)}</td><td className={`num ${cls(b.ecartHt)}`}>{money(b.ecartHt)}</td></tr></tbody></table></div>}
+          <td className="num">{money(b.realiseHt)}</td><td className="num">{pct(b.avancementPct)}</td><td className="num">{money(b.coutTerminaisonHt - b.realiseHt)}</td><td className="num">{money(b.coutTerminaisonHt)}</td><td className={`num ${cls(b.ecartHt)}`}>{money(b.ecartHt)}</td></tr></tbody></table></div>}
   </>;
 }
 
