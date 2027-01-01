@@ -1119,5 +1119,88 @@ Eq(75m, StockCalculs.NouveauCmup(1, 100, 2, 62.5m), "CMUP exact : 1 × 100 + 2 �
     Eq(1000m, BtpCalculs.PenalitesCumulees(new DateOnly(2026, 6, 30), new DateOnly(2026, 7, 10), 100, 10, 25000), "BTP : 10 jours de retard");
     Eq(2500m, BtpCalculs.PenalitesCumulees(new DateOnly(2026, 6, 30), new DateOnly(2026, 12, 31), 100, 10, 25000), "BTP : pénalités plafonnées à 10 %");
 }
+// BTP : ordres de service, délais, révision des prix
+{
+    var debut = new DateOnly(2026, 3, 1); var finPrevue = new DateOnly(2026, 8, 31);
+    OrdreDelai Os(TypeOrdreService t, int m, int j, int jours = 0) => new(t, new DateOnly(2026, m, j), jours);
+    var ordres = new List<OrdreDelai> { Os(TypeOrdreService.Demarrage, 3, 10), Os(TypeOrdreService.Arret, 5, 1), Os(TypeOrdreService.Reprise, 5, 21), Os(TypeOrdreService.Prolongation, 6, 1, 15) };
+    BtpCalculs.VerifierOrdres(ordres);
+    var dl = BtpCalculs.Delais(debut, finPrevue, 150, ordres, new DateOnly(2026, 9, 1));
+    Eq(new DateOnly(2026, 3, 10), dl.Demarrage, "BTP délais : démarrage à l'OS");
+    Eq(20, dl.JoursArret, "BTP délais : 20 jours d'arrêt");
+    Eq(new DateOnly(2026, 8, 7).AddDays(35), dl.FinContractuelle, "BTP délais : fin = OS + 150 j + 20 j d'arrêt + 15 j de prolongation");
+    Eq(0, dl.JoursRetard, "BTP délais : pas de retard avant la fin contractuelle");
+    var retard = BtpCalculs.Delais(debut, finPrevue, 150, ordres, dl.FinContractuelle.AddDays(12));
+    Eq(12, retard.JoursRetard, "BTP délais : 12 jours de retard");
+    var arrete = BtpCalculs.Delais(debut, finPrevue, 0, [Os(TypeOrdreService.Demarrage, 3, 1), Os(TypeOrdreService.Arret, 8, 21)], new DateOnly(2026, 9, 10));
+    Eq(true, arrete.Suspendu, "BTP délais : arrêt en cours");
+    Eq(finPrevue.AddDays(20), arrete.FinContractuelle, "BTP délais : arrêt en cours compté jusqu'à la date, sans délai : fin prévue");
+    Eq(0, arrete.JoursRetard, "BTP délais : pas de retard compté pendant l'arrêt");
+    foreach (var (liste, nom) in new[]
+    {
+        (new List<OrdreDelai> { Os(TypeOrdreService.Arret, 3, 1) }, "arrêt avant le démarrage"),
+        (new List<OrdreDelai> { Os(TypeOrdreService.Demarrage, 3, 1), Os(TypeOrdreService.Reprise, 4, 1) }, "reprise sans arrêt"),
+        (new List<OrdreDelai> { Os(TypeOrdreService.Demarrage, 3, 1), Os(TypeOrdreService.Demarrage, 4, 1) }, "deux démarrages"),
+        (new List<OrdreDelai> { Os(TypeOrdreService.Demarrage, 3, 10), Os(TypeOrdreService.Arret, 3, 1) }, "date antérieure"),
+        (new List<OrdreDelai> { Os(TypeOrdreService.Prolongation, 3, 1, 0) }, "prolongation sans jours"),
+    })
+        try { BtpCalculs.VerifierOrdres(liste); Eq("erreur", "aucune", $"BTP ordres : {nom} refusé"); } catch (ErreurBtp) { Eq(1, 1, $"BTP ordres : {nom} refusé"); }
+    // K = 0,15 + 0,60 × 110/100 + 0,25 × 96/100 = 0,15 + 0,66 + 0,24 = 1,05
+    var k = BtpCalculs.CoefficientRevision(0.15m, [new("BT01", 0.60m, 100, 110), new("MAT", 0.25m, 100, 96)]);
+    Eq(1.05m, k, "BTP révision : coefficient K");
+    Eq(500m, BtpCalculs.RevisionHt(10000, k), "BTP révision : travaux × (K − 1)");
+    var dr = BtpCalculs.Decompte([new(1, "1.1", 100, 100, 100, 0)], 10000, 0, 0, 0, 19, 0, BtpCalculs.RevisionHt(10000, k));
+    Eq(10500m, dr.NetHt, "BTP révision : ajoutée au net HT de la situation");
+    try { BtpCalculs.CoefficientRevision(0.15m, [new("BT01", 0.60m, 100, 110)]); Eq("erreur", "aucune", "BTP révision : somme ≠ 1 refusée"); }
+    catch (ErreurBtp) { Eq(1, 1, "BTP révision : somme ≠ 1 refusée"); }
+}
+// BTP : étude de prix, coût horaire, terminaison
+{
+    var comp = new List<ComposantOuvrage>
+    {
+        new() { Nature = NatureComposant.Materiau, Quantite = 0.35m, CoutUnitaireHt = 180 },   // béton 0,35 m³
+        new() { Nature = NatureComposant.MainOeuvre, Quantite = 1.5m, CoutUnitaireHt = 12 },  // 1,5 h
+        new() { Nature = NatureComposant.Materiel, Quantite = 0.2m, CoutUnitaireHt = 40 },    // 0,2 h de bétonnière
+    };
+    Eq(89m, BtpCalculs.DebourseSec(comp), "BTP étude : déboursé sec 63 + 18 + 8");
+    Eq(111.25m, BtpCalculs.PrixVente(89, 1.25m), "BTP étude : prix de vente × 1,25");
+    // 1 040 / (48 × 52 / 12 = 208 h) = 5 ; charges 20 % → 6
+    Eq(6m, BtpCalculs.CoutHoraireCharge(1040, false, 0, 48, 20), "BTP pointage : coût horaire chargé d'un mensuel");
+    Eq(6.6m, BtpCalculs.CoutHoraireCharge(0, true, 5.5m, 48, 20), "BTP pointage : coût horaire chargé d'un horaire");
+    var t = BtpCalculs.Terminaison(10000, 7000, 60);
+    Eq(4000m, t.ResteAFaireHt, "BTP budget : reste à faire 40 %");
+    Eq(11000m, t.CoutTerminaisonHt, "BTP budget : coût à terminaison");
+    Eq(-1000m, t.EcartHt, "BTP budget : dépassement prévisible");
+}
+// BTP : chemin critique et sous-traitance
+{
+    var j0 = new DateOnly(2026, 3, 2);
+    // A (5 j) → B (3 j, FD +2) ; A → C (2 j, FD) ; B, C → D (2 j) : chemin critique A-B-D, C a de la marge
+    var taches = new List<TacheOrdo> { new(1, j0, j0.AddDays(4)), new(2, j0, j0.AddDays(2)), new(3, j0, j0.AddDays(1)), new(4, j0, j0.AddDays(1)) };
+    var liens = new List<LienOrdo> { new(1, 2, TypeDependance.FinDebut, 2), new(1, 3, TypeDependance.FinDebut, 0), new(2, 4, TypeDependance.FinDebut, 0), new(3, 4, TypeDependance.FinDebut, 0) };
+    var o = BtpCalculs.CheminCritique(taches, liens);
+    Eq(j0.AddDays(7), o[2].DebutTot, "BTP planning : B après A + 2 jours de séchage");
+    Eq(j0.AddDays(10), o[4].DebutTot, "BTP planning : D après B");
+    Eq(j0.AddDays(11), o[4].FinTot, "BTP planning : fin du projet");
+    Eq(true, o[1].Critique && o[2].Critique && o[4].Critique, "BTP planning : A, B, D critiques");
+    Eq(3, o[3].MargeJours, "BTP planning : marge de C");
+    Eq(false, o[3].Critique, "BTP planning : C non critique");
+    Eq(true, o[2].Decalee, "BTP planning : B décalée par ses dépendances");
+    var dd = BtpCalculs.CheminCritique([new(1, j0, j0.AddDays(9)), new(2, j0, j0.AddDays(2))], [new(1, 2, TypeDependance.FinFin, 0)]);
+    Eq(j0.AddDays(7), dd[2].DebutTot, "BTP planning : fin-fin");
+    try { BtpCalculs.CheminCritique(taches, [.. liens, new(4, 1, TypeDependance.FinDebut, 0)]); Eq("erreur", "aucune", "BTP planning : boucle refusée"); }
+    catch (ErreurBtp) { Eq(1, 1, "BTP planning : boucle refusée"); }
+
+    var st = BtpCalculs.DecompteSousTraitance(50000, 40, 12500, 10);
+    Eq(20000m, st.CumulHt, "BTP sous-traitance : cumul 40 %");
+    Eq(7500m, st.PeriodeHt, "BTP sous-traitance : période");
+    Eq(750m, st.RetenueHt, "BTP sous-traitance : retenue 10 %");
+    Eq(6750m, st.NetHt, "BTP sous-traitance : net");
+    Eq(10.8m, BtpCalculs.QuantiteMetre(4, 3, 0.3m, 3), "BTP métré : 4 poteaux 3 × 0,30 × 3");
+    Eq(-3.6m, BtpCalculs.QuantiteMetre(-2, 1.2m, null, 1.5m), "BTP métré : déduction de 2 ouvertures");
+    Eq(12m, BtpCalculs.QuantiteMetre(12, null, null, null), "BTP métré : comptage simple");
+    try { BtpCalculs.DecompteSousTraitance(50000, 20, 12500, 10); Eq("erreur", "aucune", "BTP sous-traitance : recul refusé"); }
+    catch (ErreurBtp) { Eq(1, 1, "BTP sous-traitance : recul refusé"); }
+}
 Console.WriteLine(echecs == 0 ? "\nTous les contrôles passent." : $"\n{echecs} échec(s).");
 return echecs == 0 ? 0 : 1;

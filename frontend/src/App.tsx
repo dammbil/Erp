@@ -22,6 +22,8 @@ import { ComptesBancaires, ReleveBanque } from "./pages/Banque";
 import { ChargePostes, Nomenclatures, NomenclatureForm, NouvelOrdre, OrdreFabrication, OrdresFabrication, PostesTravail } from "./pages/Fabrication";
 import { RestaurationSalle, RestaurationCommandes, RestaurationCommande, RestaurationCarte, RestaurationCuisine, RestaurationTraiteur, RestaurationBesoins } from "./pages/Restauration";
 import { BtpTableauDeBord, BtpChantiers, BtpChantier, BtpPlanning, BtpTerrain } from "./pages/Btp";
+import { BtpIndex } from "./pages/BtpExecution";
+import { BtpOuvrages } from "./pages/BtpEtude";
 import { GmaoTableauDeBord, GmaoEquipements, GmaoEquipement, GmaoDemandes, GmaoOrdres, GmaoOrdre, GmaoPlans, GmaoPlan, GmaoPlanning, GmaoIndicateurs, GmaoReferentiels } from "./pages/Gmao";
 import { GmaoSupervision } from "./pages/GmaoSupervision";
 import { ImmoTableauDeBord, ImmoRegistre, ImmoFiche, ImmoForm, ImmoAchats, ImmoStock, ImmoDotations, ImmoInventaires, ImmoInventaire, ImmoTableau, ImmoCategories } from "./pages/Immobilisations";
@@ -129,7 +131,8 @@ const MENU: ModuleMenu[] = [
     { titre: "Carte du restaurant", liens: [["/restauration/carte", "Carte et recettes"]] }] },
   { id: "btp", titre: "BTP et gestion de chantiers", icone: "btp", sections: [
     { titre: "Pilotage des chantiers", liens: [["/btp", "Tableau de bord BTP"], ["/btp/chantiers", "Chantiers"], ["/btp/chantiers/nouveau", "Nouveau chantier"]] },
-    { titre: "Organisation et terrain", liens: [["/btp/planning", "Planning des chantiers"], ["/btp/terrain", "Suivi terrain"]] }] },
+    { titre: "Organisation et terrain", liens: [["/btp/planning", "Planning des chantiers"], ["/btp/terrain", "Suivi terrain"]] },
+    { titre: "Référentiels", liens: [["/btp/ouvrages", "Bibliothèque d'ouvrages"], ["/btp/index", "Index de prix (révision)"]] }] },
   { id: "gmao", titre: "Maintenance (GMAO)", icone: "maintenance", sections: [
     { titre: "Pilotage", liens: [["/gmao", "Tableau de bord maintenance"], ["/gmao/indicateurs", "Indicateurs (MTBF, MTTR, disponibilité)"], ["/gmao/planning", "Planning de maintenance"], ["/gmao/supervision", "Supervision des équipements connectés"]] },
     { titre: "Interventions", liens: [["/gmao/demandes", "Demandes d'intervention"], ["/gmao/ordres", "Ordres de travail"], ["/gmao/ordres/nouveau", "Nouvel ordre de travail"]] },
@@ -511,6 +514,8 @@ export default function App() {
                 <Route path="/btp/chantiers/:id" element={<BtpChantier />} />
                 <Route path="/btp/planning" element={<BtpPlanning />} />
                 <Route path="/btp/terrain" element={<BtpTerrain />} />
+                <Route path="/btp/index" element={<BtpIndex />} />
+                <Route path="/btp/ouvrages" element={<BtpOuvrages />} />
                 <Route path="/gmao" element={<GmaoTableauDeBord />} />
                 <Route path="/gmao/equipements" element={<GmaoEquipements />} />
                 <Route path="/gmao/equipements/nouveau" element={<GmaoEquipement />} />

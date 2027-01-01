@@ -119,7 +119,8 @@ public partial class BtpService(ErpDbContext db, AccesDepots acces, Droits droit
         var taches = (await db.TachesChantier.AsNoTracking().Where(x => ids.Contains(x.ChantierId)).ToListAsync()).ToLookup(x => x.ChantierId);
         var depenses = (await db.DepensesChantier.AsNoTracking().Where(x => ids.Contains(x.ChantierId)).ToListAsync()).ToLookup(x => x.ChantierId);
         var consommations = (await db.ConsommationsChantier.AsNoTracking().Where(x => ids.Contains(x.ChantierId)).ToListAsync()).ToLookup(x => x.ChantierId);
-        return chantiers.ToDictionary(c => c.Id, c => BtpCalculs.Synthese(c, lots[c.Id], taches[c.Id], depenses[c.Id], consommations[c.Id], AujourdHui));
+        var pointages = (await db.PointagesChantier.AsNoTracking().Where(x => ids.Contains(x.ChantierId) && x.Statut == StatutCoutChantier.Validee).ToListAsync()).ToLookup(x => x.ChantierId);
+        return chantiers.ToDictionary(c => c.Id, c => BtpCalculs.Synthese(c, lots[c.Id], taches[c.Id], depenses[c.Id], consommations[c.Id], AujourdHui, pointages[c.Id]));
     }
     static object SyntheseTerrain(SyntheseChantier s) => new { s.AvancementPct, s.TachesTotal, s.TachesTerminees, s.TachesEnRetard };
     static object Entete(Chantier c, SyntheseChantier s, bool terrain) => terrain
@@ -199,7 +200,8 @@ public partial class BtpService(ErpDbContext db, AccesDepots acces, Droits droit
             pieces.Add(await PieceVue(c, p));
         return new { c.Id, c.Numero, c.Libelle, c.ClientId, c.ClientNom, c.DepotId, c.Responsable, c.Adresse, c.DateDebut, c.DateFinPrevue,
             c.MontantMarcheHt, c.Notes, c.Statut, c.Version, c.CreeLe, c.ModifieLe, c.CreePar, c.ModifiePar, c.TermineLe, c.AnnuleLe, c.AnnulePar, c.MotifAnnulation,
-            Synthese = BtpCalculs.Synthese(c, lots, taches, depenses, consommations, AujourdHui), Lots = lots, Taches = taches, Journal = journal,
+            Synthese = BtpCalculs.Synthese(c, lots, taches, depenses, consommations, AujourdHui,
+                await db.PointagesChantier.AsNoTracking().Where(x => x.ChantierId == id && x.Statut == StatutCoutChantier.Validee).ToListAsync()), Lots = lots, Taches = taches, Journal = journal,
             Depenses = depenses,
             Consommations = consommations.Select(d => new { d.Id, d.ChantierId, d.Numero, d.DepotId, d.LotId, d.Date, d.Notes, d.Statut,
                 d.CoutTotalHt, d.Version, d.CreeLe, d.CreePar, d.ValideeLe, d.ValideePar, d.AnnuleeLe, d.AnnuleePar, d.MotifAnnulation,
@@ -417,6 +419,8 @@ public partial class BtpService(ErpDbContext db, AccesDepots acces, Droits droit
         var d = await db.DepensesChantier.FirstOrDefaultAsync(d => d.Id == id && d.ChantierId == chantierId) ?? throw new ErreurMetier("Dépense introuvable.");
         if (d.Statut == StatutCoutChantier.Annulee) return new { d.Id, d.Version };
         Modifiable(c); Version(s.Version, d.Version);
+        if (await db.SituationsSousTraitance.AnyAsync(x => x.DepenseId == id && x.Statut == StatutCoutChantier.Validee))
+            throw new ErreurMetier("Cette dépense provient d'une situation de sous-traitance : annulez la situation depuis l'onglet Sous-traitance.");
         d.MotifAnnulation = Obligatoire(s.Motif, 1000, "Le motif d'annulation"); d.Statut = StatutCoutChantier.Annulee;
         d.AnnuleeLe = DateTime.UtcNow; d.AnnuleePar = acces.Login; d.Version++;
         Toucher(c); await db.SaveChangesAsync(); await tx.CommitAsync(); return new { d.Id, d.Version };

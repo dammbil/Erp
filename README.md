@@ -629,6 +629,11 @@ Dossiers de chantier par client et dépôt, lots et budgets HT, planning, avance
 de matériaux par le moteur de stock ; profil terrain sans données financières. **Marché** (bordereau des prix BPU / DQE, avenants,
 collage depuis Excel), **situations de travaux** facturées au client (avance de démarrage, pénalités, TVA, retenue de garantie,
 décompte imprimable), **réception** provisoire / définitive avec **réserves**, **cautions bancaires**, photos et documents du chantier.
+**Exécution** : ordres de service, délai et fin contractuelle, pénalités de retard automatiques, **révision des prix** par index
+(P = P0 × (a + Σ bᵢ Iₙ/I₀)). **Étude de prix** : bibliothèque d'ouvrages (sous-détail, déboursé sec, coefficient de vente), budget repris
+de l'étude, **coût et marge à terminaison** par lot. **Pointage** de la main-d'œuvre et du matériel au coût horaire chargé.
+**Planning** ordonnancé : liens entre tâches, chemin critique, diagramme de Gantt, recalage. **Sous-traitance** : contrats agréés,
+situations du sous-traitant, retenue de garantie. **Attachements et métrés** (N × L × l × h) repris dans les situations ; photothèque.
 Voir [docs/BTP.md](docs/BTP.md).
 
 ### 5.19 Analyse

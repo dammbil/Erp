@@ -164,10 +164,61 @@ annulation de sa facture. La retenue de garantie reste due sur les factures des 
 - **Cautions bancaires** : provisoire, définitive, restitution d'avance, retenue de garantie ; banque, n°, montant, échéance, **mainlevée**.
 - **Photos et documents du chantier** (plans, PV, photos d'avancement) sous le journal.
 
+## Exécution du marché : délais, ordres de service, révision (onglet « Délais et révision »)
+
+- **Délai contractuel** en jours calendaires (à défaut, la fin prévue du chantier).
+- **Ordres de service** numérotés : démarrage (le chantier passe en cours), arrêt (suspendu), reprise, prolongation de délai, autre.
+  La **fin contractuelle** = démarrage + délai + jours d'arrêt + prolongations ; aucun retard ne court pendant un arrêt.
+- **Pénalités de retard** proposées dans chaque situation d'après la fin contractuelle (pénalité journalière et plafond du marché).
+- **Révision des prix** : P = P0 × (a + Σ bᵢ × Iₙ / I₀), part fixe et coefficients (somme = 1), mois de base ; les **index de prix**
+  (BTP › Référentiels › Index de prix) reçoivent leurs valeurs mensuelles. Le coefficient K s'applique aux travaux de chaque situation
+  (révision **provisoire** si l'index du mois n'est pas publié) et ajoute une ligne « Révision des prix » à la facture.
+
+## Étude de prix, budget et marge à terminaison
+
+- **Bibliothèque d'ouvrages** (BTP › Référentiels) : sous-détail de prix par unité (main-d'œuvre, matériaux, matériel, sous-traitance,
+  frais), **déboursé sec** et **coefficient de vente** → prix de vente. Un ouvrage déjà utilisé est désactivé au lieu d'être supprimé.
+- Bordereau : **« Depuis la bibliothèque »** crée un poste chiffré (prix de vente modifiable, déboursé unitaire conservé) ; le déboursé
+  se saisit aussi à la main. **« Reprendre le budget de l'étude »** fixe le budget de chaque lot = Σ quantités × déboursés.
+- Onglet **« Budget et marge »** : par lot, marché, étude, budget, réalisé par nature (main-d'œuvre, matériel, matériaux, sous-traitance,
+  autres), avancement, **reste à faire** = budget × (1 − avancement), **coût à terminaison** = réalisé + reste à faire, écart ;
+  **marge prévue** et **marge à terminaison** du chantier.
+
+## Pointage de la main-d'œuvre et du matériel (onglet « Pointages »)
+
+- Heures par jour, salarié (ou intervenant extérieur) ou engin (équipement / véhicule du parc, ou matériel loué), lot, coût horaire.
+- Coût horaire proposé : salaire mensuel ÷ (heures hebdomadaires × 52 / 12), ou taux horaire / journalier, majoré des **charges
+  patronales** du paramétrage de paie ; pour un engin, le dernier coût pointé. 24 heures par salarié et par jour au plus, tous chantiers confondus.
+- Brouillon → validé (le montant entre dans le coût réel et la synthèse) → annulé avec motif.
+
+## Planning ordonnancé (onglet « Planning »)
+
+- **Liens** entre tâches : fin → début, début → début, fin → fin, avec **décalage** (séchage, ou chevauchement si négatif) ; les boucles
+  sont refusées.
+- **Chemin critique** (dates au plus tôt / au plus tard, **marge totale**), **diagramme de Gantt** avec flèches des liens, marges, fin
+  prévue et date du jour ; **conflits** signalés (tâche prévue avant la fin de ses prédécesseurs).
+- **« Recaler le planning »** décale les tâches non commencées à leur date au plus tôt (refusé au-delà de la fin prévue du chantier).
+
+## Sous-traitance (onglet « Sous-traitance »)
+
+- **Contrat** par sous-traitant (fournisseur) : objet, lot, montant HT, retenue de garantie (≤ 10 %), signature, **agrément du maître
+  d'ouvrage**, **paiement direct** éventuel ; brouillon → signé (actif) → soldé, ou résilié avec motif.
+- **Situations du sous-traitant** : avancement cumulé → cumul, montant de la période, retenue et net. La validation crée la **dépense de
+  sous-traitance** du chantier (lot et fournisseur du contrat) ; seule la dernière situation s'annule (sa dépense avec elle).
+
+## Attachements, métrés et photothèque (onglet « Attachements et métrés »)
+
+- **Attachement** contradictoire (date, objet, signataire du maître d'œuvre) avec **lignes de métré** par poste : quantité = nombre ×
+  longueur × largeur × hauteur (dimensions vides = 1, nombre négatif pour les déductions).
+- Validation refusée si le métré cumulé dépasse la quantité du marché (passer un avenant) ; un attachement couvert par une situation
+  validée ne s'annule plus.
+- Dans une situation, **« Reprendre les métrés validés »** remplit les quantités cumulées à la date d'arrêté.
+- **Photos et documents** sur le dossier, chaque journée du journal, les réserves et les attachements ; **photothèque** du chantier.
+
 ## Périmètre de cette version
 
-Ne sont pas encore automatisés : la révision de prix (formules d'actualisation), les pointages salariés par chantier, les contrats et
-situations de sous-traitance, l'affectation des engins, les dépendances entre tâches et le fonctionnement hors connexion.
+Ne sont pas encore automatisés : l'affectation planifiée des engins (réservations), le nivellement des ressources et le fonctionnement
+hors connexion.
 
 ## Structure technique et vérification
 
@@ -175,9 +226,14 @@ situations de sous-traitance, l'affectation des engins, les dépendances entre t
 - `backend/Erp.Core/Services/BtpCalculs.cs` : règles d'état, avancement et synthèse financière.
 - `backend/Erp.Api/Services/BtpService.cs` : permissions, dépôts, transactions et intégration stock.
 - `backend/Erp.Api/Services/BtpMarche.cs` : marché, avenants, situations et facturation, réception, réserves, cautions.
+- `backend/Erp.Api/Services/BtpExecution.cs` : délais, ordres de service, révision des prix et index.
+- `backend/Erp.Api/Services/BtpEtude.cs` : bibliothèque d'ouvrages, budget et terminaison, pointages.
+- `backend/Erp.Api/Services/BtpSousTraitance.cs` : dépendances, chemin critique, recalage ; sous-traitance.
+- `backend/Erp.Api/Services/BtpAttachements.cs` : attachements, métrés, photothèque.
 - `frontend/src/pages/BtpMarche.tsx` et `frontend/src/print/PrintSituation.tsx` : écrans du marché et décompte imprimable.
 - `backend/Erp.Api/Controllers/BtpController.cs` : routes API de gestion et de terrain.
-- `frontend/src/pages/Btp.tsx` et `btp.css` : interface du module.
+- `frontend/src/pages/Btp.tsx` et `btp.css` : interface du module ; `BtpExecution.tsx`, `BtpEtude.tsx`, `BtpPlanning.tsx`,
+  `BtpAttachements.tsx` : délais et révision, étude et pointages, Gantt et sous-traitance, attachements et photothèque.
 - `backend/Erp.Btp.Checks` : contrôles métier et intégration HTTP/PostgreSQL.
 
 Les commandes et les scénarios de vérification sont décrits dans [BTP_TESTS.md](BTP_TESTS.md).

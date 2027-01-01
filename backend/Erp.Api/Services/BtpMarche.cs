@@ -6,7 +6,12 @@ namespace Erp.Api.Services;
 
 public record ConditionsMarcheSaisie(int Version, int? TauxTvaId, decimal RetenueGarantiePct, decimal AvancePct, decimal PenaliteJourHt, decimal PenalitePlafondPct);
 public record PosteMarcheSaisie(string? Numero, string? Designation, string? Unite, decimal QuantiteMarche, decimal PrixUnitaireHt,
-    int? LotId = null, int? AvenantId = null, int Version = 0);
+    int? LotId = null, int? AvenantId = null, int Version = 0)
+{
+    /// <summary>Déboursé sec unitaire (étude de prix) ; absent = inchangé.</summary>
+    public decimal? DebourseUnitaireHt { get; init; }
+    public int? OuvrageId { get; init; }
+}
 public record AvenantSaisie(DateOnly Date, string? Objet, string? Notes = null, int Version = 0);
 public record LigneSituationSaisie(int PosteId, decimal QuantiteCumulee);
 public record SituationSaisie(DateOnly Date, DateOnly Au, decimal PenalitesHt, List<LigneSituationSaisie>? Lignes, string? Notes = null, int Version = 0);
@@ -44,17 +49,20 @@ public partial class BtpService
         var dejaPen = valides.Sum(s => s.PenalitesHt);
         var marche = c.MontantMarcheHt;
         var cumul = precedent?.CumulHt ?? 0;
+        var delais = await DelaisDe(c, AujourdHui);
         return new
         {
             c.Id, c.Numero, c.Libelle, c.ClientNom, c.Statut, c.Version, c.MontantMarcheHt, c.DateDebut, c.DateFinPrevue,
             c.TauxTvaId, TauxTva = tva?.Taux ?? 0, c.RetenueGarantiePct, c.AvancePct, c.AvanceMontantHt, c.PenaliteJourHt, c.PenalitePlafondPct,
-            c.DateReceptionProvisoire, c.ReceptionAvecReserves, c.DateReceptionDefinitive,
+            c.DateReceptionProvisoire, c.ReceptionAvecReserves, c.DateReceptionDefinitive, c.RevisionActive,
+            FinContractuelle = delais.FinContractuelle, JoursRetard = delais.JoursRetard,
             Avance = c.AvanceDocumentId == null ? null : docs.GetValueOrDefault(c.AvanceDocumentId.Value),
             Postes = postes, Avenants = avenants.Select(a => new { a.Id, a.Numero, a.Date, a.Objet, a.Notes, a.Version,
                 MontantHt = postes.Where(p => p.AvenantId == a.Id).Sum(p => p.MontantHt) }),
             Situations = situations.Select(s => new
             {
                 s.Id, s.Numero, s.Date, s.Au, s.Statut, s.CumulHt, s.PrecedentHt, s.TravauxHt, s.RemboursementAvanceHt, s.PenalitesHt, s.NetHt,
+                s.CoefficientRevision, s.RevisionHt, s.RevisionProvisoire,
                 s.TauxTva, s.TvaMontant, s.Ttc, s.RetenueGarantiePct, s.RetenueGarantie, s.NetAPayer, s.Notes, s.Version, s.ValideeLe, s.ValideePar, s.MotifAnnulation,
                 Facture = s.DocumentId == null ? null : docs.GetValueOrDefault(s.DocumentId.Value),
                 Lignes = s.Lignes.Select(l => new { l.PosteId, l.QuantiteCumulee, l.QuantitePrecedente, l.PrixUnitaireHt, l.MontantCumuleHt, l.MontantPrecedentHt, l.MontantMoisHt }),
@@ -64,8 +72,9 @@ public partial class BtpService
                 MarcheHt = marche, BaseHt = postes.Where(p => p.AvenantId == null).Sum(p => p.MontantHt), AvenantsHt = postes.Where(p => p.AvenantId != null).Sum(p => p.MontantHt),
                 ExecuteHt = cumul, ExecutePct = marche > 0 ? Montant.A3(cumul * 100 / marche) : 0, ResteAFacturerHt = Montant.A3(marche - cumul),
                 AvanceRembourseeHt = dejaRemb, AvanceRestanteHt = Montant.A3(c.AvanceMontantHt - dejaRemb), PenalitesHt = dejaPen,
-                RetenuesGarantie = valides.Sum(s => s.RetenueGarantie), NetFactureTtc = valides.Sum(s => s.Ttc),
-                PenalitesProposeesHt = Math.Max(0, Montant.A3(BtpCalculs.PenalitesCumulees(c.DateFinPrevue, AujourdHui, c.PenaliteJourHt, c.PenalitePlafondPct, marche) - dejaPen)),
+                RetenuesGarantie = valides.Sum(s => s.RetenueGarantie), NetFactureTtc = valides.Sum(s => s.Ttc), RevisionHt = valides.Sum(s => s.RevisionHt),
+                // Pénalités : retard sur la fin contractuelle (délai + arrêts + prolongations des ordres de service)
+                PenalitesProposeesHt = Math.Max(0, Montant.A3(BtpCalculs.PenalitesCumulees(delais.FinContractuelle, AujourdHui, c.PenaliteJourHt, c.PenalitePlafondPct, marche) - dejaPen)),
             },
             Reserves = await db.ReservesChantier.AsNoTracking().Where(r => r.ChantierId == id).OrderBy(r => r.LeveeLe != null).ThenBy(r => r.ConstateeLe).ThenBy(r => r.Id).ToListAsync(),
             Cautions = await db.CautionsChantier.AsNoTracking().Where(k => k.ChantierId == id).OrderBy(k => k.DateEmission).ThenBy(k => k.Id).ToListAsync(),
@@ -118,6 +127,8 @@ public partial class BtpService
         MontantValide(s.PrixUnitaireHt, $"Poste {p.Numero} : prix unitaire HT");
         p.QuantiteMarche = s.QuantiteMarche; p.PrixUnitaireHt = s.PrixUnitaireHt; p.LotId = s.LotId; p.AvenantId = s.AvenantId;
         p.MontantHt = BtpCalculs.MontantPoste(s.QuantiteMarche, s.PrixUnitaireHt);
+        if (s.DebourseUnitaireHt is { } d) { MontantValide(d, $"Poste {p.Numero} : déboursé unitaire HT"); p.DebourseUnitaireHt = d; }
+        if (s.OuvrageId != null) p.OuvrageId = s.OuvrageId;
         return p;
     }
 
@@ -186,6 +197,8 @@ public partial class BtpService
         Version(version, p.Version);
         if (await db.LignesSituation.AnyAsync(l => l.PosteId == id && db.SituationsTravaux.Any(s => s.Id == l.SituationId && s.Statut != StatutSituation.Annulee)))
             throw new ErreurMetier($"Le poste {p.Numero} figure dans une situation : il ne se supprime plus.");
+        if (await db.LignesMetre.AnyAsync(l => l.PosteId == id))
+            throw new ErreurMetier($"Le poste {p.Numero} a des lignes de métré dans un attachement : retirez-les d'abord.");
         db.LignesSituation.RemoveRange(db.LignesSituation.Where(l => l.PosteId == id));
         db.PostesMarche.Remove(p);
         await RecalculerMarche(c);
@@ -270,7 +283,15 @@ public partial class BtpService
         var entree = postes.Select(p => new PosteCumul(p.Id, p.Numero, p.QuantiteMarche, p.PrixUnitaireHt,
             cumuls.TryGetValue(p.Id, out var q) ? q : precQ.GetValueOrDefault(p.Id), precQ.GetValueOrDefault(p.Id))).ToList();
         DecompteSituation d;
-        try { d = BtpCalculs.Decompte(entree, c.MontantMarcheHt, avance, valides.Sum(s => s.RemboursementAvanceHt), sit.PenalitesHt, tauxTva, c.RetenueGarantiePct); }
+        var (k, provisoire) = await CoefficientDuMois(c, sit.Au);
+        try
+        {
+            d = BtpCalculs.Decompte(entree, c.MontantMarcheHt, avance, valides.Sum(s => s.RemboursementAvanceHt), sit.PenalitesHt, tauxTva, c.RetenueGarantiePct);
+            // Révision des prix sur les travaux du mois (coefficient K du mois de la période)
+            var revision = BtpCalculs.RevisionHt(d.TravauxHt, k);
+            if (revision != 0) d = BtpCalculs.Decompte(entree, c.MontantMarcheHt, avance, valides.Sum(s => s.RemboursementAvanceHt), sit.PenalitesHt, tauxTva, c.RetenueGarantiePct, revision);
+            sit.CoefficientRevision = k; sit.RevisionHt = revision; sit.RevisionProvisoire = c.RevisionActive && provisoire;
+        }
         catch (ErreurBtp e) { throw new ErreurMetier(e.Message); }
         db.LignesSituation.RemoveRange(sit.Lignes);
         sit.Lignes = entree.Zip(d.Lignes, (p, l) => new LigneSituation
@@ -379,6 +400,8 @@ public partial class BtpService
         var lignes = sit.Lignes.Where(l => l.MontantMoisHt != 0).OrderBy(l => postes[l.PosteId].Ordre)
             .Select(l => { var p = postes[l.PosteId]; return new LigneSaisie(null, null, Tronquer($"{p.Numero} — {p.Designation}", 500), p.Unite,
                 Montant.A3(l.QuantiteCumulee - l.QuantitePrecedente), l.PrixUnitaireHt, 0, c.TauxTvaId); }).ToList();
+        if (sit.RevisionHt != 0)
+            lignes.Add(new LigneSaisie(null, null, Tronquer($"Révision des prix (K = {sit.CoefficientRevision:0.0000}{(sit.RevisionProvisoire ? ", provisoire" : "")})", 500), null, 1, sit.RevisionHt, 0, c.TauxTvaId));
         if (sit.RemboursementAvanceHt != 0)
             lignes.Add(new LigneSaisie(null, null, "Remboursement de l'avance de démarrage", null, 1, -sit.RemboursementAvanceHt, 0, c.TauxTvaId));
         if (sit.PenalitesHt != 0) lignes.Add(new LigneSaisie(null, null, "Pénalités de retard", null, 1, -sit.PenalitesHt, 0, c.TauxTvaId));

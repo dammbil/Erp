@@ -35,6 +35,7 @@ export default function PrintSituation() {
           <tr><td>Montant cumulé des travaux HT</td><td className="num">{money(s.cumulHt)}</td></tr>
           <tr><td>À déduire : situations précédentes</td><td className="num">{`− ${money(s.precedentHt)}`}</td></tr>
           <tr><th>Travaux de la période HT</th><th className="num">{money(s.travauxHt)}</th></tr>
+          {s.revisionHt !== 0 && s.revisionHt != null && <tr><td>{`Révision des prix (K = ${Number(s.coefficientRevision).toFixed(4)}${s.revisionProvisoire ? ", provisoire" : ""})`}</td><td className="num">{money(s.revisionHt)}</td></tr>}
           {s.remboursementAvanceHt !== 0 && <tr><td>{`Remboursement de l'avance (${money(d.cumulAvanceRemboursee)} sur ${money(d.avanceHt)})`}</td><td className="num">{`− ${money(s.remboursementAvanceHt)}`}</td></tr>}
           {s.penalitesHt !== 0 && <tr><td>Pénalités de retard</td><td className="num">{`− ${money(s.penalitesHt)}`}</td></tr>}
           <tr><td>Net HT</td><td className="num">{money(s.netHt)}</td></tr>
