@@ -8,7 +8,7 @@ public record ComposantOuvrageSaisie(NatureComposant Nature, string? Designation
 public record OuvrageSaisie(string? Code, string? Designation, string? Unite, decimal CoefficientVente, List<ComposantOuvrageSaisie>? Composants,
     string? Famille = null, string? Notes = null, bool Actif = true);
 public record PosteDepuisOuvrageSaisie(int OuvrageId, decimal Quantite, string? Numero = null, int? LotId = null, int? AvenantId = null, decimal? PrixUnitaireHt = null);
-public record PointageSaisie(TypePointage Type, DateOnly Date, decimal Heures, decimal CoutHoraireHt, int? EmployeId = null, int? EquipementId = null,
+public record PointageChantierSaisie(TypePointage Type, DateOnly Date, decimal Heures, decimal CoutHoraireHt, int? EmployeId = null, int? EquipementId = null,
     string? Ressource = null, int? LotId = null, string? Notes = null, int Version = 0);
 
 /// <summary>
@@ -213,7 +213,7 @@ public partial class BtpService
         };
     }
 
-    async Task AppliquerPointage(Chantier c, PointageChantier p, PointageSaisie s)
+    async Task AppliquerPointage(Chantier c, PointageChantier p, PointageChantierSaisie s)
     {
         if (!Enum.IsDefined(s.Type)) throw new ErreurMetier("Type de pointage inconnu.");
         DateOperation(c, s.Date);
@@ -245,7 +245,7 @@ public partial class BtpService
         p.EmployeId = s.EmployeId; p.EquipementId = s.EquipementId; p.Ressource = ressource; p.LotId = s.LotId; p.Notes = Texte(s.Notes, 1000, "Notes");
     }
 
-    public async Task<object> EnregistrerPointage(int chantierId, int? id, PointageSaisie s)
+    public async Task<object> EnregistrerPointage(int chantierId, int? id, PointageChantierSaisie s)
     {
         await Autoriser(id == null ? ActionDroit.Creer : ActionDroit.Modifier);
         await using var tx = await db.Database.BeginTransactionAsync();

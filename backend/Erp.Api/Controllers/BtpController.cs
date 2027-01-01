@@ -170,9 +170,9 @@ public class BtpController(BtpService service) : ControllerBase
     [HttpGet("chantiers/{id:int}/pointages/ressources")]
     public Task<object> RessourcesPointage(int id) => service.RessourcesPointage(id);
     [Droit(ActionDroit.Creer), HttpPost("chantiers/{id:int}/pointages")]
-    public Task<object> CreerPointage(int id, PointageSaisie s) => service.EnregistrerPointage(id, null, s);
+    public Task<object> CreerPointage(int id, PointageChantierSaisie s) => service.EnregistrerPointage(id, null, s);
     [HttpPut("chantiers/{id:int}/pointages/{pointageId:int}")]
-    public Task<object> ModifierPointage(int id, int pointageId, PointageSaisie s) => service.EnregistrerPointage(id, pointageId, s);
+    public Task<object> ModifierPointage(int id, int pointageId, PointageChantierSaisie s) => service.EnregistrerPointage(id, pointageId, s);
     [Droit(ActionDroit.Modifier), HttpPost("chantiers/{id:int}/pointages/{pointageId:int}/valider")]
     public Task<object> ValiderPointage(int id, int pointageId, VersionBtp s) => service.ValiderPointage(id, pointageId, s);
     [Droit(ActionDroit.Supprimer), HttpPost("chantiers/{id:int}/pointages/{pointageId:int}/annuler")]
