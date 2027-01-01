@@ -4,8 +4,8 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Erp.Api.Services;
 
-public record ComposantSaisie(NatureComposant Nature, string? Designation, string? Unite, decimal Quantite, decimal CoutUnitaireHt, int? ArticleId = null);
-public record OuvrageSaisie(string? Code, string? Designation, string? Unite, decimal CoefficientVente, List<ComposantSaisie>? Composants,
+public record ComposantOuvrageSaisie(NatureComposant Nature, string? Designation, string? Unite, decimal Quantite, decimal CoutUnitaireHt, int? ArticleId = null);
+public record OuvrageSaisie(string? Code, string? Designation, string? Unite, decimal CoefficientVente, List<ComposantOuvrageSaisie>? Composants,
     string? Famille = null, string? Notes = null, bool Actif = true);
 public record PosteDepuisOuvrageSaisie(int OuvrageId, decimal Quantite, string? Numero = null, int? LotId = null, int? AvenantId = null, decimal? PrixUnitaireHt = null);
 public record PointageSaisie(TypePointage Type, DateOnly Date, decimal Heures, decimal CoutHoraireHt, int? EmployeId = null, int? EquipementId = null,
