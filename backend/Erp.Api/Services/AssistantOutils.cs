@@ -16,7 +16,7 @@ public record ResultatOutil(string Titre, string Reponse, string[] Colonnes, Lis
 /// Outils de l'assistant : requêtes de lecture seule, agrégées côté serveur (jamais de données brutes envoyées au LLM),
 /// limitées aux dépôts de l'utilisateur. Le contrôle des droits par module est fait par <see cref="AssistantService"/>.
 /// </summary>
-public class AssistantOutils(ErpDbContext db, AccesDepots acces, Droits droits, ParcService parc)
+public class AssistantOutils(ErpDbContext db, AccesDepots acces, Droits droits, ParcService parc, ComptabiliteService compta)
 {
     static readonly StatutDocument[] Comptables = [StatutDocument.Valide, StatutDocument.PayePartiel, StatutDocument.Paye];
     static string M(decimal v) => v.ToString("N3", Culture);
@@ -89,6 +89,19 @@ public class AssistantOutils(ErpDbContext db, AccesDepots acces, Droits droits, 
         "parc_couts" => await ParcCouts(a),
         "parc_sinistres" => await ParcSinistres(a),
         "parc_reservations" => await ParcReservations(a),
+        "commandes_clients" => await CommandesClients(a),
+        "livraisons" => await Livraisons(a),
+        "inventaires" => await Inventaires(a),
+        "demandes_transfert" => await DemandesTransfert(a),
+        "retenues_source" => await RetenuesSource(a),
+        "ordres_paiement" => await OrdresPaiement(a),
+        "compta_a_valider" => await ComptaAValider(a),
+        "balance_comptable" => await BalanceComptable(a),
+        "solde_compte" => await SoldeCompte(a),
+        "comptes_auxiliaires" => await ComptesAuxiliaires(a),
+        "situations_btp" => await SituationsBtp(a),
+        "tiers_bloques" => await TiersBloques(a),
+        "articles_inactifs" => await ArticlesInactifs(a),
         _ => throw new ErreurMetier(T("Outil inconnu.")),
     };
 
@@ -975,6 +988,207 @@ public class AssistantOutils(ErpDbContext db, AccesDepots acces, Droits droits, 
         return new(T("Résultat comptable"), F($"Résultat {P(a)} (écritures, brouillard inclus) : {(res >= 0 ? T("bénéfice") : T("perte"))} de {M(Math.Abs(res))} {dev} — produits {M(produits)} {dev}, charges {M(charges)} {dev}")
             + (produits != 0 ? F($", marge nette {Math.Round(res / produits * 100, 1)} %.") : "."),
             [T("Rubrique"), F($"Montant ({dev})")], l.OrderByDescending(x => x.Nature).ThenBy(x => x.Rubrique).Select(x => new object?[] { x.Rubrique, x.Montant }).ToList(), "/comptabilite/etats");
+    }
+
+    // ───────────── Ventes, stock, trésorerie : modules complémentaires ─────────────
+
+    async Task<ResultatOutil> CommandesClients(ArgsOutil a)
+    {
+        var dev = await Devise();
+        var depots = await acces.Depots();
+        var q = db.Documents.AsNoTracking().Where(d => d.Type == TypeDocument.Commande
+            && (d.Statut == StatutDocument.Valide || d.Statut == StatutDocument.PartiellementLivre || d.Statut == StatutDocument.Livre)
+            && (depots == null || d.DepotId == null || depots.Contains(d.DepotId.Value)));
+        if (!string.IsNullOrWhiteSpace(a.Recherche)) { var r = Like(a.Recherche); q = q.Where(d => d.Tier!.RaisonSociale.ToLower().Contains(r) || d.Numero.ToLower().Contains(r)); }
+        var parStatut = await q.GroupBy(d => d.Statut).Select(g => new { g.Key, Nb = g.Count(), Ttc = g.Sum(d => d.TotalTtc) }).ToListAsync();
+        var l = await q.OrderBy(d => d.Date).Take(a.Limite).Select(d => new { d.Numero, C = d.Tier!.RaisonSociale, d.Date, d.Statut, d.TotalTtc }).ToListAsync();
+        string Etat(StatutDocument st) => st switch { StatutDocument.PartiellementLivre => T("Livrée en partie"), StatutDocument.Livre => T("Livrée, à facturer"), _ => T("À livrer") };
+        return new(T("Commandes clients en cours"),
+            F($"{parStatut.Sum(x => x.Nb)} commande(s) client en cours pour {M(parStatut.Sum(x => x.Ttc))} {dev} TTC : {parStatut.Where(x => x.Key == StatutDocument.Valide).Sum(x => x.Nb)} à livrer, ")
+            + F($"{parStatut.Where(x => x.Key == StatutDocument.PartiellementLivre).Sum(x => x.Nb)} livrée(s) en partie, {parStatut.Where(x => x.Key == StatutDocument.Livre).Sum(x => x.Nb)} livrée(s) à facturer."),
+            [T("Commande"), T("Client"), T("Date"), T("État"), F($"TTC ({dev})")], l.Select(x => new object?[] { x.Numero, x.C, x.Date, Etat(x.Statut), x.TotalTtc }).ToList(), "/documents/commandes");
+    }
+
+    async Task<ResultatOutil> Livraisons(ArgsOutil a)
+    {
+        var depots = await acces.Depots();
+        var bl = db.BonsStock.AsNoTracking().Where(b => b.Type == TypeBonStock.Livraison && (depots == null || depots.Contains(b.DepotId)));
+        if (!string.IsNullOrWhiteSpace(a.Recherche)) { var r = Like(a.Recherche); bl = bl.Where(b => b.Tier != null && b.Tier.RaisonSociale.ToLower().Contains(r)); }
+        var periode = bl.Where(b => b.Date >= a.Du && b.Date <= a.Au && b.Statut != StatutBonStock.Annule && b.Statut != StatutBonStock.Brouillon);
+        var nonFactures = bl.Where(b => b.Statut == StatutBonStock.Valide);
+        var l = await nonFactures.OrderBy(b => b.Date).Take(a.Limite).Select(b => new { b.Numero, C = b.Tier != null ? b.Tier.RaisonSociale : null, b.Date, D = b.Depot!.Libelle, Lignes = b.Lignes.Count }).ToListAsync();
+        return new(T("Bons de livraison"),
+            F($"{await periode.CountAsync()} bon(s) de livraison validé(s) {P(a)} ; {await nonFactures.CountAsync()} bon(s) livré(s) non encore facturé(s) au total."),
+            [T("Bon"), T("Client"), T("Date"), T("Dépôt"), T("Lignes")], l.Select(x => new object?[] { x.Numero, x.C, x.Date, x.D, x.Lignes }).ToList(), "/stock/bons/livraisons");
+    }
+
+    async Task<ResultatOutil> Inventaires(ArgsOutil a)
+    {
+        var dev = await Devise();
+        var depots = await acces.Depots();
+        var q = db.Inventaires.AsNoTracking().Where(i => depots == null || depots.Contains(i.DepotId));
+        var enCours = await q.Where(i => i.Statut == StatutInventaire.EnComptage).OrderBy(i => i.Date)
+            .Select(i => new { i.Numero, i.Libelle, D = i.Depot!.Libelle, i.Date, Lignes = i.Lignes.Count, Comptees = i.Lignes.Count(x => x.QuantiteComptee != null) }).ToListAsync();
+        var valides = await q.Where(i => i.Statut == StatutInventaire.Valide && i.Date >= a.Du && i.Date <= a.Au).OrderByDescending(i => i.Date).Take(a.Limite)
+            .Select(i => new { i.Numero, i.Libelle, D = i.Depot!.Libelle, i.Date, // écart = compté − théorique (Ecart est calculé en C#, non traduisible en SQL)
+                Ecart = i.Lignes.Where(x => x.QuantiteComptee != null).Sum(x => (decimal?)((x.QuantiteComptee!.Value - x.QuantiteTheorique) * x.CoutUnitaire)) ?? 0,
+                Lignes = i.Lignes.Count(x => x.QuantiteComptee != null && x.QuantiteComptee != x.QuantiteTheorique) }).ToListAsync();
+        var lignes = enCours.Take(a.Limite).Select(x => new object?[] { x.Numero, x.Libelle ?? x.D, x.Date, F($"En comptage ({x.Comptees}/{x.Lignes})"), null })
+            .Concat(valides.Select(x => new object?[] { x.Numero, x.Libelle ?? x.D, x.Date, F($"Validé ({x.Lignes} écart(s))"), x.Ecart })).ToList();
+        return new(T("Inventaires"), F($"{enCours.Count} inventaire(s) en comptage ; {valides.Count} validé(s) {P(a)}, écart valorisé {M(valides.Sum(x => x.Ecart))} {dev}."),
+            [T("Inventaire"), T("Libellé"), T("Date"), T("État"), F($"Écart ({dev})")], lignes, "/stock/inventaires");
+    }
+
+    async Task<ResultatOutil> DemandesTransfert(ArgsOutil a)
+    {
+        var depots = await acces.Depots();
+        var q = db.DemandesTransfert.AsNoTracking().Where(d => (d.Statut == StatutDemandeTransfert.Envoyee || d.Statut == StatutDemandeTransfert.Acceptee)
+            && (depots == null || depots.Contains(d.DepotSourceId) || depots.Contains(d.DepotDemandeurId)));
+        var l = await q.OrderBy(d => d.DateSouhaitee ?? d.Date).Take(a.Limite)
+            .Select(d => new { d.Numero, Src = d.DepotSource!.Libelle, Dem = d.DepotDemandeur!.Libelle, d.Date, d.DateSouhaitee, d.Statut, Lignes = d.Lignes.Count }).ToListAsync();
+        var aTraiter = await q.CountAsync(d => d.Statut == StatutDemandeTransfert.Envoyee);
+        return new(T("Demandes de transfert"), F($"{aTraiter} demande(s) de transfert à accepter ou refuser, {await q.CountAsync() - aTraiter} acceptée(s) en attente de transfert."),
+            [T("Demande"), T("Dépôt source"), T("Dépôt demandeur"), T("Date"), T("Souhaitée le"), T("État"), T("Lignes")],
+            l.Select(x => new object?[] { x.Numero, x.Src, x.Dem, x.Date, x.DateSouhaitee, x.Statut == StatutDemandeTransfert.Envoyee ? T("À traiter") : T("Acceptée"), x.Lignes }).ToList(),
+            "/stock/demandes");
+    }
+
+    async Task<ResultatOutil> RetenuesSource(ArgsOutil a)
+    {
+        var dev = await Devise();
+        var q = db.CertificatsRetenue.AsNoTracking().Where(c => !c.Annule && c.Date >= a.Du && c.Date <= a.Au);
+        var total = await q.SumAsync(c => (decimal?)c.MontantRetenue) ?? 0;
+        var nonDeclares = await q.CountAsync(c => c.TejStatut == StatutTej.NonDeclare || c.TejStatut == StatutTej.Rejete);
+        var l = await q.GroupBy(c => c.BeneficiaireNom).Select(g => new { g.Key, Nb = g.Count(), Brut = g.Sum(c => c.MontantBrut), Ret = g.Sum(c => c.MontantRetenue) })
+            .OrderByDescending(x => x.Ret).Take(a.Limite).ToListAsync();
+        return new(T("Retenues à la source"), F($"Retenues à la source {P(a)} : {M(total)} {dev} sur {await q.CountAsync()} certificat(s) ; {nonDeclares} non déclaré(s) ou rejeté(s) sur TEJ."),
+            [T("Bénéficiaire"), T("Certificats"), F($"Brut ({dev})"), F($"Retenue ({dev})")], l.Select(x => new object?[] { x.Key, x.Nb, x.Brut, x.Ret }).ToList(), "/achats/certificats");
+    }
+
+    async Task<ResultatOutil> OrdresPaiement(ArgsOutil a)
+    {
+        var dev = await Devise();
+        var q = db.OrdresPaiement.AsNoTracking().Where(o => o.Statut == StatutOrdrePaiement.APayer);
+        var l = await q.OrderBy(o => o.DateSouhaitee ?? o.Date).Take(a.Limite).Select(o => new { o.Numero, o.Beneficiaire, o.Motif, o.DateSouhaitee, o.Date, o.Mode, o.Montant }).ToListAsync();
+        var payes = db.OrdresPaiement.AsNoTracking().Where(o => o.Statut == StatutOrdrePaiement.Paye && o.PayeLe >= a.Du && o.PayeLe <= a.Au);
+        return new(T("Ordres de paiement"), F($"{await q.CountAsync()} ordre(s) de paiement à payer pour {M(await q.SumAsync(o => (decimal?)o.Montant) ?? 0)} {dev} ; ")
+            + F($"{await payes.CountAsync()} payé(s) {P(a)} pour {M(await payes.SumAsync(o => (decimal?)o.Montant) ?? 0)} {dev}."),
+            [T("Ordre"), T("Bénéficiaire"), T("Motif"), T("Date souhaitée"), T("Mode"), F($"Montant ({dev})")],
+            l.Select(x => new object?[] { x.Numero, x.Beneficiaire, x.Motif, x.DateSouhaitee ?? x.Date, T(x.Mode switch { ModeOrdrePaiement.Especes => "Espèces", ModeOrdrePaiement.Cheque => "Chèque", _ => "Virement" }), x.Montant }).ToList(),
+            "/tresorerie/ordres-paiement");
+    }
+
+    // ───────────── Comptabilité générale ─────────────
+
+    async Task<ResultatOutil> ComptaAValider(ArgsOutil a)
+    {
+        var dev = await Devise();
+        var brouillard = db.Ecritures.AsNoTracking().Where(e => e.Statut == StatutEcriture.Brouillard);
+        var nb = await brouillard.CountAsync();
+        var montant = await brouillard.SumAsync(e => (decimal?)e.TotalDebit) ?? 0;
+        var parJournal = await brouillard.GroupBy(e => e.Journal!.Code).Select(g => new { g.Key, Nb = g.Count(), D = g.Sum(e => e.TotalDebit) }).OrderByDescending(x => x.Nb).ToListAsync();
+        var aCompta = System.Text.Json.JsonSerializer.SerializeToElement(await compta.AComptabiliser(a.Du, a.Au), new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web));
+        var pieces = aCompta.EnumerateObject().Where(x => x.Value.ValueKind == System.Text.Json.JsonValueKind.Number).Sum(x => x.Value.GetInt32());
+        return new(T("Comptabilité : travail en attente"),
+            F($"{pieces} pièce(s) à comptabiliser {P(a)} ; {nb} écriture(s) en brouillard à valider ({M(montant)} {dev})."),
+            [T("Journal"), T("Brouillards"), F($"Montant ({dev})")], parJournal.Select(x => new object?[] { x.Key, x.Nb, x.D }).ToList(), "/comptabilite");
+    }
+
+    async Task<ResultatOutil> BalanceComptable(ArgsOutil a)
+    {
+        var dev = await Devise();
+        var l = await db.LignesEcriture.AsNoTracking().Where(x => db.Ecritures.Any(e => e.Id == x.EcritureId && e.Date >= a.Du && e.Date <= a.Au))
+            .GroupBy(x => x.CompteCode.Substring(0, 1)).Select(g => new { Classe = g.Key, D = g.Sum(x => x.Debit), C = g.Sum(x => x.Credit) }).OrderBy(x => x.Classe).ToListAsync();
+        if (l.Count == 0) return new(T("Balance générale"), F($"Aucune écriture {P(a)}."), [], [], "/comptabilite/balance");
+        var d = l.Sum(x => x.D); var c = l.Sum(x => x.C);
+        return new(T("Balance générale"), F($"Balance {P(a)} (brouillard inclus) : débit {M(d)} {dev}, crédit {M(c)} {dev}") + (d == c ? T(", équilibrée.") : F($", écart {M(d - c)} {dev}.")),
+            [T("Classe"), F($"Débit ({dev})"), F($"Crédit ({dev})"), F($"Solde ({dev})")], l.Select(x => new object?[] { F($"Classe {x.Classe}"), x.D, x.C, x.D - x.C }).ToList(), "/comptabilite/balance");
+    }
+
+    async Task<ResultatOutil> SoldeCompte(ArgsOutil a)
+    {
+        var dev = await Devise();
+        var r = (a.Recherche ?? "").Trim().ToLower().Replace("compte", "").Trim();
+        var code = System.Text.RegularExpressions.Regex.Match(r, @"\d+").Value;
+        if (r.Length == 0) return new(T("Solde d'un compte"), T("Précisez le compte : « solde du compte comptable 411 » ou « grand livre 512 »."), [], [], "/comptabilite/grand-livre");
+        var comptes = db.ComptesComptables.AsNoTracking().Where(x => code.Length > 0 ? x.Code.StartsWith(code) : x.Libelle.ToLower().Contains(r));
+        var l = await db.LignesEcriture.AsNoTracking().Where(x => comptes.Any(c => c.Id == x.CompteId) && db.Ecritures.Any(e => e.Id == x.EcritureId && e.Date >= a.Du && e.Date <= a.Au))
+            .GroupBy(x => x.CompteCode).Select(g => new { Code = g.Key, D = g.Sum(x => x.Debit), C = g.Sum(x => x.Credit), Nb = g.Count() })
+            .OrderBy(x => x.Code).Take(Math.Max(a.Limite, 20)).ToListAsync();
+        var libelles = await comptes.Select(c => new { c.Code, c.Libelle }).ToDictionaryAsync(c => c.Code, c => c.Libelle);
+        var solde = l.Sum(x => x.D - x.C);
+        return new(T("Solde d'un compte"),
+            l.Count == 0 ? F($"Aucun mouvement {P(a)} sur les comptes « {a.Recherche} ».")
+                : F($"Comptes « {(code.Length > 0 ? code : a.Recherche)} » {P(a)} : solde {(solde >= 0 ? T("débiteur") : T("créditeur"))} de {M(Math.Abs(solde))} {dev} ({l.Sum(x => x.Nb)} ligne(s))."),
+            [T("Compte"), T("Libellé"), F($"Débit ({dev})"), F($"Crédit ({dev})"), F($"Solde ({dev})")],
+            l.Select(x => new object?[] { x.Code, libelles.GetValueOrDefault(x.Code), x.D, x.C, x.D - x.C }).ToList(),
+            code.Length > 0 ? $"/comptabilite/grand-livre?compte={code}" : "/comptabilite/grand-livre");
+    }
+
+    async Task<ResultatOutil> ComptesAuxiliaires(ArgsOutil a)
+    {
+        var dev = await Devise();
+        var q = db.LignesEcriture.AsNoTracking().Where(x => x.TierId != null && db.Ecritures.Any(e => e.Id == x.EcritureId && e.Date >= a.Du && e.Date <= a.Au));
+        if (!string.IsNullOrWhiteSpace(a.Recherche)) { var r = Like(a.Recherche); q = q.Where(x => db.Tiers.Any(t => t.Id == x.TierId && t.RaisonSociale.ToLower().Contains(r)) || (x.Auxiliaire ?? "").ToLower().Contains(r)); }
+        var soldes = await q.GroupBy(x => x.TierId).Select(g => new { TierId = g.Key, Aux = g.Max(x => x.Auxiliaire), D = g.Sum(x => x.Debit), C = g.Sum(x => x.Credit) })
+            .Where(x => x.D != x.C).ToListAsync();
+        var noms = await db.Tiers.AsNoTracking().Where(t => soldes.Select(s => s.TierId).Contains(t.Id)).Select(t => new { t.Id, t.RaisonSociale }).ToDictionaryAsync(t => t.Id, t => t.RaisonSociale);
+        var deb = soldes.Where(x => x.D > x.C).Sum(x => x.D - x.C); var cre = soldes.Where(x => x.C > x.D).Sum(x => x.C - x.D);
+        return new(T("Comptes auxiliaires"), F($"{soldes.Count} compte(s) de tiers non soldé(s) {P(a)} : soldes débiteurs {M(deb)} {dev}, soldes créditeurs {M(cre)} {dev}."),
+            [T("Auxiliaire"), T("Tiers"), F($"Débit ({dev})"), F($"Crédit ({dev})"), F($"Solde ({dev})")],
+            soldes.OrderByDescending(x => Math.Abs(x.D - x.C)).Take(a.Limite).Select(x => new object?[] { x.Aux, noms.GetValueOrDefault(x.TierId!.Value), x.D, x.C, x.D - x.C }).ToList(),
+            "/comptabilite/auxiliaires");
+    }
+
+    // ───────────── BTP, référentiels ─────────────
+
+    async Task<ResultatOutil> SituationsBtp(ArgsOutil a)
+    {
+        var dev = await Devise();
+        var depots = await acces.Depots();
+        var q = db.SituationsTravaux.AsNoTracking().Where(s => s.Statut == StatutSituation.Validee
+            && db.Chantiers.Any(c => c.Id == s.ChantierId && (depots == null || depots.Contains(c.DepotId))));
+        var periode = q.Where(s => s.Date >= a.Du && s.Date <= a.Au);
+        var aFacturer = q.Where(s => s.DocumentId == null);
+        var l = await aFacturer.OrderBy(s => s.Date).Take(a.Limite)
+            .Join(db.Chantiers, s => s.ChantierId, c => c.Id, (s, c) => new { c.Numero, c.Libelle, c.ClientNom, S = s.Numero, s.Date, s.NetAPayer }).ToListAsync();
+        return new(T("Situations de travaux"), F($"{await periode.CountAsync()} situation(s) validée(s) {P(a)} pour {M(await periode.SumAsync(s => (decimal?)s.NetAPayer) ?? 0)} {dev} net à payer ; ")
+            + F($"{await aFacturer.CountAsync()} situation(s) à facturer ({M(await aFacturer.SumAsync(s => (decimal?)s.NetAPayer) ?? 0)} {dev})."),
+            [T("Chantier"), T("Client"), T("Situation"), T("Date"), F($"Net à payer ({dev})")],
+            l.Select(x => new object?[] { $"{x.Numero} — {x.Libelle}", x.ClientNom, F($"n° {x.S}"), x.Date, x.NetAPayer }).ToList(), "/btp/chantiers");
+    }
+
+    static readonly string[] MotsStatut = ["bloque", "bloques", "bloquee", "bloquees", "inactif", "inactifs", "inactive", "inactives", "desactive", "desactives", "blocked"];
+    static ArgsOutil SansStatut(ArgsOutil a) => a.Recherche != null && a.Recherche.Split(' ', StringSplitOptions.RemoveEmptyEntries).All(m => MotsStatut.Contains(AssistantRouteur.Normaliser(m).Trim()))
+        ? a with { Recherche = null } : a;
+
+    async Task<ResultatOutil> TiersBloques(ArgsOutil a)
+    {
+        a = SansStatut(a);
+        var q = db.Tiers.AsNoTracking().Where(t => t.Bloque || !t.Actif);
+        if (!string.IsNullOrWhiteSpace(a.Recherche)) { var r = Like(a.Recherche); q = q.Where(t => t.RaisonSociale.ToLower().Contains(r) || t.Code.ToLower().Contains(r)); }
+        var bloques = await q.CountAsync(t => t.Bloque);
+        var l = await q.OrderByDescending(t => t.Bloque).ThenBy(t => t.RaisonSociale).Take(a.Limite)
+            .Select(t => new { t.Code, t.RaisonSociale, t.Bloque, t.EstClient, t.EstFournisseur, t.Ville }).ToListAsync();
+        return new(T("Tiers bloqués et inactifs"), F($"{bloques} tiers bloqué(s) (aucune nouvelle pièce) et {await q.CountAsync() - bloques} inactif(s)."),
+            [T("Code"), T("Tiers"), T("Statut"), T("Rôle"), T("Ville")],
+            l.Select(x => new object?[] { x.Code, x.RaisonSociale, x.Bloque ? T("Bloqué") : T("Inactif"),
+                string.Join(", ", new[] { x.EstClient ? T("client") : null, x.EstFournisseur ? T("fournisseur") : null }.Where(y => y != null)), x.Ville }).ToList(), "/tiers");
+    }
+
+    async Task<ResultatOutil> ArticlesInactifs(ArgsOutil a)
+    {
+        a = SansStatut(a);
+        var q = db.Articles.AsNoTracking().Where(x => !x.Actif && x.ModeleId == null);
+        if (!string.IsNullOrWhiteSpace(a.Recherche)) { var r = Like(a.Recherche); q = q.Where(x => x.Designation.ToLower().Contains(r) || x.Code.ToLower().Contains(r)); }
+        var l = await q.OrderBy(x => x.Code).Take(a.Limite).Select(x => new
+        {
+            x.Code, x.Designation, x.Type, Stock = db.Stocks.Where(s => s.ArticleId == x.Id || db.Articles.Any(v => v.ModeleId == x.Id && v.Id == s.ArticleId)).Sum(s => (decimal?)s.Quantite) ?? 0,
+        }).ToListAsync();
+        var avecStock = await q.CountAsync(x => db.Stocks.Any(s => s.ArticleId == x.Id && s.Quantite != 0));
+        return new(T("Articles inactifs"), F($"{await q.CountAsync()} article(s) ou prestation(s) inactif(s), dont {avecStock} avec du stock restant. Ils se réactivent depuis Articles › onglet Inactifs."),
+            [T("Code"), T("Désignation"), T("Type"), T("Stock")], l.Select(x => new object?[] { x.Code, x.Designation, x.Type == TypeArticle.Prestation ? T("Prestation") : T("Article"), x.Stock }).ToList(),
+            "/articles?actif=false");
     }
 
     // ───────────── Maintenance (GMAO) ─────────────

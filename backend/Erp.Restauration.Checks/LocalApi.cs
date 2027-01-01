@@ -59,6 +59,9 @@ public sealed class LocalApi : IAsyncDisposable
         catch { await api.DisposeAsync(); throw; }
     }
 
+    /// <summary>Fin de la sortie du serveur de test (exceptions), à joindre aux messages d'échec.</summary>
+    public string Sortie(int n = 2000) { var o = process.Output; return o.Length <= n ? o : o[^n..]; }
+
     public ErpDbContext Db() => new(new DbContextOptionsBuilder<ErpDbContext>().UseNpgsql(ConnectionString).Options);
 
     public async Task<HttpClient> Login(string login)

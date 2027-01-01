@@ -242,6 +242,52 @@ public static class AssistantRouteur
              "النتيجة الصافية", "قائمة الدخل"], "annee",
             "Quel est le résultat comptable de l'année ?"),
 
+        // ---- Modules complémentaires : commandes clients, livraisons, inventaires, transferts, retenues, ordres de paiement
+        new("commandes_clients", "commandes-clients", "Commandes clients en cours : à livrer, livrées en partie, livrées à facturer",
+            ["commande client", "commandes client", "commandes clients", "bon de commande client", "bons de commande client", "commandes a livrer", "commandes en cours", "customer orders", "sales orders",
+             "طلبيات العملاء", "طلبات العملاء"], "aucune",
+            "Quelles commandes clients sont à livrer ?", "tiers"),
+        new("livraisons", "livraisons", "Bons de livraison de la période et bons livrés non encore facturés",
+            ["bon de livraison", "bons de livraison", "livraisons", "livraisons non facturees", "bl non factures", "delivery notes", "deliveries", "وصولات التسليم", "وصل تسليم"], "mois",
+            "Quels bons de livraison ne sont pas encore facturés ?", "tiers"),
+        new("inventaires", "inventaires", "Inventaires en comptage et écarts valorisés des inventaires validés",
+            ["inventaires", "inventaire en cours", "ecart d inventaire", "ecarts d inventaire", "ecarts inventaire", "comptage", "stock count", "stocktaking", "physical inventory", "الجرد"], "annee",
+            "Quels inventaires sont en cours ?"),
+        new("demandes_transfert", "demandes-transfert", "Demandes de transfert entre dépôts à accepter ou à transférer",
+            ["demande de transfert", "demandes de transfert", "transfert entre depots", "transferts a traiter", "transfer requests", "stock transfer requests", "طلبات التحويل"], "aucune",
+            "Quelles demandes de transfert sont à traiter ?"),
+        new("retenues_source", "tej", "Retenues à la source de la période : montant retenu, certificats, déclarations TEJ en attente",
+            ["retenue a la source", "retenues a la source", "certificat de retenue", "certificats de retenue", "tej", "withholding tax", "withholding", "الخصم من المورد", "الخصم على المورد", "الاقتطاع من المورد"], "mois",
+            "Total des retenues à la source de ce mois ?"),
+        new("ordres_paiement", "ordres-paiement", "Ordres de paiement à payer (avances, prêts, salaires, demandes) et payés sur la période",
+            ["ordre de paiement", "ordres de paiement", "ordres a payer", "payment orders", "أوامر الدفع", "أمر دفع"], "mois",
+            "Quels ordres de paiement sont à payer ?"),
+        // ---- Comptabilité générale
+        new("compta_a_valider", "comptabilite", "Comptabilité : pièces à comptabiliser et écritures en brouillard à valider",
+            ["a comptabiliser", "pieces a comptabiliser", "ecritures en brouillard", "brouillard", "brouillards", "ecritures a valider", "draft entries", "entries to post", "to post",
+             "القيود المسودة", "قيود للمصادقة", "قيود غير مرحلة"], "annee",
+            "Combien d'écritures sont en brouillard ?"),
+        new("balance_comptable", "comptabilite", "Balance générale par classe de comptes : débit, crédit, solde, équilibre",
+            ["balance comptable", "balance generale", "balance des comptes", "trial balance", "ميزان المراجعة"], "annee",
+            "Balance générale de cette année"),
+        new("solde_compte", "comptabilite", "Solde et mouvements d'un compte comptable (numéro ou libellé), grand livre",
+            ["grand livre", "compte comptable", "solde du compte comptable", "general ledger", "ledger", "دفتر الأستاذ"], "annee",
+            "Solde du compte comptable 512"),
+        new("comptes_auxiliaires", "comptabilite", "Comptes auxiliaires de tiers non soldés : soldes débiteurs et créditeurs",
+            ["comptes auxiliaires", "compte auxiliaire", "balance auxiliaire", "auxiliaires non soldes", "subsidiary accounts", "sub ledger", "subledger", "الحسابات الفرعية", "الحسابات المساعدة"], "annee",
+            "Quels comptes auxiliaires ne sont pas soldés ?"),
+        // ---- BTP et référentiels
+        new("situations_btp", "btp", "Situations de travaux validées sur la période et situations restant à facturer",
+            ["situation de travaux", "situations de travaux", "situations a facturer", "decompte", "decomptes", "progress billing", "progress claims", "مستخلصات", "المستخلصات"], "annee",
+            "Quelles situations de travaux sont à facturer ?"),
+        new("tiers_bloques", "tiers", "Tiers bloqués (aucune nouvelle pièce) et tiers inactifs",
+            ["bloque", "sont bloques", "clients sont inactifs", "fournisseurs sont inactifs", "tiers sont inactifs", "tiers bloque", "tiers bloques", "clients bloques", "fournisseurs bloques", "tiers inactifs", "clients inactifs", "fournisseurs inactifs", "blocked customers", "blocked suppliers", "blocked", "are blocked",
+             "العملاء المحظورون", "الموردون المحظورون"], "aucune",
+            "Quels clients sont bloqués ?"),
+        new("articles_inactifs", "articles", "Articles et prestations inactifs, avec le stock restant",
+            ["inactif", "sont inactifs", "articles sont inactifs", "produits sont inactifs", "articles inactifs", "produits inactifs", "prestations inactives", "articles desactives", "inactive items", "inactive products", "are inactive", "الأصناف غير النشطة", "المنتجات غير النشطة"], "aucune",
+            "Quels articles sont inactifs ?"),
+
         // ---- Conversation : réponses locales, sans données ni IA
         new("salutation", "", "Salutation", ["bonjour", "bonsoir", "salut", "hello", "hi ", "hey ", "salam", "marhaba", "مرحبا", "السلام عليكم", "أهلا", "صباح الخير"], "aucune", "Bonjour"),
         new("merci", "", "Remerciement", ["merci", "thanks", "thank you", "parfait", "شكرا"], "aucune", "Merci"),
@@ -331,7 +377,7 @@ public static class AssistantRouteur
         var g = Regex.Match(question ?? "", "[\"«“']([^\"»”']{2,80})[\"»”']");
         if (g.Success) return g.Groups[1].Value.Trim();
         var n = Normaliser(question ?? "");
-        var m = Regex.Match(n, @" (?:client|fournisseur|article|produit|employe|salarie|chantier|equipement|machine|customer|supplier|item|product|equipment|tiers|stock de|stock du|banque|caisse|vehicule|voiture|immatriculation|immobilisation|vehicle|العميل|المورد|زبون|المعدة|الآلة|السيارة) (.+)$");
+        var m = Regex.Match(n, @" (?:client|fournisseur|article|produit|employe|salarie|chantier|equipement|machine|customer|supplier|item|product|equipment|tiers|stock de|stock du|banque|caisse|vehicule|voiture|immatriculation|immobilisation|vehicle|compte comptable|grand livre|ledger|العميل|المورد|زبون|المعدة|الآلة|السيارة|دفتر الأستاذ) (.+)$");
         if (!m.Success) return null;
         var mots = m.Groups[1].Value.Split(' ', StringSplitOptions.RemoveEmptyEntries)
             .Where(x => !MotsVides.Contains(x) && !MoisFr.Contains(x) && !MoisEn.Contains(x) && !Regex.IsMatch(x, @"^(20\d\d|t[1-4])$")).Take(5).ToList();
@@ -385,6 +431,19 @@ public static class AssistantRouteur
         ["parc_couts"] = ["parc_carburant", "parc_sinistres"],
         ["parc_sinistres"] = ["parc_couts", "parc_echeances"],
         ["parc_reservations"] = ["parc_vehicules"],
+        ["commandes_clients"] = ["livraisons", "devis_ouverts", "stock_alertes"],
+        ["livraisons"] = ["commandes_clients", "factures_liste"],
+        ["inventaires"] = ["valeur_stock", "mouvements_stock"],
+        ["demandes_transfert"] = ["stock_alertes", "mouvements_stock"],
+        ["retenues_source"] = ["paiements_fournisseurs", "dettes_fournisseurs"],
+        ["ordres_paiement"] = ["tresorerie", "etat_caisse"],
+        ["compta_a_valider"] = ["balance_comptable", "resultat_comptable"],
+        ["balance_comptable"] = ["resultat_comptable", "comptes_auxiliaires", "compta_a_valider"],
+        ["solde_compte"] = ["balance_comptable", "comptes_auxiliaires"],
+        ["comptes_auxiliaires"] = ["impayes_clients", "dettes_fournisseurs", "balance_comptable"],
+        ["situations_btp"] = ["btp_chantiers", "impayes_clients"],
+        ["tiers_bloques"] = ["impayes_clients", "liste_clients"],
+        ["articles_inactifs"] = ["liste_articles", "valeur_stock"],
     };
 
     /// <summary>
