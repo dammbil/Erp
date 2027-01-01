@@ -24,6 +24,11 @@ public class ErpDbContext(DbContextOptions<ErpDbContext> options) : DbContext(op
     public DbSet<OuvrageBtp> OuvragesBtp => Set<OuvrageBtp>();
     public DbSet<ComposantOuvrage> ComposantsOuvrage => Set<ComposantOuvrage>();
     public DbSet<PointageChantier> PointagesChantier => Set<PointageChantier>();
+    public DbSet<DependanceTache> DependancesTache => Set<DependanceTache>();
+    public DbSet<ContratSousTraitance> ContratsSousTraitance => Set<ContratSousTraitance>();
+    public DbSet<SituationSousTraitance> SituationsSousTraitance => Set<SituationSousTraitance>();
+    public DbSet<AttachementChantier> AttachementsChantier => Set<AttachementChantier>();
+    public DbSet<LigneMetre> LignesMetre => Set<LigneMetre>();
     public DbSet<GouvernoratReference> GouvernoratsReference => Set<GouvernoratReference>();
     public DbSet<VilleReference> VillesReference => Set<VilleReference>();
     public DbSet<RegimeFiscal> RegimesFiscaux => Set<RegimeFiscal>();
@@ -260,6 +265,34 @@ public class ErpDbContext(DbContextOptions<ErpDbContext> options) : DbContext(op
         {
             e.HasOne<Chantier>().WithMany().HasForeignKey(x => x.ChantierId).OnDelete(DeleteBehavior.Cascade);
             e.HasIndex(x => new { x.ChantierId, x.Date }); e.Property(x => x.Ressource).HasMaxLength(200);
+        });
+        m.Entity<DependanceTache>(e =>
+        {
+            e.HasOne<TacheChantier>().WithMany().HasForeignKey(x => x.PredecesseurId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<TacheChantier>().WithMany().HasForeignKey(x => x.SuccesseurId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(x => new { x.PredecesseurId, x.SuccesseurId }).IsUnique(); e.HasIndex(x => x.ChantierId);
+        });
+        m.Entity<ContratSousTraitance>(e =>
+        {
+            e.HasOne<Chantier>().WithMany().HasForeignKey(x => x.ChantierId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(x => new { x.ChantierId, x.Numero }).IsUnique(); e.Property(x => x.Numero).HasMaxLength(30);
+            e.Property(x => x.Objet).HasMaxLength(500); e.Property(x => x.SousTraitantNom).HasMaxLength(250);
+        });
+        m.Entity<SituationSousTraitance>(e =>
+        {
+            e.HasOne<ContratSousTraitance>().WithMany().HasForeignKey(x => x.ContratId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(x => new { x.ContratId, x.Numero }).IsUnique();
+        });
+        m.Entity<AttachementChantier>(e =>
+        {
+            e.HasOne<Chantier>().WithMany().HasForeignKey(x => x.ChantierId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(x => new { x.ChantierId, x.Numero }).IsUnique(); e.Property(x => x.Objet).HasMaxLength(300);
+            e.HasMany(x => x.Lignes).WithOne().HasForeignKey(l => l.AttachementId).OnDelete(DeleteBehavior.Cascade);
+        });
+        m.Entity<LigneMetre>(e =>
+        {
+            e.HasOne<PosteMarche>().WithMany().HasForeignKey(x => x.PosteId).OnDelete(DeleteBehavior.Restrict);
+            e.Property(x => x.Nombre).HasPrecision(18, 3); e.Property(x => x.Localisation).HasMaxLength(200);
         });
         m.Entity<OrdreServiceChantier>(e =>
         {

@@ -267,6 +267,12 @@ function EditionSituation({ m, edit, setEdit, setErr, recharger }: P & { edit: a
       <Field label="Saisie">
         <select value={mode} onChange={(e) => setMode(e.target.value as any)}><option value="q">Quantités cumulées</option><option value="pct">% cumulé du poste</option></select></Field>
     </div>
+    <div className="actions"><button className="btn" title="Quantités cumulées des attachements validés jusqu'à la date d'arrêté" onClick={async () => {
+      const r = await action(() => api.get<Record<string, number>>(`/btp/chantiers/${m.id}/attachements/cumuls${qs({ au: edit.au })}`), setErr);
+      if (!r) return;
+      if (!Object.keys(r).length) { setErr("Aucun attachement validé à cette date."); return; }
+      setMode("q"); setEdit({ ...edit, q: { ...edit.q, ...Object.fromEntries(Object.entries(r).map(([k, v]) => [k, String(v)])) } });
+    }}>Reprendre les métrés validés</button></div>
     <div className="btp-table-wrap" style={{ maxHeight: 420, overflow: "auto" }}><table className="table">
       <thead><tr><th>N°</th><th>Désignation</th><th className="num">Qté marché</th><th className="num">Précédent</th><th className="num">{mode === "q" ? "Cumul exécuté" : "% cumulé"}</th><th className="num">Montant du mois HT</th></tr></thead>
       <tbody>{m.postes.map((p) => {

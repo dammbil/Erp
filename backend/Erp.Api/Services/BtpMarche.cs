@@ -197,6 +197,8 @@ public partial class BtpService
         Version(version, p.Version);
         if (await db.LignesSituation.AnyAsync(l => l.PosteId == id && db.SituationsTravaux.Any(s => s.Id == l.SituationId && s.Statut != StatutSituation.Annulee)))
             throw new ErreurMetier($"Le poste {p.Numero} figure dans une situation : il ne se supprime plus.");
+        if (await db.LignesMetre.AnyAsync(l => l.PosteId == id))
+            throw new ErreurMetier($"Le poste {p.Numero} a des lignes de métré dans un attachement : retirez-les d'abord.");
         db.LignesSituation.RemoveRange(db.LignesSituation.Where(l => l.PosteId == id));
         db.PostesMarche.Remove(p);
         await RecalculerMarche(c);

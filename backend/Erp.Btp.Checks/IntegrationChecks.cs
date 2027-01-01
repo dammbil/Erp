@@ -147,6 +147,7 @@ internal static class IntegrationChecks
         await FinancialChecks.Run(suite, api, f, prefix);
         await ExecutionChecks.Run(suite, api, f, prefix);
         await EtudeChecks.Run(suite, api, f, prefix);
+        await SousTraitanceChecks.Run(suite, api, f, prefix);
 
         await Check("disabling BTP revokes existing sessions without changing saved work", async () =>
         {

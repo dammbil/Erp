@@ -399,3 +399,108 @@ public class PointageChantier : Entity
     public string? MotifAnnulation { get; set; }
 }
 
+// ───────────── Planning : dépendances entre tâches ─────────────
+
+/// <summary>FD : le successeur commence après la fin du prédécesseur ; DD : ils commencent ensemble ; FF : ils finissent ensemble (décalage en jours).</summary>
+public enum TypeDependance { FinDebut, DebutDebut, FinFin }
+
+public class DependanceTache : Entity
+{
+    public int ChantierId { get; set; }
+    public int PredecesseurId { get; set; }
+    public int SuccesseurId { get; set; }
+    public TypeDependance Type { get; set; }
+    /// <summary>Décalage (jours calendaires) : positif = délai d'attente (séchage…), négatif = chevauchement.</summary>
+    public int DecalageJours { get; set; }
+}
+
+// ───────────── Sous-traitance ─────────────
+
+public enum StatutContratSousTraitance { Brouillon, Actif, Solde, Resilie }
+
+/// <summary>Contrat de sous-traitance d'un lot ou d'une partie des travaux (agrément du maître d'ouvrage, paiement direct éventuel).</summary>
+public class ContratSousTraitance : Entity
+{
+    public int ChantierId { get; set; }
+    public string Numero { get; set; } = "";
+    public int SousTraitantId { get; set; }
+    public string SousTraitantNom { get; set; } = "";
+    public int? LotId { get; set; }
+    public string Objet { get; set; } = "";
+    public decimal MontantHt { get; set; }
+    public decimal RetenueGarantiePct { get; set; }
+    public DateOnly DateSignature { get; set; }
+    /// <summary>Date d'agrément du sous-traitant et de ses conditions de paiement par le maître d'ouvrage.</summary>
+    public DateOnly? AgreeLe { get; set; }
+    /// <summary>Le maître d'ouvrage paie directement le sous-traitant (le décompte reste suivi ici).</summary>
+    public bool PaiementDirect { get; set; }
+    public StatutContratSousTraitance Statut { get; set; }
+    public string? Notes { get; set; }
+    public string? MotifResiliation { get; set; }
+    public int Version { get; set; } = 1;
+    public DateTime CreeLe { get; set; } = DateTime.UtcNow;
+    public string? CreePar { get; set; }
+    public DateTime ModifieLe { get; set; } = DateTime.UtcNow;
+    public string? ModifiePar { get; set; }
+}
+
+/// <summary>Situation (décompte) du sous-traitant : avancement cumulé ; la validation crée la dépense de sous-traitance du chantier.</summary>
+public class SituationSousTraitance : Entity
+{
+    public int ContratId { get; set; }
+    public int Numero { get; set; }
+    public DateOnly Date { get; set; }
+    public decimal AvancementCumulePct { get; set; }
+    public decimal MontantCumuleHt { get; set; }
+    public decimal MontantPeriodeHt { get; set; }
+    public decimal RetenueGarantieHt { get; set; }
+    public decimal NetHt { get; set; }
+    public string? Reference { get; set; }
+    public StatutCoutChantier Statut { get; set; }
+    public int? DepenseId { get; set; }
+    public int Version { get; set; } = 1;
+    public DateTime CreeLe { get; set; } = DateTime.UtcNow;
+    public string? CreePar { get; set; }
+    public DateTime? ValideeLe { get; set; }
+    public string? ValideePar { get; set; }
+    public string? MotifAnnulation { get; set; }
+}
+
+// ───────────── Attachements et métrés ─────────────
+
+public enum StatutAttachement { Brouillon, Valide, Annule }
+
+/// <summary>Attachement (constat contradictoire des travaux exécutés) : lignes de métré par poste du bordereau ; validé, il alimente les situations.</summary>
+public class AttachementChantier : Entity
+{
+    public int ChantierId { get; set; }
+    public int Numero { get; set; }
+    public DateOnly Date { get; set; }
+    public string Objet { get; set; } = "";
+    /// <summary>Représentant du maître d'œuvre / maître d'ouvrage ayant signé l'attachement contradictoire.</summary>
+    public string? SignePar { get; set; }
+    public StatutAttachement Statut { get; set; }
+    public string? Notes { get; set; }
+    public string? MotifAnnulation { get; set; }
+    public int Version { get; set; } = 1;
+    public DateTime CreeLe { get; set; } = DateTime.UtcNow;
+    public string? CreePar { get; set; }
+    public DateTime? ValideLe { get; set; }
+    public string? ValidePar { get; set; }
+    public List<LigneMetre> Lignes { get; set; } = new();
+}
+
+/// <summary>Ligne de métré : quantité = nombre × longueur × largeur × hauteur (dimensions vides ignorées) ; un nombre négatif déduit (ouvertures…).</summary>
+public class LigneMetre : Entity
+{
+    public int AttachementId { get; set; }
+    public int PosteId { get; set; }
+    public int Ordre { get; set; }
+    public string? Localisation { get; set; }
+    public decimal Nombre { get; set; } = 1;
+    public decimal? Longueur { get; set; }
+    public decimal? Largeur { get; set; }
+    public decimal? Hauteur { get; set; }
+    public decimal Quantite { get; set; }
+}
+

@@ -1079,5 +1079,35 @@ Eq(75m, StockCalculs.NouveauCmup(1, 100, 2, 62.5m), "CMUP exact : 1 × 100 + 2 �
     Eq(11000m, t.CoutTerminaisonHt, "BTP budget : coût à terminaison");
     Eq(-1000m, t.EcartHt, "BTP budget : dépassement prévisible");
 }
+// BTP : chemin critique et sous-traitance
+{
+    var j0 = new DateOnly(2026, 3, 2);
+    // A (5 j) → B (3 j, FD +2) ; A → C (2 j, FD) ; B, C → D (2 j) : chemin critique A-B-D, C a de la marge
+    var taches = new List<TacheOrdo> { new(1, j0, j0.AddDays(4)), new(2, j0, j0.AddDays(2)), new(3, j0, j0.AddDays(1)), new(4, j0, j0.AddDays(1)) };
+    var liens = new List<LienOrdo> { new(1, 2, TypeDependance.FinDebut, 2), new(1, 3, TypeDependance.FinDebut, 0), new(2, 4, TypeDependance.FinDebut, 0), new(3, 4, TypeDependance.FinDebut, 0) };
+    var o = BtpCalculs.CheminCritique(taches, liens);
+    Eq(j0.AddDays(7), o[2].DebutTot, "BTP planning : B après A + 2 jours de séchage");
+    Eq(j0.AddDays(10), o[4].DebutTot, "BTP planning : D après B");
+    Eq(j0.AddDays(11), o[4].FinTot, "BTP planning : fin du projet");
+    Eq(true, o[1].Critique && o[2].Critique && o[4].Critique, "BTP planning : A, B, D critiques");
+    Eq(3, o[3].MargeJours, "BTP planning : marge de C");
+    Eq(false, o[3].Critique, "BTP planning : C non critique");
+    Eq(true, o[2].Decalee, "BTP planning : B décalée par ses dépendances");
+    var dd = BtpCalculs.CheminCritique([new(1, j0, j0.AddDays(9)), new(2, j0, j0.AddDays(2))], [new(1, 2, TypeDependance.FinFin, 0)]);
+    Eq(j0.AddDays(7), dd[2].DebutTot, "BTP planning : fin-fin");
+    try { BtpCalculs.CheminCritique(taches, [.. liens, new(4, 1, TypeDependance.FinDebut, 0)]); Eq("erreur", "aucune", "BTP planning : boucle refusée"); }
+    catch (ErreurBtp) { Eq(1, 1, "BTP planning : boucle refusée"); }
+
+    var st = BtpCalculs.DecompteSousTraitance(50000, 40, 12500, 10);
+    Eq(20000m, st.CumulHt, "BTP sous-traitance : cumul 40 %");
+    Eq(7500m, st.PeriodeHt, "BTP sous-traitance : période");
+    Eq(750m, st.RetenueHt, "BTP sous-traitance : retenue 10 %");
+    Eq(6750m, st.NetHt, "BTP sous-traitance : net");
+    Eq(10.8m, BtpCalculs.QuantiteMetre(4, 3, 0.3m, 3), "BTP métré : 4 poteaux 3 × 0,30 × 3");
+    Eq(-3.6m, BtpCalculs.QuantiteMetre(-2, 1.2m, null, 1.5m), "BTP métré : déduction de 2 ouvertures");
+    Eq(12m, BtpCalculs.QuantiteMetre(12, null, null, null), "BTP métré : comptage simple");
+    try { BtpCalculs.DecompteSousTraitance(50000, 20, 12500, 10); Eq("erreur", "aucune", "BTP sous-traitance : recul refusé"); }
+    catch (ErreurBtp) { Eq(1, 1, "BTP sous-traitance : recul refusé"); }
+}
 Console.WriteLine(echecs == 0 ? "\nTous les contrôles passent." : $"\n{echecs} échec(s).");
 return echecs == 0 ? 0 : 1;

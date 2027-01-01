@@ -419,6 +419,8 @@ public partial class BtpService(ErpDbContext db, AccesDepots acces, Droits droit
         var d = await db.DepensesChantier.FirstOrDefaultAsync(d => d.Id == id && d.ChantierId == chantierId) ?? throw new ErreurMetier("Dépense introuvable.");
         if (d.Statut == StatutCoutChantier.Annulee) return new { d.Id, d.Version };
         Modifiable(c); Version(s.Version, d.Version);
+        if (await db.SituationsSousTraitance.AnyAsync(x => x.DepenseId == id && x.Statut == StatutCoutChantier.Validee))
+            throw new ErreurMetier("Cette dépense provient d'une situation de sous-traitance : annulez la situation depuis l'onglet Sous-traitance.");
         d.MotifAnnulation = Obligatoire(s.Motif, 1000, "Le motif d'annulation"); d.Statut = StatutCoutChantier.Annulee;
         d.AnnuleeLe = DateTime.UtcNow; d.AnnuleePar = acces.Login; d.Version++;
         Toucher(c); await db.SaveChangesAsync(); await tx.CommitAsync(); return new { d.Id, d.Version };

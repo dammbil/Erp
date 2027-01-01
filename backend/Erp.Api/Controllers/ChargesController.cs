@@ -154,6 +154,7 @@ public class PiecesJointesController(ErpDbContext db, Droits droits) : Controlle
         ["Equipement"] = Modules.Gmao, ["OrdreTravail"] = Modules.Gmao, ["Immobilisation"] = Modules.Immobilisations, ["Vehicule"] = Modules.Parc, ["SinistreVehicule"] = Modules.Parc,
         ["DemandeEmploye"] = Modules.Rh,
         ["Chantier"] = Modules.Btp, ["JournalChantier"] = Modules.Btp, ["ReserveChantier"] = Modules.Btp,
+        ["ContratSousTraitance"] = Modules.Btp, ["AttachementChantier"] = Modules.Btp,
     };
 
     async Task Exiger(string entite, ActionDroit a)

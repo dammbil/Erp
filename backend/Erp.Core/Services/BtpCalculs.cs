@@ -252,4 +252,93 @@ public static class BtpCalculs
         var retenue = Montant.A3(Math.Max(0, ttc) * retenuePct / 100);
         return new DecompteSituation(lignes, cumulHt, precedentHt, travaux, remb, Montant.A3(penalitesHt), net, tva, ttc, retenue, Montant.A3(ttc - retenue));
     }
+
+    // ───────────── Planning : chemin critique ─────────────
+
+    /// <summary>
+    /// Méthode du chemin critique (jours calendaires, dates inclusives). Une tâche sans prédécesseur garde son début prévu ;
+    /// sinon elle commence au plus tôt à sa date prévue et après les contraintes de ses prédécesseurs. Marge totale = début au plus tard − au plus tôt ;
+    /// les tâches à marge nulle forment le chemin critique. Lève une erreur si les liens forment une boucle.
+    /// </summary>
+    public static Dictionary<int, OrdonnancementTache> CheminCritique(IEnumerable<TacheOrdo> taches, IEnumerable<LienOrdo> liens)
+    {
+        var t = taches.ToDictionary(x => x.Id);
+        var l = liens.Where(x => t.ContainsKey(x.Predecesseur) && t.ContainsKey(x.Successeur)).ToList();
+        var ordre = OrdreTopologique(t.Keys, l);
+        int Duree(int id) => Math.Max(1, t[id].Fin.DayNumber - t[id].Debut.DayNumber + 1);
+        var es = new Dictionary<int, int>(); var ef = new Dictionary<int, int>();
+        foreach (var id in ordre)
+        {
+            var d = Duree(id); var debut = t[id].Debut.DayNumber;
+            foreach (var x in l.Where(x => x.Successeur == id))
+                debut = Math.Max(debut, x.Type switch
+                {
+                    TypeDependance.FinDebut => ef[x.Predecesseur] + 1 + x.Decalage,
+                    TypeDependance.DebutDebut => es[x.Predecesseur] + x.Decalage,
+                    _ => ef[x.Predecesseur] + x.Decalage - d + 1,
+                });
+            es[id] = debut; ef[id] = debut + d - 1;
+        }
+        var finProjet = ef.Count == 0 ? 0 : ef.Values.Max();
+        var ls = new Dictionary<int, int>(); var lf = new Dictionary<int, int>();
+        foreach (var id in Enumerable.Reverse(ordre))
+        {
+            var d = Duree(id); var fin = finProjet;
+            foreach (var x in l.Where(x => x.Predecesseur == id))
+                fin = Math.Min(fin, x.Type switch
+                {
+                    TypeDependance.FinDebut => ls[x.Successeur] - 1 - x.Decalage,
+                    TypeDependance.DebutDebut => ls[x.Successeur] - x.Decalage + d - 1,
+                    _ => lf[x.Successeur] - x.Decalage,
+                });
+            lf[id] = fin; ls[id] = fin - d + 1;
+        }
+        return ordre.ToDictionary(id => id, id => new OrdonnancementTache(id, DateOnly.FromDayNumber(es[id]), DateOnly.FromDayNumber(ef[id]),
+            DateOnly.FromDayNumber(ls[id]), DateOnly.FromDayNumber(lf[id]), ls[id] - es[id], ls[id] - es[id] <= 0, es[id] > t[id].Debut.DayNumber));
+    }
+
+    /// <summary>Tri topologique (Kahn) ; une boucle de dépendances est refusée.</summary>
+    public static List<int> OrdreTopologique(IEnumerable<int> ids, IReadOnlyCollection<LienOrdo> liens)
+    {
+        var noeuds = ids.OrderBy(x => x).ToList();
+        var entrants = noeuds.ToDictionary(x => x, x => liens.Count(l => l.Successeur == x));
+        var file = new Queue<int>(noeuds.Where(x => entrants[x] == 0)); var r = new List<int>();
+        while (file.Count > 0)
+        {
+            var x = file.Dequeue(); r.Add(x);
+            foreach (var l in liens.Where(l => l.Predecesseur == x)) if (--entrants[l.Successeur] == 0) file.Enqueue(l.Successeur);
+        }
+        if (r.Count != noeuds.Count) throw new ErreurBtp("Les dépendances forment une boucle : une tâche ne peut pas dépendre, même indirectement, d'elle-même.");
+        return r;
+    }
+
+    // ───────────── Métrés ─────────────
+
+    /// <summary>Quantité d'une ligne de métré : nombre × dimensions renseignées, au millième.</summary>
+    public static decimal QuantiteMetre(decimal nombre, decimal? longueur, decimal? largeur, decimal? hauteur)
+    {
+        if (nombre == 0) throw new ErreurBtp("Le nombre d'une ligne de métré ne peut pas être nul.");
+        if (longueur < 0 || largeur < 0 || hauteur < 0) throw new ErreurBtp("Les dimensions sont positives (déduisez avec un nombre négatif).");
+        return Montant.A3(nombre * (longueur ?? 1) * (largeur ?? 1) * (hauteur ?? 1));
+    }
+
+    // ───────────── Sous-traitance ─────────────
+
+    /// <summary>Décompte d'une situation de sous-traitance : cumul = marché × avancement, période = cumul − cumul précédent, retenue de garantie sur la période.</summary>
+    public static DecompteSousTraitance DecompteSousTraitance(decimal montantContratHt, decimal avancementCumulePct, decimal cumulPrecedentHt, decimal retenuePct)
+    {
+        if (avancementCumulePct < 0 || avancementCumulePct > 100) throw new ErreurBtp("L'avancement cumulé est compris entre 0 et 100 %.");
+        if (retenuePct < 0 || retenuePct > 10) throw new ErreurBtp("La retenue de garantie est comprise entre 0 et 10 %.");
+        var cumul = Montant.A3(montantContratHt * avancementCumulePct / 100);
+        var periode = Montant.A3(cumul - cumulPrecedentHt);
+        if (periode <= 0) throw new ErreurBtp("L'avancement cumulé doit dépasser celui de la situation précédente.");
+        var retenue = Montant.A3(periode * retenuePct / 100);
+        return new(cumul, periode, retenue, Montant.A3(periode - retenue));
+    }
 }
+
+public record TacheOrdo(int Id, DateOnly Debut, DateOnly Fin);
+public record LienOrdo(int Predecesseur, int Successeur, TypeDependance Type, int Decalage);
+/// <summary>Dates au plus tôt / au plus tard, marge totale, tâche critique ; Decalee : les dépendances repoussent la tâche au-delà de son début prévu.</summary>
+public record OrdonnancementTache(int Id, DateOnly DebutTot, DateOnly FinTot, DateOnly DebutTard, DateOnly FinTard, int MargeJours, bool Critique, bool Decalee);
+public record DecompteSousTraitance(decimal CumulHt, decimal PeriodeHt, decimal RetenueHt, decimal NetHt);
