@@ -39,7 +39,7 @@ public static class AssistantModulesChecks
                 await suite.Check($"Assistant / « {question} »", async () =>
                 {
                     var r = await ApiResponse.Send(api.Admin, HttpMethod.Post, "/assistant/question", new { question, langue = "fr" });
-                    CheckSuite.True(r.Ok, $"{(int)r.Status} {r.Raw}");
+                    CheckSuite.True(r.Ok, $"{(int)r.Status} {r.Raw}\n{api.Sortie()}");
                     var rep = r.Body.GetProperty("reponse");
                     CheckSuite.True(rep.GetProperty("outil").GetString() == outil, $"outil {rep.GetProperty("outil")} au lieu de {outil} : {rep.GetProperty("reponse")}");
                     CheckSuite.True(!string.IsNullOrWhiteSpace(rep.GetProperty("reponse").GetString()), "réponse vide");

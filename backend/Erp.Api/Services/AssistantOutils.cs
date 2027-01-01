@@ -1030,7 +1030,9 @@ public class AssistantOutils(ErpDbContext db, AccesDepots acces, Droits droits, 
         var enCours = await q.Where(i => i.Statut == StatutInventaire.EnComptage).OrderBy(i => i.Date)
             .Select(i => new { i.Numero, i.Libelle, D = i.Depot!.Libelle, i.Date, Lignes = i.Lignes.Count, Comptees = i.Lignes.Count(x => x.QuantiteComptee != null) }).ToListAsync();
         var valides = await q.Where(i => i.Statut == StatutInventaire.Valide && i.Date >= a.Du && i.Date <= a.Au).OrderByDescending(i => i.Date).Take(a.Limite)
-            .Select(i => new { i.Numero, i.Libelle, D = i.Depot!.Libelle, i.Date, Ecart = i.Lignes.Sum(x => (decimal?)(x.Ecart * x.CoutUnitaire)) ?? 0, Lignes = i.Lignes.Count(x => x.Ecart != 0) }).ToListAsync();
+            .Select(i => new { i.Numero, i.Libelle, D = i.Depot!.Libelle, i.Date, // écart = compté − théorique (Ecart est calculé en C#, non traduisible en SQL)
+                Ecart = i.Lignes.Where(x => x.QuantiteComptee != null).Sum(x => (decimal?)((x.QuantiteComptee!.Value - x.QuantiteTheorique) * x.CoutUnitaire)) ?? 0,
+                Lignes = i.Lignes.Count(x => x.QuantiteComptee != null && x.QuantiteComptee != x.QuantiteTheorique) }).ToListAsync();
         var lignes = enCours.Take(a.Limite).Select(x => new object?[] { x.Numero, x.Libelle ?? x.D, x.Date, F($"En comptage ({x.Comptees}/{x.Lignes})"), null })
             .Concat(valides.Select(x => new object?[] { x.Numero, x.Libelle ?? x.D, x.Date, F($"Validé ({x.Lignes} écart(s))"), x.Ecart })).ToList();
         return new(T("Inventaires"), F($"{enCours.Count} inventaire(s) en comptage ; {valides.Count} validé(s) {P(a)}, écart valorisé {M(valides.Sum(x => x.Ecart))} {dev}."),
