@@ -728,7 +728,7 @@ Administration › Migration. Toutes les reprises sont **en lecture seule** sur 
 | Source | Contenu repris |
 |---|---|
 | **Fichiers Excel** | Modèle `.xlsx` (une feuille par type et une notice) : tiers, dépôts, familles, articles, stocks par lot, factures et règlements, factures fournisseurs, plan comptable, employés ; analyse avant import, mise à jour de l'existant en option |
-| **Dolibarr** (v14 à v20, API REST) | Tiers, contacts, RIB, produits et services, entrepôts, stocks par lot et n° de série, factures, avoirs, paiements |
+| **Dolibarr** (v14 à v20, API REST) | Tiers, contacts, RIB, produits et services, entrepôts, stocks par lot et n° de série, factures et avoirs clients et fournisseurs, paiements |
 | **Odoo** (v13 à v18, JSON-RPC) | Partenaires, entrepôts, articles et variantes, stocks, factures, avoirs, paiements rapprochés |
 | **Sage 100** (SQL Server) | Tiers, RIB, contacts, dépôts, articles, stocks, lots / séries, factures, avoirs, règlements |
 | **ASM** (SQL Server) | Clients, fournisseurs, stations → dépôts, familles, articles, stocks, factures clients et fournisseurs, tickets de caisse (voir `migration/asm/`) |

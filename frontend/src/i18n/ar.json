@@ -8468,5 +8468,11 @@
   "Avenant n° {0} — {1}": "الملحق رقم {0} — {1}",
   "Avancement {0}": "التقدم {0}",
   "{0} du marché": "{0} من الصفقة",
-  "N° de prix": "رقم السعر"
+  "N° de prix": "رقم السعر",
+  "· factures fournisseurs :": "· فواتير المزودين:",
+  "(clients et fournisseurs)": "(الحرفاء والمزودون)",
+  "droit de lecture manquant": "صلاحية القراءة مفقودة",
+  "Dans Dolibarr : activez le module « API REST » (Accueil › Configuration › Modules), puis générez la clé API d'un utilisateur ayant le droit de lire les tiers, produits, entrepôts et stocks, factures et paiements, et factures fournisseurs si vous les reprenez (fiche utilisateur › onglet Clé API).": "في Dolibarr: فعّل وحدة « API REST » (الرئيسية › الإعدادات › الوحدات)، ثم أنشئ مفتاح API لمستخدم له صلاحية قراءة الأطراف والمنتجات والمخازن والمخزون والفواتير والدفعات، وفواتير المزودين إن كنت تستوردها (بطاقة المستخدم › تبويب مفتاح API).",
+  "Factures fournisseurs : réf. Dolibarr (ex. SI2401-0007) conservée comme numéro, réf. du fournisseur, dates, échéance, lignes, remises, TVA, timbre et totaux tels quels ; avoirs reliés à leur facture ; payées, partiellement payées (somme des paiements Dolibarr) et abandonnées. Sans mouvement de stock ni modification des coûts ; les brouillons ne sont pas repris.": "فواتير المزودين: يُحتفظ بمرجع Dolibarr (مثال SI2401-0007) كرقم، ومرجع المزود، والتواريخ، وأجل الخلاص، والأسطر، والتخفيضات، والأداء على القيمة المضافة، والطابع الجبائي والمجاميع كما هي؛ تُربط الفواتير التعديلية بفواتيرها؛ المدفوعة والمدفوعة جزئياً (مجموع دفعات Dolibarr) والملغاة. دون حركة مخزون ولا تغيير للكلفة؛ لا تُستورد المسودات.",
+  "Non repris : lots sans détail dans Dolibarr ou sans date limite obligatoire (signalés dans le journal), catégories, commandes et propositions commerciales, brouillons de factures fournisseurs.": "لا يُستورد: الدفعات دون تفاصيل في Dolibarr أو دون تاريخ صلاحية إلزامي (مذكورة في السجل)، والأصناف، والطلبيات والعروض التجارية، ومسودات فواتير المزودين."
 }

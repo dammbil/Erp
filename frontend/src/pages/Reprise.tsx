@@ -194,7 +194,7 @@ function RepriseExterne({ source }: { source: "odoo" | "sage" | "asm" }) {
 function RepriseDolibarr() {
   const l = useListes();
   const [p, setP] = useState<any>({ url: "", cle: "", tiers: true, articles: true, depots: true, stocks: false, factures: true, paiements: true,
-    depotId: null, facturesDepuis: null, mettreAJour: false });
+    facturesFournisseurs: false, depotId: null, facturesDepuis: null, mettreAJour: false });
   const [test, setTest] = useState<any>(null);
   const [err, setErr] = useState<string | null>(null);
   const etat = useEtatReprise();
@@ -214,7 +214,7 @@ function RepriseDolibarr() {
     <>
       <Info>
         La reprise lit Dolibarr par son API REST, en lecture seule : aucune écriture dans Dolibarr et aucune modification de schéma, ni dans Dolibarr ni dans l'ERP.
-        Dans Dolibarr : activez le module « API REST » (Accueil › Configuration › Modules), puis générez la clé API d'un utilisateur ayant le droit de lire les tiers, produits, entrepôts et stocks, factures et paiements (fiche utilisateur › onglet Clé API).
+        Dans Dolibarr : activez le module « API REST » (Accueil › Configuration › Modules), puis générez la clé API d'un utilisateur ayant le droit de lire les tiers, produits, entrepôts et stocks, factures et paiements, et factures fournisseurs si vous les reprenez (fiche utilisateur › onglet Clé API).
       </Info>
       <Erreur msg={err} />
       <div className="carte form-grille">
@@ -222,7 +222,7 @@ function RepriseDolibarr() {
         <Field label="Clé API *" large aide="Non enregistrée : utilisée seulement pendant la reprise"><input type="password" autoComplete="off" {...b.text("cle")} /></Field>
         <div className="field large">
           <button className="btn" disabled={!p.url || !p.cle} onClick={tester}>Tester la connexion</button>
-          {test && <span className="aide"> Dolibarr {test.version ?? "?"} · tiers : {test.tiers} · produits : {test.produits} · factures : {test.factures} · entrepôts : {test.entrepots}</span>}
+          {test && <span className="aide"> Dolibarr {test.version ?? "?"} · tiers : {test.tiers} · produits : {test.produits} · factures : {test.factures} · entrepôts : {test.entrepots} · factures fournisseurs : {test.facturesFournisseurs}</span>}
         </div>
         <div className="field large checks" style={{ flexDirection: "column", alignItems: "flex-start", gap: 6 }}>
           <span>Données à reprendre</span>
@@ -231,11 +231,12 @@ function RepriseDolibarr() {
           <label><input {...b.check("depots")} /> Entrepôts (dépôts)</label>
           <label><input {...b.check("stocks")} /> Stocks par dépôt, lots et n° de série</label>
           <label><input {...b.check("factures")} /> Factures et avoirs clients</label>
-          <label><input {...b.check("paiements")} disabled={!p.factures} /> Paiements des factures</label>
+          <label><input {...b.check("facturesFournisseurs")} /> Factures et avoirs fournisseurs</label>
+          <label><input {...b.check("paiements")} disabled={!p.factures && !p.facturesFournisseurs} /> Paiements des factures{p.facturesFournisseurs ? " (clients et fournisseurs)" : ""}</label>
           <label><input {...b.check("mettreAJour")} /> Mettre à jour les tiers et articles déjà présents</label>
         </div>
         {p.stocks && <Field label="Dépôt de repli" aide="Pour un stock dont l'entrepôt n'est pas repris"><select {...b.select("depotId")}><Options items={l?.depots} vide="(dépôt par défaut)" /></select></Field>}
-        {p.factures && <Field label="Factures à partir du" aide="Vide = toutes"><input type="date" value={p.facturesDepuis ?? ""} onChange={(e) => setP({ ...p, facturesDepuis: e.target.value || null })} /></Field>}
+        {(p.factures || p.facturesFournisseurs) && <Field label="Factures à partir du" aide="Vide = toutes"><input type="date" value={p.facturesDepuis ?? ""} onChange={(e) => setP({ ...p, facturesDepuis: e.target.value || null })} /></Field>}
       </div>
       <div className="actions">
         <span style={{ flex: 1 }} />
@@ -252,9 +253,10 @@ function RepriseDolibarr() {
           <li>Articles : référence = code, libellé, prix de vente, prix minimum, TVA (taux créé s'il manque), code-barres, PMP, seuils, suivi par lot / n° de série.</li>
           <li>Factures : numéros, dates, échéances, lignes, remises, TVA, timbre fiscal et totaux repris tels quels (pas de renumérotation) ; avoirs reliés à leur facture ; brouillons, factures payées et abandonnées.</li>
           <li>Paiements : un règlement par paiement Dolibarr (numéro DOL-…), imputé sur ses factures ; une facture classée payée sans paiement est soldée.</li>
+          <li>Factures fournisseurs : réf. Dolibarr (ex. SI2401-0007) conservée comme numéro, réf. du fournisseur, dates, échéance, lignes, remises, TVA, timbre et totaux tels quels ; avoirs reliés à leur facture ; payées, partiellement payées (somme des paiements Dolibarr) et abandonnées. Sans mouvement de stock ni modification des coûts ; les brouillons ne sont pas repris.</li>
           <li>Entrepôts : réf. = libellé, code tiré de la réf. (ex. « Entrepôt principal » → ENTREPOT-PRINCIPAL), adresse ; un dépôt de même code ou de même libellé est réutilisé.</li>
           <li>Stocks : quantité réelle par entrepôt, par lot (avec date limite) et par n° de série quand Dolibarr les fournit ; un bon de correction validé par dépôt ramène l'ERP aux quantités Dolibarr (écart en plus ou en moins), donc une nouvelle reprise ne double pas le stock.</li>
-          <li>Non repris : lots sans détail dans Dolibarr ou sans date limite obligatoire (signalés dans le journal), catégories, factures fournisseurs, commandes et propositions commerciales.</li>
+          <li>Non repris : lots sans détail dans Dolibarr ou sans date limite obligatoire (signalés dans le journal), catégories, commandes et propositions commerciales, brouillons de factures fournisseurs.</li>
         </ul>
       </div>
     </>
