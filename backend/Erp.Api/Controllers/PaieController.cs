@@ -11,9 +11,10 @@ public record CalculPaie(int Annee, int Mois, List<int>? EmployeIds);
 public record ValidationPaie(int Annee, int Mois, List<int>? Ids);
 public record PaiementPaie(List<int> Ids, DateOnly Date, bool Paye = true);
 public record SimulationPaie(string? Sens, decimal Brut, decimal Net, bool ChefDeFamille, int Enfants, int Etudiants, int Handicapes, int Parents, string? TypeContrat,
-    decimal Primes, decimal PrimesNonSoumises, decimal PrimeExceptionnelle, decimal Retenues, decimal? TauxAccidentTravail, int HeuresHebdomadaires = 48);
+    decimal Primes, decimal PrimesNonSoumises, decimal PrimeExceptionnelle, decimal Retenues, decimal? TauxAccidentTravail, int HeuresHebdomadaires = 48,
+    decimal ExonerationsSupplementaires = 0);
 
-/// <summary>Paie tunisienne : paramètres, rubriques, éléments fixes et variables, prêts, bulletins, clôture, états et déclarations.</summary>
+/// <summary>Paie (Jordanie ou Tunisie selon les paramètres) : paramètres, rubriques, éléments fixes et variables, prêts, bulletins, clôture, états et déclarations.</summary>
 [ApiController]
 [Route("api/rh/paie")]
 [Module(Modules.RhPaie)]
@@ -29,7 +30,7 @@ public class PaieController(ErpDbContext db, PaieService paie, RhService rh) : C
     public async Task<ParametresPaie> EnregistrerParametres(ParametresPaie s)
     {
         var bareme = PaieTunisie.Bareme(s.BaremeIrpp);
-        if (bareme.Count < 2 || bareme.Any(t => t.Taux is < 0 or > 100)) throw new ErreurMetier("Barème IRPP invalide : « seuil:taux » séparés par « ; », ex. 0:0;5000:15;10000:25.");
+        if (bareme.Count < 2 || bareme.Any(t => t.Taux is < 0 or > 100)) throw new ErreurMetier("Barème de l'impôt invalide : « seuil:taux » séparés par « ; », ex. 0:5;5000:10;10000:15.");
         if (s.JoursMois <= 0) throw new ErreurMetier("Jours ouvrables du mois invalides.");
         s.BaremeIrpp = string.Join(";", bareme.Select(t => $"{t.Seuil.ToString(System.Globalization.CultureInfo.InvariantCulture)}:{t.Taux.ToString(System.Globalization.CultureInfo.InvariantCulture)}"));
         var p = await db.ParametresPaie.FirstOrDefaultAsync();
@@ -48,7 +49,8 @@ public class PaieController(ErpDbContext db, PaieService paie, RhService rh) : C
             .Concat(Enumerable.Range(0, Math.Clamp(s.Etudiants, 0, 30)).Select(_ => new EnfantCalcul(true)))
             .Concat(Enumerable.Range(0, Math.Clamp(s.Handicapes, 0, 30)).Select(_ => new EnfantCalcul(false, true))).ToList();
         var rhp = await rh.Parametres();
-        var situation = new SituationPaie(s.ChefDeFamille, enfants, Math.Clamp(s.Parents, 0, 4), s.TypeContrat, s.TauxAccidentTravail ?? rhp.TauxAccidentTravail);
+        var situation = new SituationPaie(s.ChefDeFamille, enfants, Math.Clamp(s.Parents, 0, 4), s.TypeContrat, s.TauxAccidentTravail ?? rhp.TauxAccidentTravail,
+            ExonerationsSupplementaires: s.ExonerationsSupplementaires);
         List<ElementCalcul> autres = [];
         if (s.Primes != 0) autres.Add(new("PR", "Primes et indemnités soumises", TypeRubrique.Gain, s.Primes, true, true));
         if (s.PrimeExceptionnelle != 0) autres.Add(new("EXC", "Prime exceptionnelle", TypeRubrique.Gain, s.PrimeExceptionnelle, true, true, Exceptionnelle: true));
@@ -59,19 +61,19 @@ public class PaieController(ErpDbContext db, PaieService paie, RhService rh) : C
         {
             if (s.Net <= 0) throw new ErreurMetier("Indiquez le net à payer souhaité.");
             if (s.Net > 10_000_000) throw new ErreurMetier("Net trop élevé.");
-            (@base, r) = PaieTunisie.BrutPourNet(p, situation, s.Net, autres);
+            (@base, r) = MoteurPaie.BrutPourNet(p, situation, s.Net, autres);
         }
         else
         {
             @base = s.Brut;
-            r = PaieTunisie.Calculer(p, situation, [new("SB", "Salaire de base", TypeRubrique.Gain, s.Brut, true, true), .. autres]);
+            r = MoteurPaie.Calculer(p, situation, [new("SB", "Salaire de base", TypeRubrique.Gain, s.Brut, true, true), .. autres]);
         }
         var smig = s.HeuresHebdomadaires < 48 ? p.SmigMensuel40 : p.SmigMensuel48;
         var stage = s.TypeContrat is "Sivp" or "Stage" or "Apprentissage";
         return new
         {
             SalaireBase = @base, Resultat = r, Smig = smig,
-            Alerte = !stage && @base < smig ? $"Salaire de base inférieur au SMIG ({smig:0.000} pour un régime de {s.HeuresHebdomadaires} h)." : null,
+            Alerte = !stage && @base < smig ? (MoteurPaie.Jordanie(p) ? $"Salaire de base inférieur au salaire minimum ({smig:0.000} JOD)." : $"Salaire de base inférieur au SMIG ({smig:0.000} pour un régime de {s.HeuresHebdomadaires} h).") : null,
             TauxPrelevement = r.Brut > 0 ? Math.Round((r.CnssSalarie + r.Irpp + r.Css) / r.Brut * 100, 2) : 0,
         };
     }

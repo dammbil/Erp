@@ -78,7 +78,7 @@ export function erreurMatriculeTn(mf: string | null | undefined): string | null 
 }
 
 /** Édition : TN (le serveur contrôle le matricule tunisien pour tout tiers) ou JO (contrôle selon le pays du tiers). */
-export const EDITION: "TN" | "JO" = "TN";
+export const EDITION: "TN" | "JO" = "JO";
 
 /** Identifiant fiscal : matricule tunisien, TIN jordanien (6 à 15 chiffres) ; libre pour les autres pays en édition jordanienne. */
 export function erreurIdentifiantFiscal(v: string | null | undefined, pays: string | null | undefined): string | null {

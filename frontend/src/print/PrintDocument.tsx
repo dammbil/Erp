@@ -7,7 +7,7 @@ import { date, money } from "../format";
 import "./print.css";
 import QrCode from "../components/QrCode";
 
-const TITRES: Record<string, string> = { Devis: "DEVIS", Commande: "BON DE COMMANDE", Facture: "FACTURE", Avoir: "FACTURE D'AVOIR" };
+const TITRES: Record<string, string> = { Devis: "DEVIS — عرض سعر", Commande: "BON DE COMMANDE — أمر شراء", Facture: "FACTURE FISCALE — فاتورة ضريبية", Avoir: "AVOIR — إشعار دائن" };
 
 export default function PrintDocument() {
   const { id } = useParams();
@@ -35,7 +35,7 @@ export default function PrintDocument() {
           <div>{soc.adresse}</div>
           <div>{soc.codePostal} {soc.ville}</div>
           <div>{soc.telephone && `Tél. ${soc.telephone}`} {soc.email}</div>
-          <div>MF : {soc.matriculeFiscal} {soc.registreCommerce && `— RC : ${soc.registreCommerce}`}</div>
+          <div>N° fiscal : {soc.matriculeFiscal}{soc.numeroTaxeVentes && ` — N° taxe sur les ventes : ${soc.numeroTaxeVentes}`}{soc.registreCommerce && ` — RC : ${soc.registreCommerce}`}{soc.numeroEtablissementNational && ` — N° national : ${soc.numeroEtablissementNational}`}</div>
         </div>
         <div className="titre-doc">
           <h1>{TITRES[d.type]}</h1>
@@ -54,12 +54,12 @@ export default function PrintDocument() {
         <div className="lib">Client</div>
         <div className="nom">{d.clientNom ?? `${d.tier.raisonSociale} ${d.tier.prenom ?? ""}`}</div>
         <div>{d.clientAdresse ?? d.tier.adresse}</div>
-        <div>{d.tier.typeIdentifiant === "MatriculeFiscal" ? "MF" : "Identifiant"} : {d.clientIdentifiant ?? d.tier.matriculeFiscal ?? d.tier.identifiant}</div>
+        <div>{d.tier.typeIdentifiant === "MatriculeFiscal" ? "N° fiscal" : d.tier.typeIdentifiant === "Cin" ? "N° national" : "Identifiant"} : {d.clientIdentifiant ?? d.tier.matriculeFiscal ?? d.tier.identifiant}</div>
         <div>Code client : {d.tier.code}</div>
       </section>
       {d.objet && <p className="objet"><b>Objet :</b> {d.objet}</p>}
       <table className="lignes">
-        <thead><tr><th>Code</th><th>Désignation</th><th>Qté</th><th>U.</th><th>PU HT</th><th>Rem.%</th><th>TVA%</th><th>Total HT</th></tr></thead>
+        <thead><tr><th>Code</th><th>Désignation</th><th>Qté</th><th>U.</th><th>PU HT</th><th>Rem.%</th><th>Taxe %</th><th>Total HT</th></tr></thead>
         <tbody>
           {d.lignes.map((l: any) => (
             <tr key={l.id}>
@@ -73,7 +73,7 @@ export default function PrintDocument() {
       <div className="bas">
         <div className="gauche">
           <table className="recap">
-            <thead><tr><th>Taux TVA</th><th>Base HT</th><th>Montant TVA</th></tr></thead>
+            <thead><tr><th>Taux de taxe</th><th>Base HT</th><th>Montant de taxe</th></tr></thead>
             <tbody>{data.recapTva.map((r: any) => <tr key={r.taux}><td>{r.taux} %</td><td className="n">{money(r.base)}</td><td className="n">{money(r.montant)}</td></tr>)}</tbody>
           </table>
           <p className="lettres">{d.type === "Devis" ? "Arrêté le présent devis à la somme de :" : d.type === "Commande" ? "Arrêté le présent bon de commande à la somme de :" : d.type === "Avoir" ? "Arrêté le présent avoir à la somme de :" : "Arrêtée la présente facture à la somme de :"}<br /><b>{langue === "fr" ? data.montantEnLettres : montantEnLettres(d.totalTtc, langue)}</b></p>
@@ -87,7 +87,7 @@ export default function PrintDocument() {
             {d.totalRemiseLignes > 0 && <tr><td>Remises</td><td className="n">- {money(d.totalRemiseLignes)}</td></tr>}
             {d.totalRemiseGlobale > 0 && <tr><td>Remise globale {d.remiseGlobalePct} %</td><td className="n">- {money(d.totalRemiseGlobale)}</td></tr>}
             <tr><td>Total net HT</td><td className="n">{money(d.totalHt)}</td></tr>
-            <tr><td>Total TVA</td><td className="n">{money(d.totalTva)}</td></tr>
+            <tr><td>Taxe sur les ventes</td><td className="n">{money(d.totalTva)}</td></tr>
             {d.montantTimbre > 0 && <tr><td>Timbre fiscal</td><td className="n">{money(d.montantTimbre)}</td></tr>}
             <tr className="ttc"><td>Total TTC ({soc.devise})</td><td className="n">{money(d.totalTtc)}</td></tr>
             {d.type === "Facture" && d.retenuePrevue > 0 && <>
@@ -97,7 +97,11 @@ export default function PrintDocument() {
           </tbody>
         </table>
       </div>
-      {p?.efactureActive && p?.efactureQrImpression && data.efacture?.statut === "Accepte" && data.efacture?.referenceTtn && (
+      {p?.joFotaraActive && p?.efactureQrImpression && data.efacture?.plateforme === "JoFotara" && data.efacture?.statut === "Accepte" && data.efacture?.qrContenu && (
+        <div className="ttn-ref imprime"><QrCode valeur={data.efacture.qrContenu} taille={p.efactureQrTailleMm || 25} unite="mm" />
+          <div>فاتورة إلكترونية — نظام الفوترة الوطني (JoFotara)<br />UUID : <b>{data.efacture.uuid}</b></div></div>
+      )}
+      {p?.efactureActive && p?.efactureQrImpression && data.efacture?.plateforme !== "JoFotara" && data.efacture?.statut === "Accepte" && data.efacture?.referenceTtn && (
         <div className="ttn-ref imprime"><QrCode valeur={data.efacture.qrContenu || data.efacture.referenceTtn} taille={p.efactureQrTailleMm || 25} unite="mm" />
           <div>Facture électronique El Fatoora<br />Référence TTN : <b>{data.efacture.referenceTtn}</b></div></div>
       )}

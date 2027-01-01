@@ -173,9 +173,10 @@ public class TiersController(ErpDbContext db, TierService service) : ControllerB
     public Task<object> Referentiel() => ReferentielAdresses.Saisie(db);
 
     [LectureLibre, HttpGet("verifier-mf")]
-    public object VerifierMf(string mf) => new
+    public object VerifierMf(string mf, string? pays = "JO") => new
     {
-        valide = Validateurs.MatriculeFiscalValide(mf),
-        normalise = Validateurs.NormaliserMatriculeFiscal(mf)
+        valide = Validateurs.IdentifiantFiscalValide(mf, pays),
+        normalise = Validateurs.NormaliserIdentifiantFiscal(mf, pays),
+        erreur = Validateurs.ErreurIdentifiantFiscal(mf, pays)
     };
 }

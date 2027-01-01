@@ -33,7 +33,7 @@ export function TiersList() {
   useEffect(() => setPage(1), [f]);
   const champs: ChampFiltre[] = [
     { type: "texte", cle: "code", label: "Code" },
-    { type: "texte", cle: "q", label: "Recherche", placeholder: "Nom, matricule fiscal, téléphone, e-mail…", large: true },
+    { type: "texte", cle: "q", label: "Recherche", placeholder: "Nom, numéro fiscal, téléphone, e-mail…", large: true },
     { type: "select", cle: "type", label: "Rôle", tous: "Tous les rôles", options: [["client", "Clients"], ["fournisseur", "Fournisseurs"], ["prospect", "Prospects"], ["multi", "Plusieurs rôles"]] },
     { type: "texte", cle: "ville", label: "Ville" },
     { type: "texte", cle: "gouvernorat", label: "Gouvernorat" },
@@ -71,7 +71,7 @@ export function TiersList() {
 
 export const vide = (type: string | null) => ({
   id: 0, code: "", estClient: type !== "fournisseur" && type !== "prospect", estFournisseur: type === "fournisseur",
-  estProspect: type === "prospect", typePersonne: "Morale", raisonSociale: "", typeIdentifiant: "MatriculeFiscal", pays: "TN", soumisTimbre: true, timbreAchat: true,
+  estProspect: type === "prospect", typePersonne: "Morale", raisonSociale: "", typeIdentifiant: "MatriculeFiscal", pays: "JO", soumisTimbre: false, timbreAchat: false,
   soumisRetenue: false, remisePct: 0, plafondEncours: 0, bloque: false, actif: true, contacts: [], comptes: [],
 });
 
@@ -193,7 +193,7 @@ export function TierForm() {
       {ok && <Info>{ok}</Info>}
       {doublons.length > 0 && (
         <div className="alerte avertissement">
-          <b>Ce tiers existe déjà</b> avec le même {t.typeIdentifiant === "MatriculeFiscal" ? "matricule fiscal" : "identifiant"}. Un tiers ne se crée qu'une fois : ajoutez-lui le rôle voulu.
+          <b>Ce tiers existe déjà</b> avec le même {t.typeIdentifiant === "MatriculeFiscal" ? "numéro fiscal" : "identifiant"}. Un tiers ne se crée qu'une fois : ajoutez-lui le rôle voulu.
           {doublons.map((d) => (
             <div key={d.id} style={{ marginTop: 6 }}>
               <Link to={`/tiers/${d.id}`}>{d.code} — {d.nom}</Link> <Roles t={d} />{!d.actif && <small> (inactif)</small>}{" "}
@@ -273,22 +273,26 @@ export function TierForm() {
             </select>
           </Field>
           {t.typeIdentifiant === "MatriculeFiscal" ? (
-            <Field label="Matricule fiscal" erreur={montrer("matriculeFiscal")} aide="7 chiffres + clé / code TVA / catégorie / établissement, ex. 1234567A/A/M/000 (avec ou sans barres)">
-              <input {...b.text("matriculeFiscal")} onBlur={vu("matriculeFiscal")} placeholder="1234567A/A/M/000" maxLength={20} /></Field>
+            t.pays === "TN"
+              ? <Field label="Matricule fiscal" erreur={montrer("matriculeFiscal")} aide="7 chiffres + clé / code TVA / catégorie / établissement, ex. 1234567A/A/M/000">
+                  <input {...b.text("matriculeFiscal")} onBlur={vu("matriculeFiscal")} placeholder="1234567A/A/M/000" maxLength={20} /></Field>
+              : <Field label="Numéro fiscal (TIN)" erreur={montrer("matriculeFiscal")} aide="Numéro de l'ISTD, chiffres seulement — transmis à JoFotara (schéma TN)">
+                  <input {...b.text("matriculeFiscal")} onBlur={vu("matriculeFiscal")} inputMode={t.pays === "JO" ? "numeric" : undefined} maxLength={20} /></Field>
           ) : (
-            <Field label={t.typeIdentifiant === "Cin" ? "N° de CIN" : t.typeIdentifiant === "Passeport" ? "N° de passeport" : t.typeIdentifiant === "CarteSejour" ? "N° de carte de séjour" : "N° d'identifiant"}
-              erreur={montrer("identifiant")} aide={t.typeIdentifiant === "Cin" ? (t.pays === "JO" ? "10 chiffres" : "8 chiffres") : t.typeIdentifiant === "Passeport" ? "6 à 12 lettres ou chiffres" : t.typeIdentifiant === "Autre" ? "Identifiant fiscal étranger, n° de TVA intracommunautaire…" : undefined}>
+            <Field label={t.typeIdentifiant === "Cin" ? (t.pays === "JO" ? "Numéro national (NIN)" : "N° de CIN") : t.typeIdentifiant === "Passeport" ? "N° de passeport" : t.typeIdentifiant === "CarteSejour" ? "N° de carte de séjour" : "N° d'identifiant"}
+              erreur={montrer("identifiant")}
+              aide={t.typeIdentifiant === "Cin" ? (t.pays === "JO" ? "Numéro national jordanien à 10 chiffres (JoFotara : schéma NIN)" : "8 chiffres") : t.typeIdentifiant === "Passeport" ? "6 à 12 lettres ou chiffres — non-Jordanien : JoFotara, schéma PN" : t.typeIdentifiant === "Autre" ? "Identifiant fiscal étranger, n° de TVA…" : "Non-Jordanien : numéro personnel (JoFotara : schéma PN)"}>
               <input {...b.text("identifiant")} onBlur={vu("identifiant")} inputMode={t.typeIdentifiant === "Cin" ? "numeric" : undefined} maxLength={30} /></Field>
           )}
           <Field label="Régime fiscal">
             <select {...b.select("regimeFiscalId")}><Options items={l?.regimesFiscaux} /></select>
           </Field>
           <div className="field checks">
-            <span>Timbre fiscal</span>
+            <span>Timbre fiscal (Tunisie)</span>
             {(t.estClient || t.estProspect) && <label><input {...b.check("soumisTimbre")} /> Ses factures (ventes) portent le timbre</label>}
             {t.estFournisseur && <label><input {...b.check("timbreAchat")} /> Ses factures (achats) comportent le timbre</label>}
           </div>
-          {t.estClient && <div className="field checks"><span>Facture électronique</span><label><input {...b.check("factureElectronique")} /> Destinataire El Fatoora</label></div>}
+          {t.estClient && <div className="field checks"><span>Facture électronique</span><label><input {...b.check("factureElectronique")} /> Ses factures sont déclarées à JoFotara</label></div>}
           <div className="field checks">
             <span>Retenue à la source</span>
             <label><input {...b.check("soumisRetenue")} /> Le client pratique la retenue</label>

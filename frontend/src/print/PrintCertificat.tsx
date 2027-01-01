@@ -25,7 +25,7 @@ export default function PrintCertificat() {
     <div className="certificat">
       {c.annule && <div className="filigrane">ANNULÉ</div>}
       <div className="c-entete">
-        <div><b>{soc.raisonSociale}</b><br />{soc.adresse} {soc.codePostal} {soc.ville}<br />Matricule fiscal : <b>{soc.matriculeFiscal}</b></div>
+        <div><b>{soc.raisonSociale}</b><br />{soc.adresse} {soc.codePostal} {soc.ville}<br />N° fiscal : <b>{soc.matriculeFiscal}</b></div>
         <div className="c-titre">CERTIFICAT DE RETENUE<br />D'IMPÔT À LA SOURCE<small>N° {c.numero} — {lib}</small></div>
       </div>
       <div className="c-bloc">

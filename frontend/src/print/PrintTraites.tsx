@@ -92,7 +92,7 @@ export default function PrintTraites() {
             <span className="t-num">N° {t.numero}</span>
           </div>
           <div className="t-ligne t-haut">
-            <div><span className="t-label">Montant</span><span className="t-val t-montant">{money(t.montant)} DT</span></div>
+            <div><span className="t-label">Montant</span><span className="t-val t-montant">{money(t.montant)} JOD</span></div>
             <div><span className="t-label">Lieu de création</span><span className="t-val">{t.lieuCreation}</span></div>
             <div><span className="t-label">Date de création</span><span className="t-val">{date(t.dateCreation)}</span></div>
             <div><span className="t-label">Échéance</span><span className="t-val">{date(t.dateEcheance)}</span></div>

@@ -63,6 +63,33 @@ public static partial class Validateurs
         return tva == null ? $"{id}{cle}" : $"{id}{cle}/{tva}/{cat}/{etab}";
     }
 
+    // ---------------------------------------------------------------- Identifiant fiscal selon le pays
+    public static bool Tunisie(string? pays) => string.Equals((pays ?? "").Trim(), "TN", StringComparison.OrdinalIgnoreCase);
+    public static bool Jordanie(string? pays) => string.IsNullOrWhiteSpace(pays) || string.Equals(pays.Trim(), "JO", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Numéro fiscal jordanien (TIN de l'ISTD, رقم ضريبي) : chiffres seulement, de 6 à 15 (8 ou 9 en pratique).
+    /// Les séparateurs saisis (espaces, tirets, points, barres) sont retirés.
+    /// </summary>
+    public static string? ErreurNumeroFiscalJo(string? tin)
+    {
+        if (string.IsNullOrWhiteSpace(tin)) return null;
+        var v = Nettoyer(tin);
+        if (!Regex.IsMatch(v, @"^\d+$")) return $"Numéro fiscal « {tin} » invalide : le numéro fiscal jordanien (TIN) ne comporte que des chiffres.";
+        if (v.Length is < 6 or > 15) return $"Numéro fiscal « {tin} » invalide : 6 à 15 chiffres attendus (ici {v.Length}).";
+        return null;
+    }
+
+    /// <summary>Contrôle de l'identifiant fiscal selon le pays du tiers ou de la société (TN matricule, JO TIN, autres pays libres).</summary>
+    public static string? ErreurIdentifiantFiscal(string? valeur, string? pays) =>
+        Tunisie(pays) ? ErreurMatriculeFiscal(valeur) : Jordanie(pays) ? ErreurNumeroFiscalJo(valeur) : null;
+
+    public static bool IdentifiantFiscalValide(string? valeur, string? pays) =>
+        !string.IsNullOrWhiteSpace(valeur) && ErreurIdentifiantFiscal(valeur, pays) == null;
+
+    public static string NormaliserIdentifiantFiscal(string? valeur, string? pays) =>
+        Tunisie(pays) ? NormaliserMatriculeFiscal(valeur) : Jordanie(pays) ? Nettoyer(valeur) : (valeur ?? "").Trim().ToUpperInvariant();
+
     /// <summary>Forme compacte (sans « / ») utilisée dans le XML TEIF.</summary>
     public static string MatriculeCompact(string? mf) => Nettoyer(mf).Replace("/", "");
 

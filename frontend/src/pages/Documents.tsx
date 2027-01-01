@@ -11,6 +11,7 @@ import BarreFiltres, { ChampFiltre, parametres, useFiltres } from "../components
 import ArticlePicker from "../components/ArticlePicker";
 import { ChoixTracabilite } from "./Stock";
 import EfactureFacture from "../components/EfactureFacture";
+import JoFotaraFacture from "../components/JoFotaraFacture";
 import { SLUG_TYPE, STATUTS_DOC, STATUTS_EF, STATUTS_TRAITE, TYPES_DOC, TYPE_SLUG, addDays, date, money, r3, today } from "../format";
 import { EditeurEcheancier, LigneEcheance, TraiteModal, calculerEcheancier } from "./Traites";
 import { Badge, Erreur, Field, Info, Modal, Options, PageHeader, Pagination, action, bind, useListes, useLoad } from "../ui";
@@ -427,6 +428,7 @@ export function DocumentView() {
             </div>
           )}
           {comptable && <EfactureFacture docId={d.id} parametres={l?.parametres} />}
+          {comptable && <JoFotaraFacture docId={d.id} parametres={l?.parametres} />}
         </div>
         <Totaux t={tot} retenue={d.type === "Facture" ? d.retenuePrevue : 0} />
       </div>

@@ -4,7 +4,7 @@ export const money = (v: number | null | undefined, d = 3) =>
 
 export const date = (v?: string | null) => (v ? new Date(v + (v.length === 10 ? "T00:00:00" : "")).toLocaleDateString(locale) : "");
 
-/** Date locale AAAA-MM-JJ (toISOString donnerait la veille en Tunisie, UTC+1, entre minuit et 1 h). */
+/** Date locale AAAA-MM-JJ (toISOString donnerait la veille en Jordanie, UTC+3, entre minuit et 3 h). */
 export const isoLocal = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 export const today = () => isoLocal(new Date());
 
@@ -33,7 +33,7 @@ export const STATUTS_EF: Record<string, string> = {
   Accepte: "Validée TTN", Rejete: "Rejetée par TTN", Erreur: "Erreur d'envoi",
 };
 export const TYPES_ID: Record<string, string> = {
-  MatriculeFiscal: "Matricule fiscal", Cin: "CIN", Passeport: "Passeport", CarteSejour: "Carte de séjour", Autre: "Autre / étranger",
+  MatriculeFiscal: "Numéro fiscal (TIN)", Cin: "Numéro national (NIN)", Passeport: "Passeport", CarteSejour: "Permis de séjour / de travail", Autre: "Autre / étranger",
 };
 
 export function badgeClass(statut: string) {
