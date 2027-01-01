@@ -40,6 +40,7 @@ try
             if (baseline == null) await GeographieChecks.Run(suite, api);
             if (baseline == null) await ComptabilisationChecks.Run(suite, api);
             if (baseline == null) await ArticlesInactifsChecks.Run(suite, api);
+            if (baseline == null) await AssistantModulesChecks.Run(suite, api);
         }
     }
 }

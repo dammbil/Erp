@@ -646,6 +646,12 @@ Voir [docs/BTP.md](docs/BTP.md).
   - **Parc automobile** : état de la flotte et fiche d'un véhicule par son immatriculation (kilométrage, conducteur, échéances,
     consommation), échéances à renouveler (assurances, vignettes, visites, fins de location, permis), carburant et anomalies,
     coût de possession et coût au km, sinistres, réservations à traiter.
+  - **Ventes et stock** : commandes clients en cours (à livrer, livrées à facturer), bons de livraison non facturés, inventaires en
+    comptage et écarts valorisés, demandes de transfert à traiter, articles inactifs et stock restant.
+  - **Trésorerie et fiscalité** : ordres de paiement à payer, retenues à la source de la période et certificats non déclarés sur TEJ.
+  - **Comptabilité générale** : pièces à comptabiliser et brouillards à valider, balance générale par classe, solde et mouvements
+    d'un compte (« solde du compte comptable 512 »), comptes auxiliaires non soldés.
+  - **BTP et référentiel** : situations de travaux à facturer, tiers bloqués et inactifs.
   - Exemples : « Quelle est la valeur nette des immobilisations ? », « fiche du véhicule 215 TU 4587 »,
     « Quelles assurances et vignettes sont à renouveler ? », « Consommation de carburant de ce mois », « تكلفة الأسطول ».
   - Fournisseurs : aucun (local seul), Anthropic, API compatible OpenAI, Ollama ; quotas, budget mensuel et statistiques.

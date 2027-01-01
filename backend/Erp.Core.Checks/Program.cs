@@ -533,6 +533,19 @@ Eq(true, netOk, "TEJ net servi = TTC − RS");
         ("Coût du parc automobile cette année", "parc_couts"), ("coût au km des véhicules", "parc_couts"), ("fleet costs this year", "parc_couts"), ("تكلفة الأسطول", "parc_couts"),
         ("Quels sinistres sont en cours ?", "parc_sinistres"), ("accidents de voiture cette année", "parc_sinistres"), ("insurance claims", "parc_sinistres"), ("حوادث السيارات", "parc_sinistres"),
         ("Quelles demandes de véhicules sont à traiter ?", "parc_reservations"), ("réservations de véhicules", "parc_reservations"), ("vehicle bookings", "parc_reservations"), ("حجوزات السيارات", "parc_reservations"),
+        ("Quelles commandes clients sont à livrer ?", "commandes_clients"), ("commandes clients en cours", "commandes_clients"), ("open sales orders", "commandes_clients"), ("طلبيات العملاء", "commandes_clients"),
+        ("Quels bons de livraison ne sont pas encore facturés ?", "livraisons"), ("livraisons du mois", "livraisons"), ("delivery notes this month", "livraisons"), ("وصولات التسليم", "livraisons"),
+        ("Quels inventaires sont en cours ?", "inventaires"), ("écarts d'inventaire de l'année", "inventaires"), ("stock count", "inventaires"), ("الجرد", "inventaires"),
+        ("Quelles demandes de transfert sont à traiter ?", "demandes_transfert"), ("transfer requests", "demandes_transfert"), ("طلبات التحويل", "demandes_transfert"),
+        ("Total des retenues à la source de ce mois ?", "retenues_source"), ("certificats de retenue non déclarés", "retenues_source"), ("withholding tax this month", "retenues_source"), ("الخصم من المورد", "retenues_source"),
+        ("Quels ordres de paiement sont à payer ?", "ordres_paiement"), ("payment orders", "ordres_paiement"), ("أوامر الدفع", "ordres_paiement"),
+        ("Combien d'écritures sont en brouillard ?", "compta_a_valider"), ("pièces à comptabiliser", "compta_a_valider"), ("draft entries", "compta_a_valider"), ("القيود المسودة", "compta_a_valider"),
+        ("Balance générale de cette année", "balance_comptable"), ("trial balance", "balance_comptable"), ("ميزان المراجعة", "balance_comptable"),
+        ("Solde du compte comptable 512", "solde_compte"), ("grand livre du compte 411", "solde_compte"), ("general ledger 401", "solde_compte"), ("دفتر الأستاذ", "solde_compte"),
+        ("Quels comptes auxiliaires ne sont pas soldés ?", "comptes_auxiliaires"), ("balance auxiliaire", "comptes_auxiliaires"), ("subsidiary accounts", "comptes_auxiliaires"), ("الحسابات الفرعية", "comptes_auxiliaires"),
+        ("Quelles situations de travaux sont à facturer ?", "situations_btp"), ("décomptes du chantier", "situations_btp"), ("progress billing", "situations_btp"), ("المستخلصات", "situations_btp"),
+        ("Quels clients sont bloqués ?", "tiers_bloques"), ("tiers inactifs", "tiers_bloques"), ("blocked customers", "tiers_bloques"), ("Which customers are blocked?", "tiers_bloques"), ("which items are inactive?", "articles_inactifs"), ("العملاء المحظورون", "tiers_bloques"),
+        ("Quels articles sont inactifs ?", "articles_inactifs"), ("produits inactifs", "articles_inactifs"), ("inactive items", "articles_inactifs"), ("الأصناف غير النشطة", "articles_inactifs"),
     })
         Eq(outil, O(q), $"Assistant : « {q} »");
     // Économie de jetons : liste d'outils envoyée à l'IA réduite aux pistes locales, sinon descriptions courtes
@@ -554,6 +567,8 @@ Eq(true, netOk, "TEJ net servi = TTC − RS");
     Eq("dupont", AssistantRouteur.Analyser("compte courant du client Dupont", auj).Recherche, "Assistant : client du compte courant");
     Eq("ciment", AssistantRouteur.Analyser("Quel est le stock de l'article ciment ?", auj).Recherche, "Assistant : article extrait");
     Eq("215 tu 4587", AssistantRouteur.Analyser("fiche du véhicule 215 TU 4587", auj).Recherche, "Assistant : immatriculation extraite");
+    Eq("512", AssistantRouteur.Analyser("Solde du compte comptable 512", auj).Recherche, "Assistant : compte comptable extrait");
+    Eq("411", AssistantRouteur.Analyser("grand livre du compte 411", auj).Recherche, "Assistant : compte du grand livre extrait");
     Eq(null, AssistantRouteur.Analyser("raconte une blague", auj).Outil, "Assistant : question hors ERP non routée");
     Eq(true, AssistantRouteur.Suite(AssistantRouteur.Analyser("et le mois dernier ?", auj)), "Assistant : question de suite (période seule)");
     Eq(false, AssistantRouteur.Suite(AssistantRouteur.Analyser("raconte une blague", auj)), "Assistant : pas de suite sans période ni entité");
