@@ -8362,5 +8362,11 @@
   "Avenant n° {0} — {1}": "Amendment no. {0} — {1}",
   "Avancement {0}": "Progress {0}",
   "{0} du marché": "{0} of the contract",
-  "N° de prix": "Price no."
+  "N° de prix": "Price no.",
+  "· factures fournisseurs :": "· supplier invoices:",
+  "(clients et fournisseurs)": "(customers and suppliers)",
+  "droit de lecture manquant": "read permission missing",
+  "Dans Dolibarr : activez le module « API REST » (Accueil › Configuration › Modules), puis générez la clé API d'un utilisateur ayant le droit de lire les tiers, produits, entrepôts et stocks, factures et paiements, et factures fournisseurs si vous les reprenez (fiche utilisateur › onglet Clé API).": "In Dolibarr: enable the “REST API” module (Home › Setup › Modules), then generate the API key of a user allowed to read third parties, products, warehouses and stock, invoices and payments, and supplier invoices if you import them (user card › API key tab).",
+  "Factures fournisseurs : réf. Dolibarr (ex. SI2401-0007) conservée comme numéro, réf. du fournisseur, dates, échéance, lignes, remises, TVA, timbre et totaux tels quels ; avoirs reliés à leur facture ; payées, partiellement payées (somme des paiements Dolibarr) et abandonnées. Sans mouvement de stock ni modification des coûts ; les brouillons ne sont pas repris.": "Supplier invoices: Dolibarr ref. (e.g. SI2401-0007) kept as number, supplier ref., dates, due date, lines, discounts, VAT, stamp duty and totals as is; credit notes linked to their invoice; paid, partly paid (sum of Dolibarr payments) and abandoned. No stock movement or cost change; drafts are not imported.",
+  "Non repris : lots sans détail dans Dolibarr ou sans date limite obligatoire (signalés dans le journal), catégories, commandes et propositions commerciales, brouillons de factures fournisseurs.": "Not imported: lots without details in Dolibarr or without a required expiry date (reported in the log), categories, orders and commercial proposals, draft supplier invoices."
 }

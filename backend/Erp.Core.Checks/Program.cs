@@ -259,6 +259,24 @@ Eq(true, netOk, "TEJ net servi = TTC − RS");
 
 // ---------- Reprise Dolibarr
 {
+    var ff = System.Text.Json.JsonDocument.Parse("""
+    {"id":"12","ref":"SI2401-0007","ref_supplier":"FA-889","socid":"4","type":"0","status":"1","paye":"0","date":1704067200,"date_echeance":"2024-02-01",
+     "total_ht":"100.00000000","total_tva":"19.00000000","total_ttc":"120.00000000","note_public":"<p>Livraison janvier</p>",
+     "lines":[{"fk_product":"7","product_label":"Ciment","qty":"10","subprice":"10","remise_percent":"0","tva_tx":"19.000","total_ht":"100","total_tva":"19"}]}
+    """).RootElement;
+    var ffa = DolibarrMapping.FactureFournisseur(ff, id => id == "7" ? 70 : null);
+    Eq("SI2401-0007", ffa.Numero, "Dolibarr fournisseur : réf. interne");
+    Eq("FA-889", ffa.NumeroFournisseur, "Dolibarr fournisseur : réf. fournisseur");
+    Eq(StatutFactureAchat.Validee, ffa.Statut, "Dolibarr fournisseur : validée non payée");
+    Eq(1m, ffa.MontantTimbre, "Dolibarr fournisseur : timbre déduit de l'écart TTC");
+    Eq(70, ffa.Lignes[0].ArticleId ?? 0, "Dolibarr fournisseur : article de la ligne");
+    Eq("Livraison janvier", ffa.Notes, "Dolibarr fournisseur : note sans HTML");
+    Eq(new DateOnly(2024, 2, 1), ffa.DateEcheance ?? default, "Dolibarr fournisseur : échéance");
+    var ffav = DolibarrMapping.FactureFournisseur(System.Text.Json.JsonDocument.Parse("""{"ref":"SA1","type":"2","status":"2","total_ht":"-50","total_tva":"-9.5","total_ttc":"-59.5","lines":[]}""").RootElement, _ => null);
+    Eq(true, ffav.EstAvoir && ffav.Statut == StatutFactureAchat.Payee && ffav.TotalTtc == 59.5m && ffav.MontantTimbre == 0, "Dolibarr fournisseur : avoir payé en positif");
+    Eq(StatutFactureAchat.Brouillon, DolibarrMapping.FactureFournisseur(System.Text.Json.JsonDocument.Parse("""{"ref":"(PROV3)","status":"0"}""").RootElement, _ => null).Statut, "Dolibarr fournisseur : brouillon");
+}
+{
     var tj = System.Text.Json.JsonDocument.Parse("""
     {"id":"12","name":"Société Alpha","client":"3","fournisseur":"1","code_client":"CU2401-0003","code_fournisseur":"SU2401-0001",
      "idprof1":"B01234562015","idprof2":"1234567APM000","tva_intra":"","address":"Rue 1","zip":"1000","town":"Tunis","country_code":"TN",

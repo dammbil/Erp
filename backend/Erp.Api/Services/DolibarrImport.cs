@@ -13,7 +13,7 @@ namespace Erp.Api.Services;
 /// <param name="Stocks">Stocks par dépôt, lots et n° de série : ajustés aux quantités Dolibarr (relançable sans doublon).</param>
 /// <param name="DepotId">Dépôt de repli pour un stock sans entrepôt connu.</param>
 public record ReprisDolibarr(string Url, string Cle, bool Tiers, bool Articles, bool Factures, bool Paiements, bool Stocks,
-    int? DepotId, DateOnly? FacturesDepuis, bool MettreAJour, bool Depots = true);
+    int? DepotId, DateOnly? FacturesDepuis, bool MettreAJour, bool Depots = true, bool FacturesFournisseurs = false);
 
 /// <summary>Avancement de la reprise en cours (une seule à la fois), consulté par l'écran.</summary>
 public class EtatReprise
@@ -39,6 +39,7 @@ public class RepriseDolibarr(IServiceScopeFactory scopes, EtatReprise etat, ILog
         api.Configurer(url, cle);
         var st = await api.Get("status");
         var version = st?.TryGetProperty("success", out var s) == true ? s.Str("dolibarr_version") : null;
+        static async Task<string> FacultatifAsync(Func<Task<string>> f) { try { return await f(); } catch (ErreurMetier) { return "droit de lecture manquant"; } }
         async Task<string> Echantillon(string c) => (await api.Get($"{c}?limit=1")) is { ValueKind: JsonValueKind.Array } ? "lecture OK" : "aucune donnée ou droit manquant";
         return new
         {
@@ -47,6 +48,7 @@ public class RepriseDolibarr(IServiceScopeFactory scopes, EtatReprise etat, ILog
             produits = await Echantillon("products"),
             factures = await Echantillon("invoices"),
             entrepots = await Echantillon("warehouses"),
+            facturesFournisseurs = await FacultatifAsync(() => Echantillon("supplierinvoices")),
         };
     }
 
@@ -241,6 +243,7 @@ public class RepriseDolibarr(IServiceScopeFactory scopes, EtatReprise etat, ILog
         db.ChangeTracker.Clear();
 
         if (p.Stocks) await ReprendreStocks(db, sp, api, p, produitsDol, produitsIds, entrepots);
+        if (p.FacturesFournisseurs) await ReprendreFacturesFournisseurs(db, api, p, tiersIds, produitsIds, utilisateur);
 
         // ------------------------------------------------ Factures et avoirs clients
         if (!p.Factures) return;
@@ -345,6 +348,76 @@ public class RepriseDolibarr(IServiceScopeFactory scopes, EtatReprise etat, ILog
             if (facturesIds.TryGetValue(src, out var origine))
                 await db.Documents.Where(d => d.Id == docId).ExecuteUpdateAsync(x => x.SetProperty(d => d.DocumentOrigineId, (int?)origine));
         etat.Log("Pensez à régler la numérotation des factures (Paramétrage › Numérotation) pour poursuivre la suite de Dolibarr sans doublon.");
+    }
+
+    /// <summary>
+    /// Factures et avoirs fournisseurs (supplierinvoices) : réf. Dolibarr conservée comme numéro, réf. fournisseur, lignes, TVA,
+    /// timbre et totaux tels quels, sans mouvement de stock ni ajustement des coûts (le stock vient de sa propre reprise).
+    /// Montant réglé : total si Dolibarr la classe payée, sinon somme de ses paiements (si « Paiements » est coché).
+    /// Relançable : une facture de même numéro n'est pas recréée ; les brouillons (sans numéro définitif) ne sont pas repris.
+    /// </summary>
+    async Task ReprendreFacturesFournisseurs(ErpDbContext db, DolibarrClient api, ReprisDolibarr p, Dictionary<string, int> tiersIds,
+        Dictionary<string, (int Id, string Code)> produitsIds, string? utilisateur)
+    {
+        etat.Etape = "Import des factures fournisseurs";
+        var modes = await db.ModesPaiement.AsNoTracking().ToListAsync();
+        var existants = (await db.FacturesAchat.AsNoTracking().Where(f => f.Numero != null).Select(f => new { f.Numero, f.Id }).ToListAsync())
+            .ToDictionary(f => f.Numero!, f => f.Id);
+        var ids = new Dictionary<string, int>();
+        var origines = new List<(int Id, string SourceDol)>();
+        var filtre = p.FacturesDepuis != null ? $"?sqlfilters={Uri.EscapeDataString($"(t.datef:>=:'{p.FacturesDepuis:yyyy-MM-dd}')")}" : "";
+        var n = 0;
+        try
+        {
+        await foreach (var e in api.Liste($"supplierinvoices{filtre}", 100))
+        {
+            var idDol = e.Str("id")!;
+            var f = DolibarrMapping.FactureFournisseur(e, id => id != null && produitsIds.TryGetValue(id, out var a) ? a.Id : null);
+            if (f.Numero == null) { etat.Log($"Facture fournisseur brouillon {e.Str("ref")} non reprise (validez-la dans Dolibarr)."); etat.Compter("Brouillons fournisseurs ignorés"); continue; }
+            if (f.Numero.Length > 50) f.Numero = f.Numero[..50];
+            if (existants.TryGetValue(f.Numero, out var deja)) { ids[idDol] = deja; etat.Compter("Factures fournisseurs déjà présentes"); continue; }
+            var soc = e.Str("socid");
+            if (soc == null || !tiersIds.TryGetValue(soc, out var frs))
+            {
+                etat.Log($"Facture fournisseur {f.Numero} ignorée : tiers Dolibarr #{soc} non repris (cochez « Tiers »).");
+                etat.Compter("Factures fournisseurs ignorées (fournisseur absent)");
+                continue;
+            }
+            f.FournisseurId = frs; f.CreePar = utilisateur;
+            f.ModePaiementId = modes.FirstOrDefault(m => m.Code == DolibarrMapping.CodeModePaiement(e.Str("mode_reglement_code")))?.Id;
+            f.Notes = string.Join(" — ", new[] { "Repris de Dolibarr", f.Notes }.Where(x => !string.IsNullOrWhiteSpace(x)));
+            if (string.IsNullOrWhiteSpace(f.NumeroFournisseur)) f.NumeroFournisseur = f.Numero;
+            if (f.Statut == StatutFactureAchat.Payee) f.MontantRegle = f.TotalTtc;
+            else if (f.Statut == StatutFactureAchat.Validee && p.Paiements)
+            {
+                try
+                {
+                    if (await api.Get($"supplierinvoices/{idDol}/payments") is { ValueKind: JsonValueKind.Array } pays)
+                        f.MontantRegle = Math.Min(f.TotalTtc, pays.EnumerateArray().Sum(py => Math.Max(0, py.Dec("amount"))));
+                }
+                catch (ErreurMetier ex) { etat.Log($"Paiements de la facture fournisseur {f.Numero} non lus : {ex.Message}"); }
+                if (f.MontantRegle >= f.TotalTtc - 0.001m && f.TotalTtc > 0) f.Statut = StatutFactureAchat.Payee;
+                else if (f.MontantRegle > 0) f.Statut = StatutFactureAchat.PayeePartiel;
+            }
+            db.FacturesAchat.Add(f);
+            await db.SaveChangesAsync();
+            ids[idDol] = f.Id; existants[f.Numero] = f.Id;
+            if (e.Str("fk_facture_source") is { } src && src != "0") origines.Add((f.Id, src));
+            etat.Compter(f.EstAvoir ? "Avoirs fournisseurs créés" : "Factures fournisseurs créées");
+            if (++n % 100 == 0) { db.ChangeTracker.Clear(); etat.Log($"{n} factures fournisseurs reprises…"); }
+        }
+        }
+        catch (ErreurMetier ex)
+        {
+            // Droits « Fournisseurs » absents côté Dolibarr : on signale et on poursuit la reprise (factures clients…)
+            etat.Log($"Factures fournisseurs non lues : {ex.Message} Activez le module Fournisseurs et le droit de lecture des factures fournisseurs de l'utilisateur.");
+            etat.Compter("Factures fournisseurs : lecture impossible");
+        }
+        db.ChangeTracker.Clear();
+        foreach (var (id, src) in origines)
+            if (ids.TryGetValue(src, out var origine))
+                await db.FacturesAchat.Where(x => x.Id == id).ExecuteUpdateAsync(x => x.SetProperty(y => y.FactureOrigineId, (int?)origine));
+        etat.Log($"{n} factures et avoirs fournisseurs repris de Dolibarr (sans mouvement de stock : les quantités viennent de la reprise des stocks).");
     }
 
     /// <summary>

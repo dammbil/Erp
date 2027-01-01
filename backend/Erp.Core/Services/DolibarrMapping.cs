@@ -286,6 +286,63 @@ public static class DolibarrMapping
         return d;
     }
 
+    /// <summary>
+    /// Facture fournisseur Dolibarr (supplierinvoices) → facture d'achat : réf. Dolibarr = numéro interne, réf. fournisseur, type
+    /// (2 = avoir), statut (0 brouillon, 1 validée, 2 payée, 3 abandonnée), lignes et totaux tels quels (avoirs en positif).
+    /// Le timbre est repris de revenuestamp, sinon de l'écart TTC − HT − TVA. Le montant réglé est fixé ensuite (paiements).
+    /// </summary>
+    public static FactureAchat FactureFournisseur(JsonElement e, Func<string?, int?> article)
+    {
+        var statut = e.Str("status") ?? e.Str("statut");
+        var f = new FactureAchat
+        {
+            EstAvoir = e.Int("type") == 2,
+            Numero = statut == "0" ? null : e.Str("ref"),
+            NumeroFournisseur = e.Str("ref_supplier") ?? e.Str("ref") ?? "",
+            Date = e.Date("date") ?? e.Date("datef") ?? DateOnly.FromDateTime(DateTime.Today),
+            DateEcheance = e.Date("date_echeance") ?? e.Date("date_lim_reglement"),
+            AjusterCouts = false,
+            Statut = statut switch
+            {
+                "0" => StatutFactureAchat.Brouillon,
+                "3" => StatutFactureAchat.Annulee,
+                _ => e.Str("paye") == "1" || statut == "2" ? StatutFactureAchat.Payee : StatutFactureAchat.Validee,
+            },
+        };
+        f.DateReception = f.Date;
+        if (f.NumeroFournisseur.Length > 100) f.NumeroFournisseur = f.NumeroFournisseur[..100];
+        var ordre = 0;
+        foreach (var l in e.Tableau("lines"))
+        {
+            var lib = l.Str("product_label") ?? l.Str("label") ?? l.Str("libelle");
+            var desc = l.Str("description") ?? l.Str("desc");
+            var designation = string.Join("\n", new[] { lib, desc }.Where(x => !string.IsNullOrWhiteSpace(x)).Distinct());
+            var pu = Math.Abs(l.Dec("subprice") != 0 ? l.Dec("subprice") : l.Dec("pu_ht"));
+            f.Lignes.Add(new LigneFactureAchat
+            {
+                Ordre = ++ordre,
+                ArticleId = article(l.Str("fk_product")),
+                Designation = string.IsNullOrWhiteSpace(designation) ? (l.Str("product_ref") ?? l.Str("ref") ?? "—") : HtmlVersTexte(designation),
+                Quantite = Math.Abs(l.Dec("qty")),
+                PrixUnitaireHt = pu,
+                CoutReception = pu,
+                RemisePct = l.Dec("remise_percent"),
+                TauxTvaValeur = Math.Abs(l.Dec("tva_tx")),
+                MontantHt = Math.Abs(l.Dec("total_ht")),
+                MontantTva = Math.Abs(l.Dec("total_tva")),
+            });
+        }
+        f.TotalHt = Math.Abs(e.Dec("total_ht"));
+        f.TotalTva = Math.Abs(e.Dec("total_tva"));
+        f.TotalTtc = Math.Abs(e.Dec("total_ttc"));
+        var timbre = Math.Abs(e.Dec("revenuestamp"));
+        if (timbre > 0 && Math.Abs(f.TotalHt + f.TotalTva - f.TotalTtc) < 0.0005m) f.TotalTtc += timbre;
+        else if (timbre == 0) timbre = Math.Max(0, Montant.A3(f.TotalTtc - f.TotalHt - f.TotalTva));
+        f.MontantTimbre = timbre;
+        f.Notes = e.Str("note_public") is { } n ? HtmlVersTexte(n) : null;
+        return f;
+    }
+
     /// <summary>Les descriptions Dolibarr peuvent contenir du HTML (éditeur riche).</summary>
     public static string HtmlVersTexte(string s)
     {
