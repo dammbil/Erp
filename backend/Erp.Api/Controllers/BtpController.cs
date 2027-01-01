@@ -149,6 +149,35 @@ public class BtpController(BtpService service) : ControllerBase
     [HttpDelete("index/{indexId:int}/valeurs/{valeurId:int}")]
     public Task<object> SupprimerValeurIndex(int indexId, int valeurId) => service.SupprimerValeurIndex(indexId, valeurId);
 
+
+    // Étude de prix : bibliothèque d'ouvrages, budget et terminaison, pointages
+    [HttpGet("ouvrages")]
+    public Task<object> Ouvrages(string? q, bool tous = false) => service.Ouvrages(q, tous);
+    [Droit(ActionDroit.Creer), HttpPost("ouvrages")]
+    public Task<object> CreerOuvrage(OuvrageSaisie s) => service.EnregistrerOuvrage(null, s);
+    [HttpPut("ouvrages/{ouvrageId:int}")]
+    public Task<object> ModifierOuvrage(int ouvrageId, OuvrageSaisie s) => service.EnregistrerOuvrage(ouvrageId, s);
+    [HttpDelete("ouvrages/{ouvrageId:int}")]
+    public Task<object> SupprimerOuvrage(int ouvrageId) => service.SupprimerOuvrage(ouvrageId);
+    [Droit(ActionDroit.Creer), HttpPost("chantiers/{id:int}/postes/depuis-ouvrage")]
+    public Task<object> PosteDepuisOuvrage(int id, PosteDepuisOuvrageSaisie s) => service.PosteDepuisOuvrage(id, s);
+    [HttpGet("chantiers/{id:int}/budget")]
+    public Task<object> Budget(int id) => service.Budget(id);
+    [Droit(ActionDroit.Modifier), HttpPost("chantiers/{id:int}/budget/depuis-etude")]
+    public Task<object> BudgetDepuisEtude(int id, VersionBtp s) => service.BudgetDepuisEtude(id, s);
+    [HttpGet("chantiers/{id:int}/pointages")]
+    public Task<object> Pointages(int id, DateOnly? du, DateOnly? au) => service.Pointages(id, du, au);
+    [HttpGet("chantiers/{id:int}/pointages/ressources")]
+    public Task<object> RessourcesPointage(int id) => service.RessourcesPointage(id);
+    [Droit(ActionDroit.Creer), HttpPost("chantiers/{id:int}/pointages")]
+    public Task<object> CreerPointage(int id, PointageSaisie s) => service.EnregistrerPointage(id, null, s);
+    [HttpPut("chantiers/{id:int}/pointages/{pointageId:int}")]
+    public Task<object> ModifierPointage(int id, int pointageId, PointageSaisie s) => service.EnregistrerPointage(id, pointageId, s);
+    [Droit(ActionDroit.Modifier), HttpPost("chantiers/{id:int}/pointages/{pointageId:int}/valider")]
+    public Task<object> ValiderPointage(int id, int pointageId, VersionBtp s) => service.ValiderPointage(id, pointageId, s);
+    [Droit(ActionDroit.Supprimer), HttpPost("chantiers/{id:int}/pointages/{pointageId:int}/annuler")]
+    public Task<object> AnnulerPointage(int id, int pointageId, AnnulationBtp s) => service.AnnulerPointage(id, pointageId, s);
+
     [Module(Modules.BtpTerrain), HttpGet("terrain/chantiers")]
     public Task<object> Terrain(int? depotId, StatutChantier? statut, string? q) => service.Chantiers(depotId, statut, q, true);
     [Module(Modules.BtpTerrain), HttpGet("terrain/chantiers/{id:int}")]

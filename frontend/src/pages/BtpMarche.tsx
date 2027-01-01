@@ -13,7 +13,7 @@ import PiecesJointes from "../components/PiecesJointes";
 export type OngletMarche = "marche" | "situations" | "reception" | "cautions";
 export const ONGLETS_MARCHE: Record<OngletMarche, string> = { marche: "Marché et avenants", situations: "Situations de travaux", reception: "Réception et réserves", cautions: "Cautions" };
 
-type Poste = { id: number; lotId?: number | null; avenantId?: number | null; ordre: number; numero: string; designation: string; unite: string; quantiteMarche: number; prixUnitaireHt: number; montantHt: number; version: number };
+type Poste = { id: number; lotId?: number | null; avenantId?: number | null; ordre: number; numero: string; designation: string; unite: string; quantiteMarche: number; prixUnitaireHt: number; montantHt: number; debourseUnitaireHt: number; ouvrageId?: number | null; version: number };
 type LigneSit = { posteId: number; quantiteCumulee: number; quantitePrecedente: number; prixUnitaireHt: number; montantCumuleHt: number; montantPrecedentHt: number; montantMoisHt: number };
 type Situation = { id: number; numero: number; date: string; au: string; statut: "Brouillon" | "Validee" | "Annulee"; cumulHt: number; precedentHt: number; travauxHt: number; remboursementAvanceHt: number; penalitesHt: number; coefficientRevision: number; revisionHt: number; revisionProvisoire: boolean; netHt: number; tauxTva: number; tvaMontant: number; ttc: number; retenueGarantiePct: number; retenueGarantie: number; netAPayer: number; notes?: string; version: number; motifAnnulation?: string; facture?: { id: number; numero?: string; statut: string; totalTtc: number; montantRegle: number } | null; lignes: LigneSit[] };
 type Marche = {
@@ -29,6 +29,7 @@ type Marche = {
   cautions: { id: number; type: string; banque: string; numero?: string; montant: number; dateEmission: string; dateEcheance?: string | null; restitueeLe?: string | null; notes?: string; version: number }[];
 };
 type Lot = { id: number; code: string; libelle: string };
+type OuvrageListe = { id: number; code: string; designation: string; unite: string; coefficientVente: number; debourseSecHt: number; prixVenteHt: number };
 
 const STATUTS_SIT: Record<string, string> = { Brouillon: "Brouillon", Validee: "Validée", Annulee: "Annulée" };
 const TYPES_CAUTION: Record<string, string> = { Soumission: "Provisoire (soumission)", Definitive: "Définitive (bonne exécution)", RestitutionAvance: "Restitution d'avance", RetenueGarantie: "Retenue de garantie", Autre: "Autre" };
@@ -67,6 +68,7 @@ function Bordereau({ m, lots, setErr, recharger }: P & { lots: Lot[] }) {
   const creer = !ferme(m.statut) && peut("btp", "creer");
   const [cond, setCond] = useState<any>(null);
   const [poste, setPoste] = useState<any>(null);
+  const [biblio, setBiblio] = useState<any>(null);
   const [avenant, setAvenant] = useState<any>(null);
   const [imp, setImp] = useState<string | null>(null);
   const executes = useMemo(() => {
@@ -102,7 +104,7 @@ function Bordereau({ m, lots, setErr, recharger }: P & { lots: Lot[] }) {
     </div>
     <div className="carte">
       <div className="btp-section-head"><div><h2>Bordereau des prix (BPU / DQE)</h2><p className="aide">Le montant du marché est la somme des postes (quantité × prix unitaire HT). Les situations se saisissent en quantités cumulées par poste.</p></div>
-        <div className="actions">{creer && <><button className="btn" onClick={() => setImp("")}>Coller depuis Excel</button><button className="btn" onClick={() => setAvenant({ date: today(), objet: "" })}>+ Avenant</button><button className="btn primaire" onClick={() => setPoste({ numero: "", designation: "", unite: "U", quantiteMarche: 1, prixUnitaireHt: 0, lotId: "", avenantId: "" })}>+ Poste</button></>}</div></div>
+        <div className="actions">{creer && <><button className="btn" onClick={() => setImp("")}>Coller depuis Excel</button><button className="btn" onClick={() => setAvenant({ date: today(), objet: "" })}>+ Avenant</button><button className="btn" onClick={() => setBiblio({ ouvrageId: "", quantite: 1, numero: "", lotId: "", avenantId: "", prix: "" })}>Depuis la bibliothèque</button><button className="btn primaire" onClick={() => setPoste({ numero: "", designation: "", unite: "U", quantiteMarche: 1, prixUnitaireHt: 0, debourseUnitaireHt: 0, lotId: "", avenantId: "" })}>+ Poste</button></>}</div></div>
       {m.postes.length === 0 ? <Info>Aucun poste : saisissez le bordereau du marché (ou collez-le depuis Excel : n°, désignation, unité, quantité, prix unitaire).</Info> :
         groupes.map((g) => {
           const ps = m.postes.filter((p) => (p.avenantId ?? null) === g.id);
@@ -112,13 +114,14 @@ function Bordereau({ m, lots, setErr, recharger }: P & { lots: Lot[] }) {
             <h3 className="btp-inline-heading"><span data-no-i18n>{g.titre}</span>{av && <small className="aide"> · {date(av.date)}</small>}
               {av && modif && <button className="btn petit lien" onClick={() => setAvenant(av)}>Modifier</button>}
               {av && !ps.length && !ferme(m.statut) && peut("btp", "supprimer") && <button className="btn petit lien" onClick={async () => { if (await action(() => api.del(`/btp/chantiers/${m.id}/avenants/${av.id}${qs({ version: av.version })}`), setErr, "Supprimer cet avenant ?")) recharger(); }}>Supprimer</button>}</h3>
-            <table className="table"><thead><tr><th>N°</th><th>Désignation</th><th>Lot</th><th>Unité</th><th className="num">Quantité</th><th className="num">P.U. HT</th><th className="num">Montant HT</th><th className="num">Exécuté</th><th /></tr></thead>
+            <table className="table"><thead><tr><th>N°</th><th>Désignation</th><th>Lot</th><th>Unité</th><th className="num">Quantité</th><th className="num">P.U. HT</th><th className="num">Montant HT</th><th className="num" title="Déboursé sec unitaire de l'étude de prix">Déboursé U.</th><th className="num">Exécuté</th><th /></tr></thead>
               <tbody>{ps.map((p) => <tr key={p.id}><td data-no-i18n>{p.numero}</td><td data-no-i18n>{p.designation}</td><td data-no-i18n>{lotDe(p.lotId)}</td><td data-no-i18n>{p.unite}</td>
                 <td className="num">{qte(p.quantiteMarche)}</td><td className="num">{money(p.prixUnitaireHt)}</td><td className="num">{money(p.montantHt)}</td>
+                <td className="num">{p.debourseUnitaireHt ? <span title={`Coefficient ${(p.prixUnitaireHt / p.debourseUnitaireHt).toFixed(3)}`}>{money(p.debourseUnitaireHt)}</span> : "—"}</td>
                 <td className="num">{executes[p.id] ? `${qte(executes[p.id])} (${Math.round(executes[p.id] / (p.quantiteMarche || 1) * 100)} %)` : "—"}</td>
                 <td className="actions">{modif && <button className="btn petit" onClick={() => setPoste({ ...p, lotId: p.lotId ?? "", avenantId: p.avenantId ?? "" })}>Modifier</button>}
                   {!ferme(m.statut) && peut("btp", "supprimer") && !executes[p.id] && <button className="btn petit danger" onClick={async () => { if (await action(() => api.del(`/btp/chantiers/${m.id}/postes/${p.id}${qs({ version: p.version })}`), setErr, `Supprimer le poste ${p.numero} ?`)) recharger(); }}>✕</button>}</td></tr>)}
-                <tr className="total"><td colSpan={6}>Total</td><td className="num">{money(g.total)}</td><td colSpan={2} /></tr></tbody></table>
+                <tr className="total"><td colSpan={6}>Total</td><td className="num">{money(g.total)}</td><td colSpan={3} /></tr></tbody></table>
           </div>;
         })}
     </div>
@@ -143,17 +146,19 @@ function Bordereau({ m, lots, setErr, recharger }: P & { lots: Lot[] }) {
         <Field label="Désignation *" large><textarea rows={2} value={poste.designation} onChange={(e) => setPoste({ ...poste, designation: e.target.value })} /></Field>
         <Field label="Quantité du marché"><input type="number" step="any" min={0} value={poste.quantiteMarche} onChange={(e) => setPoste({ ...poste, quantiteMarche: e.target.value })} /></Field>
         <Field label="Prix unitaire HT"><input type="number" step="0.001" min={0} value={poste.prixUnitaireHt} onChange={(e) => setPoste({ ...poste, prixUnitaireHt: e.target.value })} /></Field>
+        <Field label="Déboursé sec unitaire HT" aide="Coût prévu (étude de prix) : sert au budget du lot"><input type="number" step="0.001" min={0} value={poste.debourseUnitaireHt ?? 0} onChange={(e) => setPoste({ ...poste, debourseUnitaireHt: e.target.value })} /></Field>
         <Field label="Lot de travaux" aide="L'avancement du lot suit les situations"><select value={poste.lotId} onChange={(e) => setPoste({ ...poste, lotId: e.target.value })}><Options items={lots} label={(x: any) => `${x.code} — ${x.libelle}`} /></select></Field>
         <Field label="Avenant"><select value={poste.avenantId} onChange={(e) => setPoste({ ...poste, avenantId: e.target.value })}><option value="">Marché de base</option>{m.avenants.map((a) => <option key={a.id} value={a.id}>{`Avenant n° ${a.numero}`}</option>)}</select></Field>
       </div>
       <p className="aide">{`Montant : ${money(n3(poste.quantiteMarche) * n3(poste.prixUnitaireHt))} HT`}</p>
       <div className="modal-actions"><button className="btn primaire" onClick={async () => {
-        const corps = { numero: poste.numero, designation: poste.designation, unite: poste.unite, quantiteMarche: n3(poste.quantiteMarche), prixUnitaireHt: n3(poste.prixUnitaireHt),
+        const corps = { numero: poste.numero, designation: poste.designation, unite: poste.unite, quantiteMarche: n3(poste.quantiteMarche), prixUnitaireHt: n3(poste.prixUnitaireHt), debourseUnitaireHt: n3(poste.debourseUnitaireHt ?? 0),
           lotId: poste.lotId ? Number(poste.lotId) : null, avenantId: poste.avenantId ? Number(poste.avenantId) : null, version: poste.version ?? 0 };
         const x = await action(() => poste.id ? api.put(`/btp/chantiers/${m.id}/postes/${poste.id}`, corps) : api.post(`/btp/chantiers/${m.id}/postes`, corps), setErr);
         if (x) { setPoste(null); recharger(); }
       }}>Enregistrer</button></div>
     </Modal>}
+    {biblio && <PosteBibliotheque m={m} lots={lots} s={biblio} setS={setBiblio} setErr={setErr} recharger={recharger} />}
     {avenant && <Modal titre={avenant.id ? `Avenant n° ${avenant.numero}` : "Nouvel avenant"} onClose={() => setAvenant(null)}>
       <div className="form-grille">
         <Field label="Date"><input type="date" value={avenant.date} onChange={(e) => setAvenant({ ...avenant, date: e.target.value })} /></Field>
@@ -401,3 +406,30 @@ function Cautions({ m, setErr, recharger }: P) {
 export function DocumentsChantier({ chantierId, lectureSeule }: { chantierId: number; lectureSeule: boolean }) {
   return <PiecesJointes entite="Chantier" id={chantierId} lectureSeule={lectureSeule} />;
 }
+
+/** Ajout d'un poste chiffré depuis la bibliothèque d'ouvrages : prix de vente proposé (déboursé × coefficient), modifiable. */
+function PosteBibliotheque({ m, lots, s, setS, setErr, recharger }: { m: Marche; lots: Lot[]; s: any; setS: (v: any) => void; setErr: (e: string | null) => void; recharger: () => void }) {
+  const { data: ouvrages } = useLoad<OuvrageListe[]>("/btp/ouvrages");
+  const o = ouvrages?.find((x) => x.id === Number(s.ouvrageId));
+  const prix = s.prix !== "" ? n3(s.prix) : o?.prixVenteHt ?? 0;
+  return <Modal titre="Poste depuis la bibliothèque d'ouvrages" onClose={() => setS(null)}>
+    {ouvrages && !ouvrages.length ? <Info>La bibliothèque est vide : créez vos ouvrages dans BTP › Bibliothèque d'ouvrages.</Info> : <>
+      <div className="form-grille">
+        <Field label="Ouvrage *" large><select value={s.ouvrageId} onChange={(e) => setS({ ...s, ouvrageId: e.target.value, prix: "" })}><option value="">— Choisir —</option>
+          {ouvrages?.map((x) => <option key={x.id} value={x.id} data-no-i18n>{x.code} — {x.designation} ({x.unite})</option>)}</select></Field>
+        <Field label="Quantité du marché"><input type="number" step="any" min={0} value={s.quantite} onChange={(e) => setS({ ...s, quantite: e.target.value })} /></Field>
+        <Field label="Prix unitaire HT" aide={o ? `Déboursé ${money(o.debourseSecHt)} × ${o.coefficientVente}` : undefined}><input type="number" step="0.001" min={0} value={s.prix !== "" ? s.prix : o?.prixVenteHt ?? ""} onChange={(e) => setS({ ...s, prix: e.target.value })} /></Field>
+        <Field label="N°" aide="Vide : numéro suivant"><input value={s.numero} onChange={(e) => setS({ ...s, numero: e.target.value })} /></Field>
+        <Field label="Lot de travaux"><select value={s.lotId} onChange={(e) => setS({ ...s, lotId: e.target.value })}><Options items={lots} label={(x: any) => `${x.code} — ${x.libelle}`} /></select></Field>
+        <Field label="Avenant"><select value={s.avenantId} onChange={(e) => setS({ ...s, avenantId: e.target.value })}><option value="">Marché de base</option>{m.avenants.map((a) => <option key={a.id} value={a.id}>{`Avenant n° ${a.numero}`}</option>)}</select></Field>
+      </div>
+      {o && <p className="aide">{`Montant : ${money(n3(s.quantite) * prix)} HT — déboursé prévu ${money(n3(s.quantite) * o.debourseSecHt)} HT`}</p>}
+      <div className="modal-actions"><button className="btn primaire" disabled={!o} onClick={async () => {
+        const x = await action(() => api.post(`/btp/chantiers/${m.id}/postes/depuis-ouvrage`, { ouvrageId: o!.id, quantite: n3(s.quantite), prixUnitaireHt: s.prix !== "" ? n3(s.prix) : null,
+          numero: s.numero || null, lotId: s.lotId ? Number(s.lotId) : null, avenantId: s.avenantId ? Number(s.avenantId) : null }), setErr);
+        if (x) { setS(null); recharger(); }
+      }}>Ajouter le poste</button></div>
+    </>}
+  </Modal>;
+}
+

@@ -6,7 +6,10 @@ public class ErreurBtp(string message) : Exception(message);
 
 public record SyntheseChantier(decimal BudgetHt, decimal CoutDepensesHt, decimal CoutMateriauxHt,
     decimal CoutReelHt, decimal ResteBudgetHt, decimal MargePrevisionnelleHt, decimal MargeCouranteHt,
-    decimal AvancementPct, int TachesTotal, int TachesTerminees, int TachesEnRetard);
+    decimal AvancementPct, int TachesTotal, int TachesTerminees, int TachesEnRetard, decimal CoutMainOeuvreHt = 0, decimal CoutMaterielHt = 0);
+
+/// <summary>Suivi budgétaire : budget, réalisé, avancement, reste à faire estimé, coût et marge à terminaison.</summary>
+public record TerminaisonBudget(decimal BudgetHt, decimal RealiseHt, decimal AvancementPct, decimal ResteAFaireHt, decimal CoutTerminaisonHt, decimal EcartHt);
 
 public record PosteCumul(int PosteId, string Numero, decimal QuantiteMarche, decimal PrixUnitaireHt, decimal QuantiteCumulee, decimal QuantitePrecedente);
 public record LigneDecompte(int PosteId, decimal CumulHt, decimal PrecedentHt, decimal MoisHt);
@@ -143,17 +146,60 @@ public static class BtpCalculs
 
     public static SyntheseChantier Synthese(Chantier chantier, IEnumerable<LotChantier> lots,
         IEnumerable<TacheChantier> taches, IEnumerable<DepenseChantier> depenses,
-        IEnumerable<ConsommationChantier> consommations, DateOnly aujourdHui)
+        IEnumerable<ConsommationChantier> consommations, DateOnly aujourdHui, IEnumerable<PointageChantier>? pointages = null)
     {
         var l = lots.ToList(); var t = taches.ToList();
         var budget = Montant.A3(l.Sum(x => x.BudgetHt));
         var dep = Montant.A3(depenses.Where(x => x.Statut == StatutCoutChantier.Validee).Sum(x => x.MontantHt));
         var mat = Montant.A3(consommations.Where(x => x.Statut == StatutCoutChantier.Validee).Sum(x => x.CoutTotalHt));
-        var reel = Montant.A3(dep + mat);
+        var pv = (pointages ?? []).Where(x => x.Statut == StatutCoutChantier.Validee).ToList();
+        var mo = Montant.A3(pv.Where(x => x.Type == TypePointage.MainOeuvre).Sum(x => x.MontantHt));
+        var engins = Montant.A3(pv.Where(x => x.Type == TypePointage.Materiel).Sum(x => x.MontantHt));
+        var reel = Montant.A3(dep + mat + mo + engins);
         return new(budget, dep, mat, reel, Montant.A3(budget - reel), Montant.A3(chantier.MontantMarcheHt - budget),
             Montant.A3(chantier.MontantMarcheHt - reel), Avancement(l), t.Count,
             t.Count(x => x.Statut == StatutTacheChantier.Terminee),
-            EstClos(chantier.Statut) ? 0 : t.Count(x => x.Statut != StatutTacheChantier.Terminee && x.DateFin < aujourdHui));
+            EstClos(chantier.Statut) ? 0 : t.Count(x => x.Statut != StatutTacheChantier.Terminee && x.DateFin < aujourdHui), mo, engins);
+    }
+
+    // ───────────── Étude de prix et budget ─────────────
+
+    /// <summary>Déboursé sec d'une unité d'ouvrage : Σ quantité × coût unitaire des composants, au millime.</summary>
+    public static decimal DebourseSec(IEnumerable<ComposantOuvrage> composants)
+    {
+        var liste = composants.ToList();
+        if (liste.Any(c => c.Quantite < 0 || c.CoutUnitaireHt < 0)) throw new ErreurBtp("Quantités et coûts des composants sont positifs.");
+        return Montant.A3(liste.Sum(c => c.Quantite * c.CoutUnitaireHt));
+    }
+
+    /// <summary>Prix de vente unitaire HT : déboursé sec × coefficient de vente (≥ 1 habituellement, jamais nul).</summary>
+    public static decimal PrixVente(decimal debourseSec, decimal coefficient)
+    {
+        if (coefficient <= 0 || coefficient > 10) throw new ErreurBtp("Le coefficient de vente est compris entre 0 et 10.");
+        return Montant.A3(debourseSec * coefficient);
+    }
+
+    /// <summary>
+    /// Coût horaire chargé d'un salarié : taux horaire, ou salaire mensuel ÷ (heures hebdomadaires × 52 / 12),
+    /// majoré des charges patronales (%).
+    /// </summary>
+    public static decimal CoutHoraireCharge(decimal salaireMensuel, bool horaire, decimal tauxHoraire, decimal heuresHebdomadaires, decimal chargesPct)
+    {
+        if (heuresHebdomadaires <= 0) heuresHebdomadaires = 40;
+        var brut = horaire ? tauxHoraire : salaireMensuel / (heuresHebdomadaires * 52 / 12);
+        return Montant.A3(brut * (1 + chargesPct / 100));
+    }
+
+    /// <summary>
+    /// Terminaison : reste à faire = budget × (1 − avancement) ; coût à terminaison = réalisé + reste à faire ;
+    /// écart = budget − coût à terminaison (négatif : dépassement prévisible).
+    /// </summary>
+    public static TerminaisonBudget Terminaison(decimal budgetHt, decimal realiseHt, decimal avancementPct)
+    {
+        var av = Math.Clamp(avancementPct, 0, 100);
+        var raf = Montant.A3(budgetHt * (100 - av) / 100);
+        var cat = Montant.A3(realiseHt + raf);
+        return new(Montant.A3(budgetHt), Montant.A3(realiseHt), av, raf, cat, Montant.A3(budgetHt - cat));
     }
 
     // ───────────── Marché et situations de travaux ─────────────

@@ -191,6 +191,10 @@ public class PosteMarche : Entity
     public decimal QuantiteMarche { get; set; }
     public decimal PrixUnitaireHt { get; set; }
     public decimal MontantHt { get; set; }
+    /// <summary>Ouvrage de la bibliothèque d'où vient le poste (étude de prix).</summary>
+    public int? OuvrageId { get; set; }
+    /// <summary>Déboursé sec unitaire HT (coût prévu : main-d'œuvre, matériaux, matériel, frais) : budget du poste = quantité × déboursé.</summary>
+    public decimal DebourseUnitaireHt { get; set; }
     public int Version { get; set; } = 1;
 }
 
@@ -333,5 +337,65 @@ public class TermeRevision : Entity
     public int IndexPrixId { get; set; }
     public IndexPrix? Index { get; set; }
     public decimal Coefficient { get; set; }
+}
+
+// ───────────── Étude de prix : bibliothèque d'ouvrages ─────────────
+
+public enum NatureComposant { MainOeuvre, Materiau, Materiel, SousTraitance, Frais }
+
+/// <summary>Ouvrage type (ex. « Béton armé pour poteaux, m³ ») : sous-détail de prix par unité et coefficient de vente.</summary>
+public class OuvrageBtp : Entity
+{
+    public string Code { get; set; } = "";
+    public string Designation { get; set; } = "";
+    public string Unite { get; set; } = "U";
+    public string? Famille { get; set; }
+    /// <summary>Prix de vente HT = déboursé sec × coefficient (frais de chantier, frais généraux, bénéfice).</summary>
+    public decimal CoefficientVente { get; set; } = 1.25m;
+    public bool Actif { get; set; } = true;
+    public string? Notes { get; set; }
+    public List<ComposantOuvrage> Composants { get; set; } = new();
+}
+
+public class ComposantOuvrage : Entity
+{
+    public int OuvrageId { get; set; }
+    public int Ordre { get; set; }
+    public NatureComposant Nature { get; set; }
+    public int? ArticleId { get; set; }
+    public string Designation { get; set; } = "";
+    public string Unite { get; set; } = "U";
+    /// <summary>Quantité pour une unité d'ouvrage (ex. 0,35 m³ de béton par m², 8 h de main-d'œuvre).</summary>
+    public decimal Quantite { get; set; }
+    public decimal CoutUnitaireHt { get; set; }
+}
+
+// ───────────── Pointage de la main-d'œuvre et du matériel ─────────────
+
+public enum TypePointage { MainOeuvre, Materiel }
+
+/// <summary>Heures d'un salarié ou d'un engin sur le chantier, valorisées au coût horaire ; le pointage validé entre dans le coût réel.</summary>
+public class PointageChantier : Entity
+{
+    public int ChantierId { get; set; }
+    public int? LotId { get; set; }
+    public DateOnly Date { get; set; }
+    public TypePointage Type { get; set; }
+    public int? EmployeId { get; set; }
+    /// <summary>Engin ou véhicule (équipement de la maintenance ; un véhicule du parc y est rattaché).</summary>
+    public int? EquipementId { get; set; }
+    /// <summary>Nom du salarié ou de l'engin (figé à la saisie).</summary>
+    public string Ressource { get; set; } = "";
+    public decimal Heures { get; set; }
+    public decimal CoutHoraireHt { get; set; }
+    public decimal MontantHt { get; set; }
+    public StatutCoutChantier Statut { get; set; }
+    public string? Notes { get; set; }
+    public int Version { get; set; }
+    public DateTime CreeLe { get; set; } = DateTime.UtcNow;
+    public string? CreePar { get; set; }
+    public DateTime? ValideeLe { get; set; }
+    public string? ValideePar { get; set; }
+    public string? MotifAnnulation { get; set; }
 }
 

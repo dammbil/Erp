@@ -1061,5 +1061,23 @@ Eq(75m, StockCalculs.NouveauCmup(1, 100, 2, 62.5m), "CMUP exact : 1 × 100 + 2 �
     try { BtpCalculs.CoefficientRevision(0.15m, [new("BT01", 0.60m, 100, 110)]); Eq("erreur", "aucune", "BTP révision : somme ≠ 1 refusée"); }
     catch (ErreurBtp) { Eq(1, 1, "BTP révision : somme ≠ 1 refusée"); }
 }
+// BTP : étude de prix, coût horaire, terminaison
+{
+    var comp = new List<ComposantOuvrage>
+    {
+        new() { Nature = NatureComposant.Materiau, Quantite = 0.35m, CoutUnitaireHt = 180 },   // béton 0,35 m³
+        new() { Nature = NatureComposant.MainOeuvre, Quantite = 1.5m, CoutUnitaireHt = 12 },  // 1,5 h
+        new() { Nature = NatureComposant.Materiel, Quantite = 0.2m, CoutUnitaireHt = 40 },    // 0,2 h de bétonnière
+    };
+    Eq(89m, BtpCalculs.DebourseSec(comp), "BTP étude : déboursé sec 63 + 18 + 8");
+    Eq(111.25m, BtpCalculs.PrixVente(89, 1.25m), "BTP étude : prix de vente × 1,25");
+    // 1 040 / (48 × 52 / 12 = 208 h) = 5 ; charges 20 % → 6
+    Eq(6m, BtpCalculs.CoutHoraireCharge(1040, false, 0, 48, 20), "BTP pointage : coût horaire chargé d'un mensuel");
+    Eq(6.6m, BtpCalculs.CoutHoraireCharge(0, true, 5.5m, 48, 20), "BTP pointage : coût horaire chargé d'un horaire");
+    var t = BtpCalculs.Terminaison(10000, 7000, 60);
+    Eq(4000m, t.ResteAFaireHt, "BTP budget : reste à faire 40 %");
+    Eq(11000m, t.CoutTerminaisonHt, "BTP budget : coût à terminaison");
+    Eq(-1000m, t.EcartHt, "BTP budget : dépassement prévisible");
+}
 Console.WriteLine(echecs == 0 ? "\nTous les contrôles passent." : $"\n{echecs} échec(s).");
 return echecs == 0 ? 0 : 1;

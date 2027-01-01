@@ -6,7 +6,12 @@ namespace Erp.Api.Services;
 
 public record ConditionsMarcheSaisie(int Version, int? TauxTvaId, decimal RetenueGarantiePct, decimal AvancePct, decimal PenaliteJourHt, decimal PenalitePlafondPct);
 public record PosteMarcheSaisie(string? Numero, string? Designation, string? Unite, decimal QuantiteMarche, decimal PrixUnitaireHt,
-    int? LotId = null, int? AvenantId = null, int Version = 0);
+    int? LotId = null, int? AvenantId = null, int Version = 0)
+{
+    /// <summary>Déboursé sec unitaire (étude de prix) ; absent = inchangé.</summary>
+    public decimal? DebourseUnitaireHt { get; init; }
+    public int? OuvrageId { get; init; }
+}
 public record AvenantSaisie(DateOnly Date, string? Objet, string? Notes = null, int Version = 0);
 public record LigneSituationSaisie(int PosteId, decimal QuantiteCumulee);
 public record SituationSaisie(DateOnly Date, DateOnly Au, decimal PenalitesHt, List<LigneSituationSaisie>? Lignes, string? Notes = null, int Version = 0);
@@ -122,6 +127,8 @@ public partial class BtpService
         MontantValide(s.PrixUnitaireHt, $"Poste {p.Numero} : prix unitaire HT");
         p.QuantiteMarche = s.QuantiteMarche; p.PrixUnitaireHt = s.PrixUnitaireHt; p.LotId = s.LotId; p.AvenantId = s.AvenantId;
         p.MontantHt = BtpCalculs.MontantPoste(s.QuantiteMarche, s.PrixUnitaireHt);
+        if (s.DebourseUnitaireHt is { } d) { MontantValide(d, $"Poste {p.Numero} : déboursé unitaire HT"); p.DebourseUnitaireHt = d; }
+        if (s.OuvrageId != null) p.OuvrageId = s.OuvrageId;
         return p;
     }
 

@@ -21,6 +21,9 @@ public class ErpDbContext(DbContextOptions<ErpDbContext> options) : DbContext(op
     public DbSet<IndexPrix> IndexPrix => Set<IndexPrix>();
     public DbSet<ValeurIndexPrix> ValeursIndexPrix => Set<ValeurIndexPrix>();
     public DbSet<TermeRevision> TermesRevision => Set<TermeRevision>();
+    public DbSet<OuvrageBtp> OuvragesBtp => Set<OuvrageBtp>();
+    public DbSet<ComposantOuvrage> ComposantsOuvrage => Set<ComposantOuvrage>();
+    public DbSet<PointageChantier> PointagesChantier => Set<PointageChantier>();
     public DbSet<GouvernoratReference> GouvernoratsReference => Set<GouvernoratReference>();
     public DbSet<VilleReference> VillesReference => Set<VilleReference>();
     public DbSet<RegimeFiscal> RegimesFiscaux => Set<RegimeFiscal>();
@@ -246,6 +249,18 @@ public class ErpDbContext(DbContextOptions<ErpDbContext> options) : DbContext(op
         });
         m.Entity<Chantier>().Property(x => x.RevisionPartFixe).HasPrecision(9, 4);
         m.Entity<SituationTravaux>().Property(x => x.CoefficientRevision).HasPrecision(9, 4);
+        m.Entity<OuvrageBtp>(e =>
+        {
+            e.HasIndex(x => x.Code).IsUnique(); e.Property(x => x.Code).HasMaxLength(30); e.Property(x => x.Designation).HasMaxLength(500);
+            e.Property(x => x.CoefficientVente).HasPrecision(9, 4);
+            e.HasMany(x => x.Composants).WithOne().HasForeignKey(c => c.OuvrageId).OnDelete(DeleteBehavior.Cascade);
+        });
+        m.Entity<ComposantOuvrage>(e => { e.Property(x => x.Quantite).HasPrecision(18, 4); e.Property(x => x.Designation).HasMaxLength(300); });
+        m.Entity<PointageChantier>(e =>
+        {
+            e.HasOne<Chantier>().WithMany().HasForeignKey(x => x.ChantierId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(x => new { x.ChantierId, x.Date }); e.Property(x => x.Ressource).HasMaxLength(200);
+        });
         m.Entity<OrdreServiceChantier>(e =>
         {
             e.HasOne<Chantier>().WithMany().HasForeignKey(x => x.ChantierId).OnDelete(DeleteBehavior.Cascade);
