@@ -15,11 +15,12 @@ export const ONGLETS_MARCHE: Record<OngletMarche, string> = { marche: "Marché e
 
 type Poste = { id: number; lotId?: number | null; avenantId?: number | null; ordre: number; numero: string; designation: string; unite: string; quantiteMarche: number; prixUnitaireHt: number; montantHt: number; version: number };
 type LigneSit = { posteId: number; quantiteCumulee: number; quantitePrecedente: number; prixUnitaireHt: number; montantCumuleHt: number; montantPrecedentHt: number; montantMoisHt: number };
-type Situation = { id: number; numero: number; date: string; au: string; statut: "Brouillon" | "Validee" | "Annulee"; cumulHt: number; precedentHt: number; travauxHt: number; remboursementAvanceHt: number; penalitesHt: number; netHt: number; tauxTva: number; tvaMontant: number; ttc: number; retenueGarantiePct: number; retenueGarantie: number; netAPayer: number; notes?: string; version: number; motifAnnulation?: string; facture?: { id: number; numero?: string; statut: string; totalTtc: number; montantRegle: number } | null; lignes: LigneSit[] };
+type Situation = { id: number; numero: number; date: string; au: string; statut: "Brouillon" | "Validee" | "Annulee"; cumulHt: number; precedentHt: number; travauxHt: number; remboursementAvanceHt: number; penalitesHt: number; coefficientRevision: number; revisionHt: number; revisionProvisoire: boolean; netHt: number; tauxTva: number; tvaMontant: number; ttc: number; retenueGarantiePct: number; retenueGarantie: number; netAPayer: number; notes?: string; version: number; motifAnnulation?: string; facture?: { id: number; numero?: string; statut: string; totalTtc: number; montantRegle: number } | null; lignes: LigneSit[] };
 type Marche = {
   id: number; numero: string; statut: string; version: number; montantMarcheHt: number; dateDebut: string; dateFinPrevue: string; tauxTvaId?: number | null; tauxTva: number;
   retenueGarantiePct: number; avancePct: number; avanceMontantHt: number; penaliteJourHt: number; penalitePlafondPct: number;
   dateReceptionProvisoire?: string | null; receptionAvecReserves: boolean; dateReceptionDefinitive?: string | null;
+  revisionActive: boolean; finContractuelle: string; joursRetard: number;
   avance?: { id: number; numero?: string; statut: string; totalTtc: number; montantRegle: number } | null;
   postes: Poste[]; avenants: { id: number; numero: number; date: string; objet: string; notes?: string; version: number; montantHt: number }[];
   situations: Situation[];
@@ -209,10 +210,12 @@ function Situations({ m, setErr, recharger }: P) {
     <div className="btp-section-head"><div><h2>Situations de travaux</h2><p className="aide">Chaque situation arrête les quantités cumulées exécutées ; le décompte déduit la situation précédente, rembourse l'avance, applique les pénalités, la TVA et la retenue de garantie. La facture client se crée depuis la situation validée.</p></div>
       {possible && !brouillon && <button className="btn primaire" disabled={!m.postes.length} title={!m.postes.length ? "Saisissez d'abord le bordereau des prix" : undefined} onClick={() => ouvrir()}>+ Nouvelle situation</button>}</div>
     {!m.postes.length && <Info>Établissez d'abord le bordereau des prix dans l'onglet « Marché et avenants ».</Info>}
+    {m.joursRetard > 0 && <Info>{`Retard : ${m.joursRetard} jour(s) après la fin contractuelle du ${date(m.finContractuelle)} (délai, arrêts et prolongations des ordres de service). Pénalités proposées pour la prochaine situation : ${money(m.cumuls.penalitesProposeesHt)}.`}</Info>}
     {m.situations.length > 0 && <div className="btp-table-wrap"><table className="table">
-      <thead><tr><th>N°</th><th>Arrêtée au</th><th className="num">Cumul HT</th><th className="num">Travaux du mois</th><th className="num">Avance / pénalités</th><th className="num">TTC</th><th className="num">Retenue</th><th className="num">Net à payer</th><th>État</th><th>Facture</th><th /></tr></thead>
+      <thead><tr><th>N°</th><th>Arrêtée au</th><th className="num">Cumul HT</th><th className="num">Travaux du mois</th>{m.revisionActive && <th className="num">Révision</th>}<th className="num">Avance / pénalités</th><th className="num">TTC</th><th className="num">Retenue</th><th className="num">Net à payer</th><th>État</th><th>Facture</th><th /></tr></thead>
       <tbody>{m.situations.map((s) => <tr key={s.id} className={s.statut === "Annulee" ? "attenue" : ""}>
         <td>{s.numero}</td><td>{date(s.au)}</td><td className="num">{money(s.cumulHt)}</td><td className="num">{money(s.travauxHt)}</td>
+        {m.revisionActive && <td className="num" title={`K = ${s.coefficientRevision}`}>{s.revisionHt ? money(s.revisionHt) : "—"}{s.revisionProvisoire && <small className="btp-cell-sub btp-warning">provisoire</small>}</td>}
         <td className="num">{s.remboursementAvanceHt || s.penalitesHt ? `−${money(s.remboursementAvanceHt + s.penalitesHt)}` : "—"}</td>
         <td className="num">{money(s.ttc)}</td><td className="num">{money(s.retenueGarantie)}</td><td className="num"><b>{money(s.netAPayer)}</b></td>
         <td>{STATUTS_SIT[s.statut]}{s.motifAnnulation && <small className="btp-cell-sub" data-no-i18n>{s.motifAnnulation}</small>}</td>

@@ -13,8 +13,94 @@ public record LigneDecompte(int PosteId, decimal CumulHt, decimal PrecedentHt, d
 public record DecompteSituation(List<LigneDecompte> Lignes, decimal CumulHt, decimal PrecedentHt, decimal TravauxHt, decimal RemboursementAvanceHt,
     decimal PenalitesHt, decimal NetHt, decimal Tva, decimal Ttc, decimal RetenueGarantie, decimal NetAPayer);
 
+/// <summary>Délais d'exécution : démarrage, fin contractuelle (délai + arrêts + prolongations), suspension en cours, retard à la date.</summary>
+public record DelaisChantier(DateOnly Demarrage, DateOnly FinContractuelle, int DelaiJours, int JoursArret, int JoursProlongation, bool Suspendu,
+    DateOnly? SuspenduDepuis, int JoursRetard);
+
+/// <summary>Ordre de service pour le calcul des délais.</summary>
+public record OrdreDelai(TypeOrdreService Type, DateOnly Date, int JoursProlongation = 0);
+
+/// <summary>Terme de révision : coefficient, valeur de l'index au mois de base (I0) et au mois d'exécution (In).</summary>
+public record TermeIndex(string Code, decimal Coefficient, decimal I0, decimal In);
+
 public static class BtpCalculs
 {
+    // ───────────── Ordres de service et délais ─────────────
+
+    /// <summary>
+    /// Enchaînement des ordres de service : un seul démarrage, en premier ; un arrêt seulement hors suspension, une reprise seulement
+    /// pendant une suspension ; dates croissantes ; une prolongation ajoute au moins un jour.
+    /// </summary>
+    public static void VerifierOrdres(IReadOnlyList<OrdreDelai> ordres)
+    {
+        var demarre = false; var suspendu = false; DateOnly? precedente = null;
+        foreach (var o in ordres)
+        {
+            if (precedente != null && o.Date < precedente) throw new ErreurBtp("Les ordres de service se suivent dans l'ordre chronologique : la date précède celle de l'ordre précédent.");
+            switch (o.Type)
+            {
+                case TypeOrdreService.Demarrage:
+                    if (demarre) throw new ErreurBtp("L'ordre de service de démarrage existe déjà.");
+                    demarre = true; break;
+                case TypeOrdreService.Arret:
+                    if (!demarre) throw new ErreurBtp("Un arrêt suppose un ordre de service de démarrage.");
+                    if (suspendu) throw new ErreurBtp("Les travaux sont déjà arrêtés : enregistrez d'abord l'ordre de reprise.");
+                    suspendu = true; break;
+                case TypeOrdreService.Reprise:
+                    if (!suspendu) throw new ErreurBtp("Une reprise suppose un ordre d'arrêt en cours.");
+                    suspendu = false; break;
+                case TypeOrdreService.Prolongation:
+                    if (o.JoursProlongation <= 0) throw new ErreurBtp("Une prolongation de délai ajoute au moins un jour.");
+                    break;
+            }
+            if (o.Type != TypeOrdreService.Prolongation && o.JoursProlongation != 0) throw new ErreurBtp("Seule une prolongation modifie le nombre de jours du délai.");
+            precedente = o.Date;
+        }
+    }
+
+    /// <summary>
+    /// Délais d'exécution au <paramref name="au"/> : démarrage (OS de démarrage, à défaut début du chantier) ; fin contractuelle =
+    /// démarrage + délai (à défaut fin prévue) + jours d'arrêt (un arrêt en cours compte jusqu'à la date) + prolongations ;
+    /// retard = jours au-delà de la fin contractuelle, hors suspension en cours.
+    /// </summary>
+    public static DelaisChantier Delais(DateOnly debutChantier, DateOnly finPrevue, int delaiJours, IEnumerable<OrdreDelai> ordres, DateOnly au)
+    {
+        if (delaiJours < 0) throw new ErreurBtp("Le délai contractuel ne peut pas être négatif.");
+        var liste = ordres.OrderBy(o => o.Date).ToList();
+        var demarrage = liste.FirstOrDefault(o => o.Type == TypeOrdreService.Demarrage)?.Date ?? debutChantier;
+        var arret = 0; DateOnly? depuis = null; var prolongation = 0;
+        foreach (var o in liste)
+        {
+            if (o.Type == TypeOrdreService.Arret) depuis = o.Date;
+            else if (o.Type == TypeOrdreService.Reprise && depuis != null) { arret += o.Date.DayNumber - depuis.Value.DayNumber; depuis = null; }
+            else if (o.Type == TypeOrdreService.Prolongation) prolongation += o.JoursProlongation;
+        }
+        if (depuis != null && au > depuis) arret += au.DayNumber - depuis.Value.DayNumber;
+        var baseFin = delaiJours > 0 ? demarrage.AddDays(delaiJours) : finPrevue;
+        var fin = baseFin.AddDays(arret + prolongation);
+        var retard = depuis != null ? 0 : Math.Max(0, au.DayNumber - fin.DayNumber);
+        return new(demarrage, fin, delaiJours > 0 ? delaiJours : Math.Max(0, finPrevue.DayNumber - demarrage.DayNumber), arret, prolongation, depuis != null, depuis, retard);
+    }
+
+    // ───────────── Révision des prix ─────────────
+
+    /// <summary>
+    /// Coefficient de révision K = a + Σ bi × In / I0 (arrondi à 4 décimales) ; la part fixe a et les coefficients bi totalisent 1.
+    /// </summary>
+    public static decimal CoefficientRevision(decimal partFixe, IReadOnlyList<TermeIndex> termes)
+    {
+        if (partFixe < 0 || partFixe > 1) throw new ErreurBtp("La part fixe de la formule de révision est comprise entre 0 et 1.");
+        if (termes.Count == 0) throw new ErreurBtp("La formule de révision comporte au moins un index.");
+        if (termes.Any(t => t.Coefficient <= 0)) throw new ErreurBtp("Chaque coefficient de la formule de révision est positif.");
+        if (Math.Abs(partFixe + termes.Sum(t => t.Coefficient) - 1) > 0.0001m)
+            throw new ErreurBtp($"La part fixe et les coefficients totalisent {partFixe + termes.Sum(t => t.Coefficient):0.####} au lieu de 1.");
+        foreach (var t in termes.Where(t => t.I0 <= 0 || t.In <= 0)) throw new ErreurBtp($"Index {t.Code} : valeur manquante ou nulle.");
+        return Math.Round(partFixe + termes.Sum(t => t.Coefficient * t.In / t.I0), 4, MidpointRounding.AwayFromZero);
+    }
+
+    /// <summary>Révision des travaux du mois : travaux HT × (K − 1), au millime.</summary>
+    public static decimal RevisionHt(decimal travauxHt, decimal coefficient) => Montant.A3(travauxHt * (coefficient - 1));
+
     public static bool EstClos(StatutChantier statut) => statut is StatutChantier.Termine or StatutChantier.Annule;
 
     public static void VerifierTransition(StatutChantier actuel, StatutChantier cible)
@@ -92,7 +178,7 @@ public static class BtpCalculs
     /// exécuté (avance × cumul / marché, moins ce qui est déjà remboursé), pénalités, TVA, puis retenue de garantie sur le TTC.
     /// </summary>
     public static DecompteSituation Decompte(IEnumerable<PosteCumul> postes, decimal marcheHt, decimal avanceHt, decimal avanceRembourseeHt,
-        decimal penalitesHt, decimal tauxTva, decimal retenuePct)
+        decimal penalitesHt, decimal tauxTva, decimal retenuePct, decimal revisionHt = 0)
     {
         var lignes = postes.Select(p =>
         {
@@ -113,7 +199,8 @@ public static class BtpCalculs
             remb = Math.Clamp(Montant.A3(cible - avanceRembourseeHt), -avanceRembourseeHt, Montant.A3(avanceHt - avanceRembourseeHt));
         }
         if (penalitesHt < 0) throw new ErreurBtp("Les pénalités ne peuvent pas être négatives.");
-        var net = Montant.A3(travaux - remb - penalitesHt);
+        // Révision des prix : s'ajoute aux travaux du mois (hors remboursement de l'avance et pénalités)
+        var net = Montant.A3(travaux + revisionHt - remb - penalitesHt);
         var tva = Montant.A3(net * tauxTva / 100);
         var ttc = Montant.A3(net + tva);
         var retenue = Montant.A3(Math.Max(0, ttc) * retenuePct / 100);

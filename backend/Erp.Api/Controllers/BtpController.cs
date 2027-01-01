@@ -127,6 +127,28 @@ public class BtpController(BtpService service) : ControllerBase
     [HttpDelete("chantiers/{id:int}/cautions/{cautionId:int}")]
     public Task<object> SupprimerCaution(int id, int cautionId, int version) => service.SupprimerCaution(id, cautionId, version);
 
+    // Exécution du marché : délais, ordres de service, révision des prix, index
+    [HttpGet("chantiers/{id:int}/execution")]
+    public Task<object> Execution(int id) => service.Execution(id);
+    [HttpPut("chantiers/{id:int}/delai")]
+    public Task<object> Delai(int id, DelaiChantierSaisie s) => service.EnregistrerDelai(id, s);
+    [Droit(ActionDroit.Creer), HttpPost("chantiers/{id:int}/ordres-service")]
+    public Task<object> CreerOrdreService(int id, OrdreServiceSaisie s) => service.CreerOrdreService(id, s);
+    [HttpDelete("chantiers/{id:int}/ordres-service/{ordreId:int}")]
+    public Task<object> SupprimerOrdreService(int id, int ordreId) => service.SupprimerOrdreService(id, ordreId);
+    [HttpPut("chantiers/{id:int}/revision")]
+    public Task<object> Revision(int id, RevisionChantierSaisie s) => service.EnregistrerRevision(id, s);
+    [HttpGet("index")]
+    public Task<object> Indices() => service.Indices();
+    [Droit(ActionDroit.Creer), HttpPost("index")]
+    public Task<object> CreerIndex(IndexPrixSaisie s) => service.EnregistrerIndex(null, s);
+    [HttpPut("index/{indexId:int}")]
+    public Task<object> ModifierIndex(int indexId, IndexPrixSaisie s) => service.EnregistrerIndex(indexId, s);
+    [Droit(ActionDroit.Modifier), HttpPost("index/{indexId:int}/valeurs")]
+    public Task<object> ValeurIndex(int indexId, ValeurIndexSaisie s) => service.EnregistrerValeurIndex(indexId, s);
+    [HttpDelete("index/{indexId:int}/valeurs/{valeurId:int}")]
+    public Task<object> SupprimerValeurIndex(int indexId, int valeurId) => service.SupprimerValeurIndex(indexId, valeurId);
+
     [Module(Modules.BtpTerrain), HttpGet("terrain/chantiers")]
     public Task<object> Terrain(int? depotId, StatutChantier? statut, string? q) => service.Chantiers(depotId, statut, q, true);
     [Module(Modules.BtpTerrain), HttpGet("terrain/chantiers/{id:int}")]

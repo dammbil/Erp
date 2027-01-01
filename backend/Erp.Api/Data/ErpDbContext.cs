@@ -17,6 +17,10 @@ public class ErpDbContext(DbContextOptions<ErpDbContext> options) : DbContext(op
     public DbSet<RegleRemise> ReglesRemise => Set<RegleRemise>();
     public DbSet<FormeJuridique> FormesJuridiques => Set<FormeJuridique>();
     public DbSet<PaysReference> PaysReferences => Set<PaysReference>();
+    public DbSet<OrdreServiceChantier> OrdresServiceChantier => Set<OrdreServiceChantier>();
+    public DbSet<IndexPrix> IndexPrix => Set<IndexPrix>();
+    public DbSet<ValeurIndexPrix> ValeursIndexPrix => Set<ValeurIndexPrix>();
+    public DbSet<TermeRevision> TermesRevision => Set<TermeRevision>();
     public DbSet<GouvernoratReference> GouvernoratsReference => Set<GouvernoratReference>();
     public DbSet<VilleReference> VillesReference => Set<VilleReference>();
     public DbSet<RegimeFiscal> RegimesFiscaux => Set<RegimeFiscal>();
@@ -239,6 +243,25 @@ public class ErpDbContext(DbContextOptions<ErpDbContext> options) : DbContext(op
             e.HasIndex(x => new { x.Utilisateur, x.Date }); e.HasIndex(x => x.Date);
             e.Property(x => x.Question).HasMaxLength(500); e.Property(x => x.Utilisateur).HasMaxLength(100);
             e.Property(x => x.Outil).HasMaxLength(60); e.Property(x => x.Source).HasMaxLength(20); e.Property(x => x.Erreur).HasMaxLength(1000);
+        });
+        m.Entity<Chantier>().Property(x => x.RevisionPartFixe).HasPrecision(9, 4);
+        m.Entity<SituationTravaux>().Property(x => x.CoefficientRevision).HasPrecision(9, 4);
+        m.Entity<OrdreServiceChantier>(e =>
+        {
+            e.HasOne<Chantier>().WithMany().HasForeignKey(x => x.ChantierId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(x => new { x.ChantierId, x.Numero }).IsUnique(); e.Property(x => x.Objet).HasMaxLength(500);
+        });
+        m.Entity<IndexPrix>(e =>
+        {
+            e.HasIndex(x => x.Code).IsUnique(); e.Property(x => x.Code).HasMaxLength(20); e.Property(x => x.Libelle).HasMaxLength(200);
+            e.HasMany(x => x.Valeurs).WithOne().HasForeignKey(v => v.IndexPrixId).OnDelete(DeleteBehavior.Cascade);
+        });
+        m.Entity<ValeurIndexPrix>(e => { e.HasIndex(x => new { x.IndexPrixId, x.Mois }).IsUnique(); e.Property(x => x.Valeur).HasPrecision(18, 4); });
+        m.Entity<TermeRevision>(e =>
+        {
+            e.HasOne<Chantier>().WithMany().HasForeignKey(x => x.ChantierId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.Index).WithMany().HasForeignKey(x => x.IndexPrixId).OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(x => new { x.ChantierId, x.IndexPrixId }).IsUnique(); e.Property(x => x.Coefficient).HasPrecision(9, 4);
         });
         m.Entity<PaysReference>(e =>
         {

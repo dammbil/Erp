@@ -1026,5 +1026,40 @@ Eq(75m, StockCalculs.NouveauCmup(1, 100, 2, 62.5m), "CMUP exact : 1 × 100 + 2 �
     Eq(1000m, BtpCalculs.PenalitesCumulees(new DateOnly(2026, 6, 30), new DateOnly(2026, 7, 10), 100, 10, 25000), "BTP : 10 jours de retard");
     Eq(2500m, BtpCalculs.PenalitesCumulees(new DateOnly(2026, 6, 30), new DateOnly(2026, 12, 31), 100, 10, 25000), "BTP : pénalités plafonnées à 10 %");
 }
+// BTP : ordres de service, délais, révision des prix
+{
+    var debut = new DateOnly(2026, 3, 1); var finPrevue = new DateOnly(2026, 8, 31);
+    OrdreDelai Os(TypeOrdreService t, int m, int j, int jours = 0) => new(t, new DateOnly(2026, m, j), jours);
+    var ordres = new List<OrdreDelai> { Os(TypeOrdreService.Demarrage, 3, 10), Os(TypeOrdreService.Arret, 5, 1), Os(TypeOrdreService.Reprise, 5, 21), Os(TypeOrdreService.Prolongation, 6, 1, 15) };
+    BtpCalculs.VerifierOrdres(ordres);
+    var dl = BtpCalculs.Delais(debut, finPrevue, 150, ordres, new DateOnly(2026, 9, 1));
+    Eq(new DateOnly(2026, 3, 10), dl.Demarrage, "BTP délais : démarrage à l'OS");
+    Eq(20, dl.JoursArret, "BTP délais : 20 jours d'arrêt");
+    Eq(new DateOnly(2026, 8, 7).AddDays(35), dl.FinContractuelle, "BTP délais : fin = OS + 150 j + 20 j d'arrêt + 15 j de prolongation");
+    Eq(0, dl.JoursRetard, "BTP délais : pas de retard avant la fin contractuelle");
+    var retard = BtpCalculs.Delais(debut, finPrevue, 150, ordres, dl.FinContractuelle.AddDays(12));
+    Eq(12, retard.JoursRetard, "BTP délais : 12 jours de retard");
+    var arrete = BtpCalculs.Delais(debut, finPrevue, 0, [Os(TypeOrdreService.Demarrage, 3, 1), Os(TypeOrdreService.Arret, 8, 21)], new DateOnly(2026, 9, 10));
+    Eq(true, arrete.Suspendu, "BTP délais : arrêt en cours");
+    Eq(finPrevue.AddDays(20), arrete.FinContractuelle, "BTP délais : arrêt en cours compté jusqu'à la date, sans délai : fin prévue");
+    Eq(0, arrete.JoursRetard, "BTP délais : pas de retard compté pendant l'arrêt");
+    foreach (var (liste, nom) in new[]
+    {
+        (new List<OrdreDelai> { Os(TypeOrdreService.Arret, 3, 1) }, "arrêt avant le démarrage"),
+        (new List<OrdreDelai> { Os(TypeOrdreService.Demarrage, 3, 1), Os(TypeOrdreService.Reprise, 4, 1) }, "reprise sans arrêt"),
+        (new List<OrdreDelai> { Os(TypeOrdreService.Demarrage, 3, 1), Os(TypeOrdreService.Demarrage, 4, 1) }, "deux démarrages"),
+        (new List<OrdreDelai> { Os(TypeOrdreService.Demarrage, 3, 10), Os(TypeOrdreService.Arret, 3, 1) }, "date antérieure"),
+        (new List<OrdreDelai> { Os(TypeOrdreService.Prolongation, 3, 1, 0) }, "prolongation sans jours"),
+    })
+        try { BtpCalculs.VerifierOrdres(liste); Eq("erreur", "aucune", $"BTP ordres : {nom} refusé"); } catch (ErreurBtp) { Eq(1, 1, $"BTP ordres : {nom} refusé"); }
+    // K = 0,15 + 0,60 × 110/100 + 0,25 × 96/100 = 0,15 + 0,66 + 0,24 = 1,05
+    var k = BtpCalculs.CoefficientRevision(0.15m, [new("BT01", 0.60m, 100, 110), new("MAT", 0.25m, 100, 96)]);
+    Eq(1.05m, k, "BTP révision : coefficient K");
+    Eq(500m, BtpCalculs.RevisionHt(10000, k), "BTP révision : travaux × (K − 1)");
+    var dr = BtpCalculs.Decompte([new(1, "1.1", 100, 100, 100, 0)], 10000, 0, 0, 0, 19, 0, BtpCalculs.RevisionHt(10000, k));
+    Eq(10500m, dr.NetHt, "BTP révision : ajoutée au net HT de la situation");
+    try { BtpCalculs.CoefficientRevision(0.15m, [new("BT01", 0.60m, 100, 110)]); Eq("erreur", "aucune", "BTP révision : somme ≠ 1 refusée"); }
+    catch (ErreurBtp) { Eq(1, 1, "BTP révision : somme ≠ 1 refusée"); }
+}
 Console.WriteLine(echecs == 0 ? "\nTous les contrôles passent." : $"\n{echecs} échec(s).");
 return echecs == 0 ? 0 : 1;

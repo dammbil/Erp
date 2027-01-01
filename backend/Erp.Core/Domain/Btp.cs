@@ -40,6 +40,12 @@ public class Chantier : Entity
     public decimal AvanceMontantHt { get; set; }
     public int? AvanceDocumentId { get; set; }
     /// <summary>Pénalité de retard HT par jour calendaire au-delà de la fin prévue, plafonnée (% du marché).</summary>
+    /// <summary>Délai d'exécution contractuel en jours calendaires à compter de l'ordre de service de démarrage (0 : fin prévue du chantier).</summary>
+    public int DelaiContractuelJours { get; set; }
+    /// <summary>Révision des prix : P = P0 × (part fixe + Σ coefficient × In / I0), In au mois d'exécution, I0 au mois de base.</summary>
+    public bool RevisionActive { get; set; }
+    public decimal RevisionPartFixe { get; set; } = 0.15m;
+    public DateOnly? RevisionMoisBase { get; set; }
     public decimal PenaliteJourHt { get; set; }
     public decimal PenalitePlafondPct { get; set; } = 10;
     // Réception des travaux
@@ -218,6 +224,10 @@ public class SituationTravaux : Entity
     public decimal TravauxHt { get; set; }
     public decimal RemboursementAvanceHt { get; set; }
     public decimal PenalitesHt { get; set; }
+    /// <summary>Coefficient de révision K appliqué aux travaux du mois (1 sans révision) ; provisoire si un index du mois manque.</summary>
+    public decimal CoefficientRevision { get; set; } = 1;
+    public decimal RevisionHt { get; set; }
+    public bool RevisionProvisoire { get; set; }
     public decimal NetHt { get; set; }
     public decimal TauxTva { get; set; }
     public decimal TvaMontant { get; set; }
@@ -278,3 +288,50 @@ public class CautionChantier : Entity
     public string? Notes { get; set; }
     public int Version { get; set; } = 1;
 }
+
+// ───────────── Exécution du marché : ordres de service, révision des prix ─────────────
+
+/// <summary>Ordre de service : démarrage, arrêt, reprise, prolongation de délai, ou ordre sans effet sur le délai.</summary>
+public enum TypeOrdreService { Demarrage, Arret, Reprise, Prolongation, Autre }
+
+public class OrdreServiceChantier : Entity
+{
+    public int ChantierId { get; set; }
+    public int Numero { get; set; }
+    public TypeOrdreService Type { get; set; }
+    /// <summary>Date d'effet de l'ordre.</summary>
+    public DateOnly Date { get; set; }
+    public string Objet { get; set; } = "";
+    /// <summary>Jours calendaires ajoutés au délai (prolongation seulement).</summary>
+    public int JoursProlongation { get; set; }
+    public string? Notes { get; set; }
+    public DateTime CreeLe { get; set; } = DateTime.UtcNow;
+    public string? CreePar { get; set; }
+}
+
+/// <summary>Index de prix servant à la révision (index BT, matériaux, salaires…), avec ses valeurs mensuelles publiées.</summary>
+public class IndexPrix : Entity
+{
+    public string Code { get; set; } = "";
+    public string Libelle { get; set; } = "";
+    public bool Actif { get; set; } = true;
+    public List<ValeurIndexPrix> Valeurs { get; set; } = new();
+}
+
+public class ValeurIndexPrix : Entity
+{
+    public int IndexPrixId { get; set; }
+    /// <summary>Premier jour du mois de la valeur.</summary>
+    public DateOnly Mois { get; set; }
+    public decimal Valeur { get; set; }
+}
+
+/// <summary>Terme de la formule de révision d'un chantier : coefficient de pondération d'un index.</summary>
+public class TermeRevision : Entity
+{
+    public int ChantierId { get; set; }
+    public int IndexPrixId { get; set; }
+    public IndexPrix? Index { get; set; }
+    public decimal Coefficient { get; set; }
+}
+

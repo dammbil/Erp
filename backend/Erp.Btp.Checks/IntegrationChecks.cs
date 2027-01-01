@@ -145,6 +145,7 @@ internal static class IntegrationChecks
 
         // Financial, stock and document scenarios are kept in a separate file for reviewability.
         await FinancialChecks.Run(suite, api, f, prefix);
+        await ExecutionChecks.Run(suite, api, f, prefix);
 
         await Check("disabling BTP revokes existing sessions without changing saved work", async () =>
         {
